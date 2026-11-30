@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Card, Position, Suit } from '../poker/types';
+import { drawRecoloredCardToCanvas, loadCardImage } from '../utils/cardImageCache';
 
 export type FeltThemeId = 'emerald' | 'navy' | 'crimson';
 
@@ -374,16 +375,16 @@ function suitHex(suit: Suit, fourColor: boolean): string {
   if (fourColor) {
     switch (suit) {
       case 's':
-        return '#0a0e16';
+        return '#111111';
       case 'h':
-        return '#a80f24';
+        return '#c4161c';
       case 'd':
-        return '#084294';
+        return '#1557b0';
       case 'c':
-        return '#0a5e2a';
+        return '#117a37';
     }
   }
-  return suit === 'h' || suit === 'd' ? '#c8102e' : '#090b10';
+  return suit === 'h' || suit === 'd' ? '#c4161c' : '#111111';
 }
 
 function drawVectorSuitPip(
@@ -471,15 +472,15 @@ export function createCardFaceTexture(
   const h = 720;
   const [canvas, ctx] = makeCanvas(w, h);
 
-  // Crisp high-contrast bright white playing card face (classic Bicycle-style legibility)
+  // Warm-bright classic printed playing-card stock (matching real matte paper finish)
   const paperGrad = ctx.createRadialGradient(w * 0.48, h * 0.42, 40, w / 2, h / 2, w * 0.95);
   paperGrad.addColorStop(0, '#ffffff');
-  paperGrad.addColorStop(0.75, '#fbfcfe');
-  paperGrad.addColorStop(1, '#f3f5f8');
+  paperGrad.addColorStop(0.75, '#fcfbf8');
+  paperGrad.addColorStop(1, '#f4f2ec');
   ctx.fillStyle = paperGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Crisp rounded outer card border
+  // Crisp rounded card-edge hairline (subtle real paper edge rather than heavy dark border)
   const drawRoundedRect = (x: number, y: number, rw: number, rh: number, r: number) => {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -494,9 +495,9 @@ export function createCardFaceTexture(
     ctx.closePath();
   };
 
-  drawRoundedRect(12, 12, w - 24, h - 24, 24);
-  ctx.strokeStyle = 'rgba(42, 48, 58, 0.72)';
-  ctx.lineWidth = 3;
+  drawRoundedRect(8, 8, w - 16, h - 16, 22);
+  ctx.strokeStyle = 'rgba(24, 24, 24, 0.16)';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   const color = suitHex(card.suit, fourColor);
@@ -505,7 +506,7 @@ export function createCardFaceTexture(
   const isAce = card.rank === 'A';
   const isJumbo = style === 'jumbo';
 
-  // Helper: draw crisp top-left (or mirrored bottom-right) corner index with condensed "10"
+  // Helper: draw crisp top-left (or mirrored bottom-right) classic serif corner index
   const drawCornerIndex = (inverted: boolean) => {
     ctx.save();
     if (inverted) {
@@ -513,9 +514,9 @@ export function createCardFaceTexture(
       ctx.rotate(Math.PI);
     }
     const cx = isJumbo ? 68 : 48;
-    const rankY = isJumbo ? 88 : 64;
+    const rankY = isJumbo ? 88 : 66;
     const pipY = isJumbo ? 182 : 138;
-    const pipSize = isJumbo ? 32 : 28;
+    const pipSize = isJumbo ? 32 : 24;
 
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
@@ -524,16 +525,17 @@ export function createCardFaceTexture(
     ctx.save();
     ctx.translate(cx, rankY);
     if (card.rank === 'T') {
-      // Authentic horizontally condensed "10" so it sits neatly above the corner pip without ever colliding
-      ctx.scale(isJumbo ? 0.62 : 0.68, 1);
+      // Classic condensed tall serif "10" matching printed playing cards
+      ctx.scale(isJumbo ? 0.62 : 0.62, 1.06);
       ctx.font = isJumbo
         ? '800 128px "JetBrains Mono", ui-monospace, sans-serif'
-        : '800 90px Georgia, "Times New Roman", serif';
+        : '700 92px Georgia, "Times New Roman", Times, serif';
       ctx.fillText('10', 0, 0);
     } else {
+      ctx.scale(isJumbo ? 1 : 0.88, isJumbo ? 1 : 1.06);
       ctx.font = isJumbo
         ? '800 126px "JetBrains Mono", ui-monospace, sans-serif'
-        : '800 88px Georgia, "Times New Roman", serif';
+        : '700 90px Georgia, "Times New Roman", Times, serif';
       ctx.fillText(rankDisplay, 0, 0);
     }
     ctx.restore();
@@ -612,53 +614,38 @@ export function createCardFaceTexture(
 
   // Helper: authentic symmetrical double-headed casino court illustration (J / Q / K)
   const drawCourtPortrait = () => {
-    const fx = 116;
-    const fy = 94;
+    const fx = 104;
+    const fy = 86;
     const fw = w - fx * 2;
     const fh = h - fy * 2;
 
-    // Clean white classic court panel backdrop with crisp dark outline
-    drawRoundedRect(fx, fy, fw, fh, 6);
+    // Clean pure white rectangular court panel with crisp dark ink frame (classic deck style)
     ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.strokeStyle = '#1e242c';
+    ctx.fillRect(fx, fy, fw, fh);
+    ctx.strokeStyle = '#181818';
     ctx.lineWidth = 3.5;
-    ctx.stroke();
+    ctx.strokeRect(fx, fy, fw, fh);
 
-    // Primary & secondary royal robe palette (classic French-deck harmonies)
+    // Traditional classic playing-card royal robe palette (crimson, royal navy, bright gold)
     const isRedSuit = card.suit === 'h' || card.suit === 'd';
     const robePrimary =
       fourColor && card.suit === 'd'
-        ? '#12468f'
+        ? '#1557b0'
         : fourColor && card.suit === 'c'
-          ? '#0f5c30'
+          ? '#117a37'
           : isRedSuit
-            ? '#9d1b2b'
-            : '#1a2744';
-    const robeAccent = isRedSuit ? '#1e355e' : '#9c1d2b';
-    const goldFill = '#d4a33a';
-    const goldDark = '#6b4b11';
-    const inkStroke = '#1c1814';
+            ? '#c4161c'
+            : '#1c2e4a';
+    const robeAccent = isRedSuit ? '#1c2e4a' : '#c4161c';
+    const goldFill = '#eab308';
+    const goldDark = '#78500b';
+    const inkStroke = '#181818';
 
-    // Clip all interior court artwork cleanly inside the frame
+    // Clip all interior court artwork cleanly inside the crisp rectangular frame
     ctx.save();
-    drawRoundedRect(fx + 3, fy + 3, fw - 6, fh - 6, 10);
+    ctx.beginPath();
+    ctx.rect(fx + 2, fy + 2, fw - 4, fh - 4);
     ctx.clip();
-
-    // Subtle diamond brocade watermark behind figure
-    ctx.strokeStyle = 'rgba(176, 134, 48, 0.14)';
-    ctx.lineWidth = 1.5;
-    for (let y = fy + 20; y < fy + fh; y += 36) {
-      for (let x = fx + 20; x < fx + fw; x += 36) {
-        ctx.beginPath();
-        ctx.moveTo(x, y - 9);
-        ctx.lineTo(x + 9, y);
-        ctx.lineTo(x, y + 9);
-        ctx.lineTo(x - 9, y);
-        ctx.closePath();
-        ctx.stroke();
-      }
-    }
 
     const drawCourtHalf = (inverted: boolean) => {
       ctx.save();
@@ -1024,11 +1011,10 @@ export function createCardFaceTexture(
 
     ctx.restore(); // end court frame clip
 
-    // Crisp classic dark court border
-    drawRoundedRect(fx, fy, fw, fh, 6);
-    ctx.strokeStyle = '#1e242c';
+    // Crisp classic dark rectangular court border
+    ctx.strokeStyle = '#181818';
     ctx.lineWidth = 3.5;
-    ctx.stroke();
+    ctx.strokeRect(fx, fy, fw, fh);
   };
 
   // Draw center artwork based on style ('classic' vs 'jumbo')
@@ -1046,13 +1032,13 @@ export function createCardFaceTexture(
       drawVectorSuitPip(ctx, card.suit, w / 2, h / 2, isAce ? 104 : 92, color);
     }
   } else if (isAce) {
-    // Crisp, bold, uncluttered Ace center pip (classic Bicycle proportion)
-    const acePipSize = card.suit === 's' ? 88 : 80;
+    // Iconic bold, uncluttered Ace center pip (classic deck proportion)
+    const acePipSize = card.suit === 's' ? 106 : 92;
     drawVectorSuitPip(ctx, card.suit, w / 2, h / 2, acePipSize, color);
   } else if (isCourt) {
     drawCourtPortrait();
   } else {
-    // Bold, high-contrast classic Bicycle pip grids for 2-10 with clean clearance from corner indices
+    // Bold, high-contrast classic pip grids for 2-10 with clean clearance from corner indices
     const PIP_LAYOUTS: Record<string, Array<[number, number, boolean?]>> = {
       '2': [[0.5, 0.21], [0.5, 0.79, true]],
       '3': [[0.5, 0.195], [0.5, 0.5], [0.5, 0.805, true]],
@@ -1065,7 +1051,7 @@ export function createCardFaceTexture(
       'T': [[0.34, 0.175], [0.66, 0.175], [0.5, 0.295], [0.34, 0.395], [0.66, 0.395], [0.34, 0.605, true], [0.66, 0.605, true], [0.5, 0.705, true], [0.34, 0.825, true], [0.66, 0.825, true]],
     };
     const pips = PIP_LAYOUTS[card.rank] ?? [[0.5, 0.5]];
-    const pipSize = pips.length >= 9 ? 47 : pips.length >= 6 ? 51 : 55;
+    const pipSize = pips.length >= 9 ? 48 : pips.length >= 6 ? 53 : 60;
     for (const [nx, ny, inverted] of pips) {
       const px = nx * w;
       const py = ny * h;
@@ -1088,6 +1074,39 @@ export function createCardFaceTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+
+  // In 'classic' mode, overlay the authentic standard playing-card asset once decoded
+  // so 3D cards have 100% realistic standard fonts, court artwork, and pip patterns.
+  if (!isJumbo) {
+    loadCardImage(card)
+      .then((img) => {
+        // Pure crisp white printed card stock
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        const source: CanvasImageSource =
+          fourColor && (card.suit === 'd' || card.suit === 'c')
+            ? drawRecoloredCardToCanvas(img, card, true)
+            : img;
+
+        // Preserve exact real-card aspect ratio with clean printed margin
+        const padX = 16;
+        const padY = 14;
+        ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
+
+        // Subtle physical paper-edge hairline
+        drawRoundedRect(6, 6, w - 12, h - 12, 20);
+        ctx.strokeStyle = 'rgba(24, 24, 24, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        tex.needsUpdate = true;
+      })
+      .catch(() => {
+        // Keep synchronous procedural fallback texture if image load fails
+      });
+  }
+
   return tex;
 }
 
