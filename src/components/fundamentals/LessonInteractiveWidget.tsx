@@ -11,6 +11,8 @@ import {
 import { copyShareUrl } from '../../utils/shareLink';
 import { PlayingCard, type CardHighlightState } from '../PlayingCard';
 import { RangeMatrix13x13 } from '../RangeMatrix13x13';
+import { NameThatHandDrill } from './NameThatHandDrill';
+import { RiverBluffCatcherSandbox } from './RiverBluffCatcherSandbox';
 import { useLocale } from '../../i18n/LocaleContext';
 import { translateHandRank } from '../../i18n/drillContentZh';
 
@@ -174,7 +176,7 @@ export function LessonInteractiveWidget({
   initialPuzzleSlug,
   onSolvedPuzzle,
 }: LessonInteractiveWidgetProps) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const isZh = locale === 'zh-CN';
 
   // Day-1 Beginner Widgets state
@@ -182,6 +184,9 @@ export function LessonInteractiveWidget({
   const [facingBetDemo, setFacingBetDemo] = useState<boolean>(false);
   const [demoActionMsg, setDemoActionMsg] = useState<string | null>(null);
   const [ladderIdx, setLadderIdx] = useState<number>(0);
+  const [ladderTab, setLadderTab] = useState<'ladder' | 'drill'>('ladder');
+  const [potOddsTab, setPotOddsTab] = useState<'odds' | 'ev_sandbox'>('odds');
+  const [archetypeTab, setArchetypeTab] = useState<'profiles' | 'ev_sandbox'>('profiles');
 
   // Widget 1 state (10-puzzle Showdown Pack + Tap-the-Decider)
   const [showdownIdx, setShowdownIdx] = useState(() => {
@@ -646,45 +651,77 @@ export function LessonInteractiveWidget({
         data-testid="lesson-widget-ladder"
         className="felt-surface rounded-xl border border-emerald-400/20 p-4 sm:p-5 space-y-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#E5B95C]">
-            {isZh ? '十级牌型图谱 · 点击任意等级查看示例' : '10-Tier Hand Rankings · Click Any Rank'}
-          </span>
-          <span className="text-xs font-mono text-emerald-300">
-            #{active.rank} / 10
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-          {LADDER.map((item, idx) => (
+        {/* Mode Switcher: 10-Tier Ladder vs Active Name That Hand Drill */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-emerald-400/15">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              key={item.rank}
               type="button"
-              onClick={() => setLadderIdx(idx)}
-              className={`px-2 py-1.5 text-[11px] font-medium rounded-md border text-left transition-colors cursor-pointer truncate ${
-                idx === ladderIdx
-                  ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
+              data-testid="ladder-tab-reference"
+              onClick={() => setLadderTab('ladder')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                ladderTab === 'ladder'
+                  ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
                   : 'bg-[#0A100E]/85 text-slate-300 border-[#22332D] hover:text-white'
               }`}
             >
-              {item.rank}. {isZh ? item.zh : item.en}
+              {t('learn.tabHandLadder')}
             </button>
-          ))}
+            <button
+              type="button"
+              data-testid="ladder-tab-drill"
+              onClick={() => setLadderTab('drill')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                ladderTab === 'drill'
+                  ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+                  : 'bg-[#0A100E]/85 text-slate-300 border-[#22332D] hover:text-white'
+              }`}
+            >
+              {t('learn.tabNameHand')}
+            </button>
+          </div>
+          {ladderTab === 'ladder' && (
+            <span className="text-xs font-mono text-emerald-300">
+              #{active.rank} / 10
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-col items-center gap-2.5 bg-[#0A100E]/80 border border-[#1E2E28] rounded-lg p-3.5">
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-            {active.cards.map((c, idx) => (
-              <PlayingCard key={idx} card={c} fourColor={fourColor} size="sm" />
-            ))}
-          </div>
-          <p className="text-xs text-slate-200 text-center">
-            <span className="font-semibold text-emerald-300 mr-1.5">
-              #{active.rank} {isZh ? active.zh : active.en}:
-            </span>
-            {isZh ? active.noteZh : active.noteEn}
-          </p>
-        </div>
+        {ladderTab === 'drill' ? (
+          <NameThatHandDrill fourColor={fourColor} />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {LADDER.map((item, idx) => (
+                <button
+                  key={item.rank}
+                  type="button"
+                  onClick={() => setLadderIdx(idx)}
+                  className={`px-2 py-1.5 text-[11px] font-medium rounded-md border text-left transition-colors cursor-pointer truncate ${
+                    idx === ladderIdx
+                      ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
+                      : 'bg-[#0A100E]/85 text-slate-300 border-[#22332D] hover:text-white'
+                  }`}
+                >
+                  {item.rank}. {isZh ? item.zh : item.en}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col items-center gap-2.5 bg-[#0A100E]/80 border border-[#1E2E28] rounded-lg p-3.5">
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+                {active.cards.map((c, idx) => (
+                  <PlayingCard key={idx} card={c} fourColor={fourColor} size="sm" />
+                ))}
+              </div>
+              <p className="text-xs text-slate-200 text-center">
+                <span className="font-semibold text-emerald-300 mr-1.5">
+                  #{active.rank} {isZh ? active.zh : active.en}:
+                </span>
+                {isZh ? active.noteZh : active.noteEn}
+              </p>
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -1244,80 +1281,113 @@ export function LessonInteractiveWidget({
 
     return (
       <div className="bg-[#0A100E] border border-[#1F2D28] rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#E5B95C]">
-            {isZh ? '交互演示 · 下注尺度 vs 所需胜率' : 'Interactive · Bet Size vs Required Equity'}
-          </span>
-          <div className="flex gap-1.5">
-            {([33, 50, 75, 100] as const).map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                onClick={() => setBetPct(pct)}
-                className={`px-2.5 py-1 text-xs font-semibold tabular-nums rounded-md border transition-colors cursor-pointer ${
-                  betPct === pct
-                    ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
-                    : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
-                }`}
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-[#1A2622]">
+          <button
+            type="button"
+            data-testid="pot-odds-tab-calculator"
+            onClick={() => setPotOddsTab('odds')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+              potOddsTab === 'odds'
+                ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+                : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+            }`}
+          >
+            {t('learn.tabPotOdds')}
+          </button>
+          <button
+            type="button"
+            data-testid="pot-odds-tab-bluff-catcher"
+            onClick={() => setPotOddsTab('ev_sandbox')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+              potOddsTab === 'ev_sandbox'
+                ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+                : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+            }`}
+          >
+            {t('learn.tabBluffCatcher')}
+          </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
-            <span className="text-[11px] text-slate-400 block">
-              {isZh ? '下注尺度' : 'Bet Size'}
-            </span>
-            <span className="text-lg font-bold text-white">{betPct}%</span>
-          </div>
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
-            <span className="text-[11px] text-slate-400 block">
-              {isZh ? '所需胜率' : 'Need Equity'}
-            </span>
-            <span className="text-lg font-bold text-emerald-400">{reqEq}%</span>
-          </div>
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
-            <span className="text-[11px] text-slate-400 block">
-              {isZh ? '底池赔率' : 'Pot Odds'}
-            </span>
-            <span className="text-lg font-bold text-[#E5B95C]">{ratio}:1</span>
-          </div>
-        </div>
+        {potOddsTab === 'ev_sandbox' ? (
+          <RiverBluffCatcherSandbox fourColor={fourColor} />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#E5B95C]">
+                {isZh ? '交互演示 · 下注尺度 vs 所需胜率' : 'Interactive · Bet Size vs Required Equity'}
+              </span>
+              <div className="flex gap-1.5">
+                {([33, 50, 75, 100] as const).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setBetPct(pct)}
+                    className={`px-2.5 py-1 text-xs font-semibold tabular-nums rounded-md border transition-colors cursor-pointer ${
+                      betPct === pct
+                        ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+                        : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1A2622]">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setDrawType('flush')}
-              className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
-                drawType === 'flush'
-                  ? 'bg-sky-500/20 border-sky-400 text-sky-200 font-semibold'
-                  : 'bg-[#0E1513] border-[#22332D] text-slate-400'
-              }`}
-            >
-              {isZh ? '同花听牌 (9 补牌)' : 'Flush Draw (9 outs)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawType('oesd')}
-              className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
-                drawType === 'oesd'
-                  ? 'bg-sky-500/20 border-sky-400 text-sky-200 font-semibold'
-                  : 'bg-[#0E1513] border-[#22332D] text-slate-400'
-              }`}
-            >
-              {isZh ? '两头顺 (8 补牌)' : 'OESD (8 outs)'}
-            </button>
-          </div>
-          <span className="text-xs tabular-nums text-slate-300">
-            {isZh
-              ? `翻牌 (×4) ≈ ${flopEq}% · 转牌 (×2) ≈ ${turnEq}%`
-              : `Flop (×4) ≈ ${flopEq}% · Turn (×2) ≈ ${turnEq}%`}
-          </span>
-        </div>
+            <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
+              <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
+                <span className="text-[11px] text-slate-400 block">
+                  {isZh ? '下注尺度' : 'Bet Size'}
+                </span>
+                <span className="text-lg font-bold text-white">{betPct}%</span>
+              </div>
+              <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
+                <span className="text-[11px] text-slate-400 block">
+                  {isZh ? '所需胜率' : 'Need Equity'}
+                </span>
+                <span className="text-lg font-bold text-emerald-400">{reqEq}%</span>
+              </div>
+              <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
+                <span className="text-[11px] text-slate-400 block">
+                  {isZh ? '底池赔率' : 'Pot Odds'}
+                </span>
+                <span className="text-lg font-bold text-[#E5B95C]">{ratio}:1</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1A2622]">
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDrawType('flush')}
+                  className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                    drawType === 'flush'
+                      ? 'bg-sky-500/20 border-sky-400 text-sky-200 font-semibold'
+                      : 'bg-[#0E1513] border-[#22332D] text-slate-400'
+                  }`}
+                >
+                  {isZh ? '同花听牌 (9 补牌)' : 'Flush Draw (9 outs)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawType('oesd')}
+                  className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                    drawType === 'oesd'
+                      ? 'bg-sky-500/20 border-sky-400 text-sky-200 font-semibold'
+                      : 'bg-[#0E1513] border-[#22332D] text-slate-400'
+                  }`}
+                >
+                  {isZh ? '两头顺 (8 补牌)' : 'OESD (8 outs)'}
+                </button>
+              </div>
+              <span className="text-xs tabular-nums text-slate-300">
+                {isZh
+                  ? `翻牌 (×4) ≈ ${flopEq}% · 转牌 (×2) ≈ ${turnEq}%`
+                  : `Flop (×4) ≈ ${flopEq}% · Turn (×2) ≈ ${turnEq}%`}
+              </span>
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -1400,45 +1470,76 @@ export function LessonInteractiveWidget({
   const arch = ARCHETYPE_CARDS[archIdx];
   return (
     <div className="bg-[#0A100E] border border-[#1F2D28] rounded-xl p-4 sm:p-5 space-y-4">
-      <span className="text-xs font-semibold text-[#E5B95C] block">
-        {isZh ? '交互演示 · 点击查看 6 类对手 HUD 画像与针对策略' : 'Interactive · Explore 6 Opponent HUD Profiles'}
-      </span>
-      <div className="flex flex-wrap gap-1.5">
-        {ARCHETYPE_CARDS.map((item, idx) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setArchIdx(idx)}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
-              idx === archIdx
-                ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
-                : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
-            }`}
-          >
-            {isZh ? item.nameZh : item.nameEn}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-[#1A2622]">
+        <button
+          type="button"
+          onClick={() => setArchetypeTab('profiles')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+            archetypeTab === 'profiles'
+              ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+              : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+          }`}
+        >
+          {t('learn.tabHudProfiles')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setArchetypeTab('ev_sandbox')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+            archetypeTab === 'ev_sandbox'
+              ? 'bg-emerald-500 text-[#04110C] border-emerald-400'
+              : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+          }`}
+        >
+          {t('learn.tabBluffCatcher')}
+        </button>
       </div>
 
-      <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-4 space-y-3">
-        <div className="grid grid-cols-3 gap-3 text-center tabular-nums">
-          <div>
-            <span className="text-[11px] text-slate-400 block">VPIP</span>
-            <span className="text-lg font-bold text-white">{arch.vpip}%</span>
+      {archetypeTab === 'ev_sandbox' ? (
+        <RiverBluffCatcherSandbox fourColor={fourColor} />
+      ) : (
+        <>
+          <span className="text-xs font-semibold text-[#E5B95C] block">
+            {isZh ? '交互演示 · 点击查看 6 类对手 HUD 画像与针对策略' : 'Interactive · Explore 6 Opponent HUD Profiles'}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {ARCHETYPE_CARDS.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setArchIdx(idx)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
+                  idx === archIdx
+                    ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
+                    : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+                }`}
+              >
+                {isZh ? item.nameZh : item.nameEn}
+              </button>
+            ))}
           </div>
-          <div>
-            <span className="text-[11px] text-slate-400 block">PFR</span>
-            <span className="text-lg font-bold text-emerald-400">{arch.pfr}%</span>
+
+          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-4 space-y-3">
+            <div className="grid grid-cols-3 gap-3 text-center tabular-nums">
+              <div>
+                <span className="text-[11px] text-slate-400 block">VPIP</span>
+                <span className="text-lg font-bold text-white">{arch.vpip}%</span>
+              </div>
+              <div>
+                <span className="text-[11px] text-slate-400 block">PFR</span>
+                <span className="text-lg font-bold text-emerald-400">{arch.pfr}%</span>
+              </div>
+              <div>
+                <span className="text-[11px] text-slate-400 block">3-Bet</span>
+                <span className="text-lg font-bold text-[#E5B95C]">{arch.threeBet}%</span>
+              </div>
+            </div>
+            <p className="text-xs text-slate-200 leading-relaxed border-t border-[#1C2A25] pt-2.5">
+              {isZh ? arch.exploitZh : arch.exploitEn}
+            </p>
           </div>
-          <div>
-            <span className="text-[11px] text-slate-400 block">3-Bet</span>
-            <span className="text-lg font-bold text-[#E5B95C]">{arch.threeBet}%</span>
-          </div>
-        </div>
-        <p className="text-xs text-slate-200 leading-relaxed border-t border-[#1C2A25] pt-2.5">
-          {isZh ? arch.exploitZh : arch.exploitEn}
-        </p>
-      </div>
+        </>
+      )}
     </div>
   );
 }

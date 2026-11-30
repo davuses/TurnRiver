@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FUNDAMENTALS_LESSONS } from './fundamentalsLessons';
+import {
+  HAND_RANK_TIERS,
+  HAND_RECOGNITION_CASES,
+  resolveHandRankTier,
+} from './handRecognitionDrill';
+import {
+  BLUFF_SHARE_PRESETS,
+  computeRiverBluffCatcherEv,
+  RIVER_BLUFF_CATCHER_SPOT,
+} from './bluffCatcherEv';
 import { SHOWDOWN_PUZZLES } from './showdownPuzzles';
 import { getDailyThreePlan } from './dailyChallenge';
 import { encodeProgressBackupCode, restoreProgressBackup } from '../utils/progressBackup';
@@ -2256,4 +2266,71 @@ test('Bot AI Difficulty tiers: Casual softens river bluffs, Pro profiles Hero le
   }
   assert.ok(casualBluffs < stdBluffs, `Casual bluffs (${casualBluffs}) must be < Standard (${stdBluffs})`);
   assert.ok(proBluffs < stdBluffs, `Pro bluffs vs Station Hero (${proBluffs}) must be < Standard (${stdBluffs})`);
+});
+
+test('Fundamentals Upgrades: 10-hand Name That Hand drill, River Bluff-Catcher EV sandbox, and bilingual quiz hints', () => {
+  // 1. Name That Hand 10-hand drill covers all 10 hand tiers with 7 unique cards & exact evaluation
+  assert.equal(HAND_RECOGNITION_CASES.length, 10, 'Name That Hand must have exactly 10 cases');
+  const coveredTiers = new Set<string>();
+  for (const c of HAND_RECOGNITION_CASES) {
+    const seven = [...c.hole, ...c.board];
+    assert.equal(seven.length, 7, `${c.id} must have 7 cards`);
+    assert.equal(new Set(seven.map(cardKey)).size, 7, `${c.id} must have 7 unique cards`);
+    const resolved = resolveHandRankTier(seven);
+    assert.equal(resolved, c.answerTier, `${c.id} evaluated to ${resolved}, expected ${c.answerTier}`);
+    coveredTiers.add(c.answerTier);
+
+    assert.equal(c.optionTiers.length, 4, `${c.id} must offer 4 options`);
+    assert.equal(new Set(c.optionTiers).size, 4, `${c.id} options must be unique`);
+    assert.ok(c.optionTiers.includes(c.answerTier), `${c.id} options must include answerTier`);
+    assert.ok(c.hint.en.trim().length > 0 && c.hint['zh-CN'].trim().length > 0);
+    assert.ok(c.explanation.en.trim().length > 0 && c.explanation['zh-CN'].trim().length > 0);
+  }
+  assert.equal(
+    coveredTiers.size,
+    Object.keys(HAND_RANK_TIERS).length,
+    'Name That Hand must cover all 10 poker hand tiers'
+  );
+
+  // 2. River Bluff-Catcher EV Sandbox math & fixed spot integrity
+  const spotCards = [...RIVER_BLUFF_CATCHER_SPOT.heroCards, ...RIVER_BLUFF_CATCHER_SPOT.board];
+  assert.equal(new Set(spotCards.map(cardKey)).size, 7, 'Bluff-catcher spot must have 7 unique cards');
+  assert.ok(BLUFF_SHARE_PRESETS.length >= 4);
+
+  // Full pot (20bb into 20bb): break-even = 33.3%, Nit (15%) = -11.0bb, Maniac (60%) = +16.0bb
+  const nitFull = computeRiverBluffCatcherEv(20, 20, 15);
+  assert.equal(nitFull.breakEvenPct, 33.3);
+  assert.equal(nitFull.evCallBb, -11);
+  assert.equal(nitFull.verdict, 'fold');
+
+  const evenFull = computeRiverBluffCatcherEv(20, 20, 100 / 3);
+  assert.equal(evenFull.evCallBb, 0);
+  assert.equal(evenFull.verdict, 'indifferent');
+
+  const maniacFull = computeRiverBluffCatcherEv(20, 20, 60);
+  assert.equal(maniacFull.evCallBb, 16);
+  assert.equal(maniacFull.verdict, 'call');
+
+  // Half pot (10bb into 20bb): break-even = 25.0%, 25% = 0 EV, 45% = +8.0bb
+  const evenHalf = computeRiverBluffCatcherEv(20, 10, 25);
+  assert.equal(evenHalf.breakEvenPct, 25);
+  assert.equal(evenHalf.evCallBb, 0);
+  assert.equal(evenHalf.verdict, 'indifferent');
+
+  const lagHalf = computeRiverBluffCatcherEv(20, 10, 45);
+  assert.equal(lagHalf.evCallBb, 8);
+  assert.equal(lagHalf.verdict, 'call');
+
+  // 3. Every Fundamentals quiz question has non-empty EN/zh-CN hints and valid correctOptionId
+  for (const lesson of FUNDAMENTALS_LESSONS) {
+    assert.ok(lesson.questions.length >= 2, `${lesson.id} must have at least 2 questions`);
+    for (const q of lesson.questions) {
+      assert.ok(q.hint.en.trim().length > 0, `Missing EN hint for ${q.id}`);
+      assert.ok(q.hint['zh-CN'].trim().length > 0, `Missing zh-CN hint for ${q.id}`);
+      assert.ok(
+        q.options.some((o) => o.id === q.correctOptionId),
+        `Invalid correctOptionId for ${q.id}`
+      );
+    }
+  }
 });

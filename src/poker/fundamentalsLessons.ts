@@ -29,6 +29,7 @@ export interface LessonQuestion {
   villainCards?: [Card, Card];
   options: LessonQuestionOption[];
   correctOptionId: string;
+  hint: LocalizedText;
   explanation: LocalizedText;
 }
 
@@ -89,6 +90,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: '5', label: { en: '5 cards', 'zh-CN': '5 张' } },
         ],
         correctOptionId: '3',
+        hint: {
+          en: '5 community cards are split across Flop, Turn (1), and River (1). Subtract 2 from 5!',
+          'zh-CN': '5 张公共牌分成翻牌、转牌（1 张）和河牌（1 张），5 减 2 就知道翻牌发几张。',
+        },
         explanation: {
           en: 'The Flop deals 3 community cards at once, followed by 1 card on the Turn and 1 final card on the River (5 total).',
           'zh-CN': '翻牌圈一次发 3 张公共牌，随后转牌发第 4 张、河牌发第 5 张。',
@@ -106,6 +111,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'only_river', label: { en: 'Only on the River', 'zh-CN': '仅河牌圈可以只用一张' } },
         ],
         correctOptionId: 'no',
+        hint: {
+          en: 'Think about a board that already shows a Royal Flush—you can use 2, 1, or even 0 hole cards.',
+          'zh-CN': '想想如果 5 张公共牌本身就凑成了顺子或同花，你可以用 2 张、1 张甚至 0 张底牌。',
+        },
         explanation: {
           en: 'In Texas Hold’em, your best 5-card hand can use 2, 1, or 0 of your hole cards (known as “playing the board”).',
           'zh-CN': '德州扑克只看 7 张牌里的最强 5 张，可以使用 2 张、1 张或 0 张底牌。',
@@ -165,6 +174,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: '2', label: { en: '$2 more', 'zh-CN': '再投 $2' } },
         ],
         correctOptionId: '4',
+        hint: {
+          en: 'Your $2 Big Blind is already in front of you on this street—you only pay the difference up to $6.',
+          'zh-CN': '你本轮已经投了 $2 大盲注，跟注只需要补齐到 $6 的差额即可。',
+        },
         explanation: {
           en: 'Your $2 blind already counts toward this street’s bet, so matching $6 only costs $4 more.',
           'zh-CN': '你已投入的 $2 大盲算作本轮已下注额，因此只需再补 $4 就能跟平 $6。',
@@ -182,6 +195,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'only_pair', label: { en: 'Only if you have a pair', 'zh-CN': '只有拿到对子才能过牌' } },
         ],
         correctOptionId: 'no',
+        hint: {
+          en: 'Check means passing for $0—ask yourself whether anyone has already put a bet in on this street.',
+          'zh-CN': '过牌意味着免费看牌——先看本条街是否已经有人下注。',
+        },
         explanation: {
           en: 'Once a bet is on the table, Check is unavailable. To stay in the hand you must at least Call the $10 bet.',
           'zh-CN': '一旦有人下注，过牌按钮就会消失；想继续留在底池至少要跟注 $10。',
@@ -233,6 +250,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'split', label: { en: 'Split pot', 'zh-CN': '平分底池' } },
         ],
         correctOptionId: 'flush',
+        hint: {
+          en: 'Check the 10-tier ladder above: rank #5 beats rank #6 regardless of the high card.',
+          'zh-CN': '对照上面的十级牌型图谱：无论最大张点数是多少，第 5 级牌型永远击败第 6 级。',
+        },
         explanation: {
           en: 'Even the lowest Flush beats the highest Straight (A-K-Q-J-10) because a Flush is rarer.',
           'zh-CN': '哪怕是最小的同花也一定击败最大的 A-K-Q-J-10 顺子，因为同花更稀有。',
@@ -250,6 +271,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'equal', label: { en: 'Depends on the suits', 'zh-CN': '取决于花色' } },
         ],
         correctOptionId: 'trips',
+        hint: {
+          en: 'Suits never break ties, and hitting three of the same rank is rarer than making two separate pairs.',
+          'zh-CN': '花色从不决定大小；凑齐三张同点数比凑出两对更稀有。',
+        },
         explanation: {
           en: 'Three of a Kind (#7) always beats Two Pair (#8), even Three Twos beats Aces and Kings.',
           'zh-CN': '三条永远大于两对，哪怕是三条 2 也能轻松击败 AA-KK 两对。',
@@ -320,6 +345,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'villain', label: { en: 'Villain wins (Jack kicker)', 'zh-CN': '对手赢（J 踢脚）' } },
         ],
         correctOptionId: 'hero',
+        hint: {
+          en: 'Both players share A-A-9-9—compare the 5th card (kicker) each player brings from their hand.',
+          'zh-CN': '双方都有 A-A-9-9 两对，只看各自能带上的第 5 张单牌（踢脚）谁更大。',
+        },
         explanation: {
           en: 'Both players make Aces and Nines, so the 5th card (kicker) breaks the tie: Hero plays A-A-9-9-K, beating Villain’s A-A-9-9-J.',
           'zh-CN': '双方都组成 AA99 两对，第 5 张牌决定胜负：我方是 A-A-9-9-K，压制对手的 A-A-9-9-J。',
@@ -352,6 +381,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'split', label: { en: 'Split pot', 'zh-CN': '平分底池' } },
         ],
         correctOptionId: 'villain',
+        hint: {
+          en: 'Only 5 cards can ever play! After Q-Q-8-8 from the board, there is room for just ONE 5th card.',
+          'zh-CN': '最终成牌永远只有 5 张！公共牌已经占了 Q-Q-8-8 四张，只剩 1 个位置比最高单张。',
+        },
         explanation: {
           en: 'There is no “Three Pair” in poker! Both players use Q-Q-8-8 from the board, and Villain’s Ace kicker beats Hero’s 5.',
           'zh-CN': '德州扑克没有“三对”！双方都用牌面的 Q-Q-8-8，对手的 A 踢脚轻松击败我方的 5。',
@@ -407,6 +440,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'fold', label: { en: 'Fold (too weak)', 'zh-CN': '直接弃牌（牌力太弱）' } },
         ],
         correctOptionId: 'raise',
+        hint: {
+          en: 'BTN opens ~46% of hands (including suited Kings like K5s+) and prefers raising first-in over limping.',
+          'zh-CN': 'BTN 可开池约 46% 的起手牌（含 K5s+），且标准打法是主动加注入池而非平跟。',
+        },
         explanation: {
           en: 'With only the blinds left to act and guaranteed postflop position, K♠ 8♠ (suited King-Eight) is a clear, profitable Button open-raise.',
           'zh-CN': '身后只剩大小盲且翻后稳居有位置，同花 K♠ 8♠ 在 BTN 是非常标准的盈利开池加注牌。',
@@ -424,6 +461,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'co', label: { en: 'Cutoff (CO)', 'zh-CN': 'CO 位' } },
         ],
         correctOptionId: 'sb',
+        hint: {
+          en: 'Postflop action always starts immediately to the left of the Button—who is forced to act first every street?',
+          'zh-CN': '翻后行动总是从庄位按钮的左手第一位开始——谁每条街都必须最先表态？',
+        },
         explanation: {
           en: 'The Small Blind acts first on every postflop street against every other seat at the table, so it should play tight and mostly 3-bet (re-raise) or fold vs opens.',
           'zh-CN': '小盲位翻后面对桌上任何位置都必须最先行动，因此面对开池应以紧手 3-Bet（翻前再加注）或弃牌为主。',
@@ -475,6 +516,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: '4-6', label: { en: '4 suited combos · 6 offsuit combos', 'zh-CN': '4 种同花组合 · 6 种杂色组合' } },
         ],
         correctOptionId: '4-12',
+        hint: {
+          en: 'There are 4 suits total for suited hands, and 4 × 3 mismatched-suit pairs for offsuit hands.',
+          'zh-CN': '同花有 4 种花色；杂色则是 4 种 A 花色 × 3 种不同 K 花色。',
+        },
         explanation: {
           en: 'There are 4 suits for AKs (4 combos) and 4 × 3 = 12 mismatched-suit pairs for AKo. Pocket pairs have 6 combos.',
           'zh-CN': '同花共有 4 种花色（4 组合），杂色有 4 × 3 = 12 组合，而口袋对则是 6 组合。',
@@ -492,6 +537,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'q9o', label: { en: 'Q9o (lower-left offsuit)', 'zh-CN': 'Q9o（左下方杂色）' } },
         ],
         correctOptionId: 'kjs',
+        hint: {
+          en: 'Check the UTG matrix above: suited broadways (upper-right) open cleanly, while weak offsuit hands fold.',
+          'zh-CN': '对照上方 UTG 矩阵：右上方的同花大牌适合开池，而左下方的弱杂色牌在前位应弃牌。',
+        },
         explanation: {
           en: 'KJs has flush equity and strong broadway connectivity, making it a clear UTG open, while offsuit KTo and Q9o are folds from early position.',
           'zh-CN': 'KJs 兼具同花听牌与顺子连接性，是清晰的 UTG 开池牌；而杂色 KTo、Q9o 在前位应直接弃牌。',
@@ -543,6 +592,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: '33', label: { en: '33.3%', 'zh-CN': '33.3%' } },
         ],
         correctOptionId: '25',
+        hint: {
+          en: 'Final pot after your call = 20 + 10 + 10 = 40bb. Divide your 10bb call by 40bb!',
+          'zh-CN': '你跟注后的总底池是 20 + 10 + 10 = 40bb，用跟注额 10bb 除以 40bb 即可。',
+        },
         explanation: {
           en: 'You call 10bb to win a final pot of 20 + 10 + 10 = 40bb. 10 ÷ 40 = 25%. Memorize: 50% pot = 25% required equity.',
           'zh-CN': '支付 10bb 争夺 20 + 10 + 10 = 40bb 的总底池，10 ÷ 40 = 25%。记住基准：半池下注 = 25% 胜率门槛。',
@@ -570,6 +623,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: '9', label: { en: '~9%', 'zh-CN': '约 9%' } },
         ],
         correctOptionId: '18',
+        hint: {
+          en: 'You are on the Turn with only ONE card (the River) left to come—multiply outs by 2, not 4.',
+          'zh-CN': '现在已经在转牌圈，只剩最后 1 张河牌未发——补牌数应乘以 2，而不是乘以 4。',
+        },
         explanation: {
           en: 'Only 1 card remains on the turn, so use the Rule of 2: 9 × 2 = 18% (exact math is 9 / 46 = 19.6%).',
           'zh-CN': '转牌只剩 1 张河牌，应用乘 2 法则：9 × 2 = 18%（精确值为 9 ÷ 46 = 19.6%）。',
@@ -626,6 +683,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'never', label: { en: 'Never c-bet without a set', 'zh-CN': '没有暗三条绝不持续下注' } },
         ],
         correctOptionId: 'small',
+        hint: {
+          en: 'When your range dominates a dry, high-card board, a cheap bet lets you pressure BB’s entire range.',
+          'zh-CN': '当你对高张干燥面拥有压倒性范围优势时，小额高频下注成本最低、施压最稳。',
+        },
         explanation: {
           en: 'On K72 rainbow, BTN has a massive range and nut advantage. A 33% pot c-bet puts immediate pressure on BB’s wide defending range at minimal risk.',
           'zh-CN': 'K72 彩虹面 BTN 拥有压倒性范围与坚果优势，33% 小额持续下注能以极低成本给大盲宽范围制造巨大压力。',
@@ -648,6 +709,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'always_check', label: { en: 'Because you should never bet flush-draw boards', 'zh-CN': '因为有同花听牌的牌面永远不能下注' } },
         ],
         correctOptionId: 'bb_hits',
+        hint: {
+          en: 'Think about which player holds more medium suited connectors like 98s, 86s, T7s, and 75s preflop.',
+          'zh-CN': '想一想谁翻前防守范围里有更多 98s、86s、T7s、75s 这类中低连张。',
+        },
         explanation: {
           en: 'BB defends lots of suited connectors and medium gappers (T7s, 98s, 75s, 86s) that smash 986 two-tone, erasing the preflop raiser’s automatic c-bet advantage.',
           'zh-CN': '大盲防守了大量中低连张与同花牌（T7s、98s、75s、86s），在 986 双同花牌面命中率极高，因此加注者不能再无脑全范围持续下注。',
@@ -699,6 +764,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'minbet', label: { en: 'Min-bet 1bb as a bluff', 'zh-CN': '最小下注 1bb 尝试诈唬' } },
         ],
         correctOptionId: 'giveup',
+        hint: {
+          en: 'A pure river bluff only makes money if your opponent folds often enough—will a Calling Station fold?',
+          'zh-CN': '河牌纯诈唬想盈利必须依赖对手弃牌率——跟注站会乖乖弃牌吗？',
+        },
         explanation: {
           en: 'Bluffs only profit when opponents fold often enough. Against Calling Stations, save your chips on missed draws and punish them with big value bets when you hit.',
           'zh-CN': '诈唬盈利的前提是对手有足够弃牌率。面对跟注站，听牌落空就省下筹码，成牌时靠厚重价值注赢回来。',
@@ -716,6 +785,10 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           { id: 'pairs_only', label: { en: 'Only small pocket pairs 22–55', 'zh-CN': '只有 22–55 小口袋对' } },
         ],
         correctOptionId: 'premium',
+        hint: {
+          en: 'Someone who only enters 13% of pots preflop almost never re-raises without top-tier strength.',
+          'zh-CN': '翻前只玩 13% 起手牌的玩家，突然再加注（3-Bet）时通常只拿着最顶端的超强牌。',
+        },
         explanation: {
           en: 'Nits rarely light 3-bet. Respect their aggression by folding dominated broadways like KJo/ATo and continuing mostly with strong hands or good implied-odds pairs.',
           'zh-CN': '紧弱型玩家极少轻率 3-Bet。面对其反加应果断弃掉 KJo、ATo 等易被压制的大牌，只用强牌或合适赔率的手牌继续。',

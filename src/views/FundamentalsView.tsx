@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Play, RotateCcw } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Lightbulb, Play, RotateCcw } from 'lucide-react';
 import type { DrillModule, UserPreferences } from '../poker/types';
 import {
   FUNDAMENTALS_LESSONS,
@@ -33,32 +33,45 @@ export function FundamentalsView({
   const [activeId, setActiveId] = useState<FundamentalsLessonId>(() =>
     initialPuzzleSlug ? 'hand_rankings' : FUNDAMENTALS_LESSONS[0].id
   );
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [solvedAnswers, setSolvedAnswers] = useState<Record<string, string>>({});
+  const [wrongAttempts, setWrongAttempts] = useState<Record<string, string[]>>({});
+  const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
 
   const activeIdx = FUNDAMENTALS_LESSONS.findIndex((l) => l.id === activeId);
   const lesson = FUNDAMENTALS_LESSONS[activeIdx >= 0 ? activeIdx : 0];
   const nextLesson = FUNDAMENTALS_LESSONS[(activeIdx + 1) % FUNDAMENTALS_LESSONS.length];
 
   const handleSelectOption = (questionId: string, optionId: string, correctId: string) => {
-    if (answers[questionId]) return;
+    if (solvedAnswers[questionId]) return;
+    const prevWrong = wrongAttempts[questionId] ?? [];
+    if (prevWrong.includes(optionId)) return;
+
     const isCorrect = optionId === correctId;
     playPokerSound(isCorrect ? 'optimal' : 'mistake', prefs.soundEnabled);
 
-    const nextAnswers = { ...answers, [questionId]: optionId };
-    setAnswers(nextAnswers);
+    if (isCorrect) {
+      const nextSolved = { ...solvedAnswers, [questionId]: optionId };
+      setSolvedAnswers(nextSolved);
 
-    const allAnswered = lesson.questions.every((q) => Boolean(nextAnswers[q.id]));
-    if (allAnswered) {
-      const correctCount = lesson.questions.filter(
-        (q) => nextAnswers[q.id] === q.correctOptionId
-      ).length;
-      store.markLessonCompleted(lesson.id, Math.round((correctCount / lesson.questions.length) * 100));
+      const allSolved = lesson.questions.every((q) => Boolean(nextSolved[q.id]));
+      if (allSolved) {
+        // Zero-penalty retry: mastering every question earns 100% completion credit
+        store.markLessonCompleted(lesson.id, 100);
+      }
+    } else {
+      setWrongAttempts((prev) => ({
+        ...prev,
+        [questionId]: [...(prev[questionId] ?? []), optionId],
+      }));
+      setRevealedHints((prev) => ({ ...prev, [questionId]: true }));
     }
   };
 
   const handleSwitchLesson = (id: FundamentalsLessonId) => {
     setActiveId(id);
-    setAnswers({});
+    setSolvedAnswers({});
+    setWrongAttempts({});
+    setRevealedHints({});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -95,7 +108,9 @@ export function FundamentalsView({
               type="button"
               onClick={() => {
                 store.resetFundamentalsProgress();
-                setAnswers({});
+                setSolvedAnswers({});
+                setWrongAttempts({});
+                setRevealedHints({});
               }}
               className="p-2 rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-400 hover:text-white transition-colors cursor-pointer"
               aria-label={t('learn.resetProgress')}
@@ -214,9 +229,9 @@ export function FundamentalsView({
 
             <div className="space-y-4">
               {lesson.questions.map((q, qIdx) => {
-                const chosen = answers[q.id];
-                const isAnswered = Boolean(chosen);
-                const isCorrect = chosen === q.correctOptionId;
+                const isSolved = Boolean(solvedAnswers[q.id]);
+                const triedWrong = wrongAttempts[q.id] ?? [];
+                const hintVisible = Boolean(revealedHints[q.id]);
 
                 return (
                   <div
@@ -224,9 +239,24 @@ export function FundamentalsView({
                     data-testid={`lesson-question-${q.id}`}
                     className="bg-[#0A100E] border border-[#1B2823] rounded-xl p-4 space-y-3"
                   >
-                    <p className="text-sm font-medium text-white leading-snug">
-                      {qIdx + 1}. {q.prompt[locale]}
-                    </p>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-white leading-snug flex-1 min-w-[200px]">
+                        {qIdx + 1}. {q.prompt[locale]}
+                      </p>
+                      {!isSolved && !hintVisible && (
+                        <button
+                          type="button"
+                          data-testid={`lesson-hint-btn-${q.id}`}
+                          onClick={() =>
+                            setRevealedHints((prev) => ({ ...prev, [q.id]: true }))
+                          }
+                          className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 hover:bg-amber-500/20 inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                        >
+                          <Lightbulb className="w-3 h-3" aria-hidden="true" />
+                          <span>{t('learn.giveHint')}</span>
+                        </button>
+                      )}
+                    </div>
 
                     {(q.board || q.heroCards) && (
                       <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -263,24 +293,26 @@ export function FundamentalsView({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {q.options.map((opt) => {
-                        const isThisChosen = chosen === opt.id;
                         const isThisCorrect = opt.id === q.correctOptionId;
+                        const isThisWrongTried = triedWrong.includes(opt.id);
                         let btnStyle =
                           'bg-[#0E1513] border-[#22332D] text-slate-200 hover:border-emerald-400/60 hover:text-white';
-                        if (isAnswered) {
+                        if (isSolved) {
                           if (isThisCorrect) {
                             btnStyle = 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-semibold';
-                          } else if (isThisChosen) {
-                            btnStyle = 'bg-rose-500/20 border-rose-400 text-rose-200';
+                          } else if (isThisWrongTried) {
+                            btnStyle = 'bg-rose-500/15 border-rose-400/50 text-rose-200/75 line-through';
                           } else {
                             btnStyle = 'bg-[#0E1513] border-[#1A2622] text-slate-500';
                           }
+                        } else if (isThisWrongTried) {
+                          btnStyle = 'bg-rose-500/15 border-rose-400/60 text-rose-200/80 line-through';
                         }
                         return (
                           <button
                             key={opt.id}
                             type="button"
-                            disabled={isAnswered}
+                            disabled={isSolved || isThisWrongTried}
                             onClick={() => handleSelectOption(q.id, opt.id, q.correctOptionId)}
                             className={`px-3 py-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer disabled:cursor-default ${btnStyle}`}
                           >
@@ -290,17 +322,21 @@ export function FundamentalsView({
                       })}
                     </div>
 
-                    {isAnswered && (
+                    {!isSolved && (hintVisible || triedWrong.length > 0) && (
                       <div
-                        className={`text-xs leading-relaxed rounded-lg px-3 py-2 border ${
-                          isCorrect
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                            : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                        }`}
+                        data-testid={`lesson-hint-box-${q.id}`}
+                        className="text-xs leading-relaxed rounded-lg px-3 py-2 border bg-amber-500/10 border-amber-500/35 text-amber-100"
                       >
-                        <span className="font-semibold mr-1.5">
-                          {isCorrect ? t('learn.correct') : t('learn.tryAgain')}
+                        <span className="font-semibold text-amber-300 mr-1.5">
+                          {triedWrong.length > 0 ? t('learn.retryNoPenalty') : t('learn.hintLabel')}
                         </span>
+                        <span className="text-slate-200">{q.hint[locale]}</span>
+                      </div>
+                    )}
+
+                    {isSolved && (
+                      <div className="text-xs leading-relaxed rounded-lg px-3 py-2 border bg-emerald-500/10 border-emerald-500/30 text-emerald-200">
+                        <span className="font-semibold mr-1.5">{t('learn.correct')}</span>
                         <span className="text-slate-200">{q.explanation[locale]}</span>
                       </div>
                     )}
