@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import type { DrillModule } from './poker/types';
+import type { ArenaFormat } from './poker/tableEngine';
 import { useMasteryStore } from './store/useMasteryStore';
 import { useDailyChallengeStore, type DailySlotKind } from './poker/dailyChallenge';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
@@ -85,15 +86,24 @@ function getInitialView(): AppView {
   return 'overview';
 }
 
-function getInitialRouteParams() {
+function getInitialRouteParams(): {
+  puzzle: string | undefined;
+  spot: string | undefined;
+  rookie: boolean;
+  arenaFormat: ArenaFormat | undefined;
+} {
   if (typeof window === 'undefined') {
-    return { puzzle: undefined, spot: undefined, rookie: false };
+    return { puzzle: undefined, spot: undefined, rookie: false, arenaFormat: undefined };
   }
   const params = new URLSearchParams(window.location.search);
+  const fmt = params.get('format');
+  const arenaFormat: ArenaFormat | undefined =
+    fmt === 'sng_turbo_3' || fmt === 'sng_6max' || fmt === 'cash' ? fmt : undefined;
   return {
     puzzle: params.get('puzzle') ?? undefined,
     spot: params.get('spot') ?? undefined,
     rookie: params.get('start') === 'rookie',
+    arenaFormat,
   };
 }
 
@@ -106,7 +116,12 @@ function TurnRiverShell() {
   const { locale, toggleLocale, t } = useLocale();
 
   const handleLaunchRookieTable = () => {
-    setRouteParams((prev) => ({ ...prev, rookie: true }));
+    setRouteParams((prev) => ({ ...prev, rookie: true, arenaFormat: undefined }));
+    setActiveView('table');
+  };
+
+  const handleLaunchSngTable = () => {
+    setRouteParams((prev) => ({ ...prev, rookie: false, arenaFormat: 'sng_turbo_3' }));
     setActiveView('table');
   };
 
@@ -275,6 +290,7 @@ function TurnRiverShell() {
             dailyCompleted={daily.completed}
             onNavigate={(view) => setActiveView(view)}
             onLaunchRookieTable={handleLaunchRookieTable}
+            onLaunchSngTable={handleLaunchSngTable}
             onLaunchDailySlot={handleLaunchDailySlot}
           />
         </main>
@@ -341,8 +357,12 @@ function TurnRiverShell() {
               <PlayTableView
                 prefs={store.prefs}
                 startRookieGuide={routeParams.rookie}
+                startArenaFormat={routeParams.arenaFormat}
                 onDismissRookieGuide={() =>
                   setRouteParams((prev) => ({ ...prev, rookie: false }))
+                }
+                onConsumeStartFormat={() =>
+                  setRouteParams((prev) => ({ ...prev, arenaFormat: undefined }))
                 }
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}

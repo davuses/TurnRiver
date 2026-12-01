@@ -51,6 +51,10 @@ export type ArenaFormat = 'cash' | 'sng_turbo_3' | 'sng_6max';
 
 export const SNG_BLIND_MULTIPLIERS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 25] as const;
 
+export function isSngFormat(format?: ArenaFormat): boolean {
+  return format === 'sng_turbo_3' || format === 'sng_6max';
+}
+
 export function getSngBlindLevel(
   handNumber: number,
   format?: ArenaFormat
@@ -64,6 +68,72 @@ export function getSngBlindLevel(
     level: idx + 1,
     multiplier: SNG_BLIND_MULTIPLIERS[idx],
     handsPerLevel,
+  };
+}
+
+export function getActiveBlindUnitBb(
+  state: Pick<PokerTableState, 'config' | 'handNumber'>
+): number {
+  if (!isSngFormat(state.config.arenaFormat)) return 1.0;
+  return getSngBlindLevel(Math.max(1, state.handNumber), state.config.arenaFormat).multiplier;
+}
+
+export interface SngTournamentStatus {
+  isSng: boolean;
+  isFinished: boolean;
+  heroWon: boolean;
+  heroEliminated: boolean;
+  heroFinishPlace: number | null;
+  aliveCount: number;
+  totalSeats: number;
+}
+
+export function getSngTournamentStatus(state: PokerTableState): SngTournamentStatus {
+  const isSng = isSngFormat(state.config.arenaFormat);
+  const totalSeats = state.seats.length;
+  if (!isSng) {
+    return {
+      isSng: false,
+      isFinished: false,
+      heroWon: false,
+      heroEliminated: false,
+      heroFinishPlace: null,
+      aliveCount: totalSeats,
+      totalSeats,
+    };
+  }
+  const aliveSeats = state.seats.filter((s) => s.stackBb > 0);
+  const aliveCount = aliveSeats.length;
+  const settled = state.phase === 'SHOWDOWN' || state.phase === 'IDLE';
+  if (!settled) {
+    return {
+      isSng: true,
+      isFinished: false,
+      heroWon: false,
+      heroEliminated: false,
+      heroFinishPlace: null,
+      aliveCount: state.seats.filter((s) => s.stackBb > 0 || !s.folded).length,
+      totalSeats,
+    };
+  }
+  const hero = state.seats.find((s) => s.isHero);
+  const heroEliminated = Boolean(hero && hero.stackBb <= 0);
+  const heroWon = !heroEliminated && aliveCount === 1 && Boolean(aliveSeats[0]?.isHero);
+  const isFinished = heroEliminated || heroWon || aliveCount <= 1;
+  const heroFinishPlace = heroWon
+    ? 1
+    : heroEliminated
+      ? Math.min(totalSeats, aliveCount + 1)
+      : null;
+
+  return {
+    isSng: true,
+    isFinished,
+    heroWon,
+    heroEliminated,
+    heroFinishPlace,
+    aliveCount,
+    totalSeats,
   };
 }
 
@@ -529,6 +599,14 @@ export function createInitialTable(): PokerTableState {
   return createTableFromConfig(DEFAULT_ARENA_CONFIG);
 }
 
+const SNG_POSITIONS_BY_ALIVE: Record<number, Position[]> = {
+  2: ['BTN', 'BB'],
+  3: ['BTN', 'SB', 'BB'],
+  4: ['BTN', 'SB', 'BB', 'CO'],
+  5: ['BTN', 'SB', 'BB', 'UTG', 'CO'],
+  6: ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'],
+};
+
 function assignPositions(seats: TableSeat[], buttonSeatIndex: number, size: ArenaSize): TableSeat[] {
   const posOrder = POSITIONS_BY_SIZE[size];
   return seats.map((s) => {
@@ -540,15 +618,45 @@ function assignPositions(seats: TableSeat[], buttonSeatIndex: number, size: Aren
   });
 }
 
-function computeNextButtonIndex(prev: PokerTableState): number {
+function assignSngPositions(seats: TableSeat[], buttonSeatIndex: number): TableSeat[] {
+  const n = seats.length;
+  const aliveOrdered: number[] = [];
+  for (let step = 0; step < n; step++) {
+    const idx = (buttonSeatIndex + step) % n;
+    if (seats[idx].stackBb > 0) {
+      aliveOrdered.push(idx);
+    }
+  }
+  const posOrder =
+    SNG_POSITIONS_BY_ALIVE[aliveOrdered.length] ??
+    POSITIONS_BY_SIZE[Math.min(6, Math.max(2, n)) as ArenaSize];
+  const posBySeat = new Map<number, Position>();
+  aliveOrdered.forEach((seatIdx, i) => {
+    posBySeat.set(seatIdx, posOrder[i % posOrder.length]);
+  });
+  return seats.map((s) => ({
+    ...s,
+    position: posBySeat.get(s.seatIndex) ?? s.position,
+  }));
+}
+
+function computeNextButtonIndex(prev: PokerTableState, isSng: boolean): number {
   const size = prev.config.tableSize;
   const lock = prev.config.heroPositionLock;
-  if (lock !== 'ROTATE') {
+  if (!isSng && lock !== 'ROTATE') {
     const posOrder = POSITIONS_BY_SIZE[size];
     const desiredOffset = posOrder.indexOf(lock);
     if (desiredOffset >= 0) {
       // Hero is seatIndex 0 -> (0 - btn + size) % size === desiredOffset => btn = (size - desiredOffset) % size
       return (size - desiredOffset) % size;
+    }
+  }
+  if (isSng) {
+    for (let step = 1; step <= size; step++) {
+      const idx = (prev.buttonSeatIndex + step) % size;
+      if (prev.seats[idx] && prev.seats[idx].stackBb > 0) {
+        return idx;
+      }
     }
   }
   return (prev.buttonSeatIndex + 1) % size;
@@ -560,15 +668,24 @@ export function startNewHand(
 ): PokerTableState {
   const size = prev.config.tableSize;
   const defaultStack = prev.config.startingStackBb;
-  const nextBtn = computeNextButtonIndex(prev);
+  const isSng = isSngFormat(prev.config.arenaFormat);
+
+  // Do not deal another hand once an SNG tournament has concluded
+  if (isSng && prev.phase === 'SHOWDOWN') {
+    const status = getSngTournamentStatus(prev);
+    if (status.isFinished) {
+      return prev;
+    }
+  }
+
+  const nextBtn = computeNextButtonIndex(prev, isSng);
   const deck = shuffleDeck(createDeck(), rng);
   let cursor = 0;
 
-  const isSng =
-    prev.config.arenaFormat === 'sng_turbo_3' || prev.config.arenaFormat === 'sng_6max';
   const nextHandNum = prev.handNumber + 1;
   const sngLevel = isSng ? getSngBlindLevel(nextHandNum, prev.config.arenaFormat) : null;
   const blindMult = sngLevel ? sngLevel.multiplier : 1;
+  const bbUnit = roundBb(1.0 * blindMult);
 
   // Auto top-up short stacks below 20% of starting stack in cash mode; SNG never tops up busted seats
   const minThreshold = Math.max(15, defaultStack * 0.2);
@@ -606,7 +723,7 @@ export function startNewHand(
     };
   });
 
-  seats = assignPositions(seats, nextBtn, size);
+  seats = isSng ? assignSngPositions(seats, nextBtn) : assignPositions(seats, nextBtn, size);
 
   const actionLog: TableActionLogItem[] = [];
   let potBb = 0;
@@ -633,17 +750,18 @@ export function startNewHand(
     }
   }
 
-  // Heads-Up rule: BTN posts SB (0.5bb) and acts FIRST preflop; BB posts 1bb and acts first postflop
-  const activeSeats = seats.filter((s) => !s.folded && s.stackBb > 0);
+  // Heads-Up rule (2-max OR 2 survivors left in SNG): BTN posts SB and acts FIRST preflop; BB posts BB and acts first postflop
+  const liveSeats = seats.filter((s) => !s.folded);
+  const isHeadsUpHand = liveSeats.length === 2;
   const sbSeat =
-    (size === 2
-      ? seats.find((s) => s.position === 'BTN' && !s.folded)
-      : seats.find((s) => s.position === 'SB' && !s.folded)) ??
-    activeSeats[0] ??
+    (isHeadsUpHand
+      ? liveSeats.find((s) => s.position === 'BTN')
+      : liveSeats.find((s) => s.position === 'SB')) ??
+    liveSeats[0] ??
     seats[0];
   const bbSeat =
-    seats.find((s) => s.position === 'BB' && !s.folded && s.seatIndex !== sbSeat.seatIndex) ??
-    activeSeats.find((s) => s.seatIndex !== sbSeat.seatIndex) ??
+    liveSeats.find((s) => s.position === 'BB' && s.seatIndex !== sbSeat.seatIndex) ??
+    liveSeats.find((s) => s.seatIndex !== sbSeat.seatIndex) ??
     seats[1 % size];
 
   const postBlind = (seat: TableSeat, amount: number, kind: 'post_sb' | 'post_bb') => {
@@ -658,7 +776,7 @@ export function startNewHand(
   };
 
   const sbAmt = postBlind(sbSeat, roundBb((prev.config.sbBb ?? 0.5) * blindMult), 'post_sb');
-  const bbAmt = postBlind(bbSeat, roundBb(1.0 * blindMult), 'post_bb');
+  const bbAmt = postBlind(bbSeat, bbUnit, 'post_bb');
   potBb = roundBb(potBb + sbAmt + bbAmt);
 
   actionLog.push(
@@ -680,17 +798,17 @@ export function startNewHand(
     }
   );
 
-  let currentBetBb = 1.0;
-  let lastFullRaiseIncrementBb = 1.0;
-  let minRaiseBb = 2.0;
-  // First preflop actor: seat immediately left of BB (in 2-max that wraps to BTN/SB!)
-  let firstPreflopIndex = (bbSeat.seatIndex + 1) % size;
+  let currentBetBb = bbUnit;
+  let lastFullRaiseIncrementBb = bbUnit;
+  let minRaiseBb = roundBb(bbUnit * 2);
+  // First preflop actor: first non-folded, non-all-in seat left of BB (wraps to BTN/SB in HU!)
+  let firstPreflopIndex: number | null = nextSeatToAct(seats, bbSeat.seatIndex);
 
-  // Optional UTG Straddle (2.0bb live blind on 4-max+ tables)
-  if (prev.config.straddleEnabled && size >= 4) {
-    const utgIdx = (bbSeat.seatIndex + 1) % size;
+  // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments)
+  if (!isSng && prev.config.straddleEnabled && size >= 4 && firstPreflopIndex !== null) {
+    const utgIdx = firstPreflopIndex;
     const utgSeat = seats[utgIdx];
-    const straddleAmt = roundBb(Math.min(utgSeat.stackBb, 2.0));
+    const straddleAmt = roundBb(Math.min(utgSeat.stackBb, roundBb(bbUnit * 2)));
     if (straddleAmt > 0) {
       utgSeat.stackBb = roundBb(utgSeat.stackBb - straddleAmt);
       utgSeat.streetBetBb = roundBb(utgSeat.streetBetBb + straddleAmt);
@@ -701,7 +819,7 @@ export function startNewHand(
       utgSeat.lastActionSpec = { kind: 'post_straddle', amountBb: straddleAmt };
       potBb = roundBb(potBb + straddleAmt);
       currentBetBb = Math.max(currentBetBb, straddleAmt);
-      lastFullRaiseIncrementBb = Math.max(1, roundBb(straddleAmt - 1));
+      lastFullRaiseIncrementBb = Math.max(bbUnit, roundBb(straddleAmt - bbUnit));
       minRaiseBb = roundBb(currentBetBb + lastFullRaiseIncrementBb);
       actionLog.push({
         street: 'preflop',
@@ -711,11 +829,11 @@ export function startNewHand(
         text: `Straddles ${straddleAmt}bb`,
         actionSpec: { kind: 'post_straddle', amountBb: straddleAmt },
       });
-      firstPreflopIndex = (utgIdx + 1) % size;
+      firstPreflopIndex = nextSeatToAct(seats, utgIdx);
     }
   }
 
-  return {
+  const dealtState: PokerTableState = {
     ...prev,
     handNumber: prev.handNumber + 1,
     phase: 'PREFLOP',
@@ -742,9 +860,24 @@ export function startNewHand(
     runItTwiceBoards: null,
     awaitingRunItTwiceChoice: false,
   };
+
+  // Edge case: escalating SNG blinds put all (or all but one already-covering) players all-in preflop
+  const ableToAct = canActSeats(seats);
+  const maxLiveBet = Math.max(0, ...seats.filter((s) => !s.folded).map((s) => s.streetBetBb));
+  if (
+    firstPreflopIndex === null ||
+    (ableToAct.length === 1 && ableToAct[0].streetBetBb >= maxLiveBet)
+  ) {
+    return resolveShowdown(dealtState);
+  }
+
+  return dealtState;
 }
 
 export function rebuyHeroTo100(state: PokerTableState): PokerTableState {
+  if (isSngFormat(state.config.arenaFormat)) {
+    return state;
+  }
   if (state.phase !== 'IDLE' && state.phase !== 'SHOWDOWN') {
     return state;
   }
@@ -837,14 +970,15 @@ export interface LegalActions {
 
 export function getLegalActions(state: PokerTableState, seatIndex: number): LegalActions {
   const seat = state.seats[seatIndex];
+  const minBetUnit = getActiveBlindUnitBb(state);
   const toCall = Math.max(0, roundBb(state.currentBetBb - seat.streetBetBb));
   const callAmountBb = Math.min(seat.stackBb, toCall);
   const canCheck = toCall === 0;
   const maxTotalBetBb = roundBb(seat.streetBetBb + seat.stackBb);
   const isBet = state.currentBetBb === 0;
   const minTotalBetBb = isBet
-    ? Math.min(maxTotalBetBb, 1.0)
-    : Math.min(maxTotalBetBb, roundBb(Math.max(state.currentBetBb + 1.0, state.minRaiseBb)));
+    ? Math.min(maxTotalBetBb, minBetUnit)
+    : Math.min(maxTotalBetBb, roundBb(Math.max(state.currentBetBb + minBetUnit, state.minRaiseBb)));
   const isCallOnly = (state.callOnlySeatIndices ?? []).includes(seatIndex);
   const canBetOrRaise =
     !isCallOnly && seat.stackBb > callAmountBb && maxTotalBetBb > state.currentBetBb;
@@ -1871,6 +2005,8 @@ function advanceStreet(state: PokerTableState): PokerTableState {
     };
   });
 
+  const minBetUnit = getActiveBlindUnitBb(state);
+
   if (canActSeats(seats).length <= 1) {
     return resolveShowdown({
       ...state,
@@ -1879,8 +2015,8 @@ function advanceStreet(state: PokerTableState): PokerTableState {
       deck,
       seats,
       currentBetBb: 0,
-      minRaiseBb: 1.0,
-      lastFullRaiseIncrementBb: 1.0,
+      minRaiseBb: minBetUnit,
+      lastFullRaiseIncrementBb: minBetUnit,
       callOnlySeatIndices: [],
       flopCbetActive: false,
     });
@@ -1896,8 +2032,8 @@ function advanceStreet(state: PokerTableState): PokerTableState {
     deck,
     seats,
     currentBetBb: 0,
-    minRaiseBb: 1.0,
-    lastFullRaiseIncrementBb: 1.0,
+    minRaiseBb: minBetUnit,
+    lastFullRaiseIncrementBb: minBetUnit,
     callOnlySeatIndices: [],
     flopCbetActive: false,
     actingSeatIndex: firstActor,
@@ -2060,18 +2196,19 @@ export function applyPlayerAction(
       actionSpec = { kind: 'call', amountBb: putIn };
     }
   } else {
+    const minBetUnit = getActiveBlindUnitBb(state);
     const clampedTarget = resolvedRaiseTarget!;
     const putIn = roundBb(clampedTarget - actor.streetBetBb);
     const raiseDelta = roundBb(clampedTarget - currentBetBb);
     const wasBet = currentBetBb === 0;
-    const isFullRaise = wasBet ? clampedTarget >= 1.0 : raiseDelta >= lastFullRaiseIncrementBb;
+    const isFullRaise = wasBet ? clampedTarget >= minBetUnit : raiseDelta >= lastFullRaiseIncrementBb;
 
     actor.stackBb = roundBb(actor.stackBb - putIn);
     actor.streetBetBb = clampedTarget;
     actor.totalInvestedBb = roundBb(actor.totalInvestedBb + putIn);
     potBb = roundBb(potBb + putIn);
     if (isFullRaise) {
-      lastFullRaiseIncrementBb = Math.max(1.0, raiseDelta);
+      lastFullRaiseIncrementBb = Math.max(minBetUnit, raiseDelta);
       minRaiseBb = roundBb(clampedTarget + lastFullRaiseIncrementBb);
       callOnlySeatIndices = [];
     } else {

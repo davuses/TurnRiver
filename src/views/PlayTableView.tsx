@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Split,
+  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -39,7 +40,10 @@ import {
   DEFAULT_ARENA_CONFIG,
   getLegalActions,
   getSngBlindLevel,
+  getSngTournamentStatus,
+  isSngFormat,
   rebuyHeroTo100,
+  resizeConfigArchetypes,
   resolveRunItTwice,
   revealRabbitHunt,
   roundBb,
@@ -47,6 +51,7 @@ import {
   startNewHand,
   toggleHeroShowHand,
   type ArenaConfig,
+  type ArenaFormat,
   type ArenaSize,
   type HeroStreetAudit,
   type PokerTableState,
@@ -122,7 +127,9 @@ import type { Seat3DSpec } from '../three/models';
 interface PlayTableViewProps {
   prefs: UserPreferences;
   startRookieGuide?: boolean;
+  startArenaFormat?: ArenaFormat;
   onDismissRookieGuide?: () => void;
+  onConsumeStartFormat?: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onRecordAttempt: (attempt: Omit<DrillAttemptRecord, 'id' | 'timestamp'>) => void;
 }
@@ -277,7 +284,7 @@ export interface HandReplayRecord {
 }
 
 function applyAutoTopUp(state: PokerTableState, enabled: boolean): PokerTableState {
-  if (!enabled) return state;
+  if (!enabled || isSngFormat(state.config.arenaFormat)) return state;
   const hero = state.seats[0];
   if (!hero) return state;
   const startTotal = roundBb(hero.stackBb + hero.totalInvestedBb);
@@ -374,7 +381,9 @@ function mapActionKindTo3D(kind?: TableActionKind): Seat3DSpec['actionKind'] {
 export function PlayTableView({
   prefs,
   startRookieGuide = false,
+  startArenaFormat,
   onDismissRookieGuide,
+  onConsumeStartFormat,
   onUpdatePrefs,
   onRecordAttempt,
 }: PlayTableViewProps) {
@@ -390,14 +399,57 @@ export function PlayTableView({
   const activeStakes = getCashStakes(chipDisplay.stakesId);
   const autoTopUp = Boolean(prefs.autoTopUp);
 
+  const buildFormatConfig = useCallback(
+    (fmt: ArenaFormat, base: ArenaConfig): ArenaConfig => {
+      if (fmt === 'sng_turbo_3') {
+        return {
+          ...base,
+          arenaFormat: 'sng_turbo_3',
+          tableSize: 3,
+          startingStackBb: 50,
+          botArchetypes: resizeConfigArchetypes(base.botArchetypes, 3),
+          heroPositionLock: 'ROTATE',
+          straddleEnabled: false,
+        };
+      }
+      if (fmt === 'sng_6max') {
+        return {
+          ...base,
+          arenaFormat: 'sng_6max',
+          tableSize: 6,
+          startingStackBb: 100,
+          botArchetypes: resizeConfigArchetypes(base.botArchetypes, 6),
+          heroPositionLock: 'ROTATE',
+          straddleEnabled: false,
+        };
+      }
+      const cashBase = buildPresetConfig('mixed', {
+        ...base,
+        arenaFormat: 'cash',
+      });
+      return {
+        ...cashBase,
+        arenaFormat: 'cash',
+      };
+    },
+    []
+  );
+
   const [table, setTable] = useState<PokerTableState>(() => {
+    const initialUnit = prefs.chipDisplayUnit ?? 'bb';
+    const initialSbBb =
+      initialUnit === 'usd' ? getCashStakes(prefs.cashStakesId).sbBb : 0.5;
+    if (startArenaFormat) {
+      const fmtCfg = buildFormatConfig(startArenaFormat, {
+        ...DEFAULT_ARENA_CONFIG,
+        sbBb: initialSbBb,
+      });
+      return startNewHand(createTableFromConfig(fmtCfg));
+    }
     if (!startRookieGuide) {
       const saved = loadSavedLiveTable();
       if (saved) return saved;
     }
-    const initialUnit = prefs.chipDisplayUnit ?? 'bb';
-    const initialSbBb =
-      initialUnit === 'usd' ? getCashStakes(prefs.cashStakesId).sbBb : 0.5;
     const baseCfg = startRookieGuide
       ? buildPresetConfig('microstakes', { ...DEFAULT_ARENA_CONFIG, sbBb: initialSbBb })
       : { ...DEFAULT_ARENA_CONFIG, sbBb: initialSbBb };
@@ -408,6 +460,12 @@ export function PlayTableView({
   useEffect(() => {
     saveLiveTable(table);
   }, [table]);
+
+  useEffect(() => {
+    if (startArenaFormat) {
+      onConsumeStartFormat?.();
+    }
+  }, [startArenaFormat, onConsumeStartFormat]);
 
   useEffect(() => {
     if (startRookieGuide) {
@@ -1059,7 +1117,26 @@ export function PlayTableView({
     setPreAction('none');
   };
 
+  const sngStatus = getSngTournamentStatus(activeTable);
+
+  const handleRestartSng = () => {
+    handleApplyArenaConfig(activeTable.config);
+  };
+
+  const handleQuickFormatSwitch = (targetMode: 'cash' | 'sng') => {
+    const currentlySng = isSngFormat(activeTable.config.arenaFormat);
+    if ((targetMode === 'sng' && currentlySng) || (targetMode === 'cash' && !currentlySng)) {
+      return;
+    }
+    const nextFmt: ArenaFormat = targetMode === 'sng' ? 'sng_turbo_3' : 'cash';
+    handleApplyArenaConfig(buildFormatConfig(nextFmt, activeTable.config));
+  };
+
   const handleDealNext = () => {
+    if (sngStatus.isFinished) {
+      handleRestartSng();
+      return;
+    }
     if (!is3DActive) {
       playPokerSound('card', prefs.soundEnabled);
     }
@@ -1525,6 +1602,7 @@ export function PlayTableView({
   const presetLabel = t(`arena.preset.${activeTable.config.poolPreset}` as TranslationKey);
 
   const canManualTopUp =
+    !isSngFormat(activeTable.config.arenaFormat) &&
     (activeTable.phase === 'IDLE' || activeTable.phase === 'SHOWDOWN') &&
     heroSeat.stackBb < activeTable.config.startingStackBb;
 
@@ -1634,6 +1712,47 @@ export function PlayTableView({
         })}
       </span>
     ) : null;
+
+  const formatSwitcherNode = (() => {
+    const isSngActive = isSngFormat(activeTable.config.arenaFormat);
+    return (
+      <div
+        role="group"
+        data-testid="arena-format-switcher"
+        aria-label={t('arena.formatTitle')}
+        className="flex items-center gap-0.5 p-0.5 bg-[#0E1513] border border-[#1F2D28] rounded-lg shrink-0"
+      >
+        <button
+          type="button"
+          data-testid="arena-mode-cash"
+          aria-pressed={!isSngActive}
+          onClick={() => handleQuickFormatSwitch('cash')}
+          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+            !isSngActive
+              ? 'bg-emerald-500 text-slate-950'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {t('arena.modeCashShort')}
+        </button>
+        <button
+          type="button"
+          data-testid="arena-mode-sng"
+          aria-pressed={isSngActive}
+          onClick={() => handleQuickFormatSwitch('sng')}
+          title={t('arena.formatSng3Sub')}
+          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+            isSngActive
+              ? 'bg-amber-400 text-slate-950'
+              : 'text-amber-300/85 hover:text-amber-200'
+          }`}
+        >
+          <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>{t('arena.modeSngShort')}</span>
+        </button>
+      </div>
+    );
+  })();
 
   const difficultyPillNode = (() => {
     const diff = activeTable.config.botDifficulty ?? 'standard';
@@ -1805,7 +1924,7 @@ export function PlayTableView({
       {liveCoachAlertNode}
       <div className="bg-[#0C1814] border border-emerald-500/30 rounded-lg p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-0 flex-1">
+          <div className="space-y-0.5 min-w-[220px] flex-1">
             <p className="text-xs font-mono text-emerald-400">{t('table.showdownResult')}</p>
             <p className="text-sm font-semibold text-white">
               {formatWinnerSummary(
@@ -1848,19 +1967,74 @@ export function PlayTableView({
                 </span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleDealNext}
-              className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-4 h-4" aria-hidden="true" />
-              <span>{t('table.dealNext')}</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-950/20 text-slate-950/80">
-                Enter
-              </kbd>
-            </button>
+            {sngStatus.isFinished ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="sng-switch-cash-btn"
+                  onClick={() => handleQuickFormatSwitch('cash')}
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {t('arena.sngBackToCash')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="sng-play-again-btn"
+                  onClick={handleRestartSng}
+                  className="min-h-[42px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Trophy className="w-4 h-4" aria-hidden="true" />
+                  <span>{t('arena.sngPlayNew')}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDealNext}
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>{t('table.dealNext')}</span>
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-950/20 text-slate-950/80">
+                  Enter
+                </kbd>
+              </button>
+            )}
           </div>
         </div>
+
+        {/* SNG Tournament Finish Banner (Victory or Elimination) */}
+        {sngStatus.isFinished && (
+          <div
+            data-testid="sng-finished-banner"
+            className={`rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+              sngStatus.heroWon
+                ? 'bg-amber-400/15 border-amber-400/50 text-amber-100'
+                : 'bg-rose-500/12 border-rose-400/45 text-rose-100'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <Trophy
+                className={`w-4 h-4 shrink-0 ${
+                  sngStatus.heroWon ? 'text-amber-300' : 'text-rose-300'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {sngStatus.heroWon
+                  ? t('arena.sngVictoryBanner')
+                  : locale === 'zh-CN'
+                    ? `${t('arena.sngEliminatedBanner')}（第 ${sngStatus.heroFinishPlace ?? sngStatus.totalSeats} / ${sngStatus.totalSeats} 名）`
+                    : `${t('arena.sngEliminatedBanner')} (#${sngStatus.heroFinishPlace ?? sngStatus.totalSeats} of ${sngStatus.totalSeats})`}
+              </span>
+            </span>
+            <span className="font-mono text-[11px] opacity-90">
+              {locale === 'zh-CN'
+                ? `SNG 战绩：${arenaStore.sngWins} 胜 / ${arenaStore.sngPlayed} 场`
+                : `SNG Record: ${arenaStore.sngWins}W / ${arenaStore.sngPlayed} played`}
+            </span>
+          </div>
+        )}
 
         {/* Visual Best-5 Showdown Comparison with Gold Decider Highlight */}
         {activeTable.board.length === 5 &&
@@ -2869,6 +3043,7 @@ export function PlayTableView({
                 <span className="hidden sm:inline">{t('arena.configure')}</span>
               </button>
 
+              {formatSwitcherNode}
               {difficultyPillNode}
 
               <button
@@ -2953,22 +3128,24 @@ export function PlayTableView({
               >
                 {configBadgeText}
               </span>
+              {formatSwitcherNode}
               {difficultyPillNode}
-              {(activeTable.config.arenaFormat === 'sng_turbo_3' ||
-                activeTable.config.arenaFormat === 'sng_6max') && (() => {
+              {isSngFormat(activeTable.config.arenaFormat) && (() => {
                 const lvl = getSngBlindLevel(
                   activeTable.handNumber,
                   activeTable.config.arenaFormat
                 );
-                const aliveCount = activeTable.seats.filter((s) => s.stackBb > 0).length;
                 return (
-                  <span
+                  <button
+                    type="button"
                     data-testid="arena-sng-badge"
-                    className="px-2 py-0.5 text-xs font-mono rounded-md bg-amber-500/15 border border-amber-400/45 text-amber-200"
+                    onClick={() => setSetupOpen(true)}
+                    title={t('arena.configure')}
+                    className="px-2 py-0.5 text-xs font-mono rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 cursor-pointer whitespace-nowrap"
                   >
-                    SNG Lv.{lvl.level} · {lvl.multiplier}x · {aliveCount}/
+                    SNG Lv.{lvl.level} · {lvl.multiplier}x · {sngStatus.aliveCount}/
                     {activeTable.config.tableSize}
-                  </span>
+                  </button>
                 );
               })()}
               {sessionPnlNode}

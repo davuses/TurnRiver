@@ -61,7 +61,10 @@ import { evaluateMathAnswer, generateMathQuestion } from './mathDrills';
 import {
   ALL_BOT_ARCHETYPES,
   applyPlayerAction,
+  getActiveBlindUnitBb,
   getSngBlindLevel,
+  getSngTournamentStatus,
+  isSngFormat,
   buildPresetConfig,
   buildSidePots,
   chooseBotAction,
@@ -2333,4 +2336,99 @@ test('Fundamentals Upgrades: 10-hand Name That Hand drill, River Bluff-Catcher E
       );
     }
   }
+});
+
+test('SNG invariants: escalated currentBet/minRaise, eliminated-seat skipping, HU transition, rebuy block & end-state stop', () => {
+  // 1. Escalated SNG blinds set currentBetBb, minRaiseBb, and postflop min-bet accurately
+  const sng3Cfg = {
+    ...DEFAULT_ARENA_CONFIG,
+    arenaFormat: 'sng_turbo_3' as const,
+    tableSize: 3 as const,
+    startingStackBb: 50 as const,
+    botArchetypes: ['Balanced Reg', 'Maniac'] as [any, any],
+    straddleEnabled: true, // Must be ignored in SNG
+  };
+  let t = createTableFromConfig(sng3Cfg);
+  t = { ...t, handNumber: 6 }; // Next hand (#7) is Level 3 (2x blinds on 3-max turbo)
+  const lvl3Hand = startNewHand(t, () => 0.42);
+  assert.equal(isSngFormat(lvl3Hand.config.arenaFormat), true);
+  assert.equal(getActiveBlindUnitBb(lvl3Hand), 2);
+  assert.equal(lvl3Hand.currentBetBb, 2, 'Level 3 SNG currentBetBb must be 2bb');
+  assert.equal(lvl3Hand.minRaiseBb, 4, 'Level 3 SNG minRaiseBb must be 4bb');
+  assert.equal(lvl3Hand.lastFullRaiseIncrementBb, 2);
+  assert.equal(lvl3Hand.potBb, 3, 'Level 3 SNG blinds (1bb SB + 2bb BB) must total 3bb');
+  assert.ok(
+    !lvl3Hand.actionLog.some((l) => l.actionSpec?.kind === 'post_straddle'),
+    'SNG must never post a cash UTG straddle'
+  );
+
+  // 2. Eliminated seat is skipped in button rotation, positions switch to HU (BTN/BB), and actor is never eliminated
+  const oneBusted: PokerTableState = {
+    ...lvl3Hand,
+    phase: 'SHOWDOWN',
+    buttonSeatIndex: 0,
+    seats: lvl3Hand.seats.map((s) =>
+      s.seatIndex === 1 ? { ...s, stackBb: 0 } : { ...s, stackBb: 75 }
+    ),
+  };
+  const huHand = startNewHand(oneBusted, () => 0.25);
+  assert.equal(huHand.buttonSeatIndex, 2, 'Button must skip eliminated seat 1 and move to seat 2');
+  assert.equal(huHand.seats[1].folded, true);
+  assert.equal(huHand.seats[1].cards, null);
+  assert.equal(huHand.seats[2].position, 'BTN');
+  assert.equal(huHand.seats[0].position, 'BB');
+  assert.equal(huHand.actingSeatIndex, 2, 'HU BTN/SB must act first preflop, never eliminated seat 1');
+
+  // 3. Rebuy is strictly blocked in SNG mode
+  const shortHeroSng: PokerTableState = {
+    ...huHand,
+    phase: 'SHOWDOWN',
+    seats: huHand.seats.map((s) => (s.isHero ? { ...s, stackBb: 0 } : s)),
+  };
+  assert.equal(rebuyHeroTo100(shortHeroSng).seats[0].stackBb, 0, 'Hero must not be able to rebuy in SNG');
+
+  // 4. SNG tournament finish detection & startNewHand stop guard
+  const elimStatus = getSngTournamentStatus(shortHeroSng);
+  assert.equal(elimStatus.isFinished, true);
+  assert.equal(elimStatus.heroEliminated, true);
+  assert.equal(elimStatus.heroWon, false);
+  assert.equal(elimStatus.heroFinishPlace, 2);
+  assert.equal(startNewHand(shortHeroSng), shortHeroSng, 'startNewHand must not deal after Hero is eliminated');
+
+  const winState: PokerTableState = {
+    ...huHand,
+    phase: 'SHOWDOWN',
+    seats: huHand.seats.map((s) => (s.isHero ? { ...s, stackBb: 150 } : { ...s, stackBb: 0 })),
+  };
+  const winStatus = getSngTournamentStatus(winState);
+  assert.equal(winStatus.isFinished, true);
+  assert.equal(winStatus.heroWon, true);
+  assert.equal(winStatus.heroFinishPlace, 1);
+  assert.equal(startNewHand(winState), winState, 'startNewHand must not deal after Hero wins SNG');
+
+  // 5. Seeded full 3-Max SNG simulation preserves 150bb total chip conservation across escalating blinds
+  let seed = 9001;
+  const rng = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  let sim = startNewHand(createTableFromConfig(sng3Cfg), rng);
+  let handsPlayed = 0;
+  while (handsPlayed < 40) {
+    let steps = 0;
+    while (sim.phase !== 'SHOWDOWN' && sim.actingSeatIndex !== null && steps < 60) {
+      const idx = sim.actingSeatIndex;
+      assert.equal(sim.seats[idx].folded, false, `Actor seat ${idx} must never be folded/eliminated`);
+      const move = chooseBotAction(sim, idx, rng);
+      sim = applyPlayerAction(sim, idx, move.type, move.raiseToBb);
+      steps++;
+    }
+    assert.equal(sim.phase, 'SHOWDOWN', 'Every SNG hand must reach SHOWDOWN cleanly');
+    const totalChips = roundBb(sim.seats.reduce((sum, s) => sum + s.stackBb, 0));
+    assert.equal(totalChips, 150, `3-Max SNG must conserve exact 150bb chips after hand #${sim.handNumber}`);
+    handsPlayed++;
+    if (getSngTournamentStatus(sim).isFinished) break;
+    sim = startNewHand(sim, rng);
+  }
+  assert.ok(handsPlayed >= 1);
 });

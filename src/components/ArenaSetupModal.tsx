@@ -17,6 +17,7 @@ import {
 import {
   ALL_BOT_ARCHETYPES,
   buildPresetConfig,
+  isSngFormat,
   POSITIONS_BY_SIZE,
   resizeConfigArchetypes,
   type ArenaConfig,
@@ -173,24 +174,41 @@ export function ArenaSetupModal({
       loc === 'ROTATE' || POSITIONS_BY_SIZE[draft.tableSize].includes(loc as 'BTN' | 'BB' | 'CO')
   );
 
+  const isSngDraft = isSngFormat(draft.arenaFormat);
+
   const handleSelectSize = (size: ArenaSize) => {
     const nextArchetypes = resizeConfigArchetypes(draft.botArchetypes, size);
     const validLock: HeroPositionLock =
+      !isSngDraft &&
       draft.heroPositionLock !== 'ROTATE' &&
       POSITIONS_BY_SIZE[size].includes(draft.heroPositionLock)
         ? draft.heroPositionLock
         : 'ROTATE';
+    const nextFormat: ArenaFormat = isSngDraft
+      ? size === 3
+        ? 'sng_turbo_3'
+        : size === 6
+          ? 'sng_6max'
+          : 'cash'
+      : 'cash';
     setDraft({
       ...draft,
+      arenaFormat: nextFormat,
       tableSize: size,
       poolPreset: 'custom',
       botArchetypes: nextArchetypes,
       heroPositionLock: validLock,
+      straddleEnabled: isSngFormat(nextFormat) ? false : draft.straddleEnabled,
     });
   };
 
   const handleSelectPreset = (preset: Exclude<PoolPresetId, 'custom'>) => {
-    setDraft(normalizeDraftConfig(buildPresetConfig(preset, draft)));
+    setDraft(
+      normalizeDraftConfig({
+        ...buildPresetConfig(preset, draft),
+        arenaFormat: 'cash',
+      })
+    );
   };
 
   const handleChangeSeatArchetype = (botIdx: number, arch: BotArchetype) => {
@@ -301,6 +319,7 @@ export function ArenaSetupModal({
                           startingStackBb: 50,
                           botArchetypes: resizeConfigArchetypes(draft.botArchetypes, 3),
                           heroPositionLock: 'ROTATE',
+                          straddleEnabled: false,
                         });
                       } else if (fmt.id === 'sng_6max') {
                         setDraft({
@@ -310,6 +329,7 @@ export function ArenaSetupModal({
                           startingStackBb: 100,
                           botArchetypes: resizeConfigArchetypes(draft.botArchetypes, 6),
                           heroPositionLock: 'ROTATE',
+                          straddleEnabled: false,
                         });
                       } else {
                         setDraft({ ...draft, arenaFormat: 'cash' });
@@ -462,11 +482,12 @@ export function ArenaSetupModal({
                   </label>
                   <select
                     id="arena-hero-pos"
-                    value={draft.heroPositionLock}
+                    disabled={isSngDraft}
+                    value={isSngDraft ? 'ROTATE' : draft.heroPositionLock}
                     onChange={(e) =>
                       setDraft({ ...draft, heroPositionLock: e.target.value as HeroPositionLock })
                     }
-                    className="w-full bg-[#111917] border border-[#22332D] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer"
+                    className="w-full bg-[#111917] border border-[#22332D] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {availableLocks.map((loc) => (
                       <option key={loc} value={loc}>
@@ -573,24 +594,32 @@ export function ArenaSetupModal({
               <button
                 type="button"
                 data-testid="setup-straddle-toggle"
-                aria-pressed={Boolean(draft.straddleEnabled)}
+                disabled={isSngDraft}
+                aria-pressed={!isSngDraft && Boolean(draft.straddleEnabled)}
                 onClick={() =>
                   setDraft({ ...draft, straddleEnabled: !draft.straddleEnabled })
                 }
-                className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors cursor-pointer ${
-                  draft.straddleEnabled
+                className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  !isSngDraft && draft.straddleEnabled
                     ? 'bg-amber-400/12 border-amber-400/50'
                     : 'bg-[#111917] border-[#22332D] hover:border-slate-500'
                 }`}
               >
                 <Zap
                   className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    draft.straddleEnabled ? 'text-amber-300' : 'text-slate-400'
+                    !isSngDraft && draft.straddleEnabled ? 'text-amber-300' : 'text-slate-400'
                   }`}
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="text-xs font-semibold text-white">{t('arena.straddle')}</p>
+                  <p className="text-xs font-semibold text-white">
+                    {t('arena.straddle')}
+                    {isSngDraft && (
+                      <span className="ml-1.5 text-[10px] font-normal text-amber-300/80">
+                        ({t('arena.cashOnlyNote')})
+                      </span>
+                    )}
+                  </p>
                   <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
                     {t('arena.straddleDesc')}
                   </p>
@@ -787,22 +816,30 @@ export function ArenaSetupModal({
             <button
               type="button"
               data-testid="setup-auto-top-up"
-              aria-pressed={draftAutoTopUp}
+              disabled={isSngDraft}
+              aria-pressed={!isSngDraft && draftAutoTopUp}
               onClick={() => setDraftAutoTopUp((v) => !v)}
-              className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors cursor-pointer ${
-                draftAutoTopUp
+              className={`flex items-start gap-2.5 p-3 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                !isSngDraft && draftAutoTopUp
                   ? 'bg-sky-500/10 border-sky-400/50'
                   : 'bg-[#111917] border-[#22332D] hover:border-slate-500'
               }`}
             >
               <RefreshCw
                 className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  draftAutoTopUp ? 'text-sky-300' : 'text-slate-400'
+                  !isSngDraft && draftAutoTopUp ? 'text-sky-300' : 'text-slate-400'
                 }`}
                 aria-hidden="true"
               />
               <div>
-                <p className="text-xs font-semibold text-white">{t('arena.autoTopUp')}</p>
+                <p className="text-xs font-semibold text-white">
+                  {t('arena.autoTopUp')}
+                  {isSngDraft && (
+                    <span className="ml-1.5 text-[10px] font-normal text-amber-300/80">
+                      ({t('arena.cashOnlyNote')})
+                    </span>
+                  )}
+                </p>
                 <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
                   {t('arena.autoTopUpDesc')}
                 </p>

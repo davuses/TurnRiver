@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, CalendarCheck2, CheckCircle2, Play } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarCheck2, CheckCircle2, Play, Trophy } from 'lucide-react';
 import type { DrillAttemptRecord, DrillModule, MasterySummary } from '../poker/types';
 import { FUNDAMENTALS_LESSONS } from '../poker/fundamentalsLessons';
 import {
@@ -19,6 +19,7 @@ interface OverviewViewProps {
   dailyCompleted: DailySlotKind[];
   onNavigate: (view: 'learn' | DrillModule | 'leaks') => void;
   onLaunchRookieTable: () => void;
+  onLaunchSngTable: () => void;
   onLaunchDailySlot: (slot: DailySlotKind) => void;
 }
 
@@ -66,6 +67,7 @@ export function OverviewView({
   dailyCompleted,
   onNavigate,
   onLaunchRookieTable,
+  onLaunchSngTable,
   onLaunchDailySlot,
 }: OverviewViewProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -165,51 +167,84 @@ export function OverviewView({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Flagship 3D Multi-Bot Arena Stage */}
-            <button
-              type="button"
-              onClick={() => onNavigate('table')}
-              className="group lg:col-span-8 text-left rounded-xl p-7 sm:p-9 flex flex-col items-stretch justify-between gap-8 transition-[border-color,background-color] duration-200 ease-out cursor-pointer border felt-surface border-emerald-400/25 hover:border-emerald-400/55"
-            >
+            <div className="lg:col-span-8 text-left rounded-xl p-7 sm:p-9 flex flex-col items-stretch justify-between gap-8 transition-[border-color,background-color] duration-200 ease-out border felt-surface border-emerald-400/25 hover:border-emerald-400/55">
               <div className="space-y-4">
-                <p className="text-[13px] font-medium text-[#E5B95C]">
-                  {t('overview.mod.table.meta')}
-                </p>
-                <h3 className="text-2xl sm:text-[26px] font-semibold text-[#F2F4F1] tracking-[-0.015em]">
-                  {t('overview.mod.table.title')}
-                </h3>
-                <p className="text-[15px] text-[#C2CFC8] leading-relaxed max-w-[60ch]">
-                  {t('overview.mod.table.desc')}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('table')}
+                  className="block w-full text-left space-y-4 cursor-pointer group"
+                >
+                  <p className="text-[13px] font-medium text-[#E5B95C]">
+                    {t('overview.mod.table.meta')}
+                  </p>
+                  <h3 className="text-2xl sm:text-[26px] font-semibold text-[#F2F4F1] group-hover:text-emerald-200 transition-colors tracking-[-0.015em]">
+                    {t('overview.mod.table.title')}
+                  </h3>
+                  <p className="text-[15px] text-[#C2CFC8] leading-relaxed max-w-[60ch]">
+                    {t('overview.mod.table.desc')}
+                  </p>
+                </button>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-emerald-200 border border-emerald-400/25">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('table')}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-emerald-200 border border-emerald-400/25 hover:border-emerald-400/60 transition-colors cursor-pointer"
+                  >
                     {t('table.view3D')}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-[#E5B95C] border border-[#E5B95C]/25">
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="overview-sng-pill"
+                    onClick={onLaunchSngTable}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-semibold bg-amber-400/15 hover:bg-amber-400/25 text-[#E5B95C] border border-[#E5B95C]/45 hover:border-amber-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <Trophy className="w-3 h-3" aria-hidden="true" />
+                    <span>{t('overview.sngTag')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('table')}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-[#D8E2DD] border border-white/15 hover:border-white/35 transition-colors cursor-pointer"
+                  >
                     {t('arena.unitBb')} / {t('arena.unitUsd')}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-[#D8E2DD] border border-white/15">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('table')}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-[#D8E2DD] border border-white/15 hover:border-white/35 transition-colors cursor-pointer"
+                  >
                     {t('arena.tabReplay')} · {t('arena.flashbackBtn')}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-[#D8E2DD] border border-white/15">
-                    {t('arena.bankrollLabel')}
-                  </span>
+                  </button>
                 </div>
               </div>
 
-              <div className="w-full flex items-center justify-between gap-3 pt-4 border-t border-white/10">
+              <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
                 <span className="text-[13px] tabular-nums text-[#99A8A1]">
                   {formatLoggedCount('table')}
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-emerald-300 group-hover:text-emerald-200 transition-colors duration-200 ease-out whitespace-nowrap">
-                  <span>{t('overview.mod.table.cta')}</span>
-                  <ArrowRight
-                    className="w-4 h-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="overview-sng-cta"
+                    onClick={onLaunchSngTable}
+                    className="px-3.5 py-2 text-[13px] font-semibold rounded-lg bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-400/45 inline-flex items-center gap-1.5 transition-colors duration-200 ease-out cursor-pointer whitespace-nowrap"
+                  >
+                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('overview.playSngCta')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="overview-arena-cta"
+                    onClick={() => onNavigate('table')}
+                    className="px-4 py-2 text-[13px] font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04110C] inline-flex items-center gap-1.5 transition-colors duration-200 ease-out cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{t('overview.mod.table.cta')}</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </button>
+            </div>
 
             {/* Leak Tracker & Mastery Companion Card */}
             <button
