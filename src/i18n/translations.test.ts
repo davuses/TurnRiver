@@ -14,6 +14,11 @@ import {
 } from './translations.ts';
 import { buildLocaleSyncUrl, resolveInitialLocale } from './LocaleContext.tsx';
 import {
+  buildRouteUrl,
+  parseRouteFromSearch,
+  shouldHandleClientNavigation,
+} from '../utils/appRouting.ts';
+import {
   formatArenaAction,
   formatArenaAuditNote,
   formatSeatDisplayName,
@@ -709,5 +714,87 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
     assert.ok(zhExactFlop.prompt.includes('990 种未知转牌与河牌组合精确枚举'), zhExactFlop.prompt);
     assert.ok(!zhExactFlop.prompt.includes('未知河牌'), zhExactFlop.prompt);
     assert.ok(zhExactFlop.formulaSteps[1].includes('990 种未知转牌与河牌组合'), zhExactFlop.formulaSteps[1]);
+  });
+
+  it('parses and builds clean URLs for browser history Back/Forward navigation while preserving ?lang', () => {
+    assert.deepEqual(parseRouteFromSearch(''), {
+      view: 'overview',
+      puzzle: undefined,
+      spot: undefined,
+      rookie: false,
+      arenaFormat: undefined,
+    });
+    assert.deepEqual(parseRouteFromSearch('?view=table&format=sng_turbo_3&lang=zh-CN'), {
+      view: 'table',
+      puzzle: undefined,
+      spot: undefined,
+      rookie: false,
+      arenaFormat: 'sng_turbo_3',
+    });
+    assert.deepEqual(parseRouteFromSearch('?view=learn&puzzle=kicker-trap'), {
+      view: 'learn',
+      puzzle: 'kicker-trap',
+      spot: undefined,
+      rookie: false,
+      arenaFormat: undefined,
+    });
+    assert.equal(parseRouteFromSearch('?autostart=1').view, 'preflop');
+    assert.equal(parseRouteFromSearch('?view=studio3d').view, 'table');
+
+    assert.equal(
+      buildRouteUrl('https://davuses.github.io/TurnRiver/', { view: 'preflop' }),
+      '/TurnRiver/?view=preflop'
+    );
+    assert.equal(
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=preflop', {
+        view: 'table',
+        arenaFormat: 'sng_turbo_3',
+      }),
+      '/TurnRiver/?lang=zh-CN&view=table&format=sng_turbo_3'
+    );
+    assert.equal(
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=table&format=sng_turbo_3', {
+        view: 'overview',
+      }),
+      '/TurnRiver/?lang=zh-CN'
+    );
+    assert.equal(
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?view=leaks', { view: 'overview' }),
+      '/TurnRiver/'
+    );
+
+    assert.equal(
+      shouldHandleClientNavigation({
+        defaultPrevented: false,
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+      true
+    );
+    assert.equal(
+      shouldHandleClientNavigation({
+        defaultPrevented: false,
+        button: 1,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      }),
+      false
+    );
+    assert.equal(
+      shouldHandleClientNavigation({
+        defaultPrevented: false,
+        button: 0,
+        metaKey: false,
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+      }),
+      false
+    );
   });
 });

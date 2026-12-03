@@ -1,13 +1,21 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { Globe } from 'lucide-react';
 import type { DrillModule } from './poker/types';
-import type { ArenaFormat } from './poker/tableEngine';
 import { useMasteryStore } from './store/useMasteryStore';
 import { useDailyChallengeStore, type DailySlotKind } from './poker/dailyChallenge';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import type { TranslationKey } from './i18n/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OverviewView } from './views/OverviewView';
+import {
+  buildRouteUrl,
+  parseRouteFromSearch,
+  shouldHandleClientNavigation,
+  type AppRouteState,
+  type AppView,
+} from './utils/appRouting';
+
+export type { AppView };
 
 const FundamentalsView = lazy(() =>
   import('./views/FundamentalsView').then((m) => ({ default: m.FundamentalsView }))
@@ -54,8 +62,6 @@ function ViewLoadingSkeleton() {
   );
 }
 
-export type AppView = 'overview' | 'learn' | DrillModule | 'leaks';
-
 const NAV_LINKS: { id: 'learn' | DrillModule; labelKey: TranslationKey }[] = [
   { id: 'learn', labelKey: 'nav.learn' },
   { id: 'preflop', labelKey: 'nav.preflop' },
@@ -65,75 +71,87 @@ const NAV_LINKS: { id: 'learn' | DrillModule; labelKey: TranslationKey }[] = [
   { id: 'table', labelKey: 'nav.table' },
 ];
 
-function getInitialView(): AppView {
-  if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') return 'preflop';
-    const viewParam = params.get('view');
-    if (viewParam === 'studio3d') return 'table';
-    if (
-      viewParam === 'learn' ||
-      viewParam === 'preflop' ||
-      viewParam === 'postflop' ||
-      viewParam === 'math' ||
-      viewParam === 'reading' ||
-      viewParam === 'table' ||
-      viewParam === 'leaks'
-    ) {
-      return viewParam;
-    }
-  }
-  return 'overview';
-}
-
-function getInitialRouteParams(): {
-  puzzle: string | undefined;
-  spot: string | undefined;
-  rookie: boolean;
-  arenaFormat: ArenaFormat | undefined;
-} {
+function getInitialRoute(): AppRouteState {
   if (typeof window === 'undefined') {
-    return { puzzle: undefined, spot: undefined, rookie: false, arenaFormat: undefined };
+    return { view: 'overview', rookie: false };
   }
-  const params = new URLSearchParams(window.location.search);
-  const fmt = params.get('format');
-  const arenaFormat: ArenaFormat | undefined =
-    fmt === 'sng_turbo_3' || fmt === 'sng_6max' || fmt === 'cash' ? fmt : undefined;
-  return {
-    puzzle: params.get('puzzle') ?? undefined,
-    spot: params.get('spot') ?? undefined,
-    rookie: params.get('start') === 'rookie',
-    arenaFormat,
-  };
+  return parseRouteFromSearch(window.location.search);
 }
 
 function TurnRiverShell() {
-  const [activeView, setActiveView] = useState<AppView>(getInitialView);
-  const [routeParams, setRouteParams] = useState(getInitialRouteParams);
+  const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
   const store = useMasteryStore();
   const daily = useDailyChallengeStore();
   const { locale, toggleLocale, t } = useLocale();
 
+  const activeView = route.view;
+
+  const navigateTo = useCallback(
+    (next: Partial<AppRouteState> & { view: AppView }, options?: { replace?: boolean }) => {
+      const nextRoute: AppRouteState = {
+        view: next.view,
+        puzzle: next.view === 'learn' ? next.puzzle : undefined,
+        spot: next.view === 'postflop' || next.view === 'reading' ? next.spot : undefined,
+        rookie: next.view === 'table' ? Boolean(next.rookie) : false,
+        arenaFormat: next.view === 'table' ? next.arenaFormat : undefined,
+      };
+      setRoute(nextRoute);
+
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        try {
+          const nextUrl = buildRouteUrl(window.location.href, nextRoute);
+          const currentUrl = `${window.location.pathname}${window.location.search}`;
+          if (options?.replace) {
+            window.history.replaceState(nextRoute, '', nextUrl);
+          } else if (nextUrl !== currentUrl) {
+            window.history.pushState(nextRoute, '', nextUrl);
+          }
+        } catch {
+          // Ignore restricted history environments (e.g. sandboxed iframes)
+        }
+      }
+    },
+    []
+  );
+
+  // Sync browser Back / Forward buttons cleanly with React view state
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromSearch(window.location.search));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const hrefForView = (view: AppView): string => {
+    if (typeof window === 'undefined') {
+      return view === 'overview' ? './' : `?view=${view}`;
+    }
+    return buildRouteUrl(window.location.href, { view });
+  };
+
+  const handleLinkClick = (view: AppView) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!shouldHandleClientNavigation(e)) return;
+    e.preventDefault();
+    navigateTo({ view });
+  };
+
   const handleLaunchRookieTable = () => {
-    setRouteParams((prev) => ({ ...prev, rookie: true, arenaFormat: undefined }));
-    setActiveView('table');
+    navigateTo({ view: 'table', rookie: true });
   };
 
   const handleLaunchSngTable = () => {
-    setRouteParams((prev) => ({ ...prev, rookie: false, arenaFormat: 'sng_turbo_3' }));
-    setActiveView('table');
+    navigateTo({ view: 'table', arenaFormat: 'sng_turbo_3' });
   };
 
   const handleLaunchDailySlot = (slot: DailySlotKind) => {
     if (slot === 'preflop') {
-      setActiveView('preflop');
+      navigateTo({ view: 'preflop' });
     } else if (slot === 'postflop') {
-      setRouteParams((prev) => ({ ...prev, spot: daily.plan.postflopSpotId }));
-      setActiveView('postflop');
+      navigateTo({ view: 'postflop', spot: daily.plan.postflopSpotId });
     } else {
-      setRouteParams((prev) => ({ ...prev, puzzle: daily.plan.showdownSlug }));
-      setActiveView('learn');
+      navigateTo({ view: 'learn', puzzle: daily.plan.showdownSlug });
     }
   };
 
@@ -169,9 +187,9 @@ function TurnRiverShell() {
       >
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-8">
           {/* Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => setActiveView('overview')}
+          <a
+            href={hrefForView('overview')}
+            onClick={handleLinkClick('overview')}
             className="inline-flex items-center gap-2 font-display text-[22px] font-bold tracking-[-0.03em] text-[#F2F4F1] hover:text-emerald-300 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
           >
             <svg
@@ -183,7 +201,7 @@ function TurnRiverShell() {
               <path d="M12 2.5C7.6 8 3 11.4 3 15.6c0 2.9 2.2 5 5 5 1.6 0 2.9-.7 3.6-1.8-.2 1.8-.8 3.2-2.2 4.2h5.2c-1.4-1-2-2.4-2.2-4.2.7 1.1 2 1.8 3.6 1.8 2.8 0 5-2.1 5-5 0-4.2-4.6-7.6-9-13.1z" />
             </svg>
             <span>TurnRiver</span>
-          </button>
+          </a>
 
           {/* Primary Navigation */}
           <nav
@@ -193,10 +211,10 @@ function TurnRiverShell() {
             {NAV_LINKS.map((item) => {
               const isActive = activeView === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  onClick={() => setActiveView(item.id)}
+                  href={hrefForView(item.id)}
+                  onClick={handleLinkClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`py-1.5 border-b-2 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
@@ -205,7 +223,7 @@ function TurnRiverShell() {
                   }`}
                 >
                   {t(item.labelKey)}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -223,9 +241,9 @@ function TurnRiverShell() {
               <span>{locale === 'en' ? '中文' : 'EN'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveView('leaks')}
+            <a
+              href={hrefForView('leaks')}
+              onClick={handleLinkClick('leaks')}
               aria-current={activeView === 'leaks' ? 'page' : undefined}
               className={`min-h-[40px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
                 activeView === 'leaks'
@@ -234,7 +252,7 @@ function TurnRiverShell() {
               }`}
             >
               {t('nav.leaks')}
-            </button>
+            </a>
           </div>
         </div>
 
@@ -253,10 +271,10 @@ function TurnRiverShell() {
             {NAV_LINKS.map((item) => {
               const isActive = activeView === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  type="button"
-                  onClick={() => setActiveView(item.id)}
+                  href={hrefForView(item.id)}
+                  onClick={handleLinkClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`min-h-[40px] px-2.5 py-1.5 text-[13px] font-medium rounded-md whitespace-nowrap shrink-0 inline-flex items-center transition-colors duration-150 ease-out cursor-pointer ${
                     isActive
@@ -265,7 +283,7 @@ function TurnRiverShell() {
                   }`}
                 >
                   {t(item.labelKey)}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -288,7 +306,7 @@ function TurnRiverShell() {
             attempts={store.attempts}
             dailyPlan={daily.plan}
             dailyCompleted={daily.completed}
-            onNavigate={(view) => setActiveView(view)}
+            onNavigate={(view) => navigateTo({ view })}
             onLaunchRookieTable={handleLaunchRookieTable}
             onLaunchSngTable={handleLaunchSngTable}
             onLaunchDailySlot={handleLaunchDailySlot}
@@ -304,14 +322,14 @@ function TurnRiverShell() {
             {activeView === 'learn' && (
               <FundamentalsView
                 prefs={store.prefs}
-                initialPuzzleSlug={routeParams.puzzle}
+                initialPuzzleSlug={route.puzzle}
                 onSolvedPuzzle={(slug) => {
                   if (slug === daily.plan.showdownSlug) {
                     daily.markDailyDone('showdown');
                   }
                 }}
                 onLaunchRookieTable={handleLaunchRookieTable}
-                onNavigateDrill={(mod) => setActiveView(mod)}
+                onNavigateDrill={(mod) => navigateTo({ view: mod })}
               />
             )}
 
@@ -327,7 +345,7 @@ function TurnRiverShell() {
             {activeView === 'postflop' && (
               <PostflopTrainerView
                 prefs={store.prefs}
-                initialSpotId={routeParams.spot}
+                initialSpotId={route.spot}
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}
                 onSpotEvaluated={(spotId) => {
@@ -348,7 +366,7 @@ function TurnRiverShell() {
             {activeView === 'reading' && (
               <HandReadingView
                 prefs={store.prefs}
-                initialSpotId={routeParams.spot}
+                initialSpotId={route.spot}
                 onRecordAttempt={store.recordAttempt}
               />
             )}
@@ -356,13 +374,13 @@ function TurnRiverShell() {
             {activeView === 'table' && (
               <PlayTableView
                 prefs={store.prefs}
-                startRookieGuide={routeParams.rookie}
-                startArenaFormat={routeParams.arenaFormat}
+                startRookieGuide={route.rookie}
+                startArenaFormat={route.arenaFormat}
                 onDismissRookieGuide={() =>
-                  setRouteParams((prev) => ({ ...prev, rookie: false }))
+                  setRoute((prev) => ({ ...prev, rookie: false }))
                 }
                 onConsumeStartFormat={() =>
-                  setRouteParams((prev) => ({ ...prev, arenaFormat: undefined }))
+                  setRoute((prev) => ({ ...prev, arenaFormat: undefined }))
                 }
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}
@@ -374,7 +392,7 @@ function TurnRiverShell() {
                 summary={store.summary}
                 attempts={store.attempts}
                 onResetProgress={store.resetProgress}
-                onNavigateDrill={(mod) => setActiveView(mod)}
+                onNavigateDrill={(mod) => navigateTo({ view: mod })}
               />
             )}
           </Suspense>
