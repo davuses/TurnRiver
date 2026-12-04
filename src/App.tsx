@@ -316,7 +316,9 @@ function TurnRiverShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 focus:outline-none"
+          className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 focus:outline-none ${
+            activeView === 'table' ? 'max-w-[1760px]' : 'max-w-[1400px]'
+          }`}
         >
           <Suspense fallback={<ViewLoadingSkeleton />}>
             {activeView === 'learn' && (

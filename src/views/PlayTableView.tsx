@@ -3443,14 +3443,14 @@ export function PlayTableView({
         className={
           theaterMode
             ? 'flex-1 min-h-0 flex overflow-hidden'
-            : 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+            : 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start'
         }
       >
         <div
           className={
             theaterMode
               ? 'flex-1 min-w-0 h-full flex flex-col'
-              : 'xl:col-span-8 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 sm:p-4 space-y-3'
+              : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 sm:p-4 space-y-3'
           }
         >
           {/* Status Strip (standard mode; Theater shows status in its top bar) */}
@@ -3555,7 +3555,7 @@ export function PlayTableView({
             className={
               theaterMode
                 ? 'fixed inset-0 z-50 lg:static lg:inset-auto lg:z-auto lg:w-[370px] shrink-0 border-l border-[#1F2D28] bg-[#0B1210] p-4 overflow-y-auto flex flex-col'
-                : 'xl:col-span-4 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5'
+                : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-4 sm:p-5'
             }
           >
             {theaterMode && (

@@ -263,20 +263,22 @@ export function Studio3DTable({
     ? 'h-full min-h-0'
     : fullViewport
       ? 'h-[calc(100vh-116px)] min-h-[520px]'
-      : 'h-[360px] sm:h-[clamp(320px,46vh,460px)]';
+      : 'h-[430px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
 
   const frameClass = fillParent
-    ? 'relative w-full h-full min-h-0 bg-[#070B0A] select-none overflow-hidden'
-    : `relative w-full ${containerHeightClass} rounded-xl overflow-hidden border border-[#1F2D28] bg-[#070B0A] select-none`;
+    ? 'relative w-full h-full min-h-0 flex flex-col bg-[#070B0A] select-none overflow-hidden'
+    : `relative w-full ${containerHeightClass} flex flex-col rounded-xl overflow-hidden border border-[#1F2D28] bg-[#070B0A] select-none`;
 
   return (
     <div className={frameClass}>
-      {/* Full-bleed Three.js WebGL Canvas Mount */}
-      <div
-        ref={mountRef}
-        data-testid="threejs-poker-canvas"
-        className={`w-full h-full ${effectiveOrbit ? 'cursor-grab active:cursor-grabbing' : ''}`}
-      />
+      {/* Unobstructed Three.js WebGL Stage (bottom controls sit cleanly below, never covering Hero cards or plates) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        {/* Full-bleed Three.js WebGL Canvas Mount */}
+        <div
+          ref={mountRef}
+          data-testid="threejs-poker-canvas"
+          className={`w-full h-full ${effectiveOrbit ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        />
 
       {hasWebglError && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#070B0A] p-6 text-center">
@@ -370,10 +372,11 @@ export function Studio3DTable({
           </button>
         </div>
       </div>
+      </div>
 
-      {/* Viewport-First Collapsible Bottom Dock (single-row scroll strip on <lg or short viewports, NO backdrop-filter) */}
+      {/* Collapsible Bottom Controls Bar (docked cleanly below the 3D canvas so it never overlaps Hero cards or plates) */}
       {dockVisible && (
-        <div className="absolute bottom-2 left-2 right-2 sm:bottom-3 sm:left-3 sm:right-3 bg-[#0A100E]/94 border border-[#21322C] rounded-xl overflow-hidden">
+        <div className="relative shrink-0 border-t border-[#1F2D28] bg-[#0A100E] overflow-hidden">
           <div
             className={`no-scrollbar flex flex-nowrap overflow-x-auto ${
               isShortViewport ? '' : 'lg:flex-wrap lg:overflow-visible'
