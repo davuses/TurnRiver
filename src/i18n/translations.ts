@@ -417,6 +417,11 @@ const en = {
   'arena.runOnce': 'Run Once',
   'arena.runTwice': 'Run It Twice',
   'arena.runItTwicePrompt': 'All-In! Choose how to run the remaining board:',
+  'arena.freeFoldTitle': 'Check is free — fold anyway?',
+  'arena.freeFoldBody':
+    'Nobody has bet yet, so checking costs nothing and lets you stay in the hand for free. You can still fold if you really want to muck your cards.',
+  'arena.freeFoldCheckInstead': 'Check Instead (Free)',
+  'arena.freeFoldConfirm': 'Fold Anyway',
   'arena.board1': 'Board 1',
   'arena.board2': 'Board 2',
   'arena.preCheckFold': 'Check / Fold',
@@ -1043,6 +1048,11 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.runOnce': '发一次',
   'arena.runTwice': '发两次',
   'arena.runItTwicePrompt': '全下摊牌！请选择剩余公共牌发牌方式：',
+  'arena.freeFoldTitle': '当前可免费过牌，确定弃牌吗？',
+  'arena.freeFoldBody':
+    '当前无人下注，过牌无需投入任何筹码即可继续留在牌局。如果你确实想直接弃牌，仍可继续操作。',
+  'arena.freeFoldCheckInstead': '改为免费过牌',
+  'arena.freeFoldConfirm': '仍要弃牌',
   'arena.board1': '第一套牌面',
   'arena.board2': '第二套牌面',
   'arena.preCheckFold': '自动过牌／弃牌',

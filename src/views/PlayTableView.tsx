@@ -487,6 +487,7 @@ export function PlayTableView({
   const [theaterHudOpen, setTheaterHudOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [setupOpen, setSetupOpen] = useState<boolean>(false);
+  const [confirmFreeFoldOpen, setConfirmFreeFoldOpen] = useState<boolean>(false);
   const [rightTab, setRightTab] = useState<'hud' | 'session' | 'feed' | 'replay'>('hud');
   const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [replayHistory, setReplayHistory] = useState<HandReplayRecord[]>(loadReplayHistory);
@@ -1147,6 +1148,7 @@ export function PlayTableView({
   const hotkeyStateRef = useRef({
     replaying: replayRecord !== null,
     setupOpen,
+    confirmFreeFoldOpen,
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
     phase: activeTable.phase,
@@ -1155,10 +1157,13 @@ export function PlayTableView({
     raiseAmount,
     handleHeroAction,
     handleDealNext,
+    openFreeFoldConfirm: () => setConfirmFreeFoldOpen(true),
+    closeFreeFoldConfirm: () => setConfirmFreeFoldOpen(false),
   });
   hotkeyStateRef.current = {
     replaying: replayRecord !== null,
     setupOpen,
+    confirmFreeFoldOpen,
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
     phase: activeTable.phase,
@@ -1167,10 +1172,26 @@ export function PlayTableView({
     raiseAmount,
     handleHeroAction,
     handleDealNext,
+    openFreeFoldConfirm: () => setConfirmFreeFoldOpen(true),
+    closeFreeFoldConfirm: () => setConfirmFreeFoldOpen(false),
   };
 
   useEffect(() => {
+    if (!isHeroTurn || legal.canFold) {
+      setConfirmFreeFoldOpen(false);
+    }
+  }, [isHeroTurn, legal.canFold]);
+
+  useEffect(() => {
     const onActionHotkey = (e: KeyboardEvent) => {
+      const st = hotkeyStateRef.current;
+      if (st.confirmFreeFoldOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          st.closeFreeFoldConfirm();
+        }
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
@@ -1184,7 +1205,6 @@ export function PlayTableView({
         return;
       }
 
-      const st = hotkeyStateRef.current;
       if (st.setupOpen || st.replaying || st.popoverOpen || st.awaitingRit) return;
 
       const key = e.key.toLowerCase();
@@ -1196,9 +1216,13 @@ export function PlayTableView({
 
       if (!st.isHeroTurn) return;
 
-      if (key === 'f' && st.legal.canFold) {
+      if (key === 'f') {
         e.preventDefault();
-        st.handleHeroAction('fold');
+        if (st.legal.canFold) {
+          st.handleHeroAction('fold');
+        } else {
+          st.openFreeFoldConfirm();
+        }
       } else if (key === 'c' || e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         st.handleHeroAction(st.legal.canCheck ? 'check' : 'call');
@@ -2191,18 +2215,34 @@ export function PlayTableView({
         <div
           className={`flex flex-wrap items-center gap-2 sm:gap-2.5 ${theaterMode ? 'flex-1 min-w-0 sm:min-w-[300px]' : ''}`}
         >
-          {legal.canFold && (
-            <button
-              type="button"
-              onClick={() => handleHeroAction('fold')}
-              className="flex-1 min-w-[96px] min-h-[42px] px-4 py-2 rounded-lg bg-[#16211D] hover:bg-[#20302A] border border-[#2B3E37] text-sm font-semibold text-slate-200 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          <button
+            type="button"
+            data-testid="hero-fold-btn"
+            onClick={() => {
+              if (legal.canFold) {
+                handleHeroAction('fold');
+              } else {
+                setConfirmFreeFoldOpen(true);
+              }
+            }}
+            title={!legal.canFold ? t('arena.freeFoldTitle') : undefined}
+            className={`flex-1 min-w-[96px] min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+              legal.canFold
+                ? 'bg-[#16211D] hover:bg-[#20302A] border-[#2B3E37] text-slate-200'
+                : 'bg-[#101715]/70 hover:bg-[#18221F] border-[#1F2C27] text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            <span>{t('common.fold')}</span>
+            <kbd
+              className={`hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border ${
+                legal.canFold
+                  ? 'bg-black/35 text-slate-400 border-white/10'
+                  : 'bg-black/25 text-slate-500 border-white/5'
+              }`}
             >
-              <span>{t('common.fold')}</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-black/35 text-slate-400 border border-white/10">
-                F
-              </kbd>
-            </button>
-          )}
+              F
+            </kbd>
+          </button>
           {legal.canCheck ? (
             <button
               type="button"
@@ -3538,6 +3578,73 @@ export function PlayTableView({
           </aside>
         )}
       </div>
+
+      {/* Free-Check Fold Double-Check Confirmation Modal */}
+      {confirmFreeFoldOpen && isHeroTurn && !legal.canFold && (
+        <div
+          data-testid="free-fold-confirm-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="free-fold-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+          onClick={() => setConfirmFreeFoldOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl bg-[#0D1512] border border-amber-400/35 shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
+                <h3 id="free-fold-confirm-title" className="text-base font-semibold text-white">
+                  {t('arena.freeFoldTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmFreeFoldOpen(false)}
+                aria-label={t('common.close')}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-300 leading-relaxed">{t('arena.freeFoldBody')}</p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="free-fold-cancel-btn"
+                onClick={() => setConfirmFreeFoldOpen(false)}
+                className="px-3.5 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1E2D28] border border-[#283B34] text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                data-testid="free-fold-confirm-btn"
+                onClick={() => {
+                  setConfirmFreeFoldOpen(false);
+                  handleHeroAction('fold');
+                }}
+                className="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-xs font-semibold text-rose-200 cursor-pointer"
+              >
+                {t('arena.freeFoldConfirm')}
+              </button>
+              <button
+                type="button"
+                data-testid="free-fold-check-btn"
+                onClick={() => {
+                  setConfirmFreeFoldOpen(false);
+                  handleHeroAction('check');
+                }}
+                className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 cursor-pointer"
+              >
+                {t('arena.freeFoldCheckInstead')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Arena Configuration Modal */}
       <ArenaSetupModal
