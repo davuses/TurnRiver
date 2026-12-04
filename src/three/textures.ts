@@ -1426,13 +1426,15 @@ export function createSeatPlaqueTexture(
   revealedCards?: [Card, Card],
   fourColor = true
 ): THREE.CanvasTexture {
+  const scale = 1.5;
   const w = 512;
-  const h = 220;
-  const [canvas, ctx] = makeCanvas(w, h);
+  const h = 224;
+  const [canvas, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
+  ctx.scale(scale, scale);
 
   // Luxury dark espresso-obsidian casino nameplate
   ctx.fillStyle = folded
-    ? '#0a0c10'
+    ? '#0d1118'
     : isWinner
       ? '#241a09'
       : isHero
@@ -1447,35 +1449,48 @@ export function createSeatPlaqueTexture(
       ? '#34d399'
       : isHero
         ? '#d4aa4f'
-        : '#5a4b32';
+        : folded
+          ? '#475569'
+          : '#78623d';
   ctx.lineWidth = isActive || isWinner ? 12 : 7;
   ctx.strokeRect(6, 6, w - 12, h - 12);
 
   ctx.strokeStyle = 'rgba(212, 175, 95, 0.28)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(16, 16, w - 32, h - 32);
+  ctx.strokeRect(15, 15, w - 30, h - 30);
 
   // High-contrast position pill (top-left)
   const posPillBg = folded
-    ? 'rgba(100, 116, 139, 0.16)'
+    ? 'rgba(148, 163, 184, 0.18)'
     : isWinner
-      ? 'rgba(251, 191, 36, 0.22)'
-      : 'rgba(52, 211, 153, 0.2)';
+      ? 'rgba(251, 191, 36, 0.24)'
+      : 'rgba(52, 211, 153, 0.22)';
   ctx.fillStyle = posPillBg;
-  ctx.fillRect(26, 24, 128, 60);
-  ctx.fillStyle = folded ? '#64748b' : isWinner ? '#fbbf24' : '#34d399';
-  ctx.font = 'bold 46px "JetBrains Mono", monospace';
+  ctx.beginPath();
+  ctx.roundRect(22, 20, 132, 68, 10);
+  ctx.fill();
+  ctx.strokeStyle = folded
+    ? 'rgba(148, 163, 184, 0.32)'
+    : isWinner
+      ? 'rgba(251, 191, 36, 0.45)'
+      : 'rgba(52, 211, 153, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = folded ? '#cbd5e1' : isWinner ? '#fbbf24' : '#34d399';
+  ctx.font = '800 50px "JetBrains Mono", monospace';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillText(position, 90, 55);
+  ctx.fillText(position, 88, 56);
 
   // Crisp mini-card badges in the open top-center slot when an opponent reveals their showdown hand
-  if (!isHero && !folded && revealedCards) {
+  const hasRevealedCards = !isHero && !folded && Boolean(revealedCards);
+  if (hasRevealedCards && revealedCards) {
     revealedCards.forEach((rc, idx) => {
-      const bx = 166 + idx * 68;
-      const by = 22;
-      const bw = 60;
-      const bh = 78;
+      const bx = 162 + idx * 62;
+      const by = 20;
+      const bw = 56;
+      const bh = 76;
       ctx.save();
       ctx.fillStyle = '#f6f2e9';
       ctx.beginPath();
@@ -1491,38 +1506,52 @@ export function createSeatPlaqueTexture(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.save();
-      ctx.translate(bx + bw / 2, by + 24);
+      ctx.translate(bx + bw / 2, by + 23);
       if (rc.rank === 'T') ctx.scale(0.72, 1);
       ctx.font = '800 32px "JetBrains Mono", monospace';
       ctx.fillText(rTxt, 0, 0);
       ctx.restore();
 
-      drawVectorSuitPip(ctx, rc.suit, bx + bw / 2, by + 56, 13, cHex);
+      drawVectorSuitPip(ctx, rc.suit, bx + bw / 2, by + 55, 13, cHex);
       ctx.restore();
     });
   }
 
-  // Player label (top-right)
-  ctx.fillStyle = folded ? '#64748b' : '#f8f5ee';
-  ctx.font = '700 34px Inter, system-ui, sans-serif';
+  const maxRightTextW = hasRevealedCards ? w - 22 - 288 : w - 22 - 166;
+
+  // Player label (top-right, dynamically sized to fill available width cleanly)
+  const displayName = label.slice(0, 14);
+  ctx.fillStyle = folded ? '#cbd5e1' : '#ffffff';
+  let nameFontSize = 44;
+  ctx.font = `700 ${nameFontSize}px Inter, system-ui, sans-serif`;
+  while (nameFontSize > 28 && ctx.measureText(displayName).width > maxRightTextW) {
+    nameFontSize -= 2;
+    ctx.font = `700 ${nameFontSize}px Inter, system-ui, sans-serif`;
+  }
   ctx.textBaseline = 'top';
   ctx.textAlign = 'right';
-  ctx.fillText(label.slice(0, 12), w - 28, 26);
+  ctx.fillText(displayName, w - 22, 18, maxRightTextW);
 
-  // Middle style/HUD metadata (right-aligned under name)
+  // Middle style/HUD metadata (right-aligned under name, high contrast even when folded)
   if (styleTag) {
+    const displayTag = styleTag.slice(0, 18);
     ctx.textAlign = 'right';
-    ctx.fillStyle = folded ? '#475569' : '#d6c49e';
-    ctx.font = '600 25px "JetBrains Mono", monospace';
-    ctx.fillText(styleTag.slice(0, 16), w - 28, 72);
+    ctx.fillStyle = folded ? '#94a3b8' : '#f5dfa8';
+    let tagFontSize = 32;
+    ctx.font = `700 ${tagFontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+    while (tagFontSize > 20 && ctx.measureText(displayTag).width > maxRightTextW) {
+      tagFontSize -= 2;
+      ctx.font = `700 ${tagFontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+    }
+    ctx.fillText(displayTag, w - 22, 68, maxRightTextW);
   }
 
   // Subtle horizontal divider separating identity from live stack/action
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(26, 118);
-  ctx.lineTo(w - 26, 118);
+  ctx.moveTo(22, 114);
+  ctx.lineTo(w - 22, 114);
   ctx.stroke();
 
   // Measure bottom-right live action tag or winner badge first so stack text never collides with it
@@ -1541,35 +1570,35 @@ export function createSeatPlaqueTexture(
     fontSize: number;
   } | null = null;
   if (badgeText) {
-    const maxTextW = 224;
-    let fontSize = badgeText.length > 12 ? 24 : 28;
-    ctx.font = `bold ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
-    while (fontSize > 20 && ctx.measureText(badgeText).width > maxTextW) {
+    const maxTextW = 236;
+    let fontSize = badgeText.length > 12 ? 30 : 36;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+    while (fontSize > 22 && ctx.measureText(badgeText).width > maxTextW) {
       fontSize -= 2;
-      ctx.font = `bold ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+      ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
     }
     const textW = Math.min(maxTextW, ctx.measureText(badgeText).width);
-    const padX = 14;
+    const padX = 16;
     const pillW = textW + padX * 2;
-    const pillH = 48;
-    const pillX = w - 26 - pillW;
-    const pillY = 140;
+    const pillH = 60;
+    const pillX = w - 22 - pillW;
+    const pillY = 136;
     badgeLayout = { pillX, pillY, pillW, pillH, padX, maxTextW, fontSize };
   }
 
   // Bottom-left stack display (dynamic font-size fit & width clamp so dollar amounts never hit action pill)
   const stackLabel = stackText ?? `${stackBb.toFixed(1)} bb`;
-  const maxStackW = badgeLayout ? Math.max(180, badgeLayout.pillX - 28 - 14) : w - 56;
+  const maxStackW = badgeLayout ? Math.max(176, badgeLayout.pillX - 24 - 14) : w - 48;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = folded ? '#64748b' : '#ffffff';
-  let stackFontSize = 44;
-  ctx.font = `bold ${stackFontSize}px "JetBrains Mono", monospace`;
-  while (stackFontSize > 24 && ctx.measureText(stackLabel).width > maxStackW) {
+  ctx.fillStyle = folded ? '#cbd5e1' : '#ffffff';
+  let stackFontSize = 54;
+  ctx.font = `800 ${stackFontSize}px "JetBrains Mono", monospace`;
+  while (stackFontSize > 26 && ctx.measureText(stackLabel).width > maxStackW) {
     stackFontSize -= 2;
-    ctx.font = `bold ${stackFontSize}px "JetBrains Mono", monospace`;
+    ctx.font = `800 ${stackFontSize}px "JetBrains Mono", monospace`;
   }
-  ctx.fillText(stackLabel, 28, 164, maxStackW);
+  ctx.fillText(stackLabel, 24, 168, maxStackW);
 
   // Bottom-right live action tag or winner badge
   if (badgeText && badgeLayout) {
@@ -1589,35 +1618,51 @@ export function createSeatPlaqueTexture(
           badgeText.includes('加注') ||
           badgeText.includes('下注')));
     const { pillX, pillY, pillW, pillH, padX, maxTextW, fontSize } = badgeLayout;
-    ctx.font = `bold ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
 
     ctx.fillStyle = isWinner
-      ? 'rgba(245, 158, 11, 0.24)'
+      ? 'rgba(245, 158, 11, 0.28)'
       : folded
-        ? 'rgba(100, 116, 139, 0.16)'
+        ? 'rgba(148, 163, 184, 0.22)'
         : isAllInBadge
-          ? 'rgba(244, 63, 94, 0.24)'
+          ? 'rgba(244, 63, 94, 0.28)'
           : isCheck
-            ? 'rgba(245, 158, 11, 0.22)'
+            ? 'rgba(245, 158, 11, 0.26)'
             : isAgg
-              ? 'rgba(52, 211, 153, 0.2)'
-              : 'rgba(56, 189, 248, 0.18)';
-    ctx.fillRect(pillX, pillY, pillW, pillH);
+              ? 'rgba(52, 211, 153, 0.24)'
+              : 'rgba(56, 189, 248, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 10);
+    ctx.fill();
+
+    ctx.strokeStyle = isWinner
+      ? 'rgba(251, 191, 36, 0.55)'
+      : folded
+        ? 'rgba(148, 163, 184, 0.35)'
+        : isAllInBadge
+          ? 'rgba(251, 113, 133, 0.55)'
+          : isCheck
+            ? 'rgba(245, 158, 11, 0.5)'
+            : isAgg
+              ? 'rgba(52, 211, 153, 0.5)'
+              : 'rgba(56, 189, 248, 0.48)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isWinner
       ? '#fbbf24'
       : folded
-        ? '#94a3b8'
+        ? '#e2e8f0'
         : isAllInBadge
           ? '#fb7185'
           : isCheck
-            ? '#f59e0b'
+            ? '#fbbf24'
             : isAgg
               ? '#34d399'
               : '#38bdf8';
-    ctx.fillText(badgeText, w - 26 - padX, 165, maxTextW);
+    ctx.fillText(badgeText, w - 22 - padX, 167, maxTextW);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

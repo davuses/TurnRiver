@@ -1332,6 +1332,10 @@ export class PokerScene3D {
       if (seat.isHero) {
         plaque.position.set(1.12, FELT_Y + 0.212, 1.9);
         plaque.rotation.set(0, -0.2, 0);
+      } else {
+        // Compensate for 3D perspective distance so far-side opponent plates stay crisp and easy to read from Hero POV
+        const oppScale = anchor.z < 0 ? 1.28 : 1.1;
+        plaque.scale.setScalar(oppScale);
       }
       const plateObj = plaque.getObjectByName('SeatPlaquePlate');
       if (plateObj && (plateObj as THREE.Mesh).isMesh) {

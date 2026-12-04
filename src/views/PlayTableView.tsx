@@ -1315,6 +1315,9 @@ export function PlayTableView({
     }));
   }, [replayFrame, activeTable.seats]);
   const viewBoard = replayFrame ? replayFrame.board : activeTable.board;
+  const tableBoard = replayFrame
+    ? replayFrame.board
+    : (activeTable.rabbitHuntBoard ?? activeTable.board);
   const viewPotBb = replayFrame ? replayFrame.potBb : activeTable.potBb;
   const viewPhase: TablePhase = replayFrame ? replayFrame.phase : activeTable.phase;
   const viewButtonSeat = replayFrame ? replayFrame.buttonSeatIndex : activeTable.buttonSeatIndex;
@@ -2123,20 +2126,20 @@ export function PlayTableView({
         {activeTable.rabbitHuntBoard && activeTable.rabbitHuntBoard.length > 0 && (
           <div
             data-testid="rabbit-hunt-board"
-            className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-amber-400/20"
+            className="flex flex-wrap items-center gap-3 pt-3 border-t border-amber-400/25"
           >
-            <span className="text-[11px] font-mono font-semibold text-amber-300 inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="text-xs font-mono font-semibold text-amber-300 inline-flex items-center gap-1.5 shrink-0">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
               <span>{t('arena.rabbitBoard')}</span>
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-2">
               {activeTable.rabbitHuntBoard.map((c, idx) => (
                 <PlayingCard
                   key={`rabbit-${idx}`}
                   card={c}
                   fourColor={prefs.fourColorDeck}
-                  size="xs"
-                  highlighted={idx >= activeTable.board.length}
+                  size="md"
+                  highlightState={idx >= activeTable.board.length ? 'decider' : 'none'}
                 />
               ))}
             </div>
@@ -3460,7 +3463,7 @@ export function PlayTableView({
           <div className={theaterMode ? 'flex-1 min-h-0' : ''}>
             {viewMode === '3d' || theaterMode ? (
               <Studio3DTable
-                board={viewBoard}
+                board={tableBoard}
                 potBb={viewPotBb}
                 potText={formatChips(viewPotBb, chipDisplay)}
                 streetLabel={translateStreetLabel(locale, viewPhase)}
@@ -3482,7 +3485,7 @@ export function PlayTableView({
             ) : (
               <PokerTableOval
                 seats={displaySeats}
-                board={viewBoard}
+                board={tableBoard}
                 potBb={viewPotBb}
                 streetLabel={translateStreetLabel(locale, viewPhase)}
                 sprLabel={liveSprLabel}
