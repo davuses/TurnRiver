@@ -1629,10 +1629,29 @@ export function PlayTableView({
 
   const presetLabel = t(`arena.preset.${activeTable.config.poolPreset}` as TranslationKey);
 
+  const isSng = isSngFormat(activeTable.config.arenaFormat);
   const canManualTopUp =
-    !isSngFormat(activeTable.config.arenaFormat) &&
+    !isSng &&
     (activeTable.phase === 'IDLE' || activeTable.phase === 'SHOWDOWN') &&
     heroSeat.stackBb < activeTable.config.startingStackBb;
+  const topUpDisabledReason = canManualTopUp
+    ? undefined
+    : isSng
+      ? locale === 'zh-CN'
+        ? '坐满即玩锦标赛不可补码'
+        : 'Rebuys are disabled in Sit & Go tournaments'
+      : heroSeat.stackBb >= activeTable.config.startingStackBb
+        ? locale === 'zh-CN'
+          ? '当前筹码已达到或超过买入额'
+          : 'Your stack is already at or above the buy-in'
+        : locale === 'zh-CN'
+          ? '仅可在两手牌间隙补码'
+          : 'Top Up is available between hands';
+  const isHeroCallOnly =
+    isHeroTurn &&
+    (activeTable.callOnlySeatIndices ?? []).includes(0) &&
+    !legal.canBetOrRaise &&
+    heroSeat.stackBb > legal.callAmountBb;
 
   const configBadgeText = (() => {
     const sizeText =
@@ -2081,33 +2100,33 @@ export function PlayTableView({
                 data-testid="arena-showdown-best5"
                 className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-emerald-500/20"
               >
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <span className="text-[11px] text-emerald-300 font-medium block">
                     {t('common.hero')} · {cmp.heroEval.label}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {cmp.heroEval.bestFive.map((c, idx) => (
                       <PlayingCard
                         key={idx}
                         card={c}
                         fourColor={prefs.fourColorDeck}
-                        size="xs"
+                        size="sm"
                         highlightState={decSet.has(cardKey(c)) ? 'decider' : 'used'}
                       />
                     ))}
                   </div>
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <span className="text-[11px] text-sky-300 font-medium block">
                     {rival.name} · {cmp.villainEval.label}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {cmp.villainEval.bestFive.map((c, idx) => (
                       <PlayingCard
                         key={idx}
                         card={c}
                         fourColor={prefs.fourColorDeck}
-                        size="xs"
+                        size="sm"
                         highlightState={decSet.has(cardKey(c)) ? 'decider' : 'used'}
                       />
                     ))}
@@ -2126,18 +2145,18 @@ export function PlayTableView({
             {activeTable.runItTwiceBoards.map((boardCards, boardIdx) => (
               <div
                 key={boardIdx}
-                className="flex items-center justify-between gap-2 bg-[#09120F] border border-[#1E312B] rounded-lg px-3 py-2"
+                className="flex flex-wrap items-center gap-2.5 bg-[#09120F] border border-[#1E312B] rounded-lg px-3 py-2"
               >
-                <span className="text-[11px] font-mono font-semibold text-emerald-300 whitespace-nowrap">
+                <span className="text-xs font-mono font-semibold text-emerald-300 whitespace-nowrap shrink-0">
                   {boardIdx === 0 ? t('arena.board1') : t('arena.board2')}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {boardCards.map((c, idx) => (
                     <PlayingCard
                       key={`${boardIdx}-${idx}`}
                       card={c}
                       fourColor={prefs.fourColorDeck}
-                      size="xs"
+                      size="sm"
                     />
                   ))}
                 </div>
@@ -2174,8 +2193,8 @@ export function PlayTableView({
   ) : isHeroTurn ? (
     <div className={theaterMode ? 'space-y-2' : 'space-y-3'}>
       {liveCoachAlertNode}
-      {/* Live Pot-Odds, Postflop SPR & RNG Randomizer strip */}
-      {(livePotOdds || (activeTable.phase !== 'PREFLOP' && liveSprLabel) || rngEnabled) && (
+      {/* Live Pot-Odds, Postflop SPR, Short All-In Call-Only Notice & RNG Randomizer strip */}
+      {(livePotOdds || (activeTable.phase !== 'PREFLOP' && liveSprLabel) || isHeroCallOnly || rngEnabled) && (
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
           {livePotOdds && (
             <span
@@ -2192,6 +2211,16 @@ export function PlayTableView({
               className="px-2 py-0.5 rounded-md bg-[#121D19] border border-[#253832] text-slate-300"
             >
               {liveSprLabel}
+            </span>
+          )}
+          {isHeroCallOnly && (
+            <span
+              data-testid="hero-call-only-pill"
+              className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 font-sans"
+            >
+              {locale === 'zh-CN'
+                ? '短筹全下未重开加注（仅可跟注或弃牌）'
+                : 'Short all-in — raising not reopened (Call or Fold only)'}
             </span>
           )}
           {rngEnabled && (
@@ -2671,6 +2700,11 @@ export function PlayTableView({
                       const styleLabel = activeTable.config.blindReadMode
                         ? t('arena.hiddenTag')
                         : translateArchetype(locale, bot.archetype);
+                      const compactStyleLabel = activeTable.config.blindReadMode
+                        ? t('arena.hiddenTag')
+                        : locale === 'zh-CN'
+                          ? (ARCHETYPE_SHORT_ZH[bot.archetype] ?? styleLabel)
+                          : (ARCHETYPE_SHORT[bot.archetype] ?? styleLabel);
                       return (
                         <tr
                           key={bot.seatIndex}
@@ -2702,9 +2736,9 @@ export function PlayTableView({
                             title={styleLabel}
                           >
                             {activeTable.config.blindReadMode ? (
-                              <span className="text-amber-300">{styleLabel}</span>
+                              <span className="text-amber-300">{compactStyleLabel}</span>
                             ) : (
-                              styleLabel
+                              compactStyleLabel
                             )}
                           </td>
                           <td className="py-2 px-1 text-right text-slate-400">
@@ -3119,7 +3153,8 @@ export function PlayTableView({
                 data-testid="theater-top-up"
                 onClick={handleRebuy}
                 disabled={!canManualTopUp}
-                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                title={topUpDisabledReason}
+                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden md:inline">
@@ -3400,7 +3435,8 @@ export function PlayTableView({
               type="button"
               onClick={handleRebuy}
               disabled={!canManualTopUp}
-              className="px-2.5 py-2 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title={topUpDisabledReason}
+              className="px-2.5 py-2 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>

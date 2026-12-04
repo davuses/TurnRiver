@@ -40,11 +40,11 @@ interface PokerTableOvalProps {
 // 0 = Hero (bottom center), 1 = bottom-left, 2 = top-left, 3 = top-center, 4 = top-right, 5 = bottom-right
 const SEAT_COORDS: string[] = [
   'bottom-2 left-1/2 -translate-x-1/2',
-  'bottom-[24%] left-3 sm:left-5',
-  'top-[16%] left-3 sm:left-5',
-  '-top-4 left-1/2 -translate-x-1/2',
-  'top-[16%] right-3 sm:right-5',
-  'bottom-[24%] right-3 sm:right-5',
+  'bottom-[8%] left-2 sm:left-4',
+  'top-[6%] left-2 sm:left-4',
+  '-top-5 left-1/2 -translate-x-1/2',
+  'top-[6%] right-2 sm:right-4',
+  'bottom-[8%] right-2 sm:right-4',
 ];
 
 export function PokerTableOval({
@@ -156,13 +156,13 @@ export function PokerTableOval({
                     <PlayingCard
                       card={seat.cards[0]}
                       fourColor={fourColor}
-                      size="xs"
+                      size="sm"
                       highlighted={seat.isWinner}
                     />
                     <PlayingCard
                       card={seat.cards[1]}
                       fourColor={fourColor}
-                      size="xs"
+                      size="sm"
                       highlighted={seat.isWinner}
                     />
                   </div>
@@ -175,19 +175,19 @@ export function PokerTableOval({
       <div
         className={`relative w-full ${
           mobileTight
-            ? 'min-h-[222px] sm:min-h-[372px] px-0.5 pt-1 pb-4 sm:px-5 sm:py-5'
+            ? 'min-h-[222px] sm:min-h-[420px] px-0.5 pt-1 pb-4 sm:px-5 sm:py-6'
             : compact
-              ? 'min-h-[290px] sm:min-h-[420px] px-1 py-3 sm:px-6 sm:py-6'
-              : 'min-h-[310px] sm:min-h-[480px] px-1 py-3 sm:px-6 sm:py-6'
+              ? 'min-h-[290px] sm:min-h-[480px] px-1 py-3 sm:px-6 sm:py-7'
+              : 'min-h-[310px] sm:min-h-[540px] px-1 py-3 sm:px-6 sm:py-8'
         } flex items-center justify-center`}
       >
         {/* Outer matte graphite rail */}
         <div
-          className={`felt-rail relative w-full max-w-[780px] sm:aspect-[16/10] ${
+          className={`felt-rail relative w-full max-w-[860px] sm:aspect-[16/10] ${
             mobileTight
-              ? 'min-h-[208px] sm:min-h-[310px] rounded-[46px]'
-              : 'min-h-[260px] sm:min-h-[340px] rounded-[72px]'
-          } sm:rounded-[160px] p-2 sm:p-4 flex items-center justify-center border border-[#273932]`}
+              ? 'min-h-[208px] sm:min-h-[340px] rounded-[46px]'
+              : 'min-h-[260px] sm:min-h-[390px] rounded-[72px]'
+          } sm:rounded-[170px] p-2 sm:p-4 flex items-center justify-center border border-[#273932]`}
         >
           {/* Inner high-stakes dark emerald felt */}
           <div
@@ -270,14 +270,14 @@ export function PokerTableOval({
                       card={seat.cards[0]}
                       faceDown={!seat.revealCards}
                       fourColor={fourColor}
-                      size="xs"
+                      size="sm"
                       highlighted={isWin}
                     />
                     <PlayingCard
                       card={seat.cards[1]}
                       faceDown={!seat.revealCards}
                       fourColor={fourColor}
-                      size="xs"
+                      size="sm"
                       highlighted={isWin}
                     />
                   </div>

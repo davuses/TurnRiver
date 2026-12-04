@@ -263,7 +263,7 @@ export function Studio3DTable({
     ? 'h-full min-h-0'
     : fullViewport
       ? 'h-[calc(100vh-116px)] min-h-[520px]'
-      : 'h-[430px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
+      : 'h-[320px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
 
   const frameClass = fillParent
     ? 'relative w-full h-full min-h-0 flex flex-col bg-[#070B0A] select-none overflow-hidden'

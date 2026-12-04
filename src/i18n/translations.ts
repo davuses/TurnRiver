@@ -994,7 +994,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.hiddenTag': '???',
   'arena.tabHud': '数据',
   'arena.tabFeed': '记录',
-  'arena.tabReplay': '牌局回放',
+  'arena.tabReplay': '回放',
   'arena.replayTitle': '最近牌局',
   'arena.replayEmpty': '打到摊牌的牌局会自动保存在这里，仅保留最近 15 手。',
   'arena.replayWon': '盈利',

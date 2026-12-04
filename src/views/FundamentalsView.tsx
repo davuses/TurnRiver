@@ -265,17 +265,17 @@ export function FundamentalsView({
                             <span className="text-[11px] text-emerald-300 font-medium mr-1">
                               {t('common.hero')}
                             </span>
-                            <PlayingCard card={q.heroCards[0]} fourColor={prefs.fourColorDeck} size="xs" />
-                            <PlayingCard card={q.heroCards[1]} fourColor={prefs.fourColorDeck} size="xs" />
+                            <PlayingCard card={q.heroCards[0]} fourColor={prefs.fourColorDeck} size="sm" />
+                            <PlayingCard card={q.heroCards[1]} fourColor={prefs.fourColorDeck} size="sm" />
                           </div>
                         )}
                         {q.board && (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] text-[#E5B95C] font-medium mr-1">
                               {locale === 'zh-CN' ? '公共牌' : 'Board'}
                             </span>
                             {q.board.map((c, idx) => (
-                              <PlayingCard key={idx} card={c} fourColor={prefs.fourColorDeck} size="xs" />
+                              <PlayingCard key={idx} card={c} fourColor={prefs.fourColorDeck} size="sm" />
                             ))}
                           </div>
                         )}
@@ -284,8 +284,8 @@ export function FundamentalsView({
                             <span className="text-[11px] text-sky-300 font-medium mr-1">
                               {t('common.villain')}
                             </span>
-                            <PlayingCard card={q.villainCards[0]} fourColor={prefs.fourColorDeck} size="xs" />
-                            <PlayingCard card={q.villainCards[1]} fourColor={prefs.fourColorDeck} size="xs" />
+                            <PlayingCard card={q.villainCards[0]} fourColor={prefs.fourColorDeck} size="sm" />
+                            <PlayingCard card={q.villainCards[1]} fourColor={prefs.fourColorDeck} size="sm" />
                           </div>
                         )}
                       </div>

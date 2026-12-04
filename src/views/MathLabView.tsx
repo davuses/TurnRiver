@@ -547,12 +547,12 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
                       <PlayingCard
                         card={sensitivityPreview.villainHand[0]}
                         fourColor={prefs.fourColorDeck}
-                        size="xs"
+                        size="sm"
                       />
                       <PlayingCard
                         card={sensitivityPreview.villainHand[1]}
                         fourColor={prefs.fourColorDeck}
-                        size="xs"
+                        size="sm"
                       />
                     </div>
                     <div className="text-right font-mono tabular-nums text-xs">
