@@ -125,6 +125,7 @@ export function PreflopLabView({
         module: 'preflop',
         position: spot.template.heroPos,
         street: 'preflop',
+        spotId: spot.template.id,
         spotLabel: `${spot.template.title} (${spot.handKey})`,
         chosenAction: result.chosenAction,
         bestAction: result.bestAction,

@@ -54,7 +54,11 @@ function formatStakesHeader(display?: ChipDisplayConfig): string {
   return '(0.5bb/1bb)';
 }
 
-function formatActionLine(item: TableActionLogItem, display?: ChipDisplayConfig): string {
+function formatActionLine(
+  item: TableActionLogItem,
+  display?: ChipDisplayConfig,
+  streetHasBet = true
+): string {
   const spec = item.actionSpec;
   const amt =
     spec?.amountBb !== undefined
@@ -90,9 +94,12 @@ function formatActionLine(item: TableActionLogItem, display?: ChipDisplayConfig)
     case 'raise':
     case 'three_bet':
     case 'four_bet':
+    case 'n_bet':
       return `${item.seatName}: raises to ${amt}`;
     case 'all_in':
-      return `${item.seatName}: raises to ${amt} and is all-in`;
+      return streetHasBet
+        ? `${item.seatName}: raises to ${amt} and is all-in`
+        : `${item.seatName}: bets ${amt} and is all-in`;
     case 'show_hand':
       return `${item.seatName}: shows hand`;
   }
@@ -110,7 +117,7 @@ function isPostingAction(item: TableActionLogItem): boolean {
 }
 
 /**
- * Formats a single Arena replay hand record into clean PokerStars-compatible text,
+ * Formats a single Arena replay hand record into clean plain-text hand history,
  * honoring either BB or USD chip display formatting.
  */
 export function exportHandToPokerStarsText(
@@ -124,7 +131,7 @@ export function exportHandToPokerStarsText(
   const lastFrame = record.frames[record.frames.length - 1];
   const buttonSeatNum = (firstFrame?.buttonSeatIndex ?? 0) + 1;
 
-  lines.push(`PokerStars Hand #${record.handNumber}: Hold'em No Limit ${stakesText}`);
+  lines.push(`TurnRiver Hand #${record.handNumber}: Hold'em No Limit ${stakesText}`);
   lines.push(
     `Table 'TurnRiver Arena' ${record.tableSize}-max Seat #${buttonSeatNum} is the button`
   );
@@ -166,29 +173,34 @@ export function exportHandToPokerStarsText(
 
   const streetActions = (street: Street) => allLogs.filter((item) => item.street === street);
 
+  const appendPostflopStreet = (street: Street) => {
+    let hasBet = false;
+    for (const act of streetActions(street)) {
+      lines.push(formatActionLine(act, display, hasBet));
+      const k = act.actionSpec?.kind;
+      if (k === 'bet' || k === 'raise' || k === 'three_bet' || k === 'four_bet' || k === 'n_bet' || k === 'all_in') {
+        hasBet = true;
+      }
+    }
+  };
+
   if (finalBoard.length >= 3) {
     lines.push(`*** FLOP *** ${formatCardsBracket(finalBoard.slice(0, 3))}`);
-    for (const act of streetActions('flop')) {
-      lines.push(formatActionLine(act, display));
-    }
+    appendPostflopStreet('flop');
   }
 
   if (finalBoard.length >= 4) {
     lines.push(
       `*** TURN *** ${formatCardsBracket(finalBoard.slice(0, 3))} ${formatCardsBracket([finalBoard[3]])}`
     );
-    for (const act of streetActions('turn')) {
-      lines.push(formatActionLine(act, display));
-    }
+    appendPostflopStreet('turn');
   }
 
   if (finalBoard.length >= 5) {
     lines.push(
       `*** RIVER *** ${formatCardsBracket(finalBoard.slice(0, 4))} ${formatCardsBracket([finalBoard[4]])}`
     );
-    for (const act of streetActions('river')) {
-      lines.push(formatActionLine(act, display));
-    }
+    appendPostflopStreet('river');
   }
 
   const showdownSeats = (lastFrame?.seats ?? []).filter((s) => !s.folded && s.cards !== null);
@@ -220,7 +232,7 @@ export function exportHandToPokerStarsText(
 }
 
 /**
- * Concatenates multiple hand histories into a single PokerStars-compatible session text export.
+ * Concatenates multiple hand histories into a single plain-text session export.
  */
 export function exportSessionHandsText(
   records: ExportableReplayRecord[],

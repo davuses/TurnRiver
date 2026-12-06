@@ -173,12 +173,17 @@ export function generateMathQuestion(
     const reqEq = requiredEquityPct(potBeforeCall, base.betBb);
     const betPotPct = Math.round((base.betBb / Math.max(0.1, base.potBb)) * 100);
 
-    const compareNote =
-      eq.heroEquityPct > reqEq
+    const compareNote = isFlop
+      ? eq.heroEquityPct > reqEq
+        ? `Above the break-even threshold assuming no further betting (check-down / all-in benchmark)`
+        : eq.heroEquityPct === reqEq
+          ? `Right at break-even assuming no further betting (check-down / all-in benchmark)`
+          : `Below the break-even threshold on direct flop pot odds alone (future betting, fold equity, or implied odds matter)`
+      : eq.heroEquityPct > reqEq
         ? `Above break-even threshold (+EV on direct pot odds)`
         : eq.heroEquityPct === reqEq
           ? `Right at break-even (0 EV on direct pot odds)`
-          : `Below break-even threshold (-EV on direct pot odds alone; requires implied odds)`;
+          : `Below break-even threshold (-EV on direct pot odds alone; requires implied odds or fold equity)`;
 
     const tieDetail = eq.tiePct > 0 ? ` (includes ${eq.tiePct}% split pots)` : '';
 
@@ -280,7 +285,7 @@ export function generateMathQuestion(
     categoryLabel: askMdf ? 'Minimum Defense Frequency (MDF)' : 'Bluff Break-Even Frequency',
     subType: askMdf ? 'MDF' : 'BLUFF_BREAKEVEN',
     prompt: askMdf
-      ? `Villain bets ${betBb}bb into a ${potBeforeBet}bb pot (${betPotPct}% pot) on the river. What Minimum Defense Frequency (%) prevents Villain from auto-profiting with any two bluffs?`
+      ? `In a heads-up, no-rake river toy game, Villain bets ${betBb}bb into a ${potBeforeBet}bb pot (${betPotPct}% pot). What Minimum Defense Frequency (%) prevents Villain from auto-profiting with 0%-equity bluffs?`
       : `You bluff ${betBb}bb into a ${potBeforeBet}bb pot (${betPotPct}% pot) on the river with 0% equity when called. How often (%) must Villain fold for your bluff to break even (0 EV)?`,
     contextLine: `6-Max · River Theory · Pot: ${potBeforeBet}bb · Bet: ${betBb}bb (${betPotPct}%)`,
     unit: '%',
@@ -304,7 +309,7 @@ export function generateMathQuestion(
           `Break-Even Fold % (α) = Bet / (Pot + Bet)`,
           `α = ${betBb} / (${potBeforeBet} + ${betBb}) = ${ans}%`,
         ],
-    takeaway: `MDF and bluff break-even α always sum to 100%. Larger bets lower your required defense frequency and raise the fold % a bluff needs.`,
+    takeaway: `In a heads-up, no-rake river toy game where bluffs have 0% equity when called, MDF and bluff break-even α sum to 100%. Larger bets lower this toy-game defense baseline and raise the fold % a bluff needs.`,
   };
 }
 

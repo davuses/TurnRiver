@@ -41,6 +41,7 @@ export function HandReadingView({
   const [matrixViewMode, setMatrixViewMode] = useState<'diff' | 'solver' | 'mine'>('diff');
   const [validationMsg, setValidationMsg] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showHints, setShowHints] = useState(false);
 
   useEffect(() => {
     if (!initialSpotId) return;
@@ -51,6 +52,7 @@ export function HandReadingView({
       setResult(null);
       setValidationMsg(null);
       setMatrixViewMode('diff');
+      setShowHints(false);
     }
   }, [initialSpotId]);
 
@@ -72,6 +74,7 @@ export function HandReadingView({
     setResult(null);
     setValidationMsg(null);
     setMatrixViewMode('diff');
+    setShowHints(false);
     playPokerSound('card', prefs.soundEnabled);
   };
 
@@ -116,9 +119,10 @@ export function HandReadingView({
       module: 'reading',
       position: spot.villainPos,
       street: spot.board.length === 3 ? 'flop' : spot.board.length === 4 ? 'turn' : 'river',
+      spotId: spot.id,
       spotLabel: spot.title,
       chosenAction: `${evaluated.selectedCombos} combos (${evaluated.overlapPct}% overlap)`,
-      bestAction: `${evaluated.targetCombos} solver combos`,
+      bestAction: `${evaluated.targetCombos} reference combos`,
       metricValue: evaluated.overlapPct,
       metricKind: 'overlap_pct',
       grade: evaluated.grade,
@@ -161,7 +165,7 @@ export function HandReadingView({
           type="button"
           data-testid="copy-reading-link-btn"
           onClick={async () => {
-            const ok = await copyShareUrl({ view: 'reading', spot: spot.id });
+            const ok = await copyShareUrl({ view: 'reading', spot: spot.id, lang: locale });
             if (ok) {
               setCopiedLink(true);
               window.setTimeout(() => setCopiedLink(false), 1800);
@@ -332,7 +336,18 @@ export function HandReadingView({
 
           {/* Action Timeline */}
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-white">{t('reading.timelineTitle')}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-white">{t('reading.timelineTitle')}</h3>
+              {!result && (
+                <button
+                  type="button"
+                  onClick={() => setShowHints((prev) => !prev)}
+                  className="text-xs px-2.5 py-1 rounded-md border border-[#243630] bg-[#0F1815] text-emerald-300 hover:bg-[#172420] transition-colors"
+                >
+                  {showHints ? t('reading.hideHints') : t('reading.showHints')}
+                </button>
+              )}
+            </div>
             <div className="space-y-2.5">
               {displaySpot.timeline.map((step, i) => (
                 <div
@@ -343,7 +358,9 @@ export function HandReadingView({
                     <span className="font-mono font-semibold text-emerald-400 shrink-0">{step.street}</span>
                     <span className="text-slate-200 font-medium sm:text-right">{step.detail}</span>
                   </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">{step.narrowingHint}</p>
+                  {(result || showHints) && (
+                    <p className="text-xs text-slate-400 leading-relaxed">{step.narrowingHint}</p>
+                  )}
                 </div>
               ))}
             </div>

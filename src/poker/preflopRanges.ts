@@ -215,10 +215,10 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 1.5,
     toCallBb: 0,
     raiseToBb: 2.5,
-    raiseLabel: 'Raise 2.5bb',
-    actionSummary: 'Action folds to you in UTG.',
+    raiseLabel: 'Raise to 2.5bb',
+    actionSummary: 'You’re first to act from UTG.',
     strategyNote:
-      'With five players left to act behind you, UTG opens ~17% of combos—prioritizing strong pocket pairs, suited broadways, and high-card equity while folding dominated offsuit aces and weak suited connectors.',
+      'With five players left to act behind you, UTG opens ~13.5% of combos in this 100bb reference chart—prioritizing strong pocket pairs, suited broadways, and high-card equity while folding dominated offsuit aces and weak suited connectors.',
     matrix: buildMatrix(
       {
         pureRaise: [
@@ -254,10 +254,10 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 1.5,
     toCallBb: 0,
     raiseToBb: 2.5,
-    raiseLabel: 'Raise 2.5bb',
+    raiseLabel: 'Raise to 2.5bb',
     actionSummary: 'UTG folds. Action is on you in HJ.',
     strategyNote:
-      'From the Hijack (~22% RFI), you expand into all suited wheel aces, K9s, Q9s, J9s, and medium suited connectors while adding ATo and KJo for board coverage.',
+      'From the Hijack (~19% RFI in this chart), you expand into all suited wheel aces, K9s, Q9s, J9s, and medium suited connectors while adding ATo and KJo for board coverage.',
     matrix: buildMatrix(
       {
         pureRaise: [
@@ -294,10 +294,10 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 1.5,
     toCallBb: 0,
     raiseToBb: 2.5,
-    raiseLabel: 'Raise 2.5bb',
+    raiseLabel: 'Raise to 2.5bb',
     actionSummary: 'UTG and HJ fold. Action is on you in CO.',
     strategyNote:
-      'Cutoff opens ~29% of hands. Only BTN and blinds remain, so all pairs 22+, suited kings down to K6s, suited gappers (J8s, T8s, 97s), and A9o/KTo become profitable steals.',
+      'Cutoff opens ~27% of hands in this chart. Only BTN and blinds remain, so all pairs 22+, suited kings down to K6s, suited gappers (J8s, T8s, 97s), and A9o/KTo become profitable steals.',
     matrix: buildMatrix(
       {
         pureRaise: [
@@ -337,10 +337,10 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 1.5,
     toCallBb: 0,
     raiseToBb: 2.5,
-    raiseLabel: 'Raise 2.5bb',
+    raiseLabel: 'Raise to 2.5bb',
     actionSummary: 'Folds around to you on the Button.',
     strategyNote:
-      'Guaranteed postflop position lets the Button open ~45% of hands—every pocket pair, every suited ace and king, suited queens down to Q3s, connected suited cards, and offsuit aces down to A5o.',
+      'Guaranteed postflop position lets the Button open ~42% of hands in this chart—every pocket pair, every suited ace and king, suited queens down to Q3s, connected suited cards, and offsuit aces down to A5o.',
     matrix: buildMatrix(
       {
         pureRaise: [
@@ -384,10 +384,10 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 1.5,
     toCallBb: 0,
     raiseToBb: 3.0,
-    raiseLabel: 'Raise 3.0bb',
+    raiseLabel: 'Raise to 3.0bb',
     actionSummary: 'Folds to you in Small Blind vs Big Blind.',
     strategyNote:
-      'In a simplified 100bb raise-or-fold SB strategy, open to 3.0bb with ~42% of hands to deny BB free equity while keeping your out-of-position range resilient against 3-bets.',
+      'In a simplified 100bb raise-or-fold SB strategy, open to 3.0bb with ~38% of hands in this chart to deny BB free equity while keeping your out-of-position range resilient against 3-bets.',
     matrix: buildMatrix(
       {
         pureRaise: [
@@ -432,11 +432,11 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 4.0,
     toCallBb: 2.5,
     raiseToBb: 7.5,
-    raiseLabel: '3-Bet 7.5bb',
+    raiseLabel: '3-Bet to 7.5bb',
     callLabel: 'Call 2.5bb',
     actionSummary: 'CO opens 2.5bb. Action is on you on the Button.',
     strategyNote:
-      'In position vs a CO open, BTN builds a strong linear-plus-suited-blocker 3-betting range (QQ+, AK, AQs, A5s-A4s, KTs) while flatting medium pairs, suited connectors, and playable broadways.',
+      'In position vs a CO open, BTN builds a strong linear-plus-suited-blocker 3-betting range (QQ+, AK, AQs, KQs, A5s-A4s) while flatting medium pairs, suited connectors, and playable broadways like KTs.',
     matrix: buildMatrix(
       {
         pureRaise: ['QQ+', 'AKs', 'AQs', 'AKo', 'KQs', 'A5s', 'A4s'],
@@ -479,11 +479,11 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 4.0,
     toCallBb: 1.5,
     raiseToBb: 10.0,
-    raiseLabel: '3-Bet 10bb',
+    raiseLabel: '3-Bet to 10bb',
     callLabel: 'Call 1.5bb',
     actionSummary: 'BTN opens 2.5bb, SB folds. Action is on you in BB.',
     strategyNote:
-      'Closing the action getting great pot odds (1.5bb to win 5.5bb = 27% raw equity), BB defends ~55% of hands—3-betting polarized value (TT+, AQs+, AKo, KQs) plus suited wheel/king blockers while calling a wide suited and connected range.',
+      'Closing the action with strong pot odds (call 1.5bb for a 5.5bb final pot ≈ 27.3% break-even equity), BB defends ~36% of hands in this chart (~6.5% 3-bet, ~30% call)—3-betting polarized value (TT+, AQs+, AKo, KQs) plus suited wheel/king blockers while calling a wide suited and connected range.',
     matrix: buildMatrix(
       {
         pureRaise: ['JJ+', 'AKs', 'AQs', 'AKo', 'KQs', 'A5s', 'A4s'],
@@ -542,11 +542,11 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 4.0,
     toCallBb: 2.0,
     raiseToBb: 10.0,
-    raiseLabel: '3-Bet 10bb',
+    raiseLabel: '3-Bet to 10bb',
     callLabel: 'Call 2.0bb',
     actionSummary: 'BTN opens 2.5bb. Action is on you in SB with BB still behind.',
     strategyNote:
-      'Out of position with BB still left to squeeze, SB plays a near-pure 3-bet-or-fold strategy (~16% 3-bet)—attacking BTN wide opens linearly with 88+, A9s+, KTs+, QTs+, JTs, AJo+, KQo, and A5s.',
+      'Out of position with BB still left to squeeze, SB plays a near-pure 3-bet-or-fold strategy (~11.5% 3-bet in this chart)—attacking BTN wide opens linearly with 88+, A9s+, KTs+, QTs+, JTs, AJo+, KQo, and A5s.',
     matrix: buildMatrix(
       {
         pureRaise: ['88+', 'ATs+', 'A5s', 'KTs+', 'QTs+', 'JTs', 'AQo+', 'KQo'],
@@ -575,11 +575,11 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 13.0,
     toCallBb: 7.5,
     raiseToBb: 23.0,
-    raiseLabel: '4-Bet 23bb',
+    raiseLabel: '4-Bet to 23bb',
     callLabel: 'Call 7.5bb',
     actionSummary: 'You opened 2.5bb from BTN; BB 3-bet to 10bb.',
     strategyNote:
-      'In position facing a 10bb BB 3-bet, BTN defends ~46% of its opening range—4-betting KK+, AK, and polarized blocker bluffs (A5s, A4s, KQo) while calling high-playability pairs, suited broadways, and suited connectors.',
+      'In position facing a 10bb BB 3-bet, BTN defends ~33% of its opening range (~13.8% of all hands in this chart)—4-betting KK+, AK, and polarized blocker bluffs (A5s, A4s, KQo) while calling high-playability pairs, suited broadways, and suited connectors.',
     matrix: buildMatrix(
       {
         pureRaise: ['KK+', 'AKs', 'AKo'],
@@ -630,11 +630,11 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
     potBb: 11.5,
     toCallBb: 5.0,
     raiseToBb: 21.0,
-    raiseLabel: '4-Bet 21bb',
+    raiseLabel: '4-Bet to 21bb',
     callLabel: 'Call 5.0bb',
     actionSummary: 'You opened 2.5bb from CO; BTN 3-bet to 7.5bb.',
     strategyNote:
-      'Out of position vs a tight IP BTN 3-bet, CO defends more selectively—4-betting QQ+, AK, and A5s/KJs bluffs to avoid playing capped OOP pots, while flatting TT-77 and strong suited broadways.',
+      'Out of position vs a tight IP BTN 3-bet, CO defends more selectively—4-betting QQ+, AK, and A5s/A4s/KQo bluffs to avoid playing capped OOP pots, while flatting TT-77 and strong suited broadways like KJs.',
     matrix: buildMatrix(
       {
         pureRaise: ['QQ+', 'AKs', 'AKo'],

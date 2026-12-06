@@ -101,7 +101,7 @@ export function PostflopTrainerView({
   }, [initialSpotId, resetDecisionInputs]);
 
   const handleCopySpotLink = async () => {
-    const ok = await copyShareUrl({ view: 'postflop', spot: spot.id });
+    const ok = await copyShareUrl({ view: 'postflop', spot: spot.id, lang: locale });
     if (ok) {
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
@@ -151,6 +151,7 @@ export function PostflopTrainerView({
       module: 'postflop',
       position: spot.heroPos,
       street: spot.street,
+      spotId: spot.id,
       spotLabel: spot.title,
       chosenAction: res.chosenAction,
       bestAction: res.bestAction,

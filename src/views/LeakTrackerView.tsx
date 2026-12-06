@@ -501,7 +501,7 @@ export function LeakTrackerView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
                       <p className="text-xs font-semibold text-slate-100 leading-snug break-words">
-                        {localizeSpotLabel(locale, att.spotLabel)}
+                        {localizeSpotLabel(locale, att.spotLabel, att.spotId)}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                         <span className="px-2 py-0.5 rounded bg-[#141E1B] border border-[#22332D] text-slate-300">
@@ -565,7 +565,7 @@ export function LeakTrackerView({
                   {filteredAttempts.slice(0, 40).map((att) => (
                     <tr key={att.id} className="hover:bg-[#121B18]/60 transition-colors">
                       <td className="py-3 pr-4 font-medium text-slate-200 max-w-[240px] truncate">
-                        {localizeSpotLabel(locale, att.spotLabel)}
+                        {localizeSpotLabel(locale, att.spotLabel, att.spotId)}
                       </td>
                       <td className="py-3 px-3 text-slate-400 whitespace-nowrap">
                         {translateModuleLabel(locale, att.module)}

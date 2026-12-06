@@ -226,12 +226,14 @@ export type TableActionKind =
   | 'raise'
   | 'three_bet'
   | 'four_bet'
+  | 'n_bet'
   | 'all_in'
   | 'show_hand';
 
 export interface TableActionSpec {
   kind: TableActionKind;
   amountBb?: number;
+  raiseNumber?: number;
 }
 
 export type AuditBaseReason =
@@ -560,7 +562,7 @@ export function computeHudDisplay(stats: SeatHudStats): HudDisplayMetrics {
   const af =
     stats.postflopCalls === 0
       ? stats.postflopAggActs > 0
-        ? `${stats.postflopAggActs.toFixed(1)}`
+        ? '∞'
         : '—'
       : (stats.postflopAggActs / stats.postflopCalls).toFixed(1);
 
@@ -882,7 +884,7 @@ export function startNewHand(
       utgSeat.lastActionSpec = { kind: 'post_straddle', amountBb: straddleAmt };
       potBb = roundBb(potBb + straddleAmt);
       currentBetBb = Math.max(currentBetBb, straddleAmt);
-      lastFullRaiseIncrementBb = Math.max(bbUnit, roundBb(straddleAmt - bbUnit));
+      lastFullRaiseIncrementBb = straddleAmt >= roundBb(bbUnit * 2) ? straddleAmt : bbUnit;
       minRaiseBb = roundBb(currentBetBb + lastFullRaiseIncrementBb);
       actionLog.push({
         street: 'preflop',
@@ -2336,7 +2338,7 @@ export function applyPlayerAction(
       actor.allIn = true;
       actor.lastActionText = `All-In ${actor.streetBetBb}bb`;
       actor.lastActionSpec = { kind: 'all_in', amountBb: actor.streetBetBb };
-      actionText = `Calls All-In (${putIn}bb)`;
+      actionText = `Calls ${putIn}bb (All-In)`;
       actionSpec = { kind: 'call_allin', amountBb: putIn };
     } else {
       actor.lastActionText = `Call ${putIn}bb`;
@@ -2361,23 +2363,32 @@ export function applyPlayerAction(
       minRaiseBb = roundBb(clampedTarget + lastFullRaiseIncrementBb);
       callOnlySeatIndices = [];
     } else {
-      // Short all-in: preserve lastFullRaiseIncrementBb and do NOT reopen betting for prior actors
+      // Short all-in: preserve lastFullRaiseIncrementBb; cumulative reopening is evaluated per seat below
       minRaiseBb = roundBb(clampedTarget + lastFullRaiseIncrementBb);
     }
     currentBetBb = Math.max(currentBetBb, clampedTarget);
+    if (!isFullRaise && callOnlySeatIndices.length > 0) {
+      // TDA Rule 49-A: reopen betting per seat once cumulative increases reach a full raise increment
+      callOnlySeatIndices = callOnlySeatIndices.filter((idx) => {
+        const s = seats[idx];
+        return s ? roundBb(currentBetBb - s.streetBetBb) < lastFullRaiseIncrementBb : false;
+      });
+    }
 
     if (currentStreet === 'preflop') {
-      preflopRaiseCount += 1;
-      preflopAggressorSeatIndex = seatIndex;
+      if (isFullRaise) {
+        preflopRaiseCount += 1;
+        preflopAggressorSeatIndex = seatIndex;
+      }
       if (!actor.didVpipThisHand) {
         actor.didVpipThisHand = true;
         actor.stats.vpipHands += 1;
       }
-      if (!actor.didPfrThisHand) {
+      if (isFullRaise && !actor.didPfrThisHand) {
         actor.didPfrThisHand = true;
         actor.stats.pfrHands += 1;
       }
-      if (preflopRaiseCount === 2 && !actor.didThreeBetThisHand) {
+      if (isFullRaise && preflopRaiseCount === 2 && !actor.didThreeBetThisHand) {
         actor.didThreeBetThisHand = true;
         actor.stats.threeBetHands += 1;
       }
@@ -2389,7 +2400,12 @@ export function applyPlayerAction(
       if (s.seatIndex === seatIndex) {
         s.actedThisStreet = true;
       } else if (!s.folded && !s.allIn) {
-        if (!isFullRaise && s.actedThisStreet && !callOnlySeatIndices.includes(s.seatIndex)) {
+        if (
+          !isFullRaise &&
+          s.actedThisStreet &&
+          roundBb(currentBetBb - s.streetBetBb) < lastFullRaiseIncrementBb &&
+          !callOnlySeatIndices.includes(s.seatIndex)
+        ) {
           callOnlySeatIndices.push(s.seatIndex);
         }
         s.actedThisStreet = false;
@@ -2403,29 +2419,33 @@ export function applyPlayerAction(
       actionText = `Goes All-In to ${clampedTarget}bb`;
       actionSpec = { kind: 'all_in', amountBb: clampedTarget };
     } else {
-      const verb =
-        currentStreet === 'preflop' && preflopRaiseCount === 2
-          ? '3-Bet'
-          : currentStreet === 'preflop' && preflopRaiseCount >= 3
-            ? '4-Bet'
-            : wasBet
-              ? 'Bet'
-              : 'Raise';
+      const nBetNum =
+        currentStreet === 'preflop' && preflopRaiseCount >= 2 ? preflopRaiseCount + 1 : undefined;
+      const verb = nBetNum ? `${nBetNum}-Bet` : wasBet ? 'Bet' : 'Raise';
       const specKind: TableActionKind =
-        verb === '3-Bet'
+        nBetNum === 3
           ? 'three_bet'
-          : verb === '4-Bet'
+          : nBetNum === 4
             ? 'four_bet'
-            : wasBet
-              ? 'bet'
-              : 'raise';
-      actor.lastActionText = `${verb} ${clampedTarget}bb`;
-      actor.lastActionSpec = { kind: specKind, amountBb: clampedTarget };
-      actionText =
-        verb === '3-Bet' || verb === '4-Bet'
-          ? `${verb}s to ${clampedTarget}bb`
-          : `${wasBet ? 'Bets' : 'Raises to'} ${clampedTarget}bb`;
-      actionSpec = { kind: specKind, amountBb: clampedTarget };
+            : nBetNum && nBetNum >= 5
+              ? 'n_bet'
+              : wasBet
+                ? 'bet'
+                : 'raise';
+      actor.lastActionText = nBetNum
+        ? `${verb} to ${clampedTarget}bb`
+        : wasBet
+          ? `Bet ${clampedTarget}bb`
+          : `Raise to ${clampedTarget}bb`;
+      const builtSpec: TableActionSpec =
+        nBetNum && nBetNum >= 5
+          ? { kind: specKind, amountBb: clampedTarget, raiseNumber: nBetNum }
+          : { kind: specKind, amountBb: clampedTarget };
+      actor.lastActionSpec = builtSpec;
+      actionText = nBetNum
+        ? `${verb}s to ${clampedTarget}bb`
+        : `${wasBet ? 'Bets' : 'Raises to'} ${clampedTarget}bb`;
+      actionSpec = builtSpec;
     }
   }
 

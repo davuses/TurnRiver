@@ -60,8 +60,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       'zh-CN': '从零开始 · 看懂 2 张底牌 + 5 张公共牌如何推进一整手牌',
     },
     summary: {
-      en: 'Every hand of Texas Hold’em starts with two forced bets—the Small Blind (SB) and Big Blind (BB)—so there is always a pot to fight for. You get 2 private hole cards, then 5 shared community cards are dealt across four betting rounds: Preflop, Flop (3 cards), Turn (1 card), and River (1 card).',
-      'zh-CN': '每一手德州扑克都从两笔强制盲注开始——小盲（SB）与大盲（BB），保证底池里始终有筹码可争夺。每人发 2 张私有底牌，随后牌面分四轮发出 5 张公共牌：翻前、翻牌（3 张）、转牌（1 张）与河牌（1 张）。',
+      en: 'Every hand of Texas Hold’em starts with two forced bets—the Small Blind (SB) and Big Blind (BB)—so there is always a pot to fight for. Each player gets 2 private hole cards for Preflop betting, then 5 shared community cards are dealt across three postflop streets: Flop (3 cards), Turn (1 card), and River (1 card).',
+      'zh-CN': '每一手德州扑克都从两笔强制盲注开始——小盲（SB）与大盲（BB），保证底池里始终有筹码可争夺。每人先发 2 张私有底牌进行翻前下注，随后分三条翻后街发出 5 张公共牌：翻牌（3 张）、转牌（1 张）与河牌（1 张）。',
     },
     keyTakeaways: [
       {
@@ -73,8 +73,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         'zh-CN': '用你的 2 张底牌和 5 张公共牌凑出最强 5 张牌——可以用 2 张、1 张，甚至 0 张底牌。',
       },
       {
-        en: 'The Dealer Button (D) rotates clockwise by one seat after every hand so everyone pays blinds equally. Action moves clockwise: preflop starts left of the Big Blind (UTG), and postflop starts left of the Button (SB).',
-        'zh-CN': '庄位按钮（D）每手牌顺时针移动一格，确保大家轮流公平支付盲注。行动按顺时针推进：翻前从大盲左侧（枪口位 UTG）先动，翻后从庄位左侧（小盲 SB）先动。',
+        en: 'The Dealer Button (D) rotates clockwise by one seat after every hand so everyone pays blinds equally. Action moves clockwise: in 3+ player games, preflop starts left of the Big Blind (UTG) and postflop starts with the first active player left of the Button; in Heads-Up, the Button posts the Small Blind and acts first preflop, then last postflop.',
+        'zh-CN': '庄位按钮（D）每手牌顺时针移动一格，确保大家轮流公平支付盲注。行动按顺时针推进：3 人及以上牌桌，翻前从大盲左侧（枪口位 UTG）先动，翻后从庄位左侧第一位未弃牌玩家先动；2 人单挑时，庄位即小盲，翻前先动、翻后后动。',
       },
     ],
     questions: [
@@ -116,7 +116,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
           'zh-CN': '想想如果 5 张公共牌本身就凑成了顺子或同花，你可以用 2 张、1 张甚至 0 张底牌。',
         },
         explanation: {
-          en: 'In Texas Hold’em, your best 5-card hand can use 2, 1, or 0 of your hole cards (known as “playing the board”).',
+          en: 'In Texas Hold’em, your best 5-card hand can use 2, 1, or 0 of your hole cards (using 0 hole cards is known as “playing the board”).',
           'zh-CN': '德州扑克只看 7 张牌里的最强 5 张，可以使用 2 张、1 张或 0 张底牌。',
         },
       },
@@ -136,8 +136,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       'zh-CN': '什么时候能免费过牌、面对加注要补多少筹码',
     },
     summary: {
-      en: 'When it is your turn, your legal options depend on one question: has anyone bet yet on this street? If nobody has bet, you can Check (pass for free) or Bet. If someone already bet, you must Fold (give up), Call (match the current bet), or Raise (increase it).',
-      'zh-CN': '轮到你行动时，可选按钮只取决于一件事：本条街有没有人先下注？如果没人下注，你可以过牌（免费看下一张）或主动下注；如果已经有人下注，你必须弃牌、跟注（补齐差额）或加注。',
+      en: 'When it is your turn, your legal options depend on whether you currently face an unmatched bet. If no unmatched bet is facing you, you can Check (pass for free) or Bet—or, in the Big Blind preflop after limpers, Check or Raise. If you face a bet or raise, you can Fold, Call (match the bet, or go All-In if short), or Raise.',
+      'zh-CN': '轮到你行动时，可选按钮取决于你是否面对尚未跟平的下注。如果当前无需补齐差额，你可以过牌（免费看下一张）或主动下注（翻前大盲位在无人加注时可过牌或加注）；如果面对下注或加注，你可以弃牌、跟注（补齐差额，筹码不足时可全下）或加注。',
     },
     keyTakeaways: [
       {
@@ -149,8 +149,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         'zh-CN': '跟注只需补差额：例如你大盲已投 $2，对手加注到 $6，你只需再补 $4 即可跟注。',
       },
       {
-        en: 'Folding forfeits the chips already in the pot, but saves every chip still in your stack—good players fold most hands! A betting round ends once every remaining player has matched the highest bet (and any raise must be at least as large as the previous bet or raise).',
-        'zh-CN': '弃牌会放弃已投入底池的筹码，但能保住剩余筹码——优秀玩家大部分手牌都会果断弃牌！当所有未弃牌玩家都跟平最高下注额时本轮结束（加注增量至少要等于上一次下注或加注额）。',
+        en: 'Folding forfeits the chips already in the pot, but saves every chip still in your stack—good players fold most hands! A betting round ends once every remaining player has had a chance to act and either matched the highest bet or gone all-in (any full raise must increase the bet by at least the last full bet or raise increment, unless going all-in).',
+        'zh-CN': '弃牌会放弃已投入底池的筹码，但能保住剩余筹码——优秀玩家大部分手牌都会果断弃牌！当所有未弃牌玩家都已获得行动机会，且要么跟平最高下注额、要么已全下时本轮结束（完整加注的增量至少需等于上一次完整下注或加注增量，筹码不足全下除外）。',
       },
       {
         en: 'All-In & Side Pots: You can never be forced to fold just because you have fewer chips—going All-In locks your chance to win the main pot (matching your stack from each caller), while extra chips between deeper players go into a separate side pot.',
@@ -220,7 +220,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       'zh-CN': '先熟记完整的 10 级牌型大小，再进阶学习踢脚与摊牌细节',
     },
     summary: {
-      en: 'All Texas Hold’em hands fall into 10 categories ranked from rarest (#1 Royal Flush) to most common (#10 High Card). The #1 beginner mistake is confusing Straight vs. Flush—remember: a Flush always beats a Straight, and a Full House always beats a Flush.',
+      en: 'All Texas Hold’em hands fall into 10 categories ranked from rarest (#1 Royal Flush) to most common (#10 High Card). A common beginner mistake is confusing Straight vs. Flush—remember: a Flush always beats a Straight, and a Full House always beats a Flush.',
       'zh-CN': '德州扑克所有成牌分为 10 个等级，从最稀有的 #1 皇家同花顺到最常见的 #10 高牌。新手最容易记混顺子与同花——牢记：任何同花都大于顺子，任何葫芦都大于同花。',
     },
     keyTakeaways: [
@@ -296,8 +296,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       'zh-CN': '五张最佳成牌决胜 · 踢脚与公共牌对子如何逆转胜负',
     },
     summary: {
-      en: 'In Hold’em, every player builds the single strongest 5-card hand from 7 cards (2 hole + 5 board). Most beginner losses happen when both players make the same pair—and the stronger kicker or a paired board decides the pot.',
-      'zh-CN': '德州扑克中，双方用 2 张底牌 + 5 张公共牌凑出最强的 5 张成牌。新手最常见的亏损，是和对手凑出同一个对子却输在踢脚，或没注意公共牌成对把自己的两对反超。',
+      en: 'In Hold’em, every player builds the single strongest 5-card hand from 7 cards (2 hole + 5 board). A common beginner mistake is overlooking kickers or board pairs when both players make the same pair.',
+      'zh-CN': '德州扑克中，双方用 2 张底牌 + 5 张公共牌凑出最强的 5 张成牌。新手常见的失误，是和对手凑出同一个对子却忽略踢脚大小，或没注意公共牌成对把自己的两对反超。',
     },
     keyTakeaways: [
       {
@@ -411,12 +411,12 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
     },
     keyTakeaways: [
       {
-        en: '6-max seat order clockwise: UTG (Under the Gun) → HJ (Hijack) → CO (Cutoff) → BTN (Button) → SB (Small Blind) → BB (Big Blind). Stick to ~16–18% strong hands from UTG.',
-        'zh-CN': '6 人桌顺时针位置顺序：UTG（枪口位）→ HJ（劫持位）→ CO（关位）→ BTN（庄位）→ SB（小盲）→ BB（大盲）。UTG 身后还有 5 人未行动，开池范围应控制在约 16%–18% 的强牌。',
+        en: '6-max seat order clockwise: UTG (Under the Gun) → HJ (Hijack) → CO (Cutoff) → BTN (Button) → SB (Small Blind) → BB (Big Blind). Stick to ~13–17% strong hands from UTG at 100bb (exact thresholds vary with stack depth, open size, and rake).',
+        'zh-CN': '6 人桌顺时针位置顺序：UTG（枪口位）→ HJ → CO（关位）→ BTN（庄位）→ SB（小盲）→ BB（大盲）。100bb 筹码下 UTG 身后还有 5 人未行动，开池范围应控制在约 13%–17% 的强牌（具体阈值会随有效筹码、开池尺度与抽水变化）。',
       },
       {
-        en: 'BTN acts last on every postflop street and can profitably open ~43–48% of hands when folded to.',
-        'zh-CN': 'BTN 翻后每条街都最后行动，无人入池时可盈利开池约 43%–48% 的起手牌。',
+        en: 'BTN acts last on every postflop street and can profitably open ~42–45% of hands at 100bb when folded to.',
+        'zh-CN': 'BTN 翻后每条街都最后行动，100bb 无人入池时可盈利开池约 42%–45% 的起手牌。',
       },
       {
         en: 'Avoid open-limping: raising first-in (RFI) builds pots with strong hands and wins the blinds uncontested.',
@@ -441,8 +441,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         ],
         correctOptionId: 'raise',
         hint: {
-          en: 'BTN opens ~46% of hands (including suited Kings like K5s+) and prefers raising first-in over limping.',
-          'zh-CN': 'BTN 可开池约 46% 的起手牌（含 K5s+），且标准打法是主动加注入池而非平跟。',
+          en: 'BTN opens ~42% of hands in our 100bb chart (including all suited Kings) and prefers raising first-in over limping.',
+          'zh-CN': '在 100bb 参考表中 BTN 开池约 42% 的起手牌（含所有同花 K），且标准打法是主动加注入池而非平跟。',
         },
         explanation: {
           en: 'With only the blinds left to act and guaranteed postflop position, K♠ 8♠ (suited King-Eight) is a clear, profitable Button open-raise.',
@@ -558,25 +558,25 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       'zh-CN': '底池赔率与“乘 2 乘 4 法则”',
     },
     subtitle: {
-      en: 'Estimate draw equity in 3 seconds and compare it to the bet price',
-      'zh-CN': '3 秒心算听牌胜率，直接对照下注尺度判断是否划算',
+      en: 'Estimate draw hit odds in 3 seconds and compare against pot odds',
+      'zh-CN': '3 秒心算听牌命中率，直接对照底池赔率判断是否划算',
     },
     summary: {
-      en: 'Every call is a simple comparison: does your chance of winning (equity) beat the price you’re paying (pot odds)? Multiply your outs by 4 on the flop (2 cards left) or by 2 on the turn (1 card left).',
-      'zh-CN': '每一次跟注本质上只比一件事：你的成牌胜率是否高于需要支付的底池赔率？翻牌圈还有两张牌把补牌数乘 4，转牌圈剩一张牌把补牌数乘 2，即可快速心算。',
+      en: 'Compare your chance of winning (showdown equity) against the call price (pot odds). For clean draws, multiply outs by 4 on the flop to estimate hitting by the river (assuming you see both cards, e.g., all-in or check-down), or by 2 on the turn for one card left.',
+      'zh-CN': '每一次跟注本质上是在比较你的摊牌权益与所需支付的底池赔率。面对干净补牌，翻牌圈把补牌数乘 4 可估算看到转牌和河牌两张牌（如全下或一路过牌）时的命中率，转牌圈剩一张牌则乘 2。',
     },
     keyTakeaways: [
       {
         en: 'Required Equity = Call ÷ (Pot Before Call + Call). Half-pot bet needs 25%; full-pot bet needs 33.3%.',
-        'zh-CN': '所需胜率 = 跟注额 ÷（跟注前底池 + 跟注额）。半池下注需 25%，满池下注需 33.3%。',
+        'zh-CN': '所需权益 = 跟注额 ÷（跟注前底池 + 跟注额）。半池下注需 25%，满池下注需 33.3%。',
       },
       {
-        en: 'Flush draw = 9 outs (~36% on flop, ~18% on turn). Open-ended straight draw = 8 outs (~32% flop, ~16% turn).',
-        'zh-CN': '同花听牌有 9 张补牌（翻牌约 36%，转牌约 18%）；两头顺听牌有 8 张补牌（翻牌约 32%，转牌约 16%）。',
+        en: 'Flush draw = 9 outs (~36% across two cards on flop, ~19.6% exact / ~18% Rule of 2 on turn). Open-ended straight draw = 8 outs (~32% flop-to-river, ~17.4% exact / ~16% Rule of 2 on turn).',
+        'zh-CN': '同花听牌有 9 张补牌（翻牌看两张约 36%，转牌单张精确 19.6%／乘 2 约 18%）；两头顺听牌有 8 张补牌（翻牌看两张约 32%，转牌单张精确 17.4%／乘 2 约 16%）。',
       },
       {
-        en: 'When bet size jumps from 33% pot (20% needed) to 100% pot (33.3% needed), pure turn flush draws lose direct pot odds.',
-        'zh-CN': '当下注从 1/3 池（需 20%）涨到满池（需 33.3%）时，转牌纯同花听牌（约 18%）不再具备直接赔率。',
+        en: 'A pure 9-out turn flush draw hits 9/46 = 19.6% of the time—just shy of a 33% pot bet (20.0% needed) and far below a full-pot bet (33.3% needed), so calling larger turn bets relies on implied odds or extra outs.',
+        'zh-CN': '转牌纯 9 张补牌同花听牌单张命中率为 9/46 = 19.6%——略低于 1/3 池下注所需（20.0%），更远低于满池下注（33.3%），面对较大转牌下注需要隐含赔率或额外补牌支撑。',
       },
     ],
     questions: [
@@ -755,8 +755,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       {
         id: 'arch-q1',
         prompt: {
-          en: 'An opponent’s HUD shows VPIP 49% / PFR 10% (Calling Station). You miss your flush draw on the river. Best adjustment?',
-          'zh-CN': '对手 HUD 显示 VPIP 49% / PFR 10%（跟注站）。河牌你听同花落空，最佳调整是？',
+          en: 'Over 200+ hands, an opponent’s HUD shows VPIP 49% / PFR 10% and high WTSD (classic passive Calling Station). You miss your flush draw on the river. Best adjustment?',
+          'zh-CN': '超过 200 手样本中，对手 HUD 显示 VPIP 49% / PFR 10% 且摊牌率（WTSD）偏高（典型被动跟注站）。河牌你听同花落空，最佳调整是？',
         },
         options: [
           { id: 'giveup', label: { en: 'Give up — don’t bluff players who hate folding', 'zh-CN': '果断放弃——不要去诈唬不爱弃牌的对手' } },
@@ -776,8 +776,8 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       {
         id: 'arch-q2',
         prompt: {
-          en: 'A Tight Nit (VPIP 13% / PFR 11%) 3-bets your CO open from the Button. What does their range look like?',
-          'zh-CN': '一位紧弱型对手（VPIP 13% / PFR 11%）在庄位 3-Bet 你的 CO 开池，他的范围大概率是什么？',
+          en: 'Over 200+ hands, a Tight Nit (VPIP 13% / PFR 11% / 3-Bet 2%) 3-bets your CO open from the Button. What does their range look like?',
+          'zh-CN': '超过 200 手样本中，一位紧弱型对手（VPIP 13% / PFR 11% / 3-Bet 2%）在庄位 3-Bet 你的 CO 开池，他的范围大概率是什么？',
         },
         options: [
           { id: 'premium', label: { en: 'Heavily weighted to QQ+, AK — fold marginal hands', 'zh-CN': '高度集中在 QQ+、AK 等超强牌——果断弃掉边缘牌' } },

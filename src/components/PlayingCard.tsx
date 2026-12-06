@@ -75,6 +75,7 @@ export function PlayingCard({
   if (faceDown || !card) {
     return (
       <div
+        role="img"
         aria-label={t('common.faceDownCard')}
         className={`${s.box} playing-card-shadow relative overflow-hidden border border-slate-400/40 bg-[#172434] flex items-center justify-center select-none shrink-0`}
       >
@@ -114,27 +115,28 @@ export function PlayingCard({
     onClick ? 'cursor-pointer hover:-translate-y-1 hover:ring-2 hover:ring-amber-300/80' : ''
   }`;
 
-  const cardInner = (
-    <img
-      src={resolvedSrc || rawUrl}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      className="w-full h-full object-contain block pointer-events-none select-none"
-    />
-  );
-
   if (onClick) {
     return (
       <button type="button" aria-label={cardAriaLabel} onClick={onClick} className={baseClass}>
-        {cardInner}
+        <img
+          src={resolvedSrc || rawUrl}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="w-full h-full object-contain block pointer-events-none select-none"
+        />
       </button>
     );
   }
 
   return (
-    <div aria-label={cardAriaLabel} className={baseClass}>
-      {cardInner}
+    <div className={baseClass}>
+      <img
+        src={resolvedSrc || rawUrl}
+        alt={cardAriaLabel}
+        draggable={false}
+        className="w-full h-full object-contain block pointer-events-none select-none"
+      />
     </div>
   );
 }

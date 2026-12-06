@@ -121,7 +121,7 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       },
       {
         street: 'Flop 8♠ 7♠ 3♦',
-        detail: 'BB checks, CO c-bets 2.0bb (33%), BB check-raises to 7.0bb.',
+        detail: 'BB checks, CO c-bets 2.0bb (~36% pot), BB check-raises to 7.0bb.',
         narrowingHint: 'Check-raising polarizes BB to two-pair+, sets, plus high-equity straight/flush semi-bluffs.',
       },
     ],
@@ -159,7 +159,7 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       {
         street: 'Preflop',
         detail: 'CO opens 2.5bb, BTN 3-bets 7.5bb, CO calls.',
-        narrowingHint: 'BTN 3-bet range is strong linear value (JJ+, AK, AQs, KQs) plus suited wheel/broadway bluffs (A5s–A4s, KJs, QJs, JTs).',
+        narrowingHint: 'BTN 3-bet range is strong linear value (99+, AK, AQs–ATs, KQs) plus suited wheel/broadway bluffs (A5s–A4s, KJs–KTs, QJs, JTs).',
       },
       {
         street: 'Flop Q♦ 9♣ 4♦',
@@ -193,31 +193,31 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
     ]),
     explanation:
       'On a blank 2♠ turn in a 3-bet pot, BTN polarizes its second barrel: thick value (AA, KK, QQ, 99, AQ, KQ, QJs) paired with high-equity diamond draws and straight draws (AKs, AJs, A5s, A4s, KJs, JTs). Hands like JJ or TT check back to control the pot.',
-    keyCombosNote: 'With ~55% value and ~45% semi-bluffs, CO must continue with strong Qx and flush draws.',
+    keyCombosNote: 'Key takeaway: BTN’s second barrel combines strong top-pair+ value with diamond and straight semi-bluffs, forcing CO to defend strong Qx and high-equity draws.',
   },
   {
     id: 'hr-co-river-overbet',
-    title: 'Polarized CO River Jam on A♥ J♠ 6♣ 3♠ 2♦',
+    title: 'Polarized CO River Overbet on A♥ J♠ 6♣ 3♠ 2♦',
     villainPos: 'CO',
     heroPos: 'BB',
     streetLabel: 'River · SRP · 100bb',
-    potBb: 58.0,
+    potBb: 49.9,
     board: parseCards(['Ah', 'Js', '6c', '3s', '2d']),
     timeline: [
       {
         street: 'Preflop',
         detail: 'CO opens 2.5bb, BB calls.',
-        narrowingHint: 'Standard ~29% CO opening range.',
+        narrowingHint: 'Standard ~27% CO opening range.',
       },
       {
         street: 'Flop A♥ J♠ 6♣ → Turn 3♠',
-        detail: 'CO bets 33% flop, bets 75% turn; BB calls both.',
+        detail: 'BB checks, CO bets 1.8bb (33% pot) on the flop and 6.8bb (75% pot) on the turn; BB calls both.',
         narrowingHint: 'Turn 75% sheds weak Jx and small pairs; CO continues with strong Ax+, sets, two-pair, and spade/straight draws.',
       },
       {
         street: 'River 2♦',
-        detail: 'BB checks, CO bets 120% pot overbet.',
-        narrowingHint: 'Missed spades and KQ/KT gutshots become bluffs; thin one-pair AT–A8 checks back. Only two-pair+, sets, AK, and missed draws jam.',
+        detail: 'BB checks, CO bets 27.2bb (120% pot overbet).',
+        narrowingHint: 'Missed spades and KQ/KT gutshots become bluffs; thin one-pair AT–A8 checks back. Only two-pair+, sets, AK, and missed draws overbet this big.',
       },
     ],
     promptQuestion: 'Map CO’s polarized River overbet range (nutted value + missed draws).',
@@ -283,13 +283,13 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
     ]),
     explanation:
       'After BTN checks back the flop, the turn King is a perfect card to bet big: it improves overcards (AK, KQs, KJs) to top pair, turns slowplayed KK/AA into obvious value, and gives gutshot bluffs (QJs, JTs) and wheel-Ace blockers (A5s, A4s) a credible story. Medium pairs like TT–JJ prefer to keep checking for showdown.',
-    keyCombosNote: 'Key takeaway: A delayed turn bet after a flop check is polar. CO should call with strong Kx and the better pairs while releasing pure bluff-catchers against big sizes.',
+    keyCombosNote: 'Key takeaway: A delayed turn bet after a flop check is polar. CO should continue with strong Kx and better pairs while re-evaluating weak bluff-catchers against big sizes.',
   },
   {
     id: 'hr-sb-bb-river-xr-value-polar',
-    title: 'BB River Check-Raise Range on Paired Flush Board 9♥ 9♣ 4♥ 6♦ 2♥',
-    villainPos: 'BB',
-    heroPos: 'SB',
+    title: 'SB River Check-Raise Range on Paired Flush Board 9♥ 9♣ 4♥ 6♦ 2♥',
+    villainPos: 'SB',
+    heroPos: 'BB',
     streetLabel: 'River · SRP · 100bb',
     potBb: 62.0,
     board: parseCards(['9h', '9c', '4h', '6d', '2h']),
@@ -297,20 +297,20 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       {
         street: 'Preflop',
         detail: 'SB opens 3.0bb, BB calls.',
-        narrowingHint: 'BB defends wide against the SB open, keeping pairs, suited connectors, suited Aces, and suited Kings.',
+        narrowingHint: 'SB opens a wide ~38% range from the Small Blind, keeping pairs, suited connectors, suited Aces, and suited Kings.',
       },
       {
         street: 'Flop 9♥ 9♣ 4♥ → Turn 6♦',
-        detail: 'BB checks, SB bets 2.0bb, BB calls; turn: BB checks, SB bets 5.0bb, BB calls.',
-        narrowingHint: 'BB check-calls twice with pocket pairs, flush draws, trips, and straight draws, keeping its range wide.',
+        detail: 'SB checks, BB bets 2.0bb, SB calls; turn: SB checks, BB bets 5.0bb, SB calls.',
+        narrowingHint: 'Acting first out of position, SB check-calls twice with pocket pairs, heart flush draws, trips, and straight draws.',
       },
       {
         street: 'River 2♥',
-        detail: 'BB checks, SB bets 10.0bb, BB check-raises to 32.0bb.',
-        narrowingHint: 'The River 2♥ completes the flush and pairs the board; BB check-raises with flushes, full houses, and trips for value plus missed straight draws as bluffs.',
+        detail: 'SB checks, BB bets 10.0bb, SB check-raises to 32.0bb.',
+        narrowingHint: 'The River 2♥ completes the frontdoor heart flush on an already-paired 9-9-4 board; SB check-raises with full houses, trips, and heart flushes for value plus missed straight draws as bluffs.',
       },
     ],
-    promptQuestion: 'Map BB’s polar River check-raise range on 9♥ 9♣ 4♥ 6♦ 2♥.',
+    promptQuestion: 'Map SB’s polar River check-raise range on 9♥ 9♣ 4♥ 6♦ 2♥.',
     targetHands: expandTokens([
       '66',
       '44',
@@ -325,8 +325,8 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       'T8s',
     ]),
     explanation:
-      'On a paired board that also completes the flush, BB’s check-raise is built from full houses (66, 44, 22), trips (A9s), and made flushes (AKs, AQs, AJs, KQs), balanced by missed straight draws (87s, 75s, T8s) that cannot win at showdown. Hands like KK or AA stay in the middle and prefer to call.',
-    keyCombosNote: 'Notice how the middle of the range (overpairs, weak Ax, one pair) is empty: a river check-raise is a polar line, so SB should fold weak one-pair hands and call with strong trips or better.',
+      'On an already-paired board where the 2♥ completes the flush, SB’s out-of-position check-raise is built from full houses (66, 44, 22), trips (A9s), and heart flushes (A♥K♥, A♥Q♥, A♥J♥, K♥Q♥), balanced by non-heart missed straight draws (87s, 75s, T8s — whose heart combos also complete flushes). Medium pairs like KK or AA prefer calling.',
+    keyCombosNote: 'Notice how the middle of the range (overpairs, weak Ax, one pair) is empty: a river check-raise is a polar line, so BB should fold weak one-pair hands and continue with strong trips or better.',
   },
 ];
 

@@ -1484,8 +1484,8 @@ test('Antes (0.1bb & 0.25bb) and UTG Straddle (2bb) preserve exact chip conserva
   // 6 * 0.25 ante = 1.5bb + 0.5 SB + 1.0 BB + 2.0 UTG straddle = 5.0bb pot
   assert.equal(table.potBb, 5.0, 'Ante 0.25x6 + SB 0.5 + BB 1.0 + Straddle 2.0 must equal 5.0bb');
   assert.equal(table.currentBetBb, 2.0, 'Straddle must raise currentBetBb to 2.0bb');
-  assert.equal(table.minRaiseBb, 3.0, 'Min raise over 2.0bb straddle must be 3.0bb');
-  assert.equal(table.lastFullRaiseIncrementBb, 1.0);
+  assert.equal(table.minRaiseBb, 4.0, 'Min raise over 2.0bb live straddle must be 4.0bb');
+  assert.equal(table.lastFullRaiseIncrementBb, 2.0);
 
   const bbSeat = table.seats.find((s) => s.position === 'BB')!;
   const utgIdx = (bbSeat.seatIndex + 1) % 6;
@@ -1886,7 +1886,7 @@ test('exportHandToPokerStarsText and exportSessionHandsText format BB and USD Po
   };
 
   const bbText = exportHandToPokerStarsText(record, { unit: 'bb', stakesId: 'nl200' });
-  assert.ok(bbText.includes("PokerStars Hand #12: Hold'em No Limit (0.5bb/1bb)"));
+  assert.ok(bbText.includes("TurnRiver Hand #12: Hold'em No Limit (0.5bb/1bb)"));
   assert.ok(bbText.includes('Seat 1: Hero (You) (99.5bb in chips)'));
   assert.ok(bbText.includes('*** HOLE CARDS ***'));
   assert.ok(bbText.includes('Dealt to Hero (You) [As Kd]'));
@@ -1897,15 +1897,15 @@ test('exportHandToPokerStarsText and exportSessionHandsText format BB and USD Po
   assert.ok(bbText.includes('Total pot 25bb'));
 
   const usdText = exportHandToPokerStarsText(record, { unit: 'usd', stakesId: 'nl200' });
-  assert.ok(usdText.includes("PokerStars Hand #12: Hold'em No Limit ($1/$2 USD)"));
+  assert.ok(usdText.includes("TurnRiver Hand #12: Hold'em No Limit ($1/$2 USD)"));
   assert.ok(usdText.includes('Seat 1: Hero (You) ($199 in chips)'));
   assert.ok(usdText.includes('Hero (You): raises to $5'));
   assert.ok(usdText.includes('Total pot $50 | Rake $0'));
   assert.ok(usdText.includes('+$25'));
 
   const sessionText = exportSessionHandsText([record, { ...record, handNumber: 13 }], { unit: 'usd', stakesId: 'nl200' });
-  assert.ok(sessionText.includes('PokerStars Hand #12'));
-  assert.ok(sessionText.includes('PokerStars Hand #13'));
+  assert.ok(sessionText.includes('TurnRiver Hand #12'));
+  assert.ok(sessionText.includes('TurnRiver Hand #13'));
   assert.equal(exportSessionHandsText([], { unit: 'bb', stakesId: 'nl200' }), '');
 });
 
@@ -2549,4 +2549,191 @@ test('computeHeroAuditMathBreakdown snapshots exact pot odds, capped short-stack
     })),
   };
   assert.equal(computeHeroAuditMathBreakdown(dryCheckState, dryCheckState.seats[0], 'flop'), undefined);
+});
+
+test('Cumulative short all-ins reopen action per seat (TDA 49-A) without reopening middle callers or mutating preflopRaiseCount', () => {
+  // 1. 4-seat cumulative reopen: Seat 0 bets 10, Seat 1 calls 10, Seat 2 shoves 15 (+5), Seat 3 shoves 20 (+5) -> Seat 0 & 1 face +10 >= 10 (reopened!)
+  let table4 = startNewHand(
+    createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 4,
+      botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive'],
+    })
+  );
+  table4 = {
+    ...table4,
+    phase: 'FLOP',
+    board: parseCards(['Ks', '8d', '3c']),
+    potBb: 8.0,
+    currentBetBb: 0,
+    minRaiseBb: 1.0,
+    lastFullRaiseIncrementBb: 1.0,
+    callOnlySeatIndices: [],
+    actingSeatIndex: 0,
+    seats: table4.seats.map((s, idx) => ({
+      ...s,
+      cards: (
+        idx === 0
+          ? parseCards(['As', 'Qh'])
+          : idx === 1
+            ? parseCards(['Jd', 'Ts'])
+            : idx === 2
+              ? parseCards(['7h', '6d'])
+              : parseCards(['5c', '4s'])
+      ) as NonNullable<typeof s.cards>,
+      stackBb: idx === 2 ? 15.0 : idx === 3 ? 20.0 : 98.0,
+      streetBetBb: 0,
+      totalInvestedBb: 2.0,
+      folded: false,
+      allIn: false,
+      actedThisStreet: false,
+    })),
+  };
+  table4 = applyPlayerAction(table4, 0, 'raise', 10.0);
+  table4 = applyPlayerAction(table4, 1, 'call');
+  table4 = applyPlayerAction(table4, 2, 'raise', 15.0); // short +5
+  assert.equal(getLegalActions(table4, 0).canBetOrRaise, false, 'Single +5 short shove must keep Seat 0 call-only');
+  table4 = applyPlayerAction(table4, 3, 'raise', 20.0); // cumulative +10 for Seats 0 & 1
+  assert.equal(table4.actingSeatIndex, 0);
+  const s0Reopen = getLegalActions(table4, 0);
+  assert.equal(s0Reopen.canBetOrRaise, true, 'Cumulative +10bb increase must reopen raising for Seat 0');
+  assert.equal(s0Reopen.minTotalBetBb, 30.0);
+
+  // 2. 5-seat middle caller: Seat 0 bets 10, Seat 1 calls 10, Seat 2 shoves 15, Seat 3 CALLS 15, Seat 4 shoves 20
+  // -> Seats 0 & 1 face +10 (reopened), Seat 3 faces only +5 (must stay call-only!)
+  let table5 = startNewHand(
+    createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 6,
+    })
+  );
+  table5 = {
+    ...table5,
+    phase: 'FLOP',
+    board: parseCards(['Ks', '8d', '3c']),
+    potBb: 10.0,
+    currentBetBb: 0,
+    minRaiseBb: 1.0,
+    lastFullRaiseIncrementBb: 1.0,
+    callOnlySeatIndices: [],
+    actingSeatIndex: 0,
+    seats: table5.seats.map((s, idx) => ({
+      ...s,
+      cards: (
+        idx === 0
+          ? parseCards(['As', 'Qh'])
+          : idx === 1
+            ? parseCards(['Jd', 'Ts'])
+            : idx === 2
+              ? parseCards(['7h', '6d'])
+              : idx === 3
+                ? parseCards(['5c', '4s'])
+                : idx === 4
+                  ? parseCards(['9h', '9d'])
+                  : parseCards(['2h', '2c'])
+      ) as NonNullable<typeof s.cards>,
+      stackBb: idx === 2 ? 15.0 : idx === 4 ? 20.0 : 98.0,
+      streetBetBb: 0,
+      totalInvestedBb: 2.0,
+      folded: idx === 5,
+      allIn: false,
+      actedThisStreet: false,
+    })),
+  };
+  table5 = applyPlayerAction(table5, 0, 'raise', 10.0);
+  table5 = applyPlayerAction(table5, 1, 'call');
+  table5 = applyPlayerAction(table5, 2, 'raise', 15.0);
+  table5 = applyPlayerAction(table5, 3, 'call'); // middle caller at 15bb
+  table5 = applyPlayerAction(table5, 4, 'raise', 20.0);
+  assert.equal(getLegalActions(table5, 0).canBetOrRaise, true, 'Seat 0 facing +10bb must be reopened');
+  assert.equal(getLegalActions(table5, 1).canBetOrRaise, true, 'Seat 1 facing +10bb must be reopened');
+  assert.equal(getLegalActions(table5, 3).canBetOrRaise, false, 'Middle caller Seat 3 facing only +5bb must stay call-only');
+
+  // 3. Preflop short all-in (1.5bb over 1.0bb BB) must NOT increment preflopRaiseCount
+  let pfShort = startNewHand(createTableFromConfig({ ...DEFAULT_ARENA_CONFIG, tableSize: 4 }));
+  const actorIdx = pfShort.actingSeatIndex!;
+  pfShort = {
+    ...pfShort,
+    preflopRaiseCount: 0,
+    seats: pfShort.seats.map((s, idx) =>
+      idx === actorIdx ? { ...s, stackBb: 1.5, streetBetBb: 0 } : s
+    ),
+  };
+  pfShort = applyPlayerAction(pfShort, actorIdx, 'raise', 1.5);
+  assert.equal(pfShort.preflopRaiseCount, 0, 'Incomplete preflop short all-in must not increment preflopRaiseCount');
+});
+
+test('Preflop template strategy notes align with combo-weighted matrix frequencies and Hand Reading spots are coherent', () => {
+  const comboWeight = (handKey: string) =>
+    handKey.length === 2 ? 6 : handKey.endsWith('s') ? 4 : 12;
+
+  const expectedRanges: Record<string, { metric: 'raise' | 'defend'; minPct: number; maxPct: number }> = {
+    'rfi-utg': { metric: 'raise', minPct: 12.5, maxPct: 14.5 },
+    'rfi-hj': { metric: 'raise', minPct: 18.5, maxPct: 20.5 },
+    'rfi-co': { metric: 'raise', minPct: 26.0, maxPct: 28.0 },
+    'rfi-btn': { metric: 'raise', minPct: 40.5, maxPct: 43.0 },
+    'rfi-sb': { metric: 'raise', minPct: 36.5, maxPct: 39.0 },
+    'vs-open-bb-btn': { metric: 'defend', minPct: 35.0, maxPct: 37.5 },
+    'vs-open-sb-btn': { metric: 'raise', minPct: 10.5, maxPct: 12.5 },
+  };
+
+  for (const tpl of PREFLOP_TEMPLATES) {
+    let raiseCombos = 0;
+    let callCombos = 0;
+    for (const [k, f] of Object.entries(tpl.matrix)) {
+      const w = comboWeight(k);
+      raiseCombos += (w * f.raise) / 100;
+      callCombos += (w * f.call) / 100;
+    }
+    const exp = expectedRanges[tpl.id];
+    if (exp) {
+      const actualPct =
+        ((exp.metric === 'raise' ? raiseCombos : raiseCombos + callCombos) / 1326) * 100;
+      assert.ok(
+        actualPct >= exp.minPct && actualPct <= exp.maxPct,
+        `${tpl.id} actual ${exp.metric}% = ${actualPct.toFixed(2)}% outside [${exp.minPct}, ${exp.maxPct}]`
+      );
+    }
+  }
+
+  // Verify KTs (vs-open-btn-co) and KJs (vs-3bet-co-btn) are pure calls and not claimed as raises
+  const btnVsCo = PREFLOP_TEMPLATES.find((t) => t.id === 'vs-open-btn-co')!;
+  assert.equal(btnVsCo.matrix['KTs'].call, 100);
+  const coVs3bet = PREFLOP_TEMPLATES.find((t) => t.id === 'vs-3bet-co-btn')!;
+  assert.equal(coVs3bet.matrix['KJs'].call, 100);
+
+  // Verify Hand Reading Spot 6 has legal OOP BvB order (SB check-raises BB) and Spot 4 pot is 49.9bb
+  const spot4 = HAND_READING_SPOTS.find((s) => s.id === 'hr-co-river-overbet')!;
+  assert.equal(spot4.potBb, 49.9);
+  assert.ok(!spot4.title.toLowerCase().includes('jam'));
+  const spot6 = HAND_READING_SPOTS.find((s) => s.id === 'hr-sb-bb-river-xr-value-polar')!;
+  assert.equal(spot6.villainPos, 'SB');
+  assert.equal(spot6.heroPos, 'BB');
+});
+
+test('HUD AF distinguishes agg/0 (∞) from 0/0 (—) and preflop 5-bet logs dynamically as 5-Bet', () => {
+  const zeroZero = computeHudDisplay({ ...createEmptyHudStats(), postflopAggActs: 0, postflopCalls: 0 });
+  assert.equal(zeroZero.af, '—');
+  const threeZero = computeHudDisplay({ ...createEmptyHudStats(), postflopAggActs: 3, postflopCalls: 0 });
+  assert.equal(threeZero.af, '∞');
+  const threeOne = computeHudDisplay({ ...createEmptyHudStats(), postflopAggActs: 3, postflopCalls: 1 });
+  assert.equal(threeOne.af, '3.0');
+
+  // Deep 200bb HU preflop raise war: open 3bb -> 3-bet 9bb -> 4-bet 22bb -> 5-bet 50bb
+  let hu = startNewHand(
+    createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      startingStackBb: 200,
+    })
+  );
+  const first = hu.actingSeatIndex!;
+  const second = (first + 1) % 2;
+  hu = applyPlayerAction(hu, first, 'raise', 3);
+  hu = applyPlayerAction(hu, second, 'raise', 9);
+  hu = applyPlayerAction(hu, first, 'raise', 22);
+  hu = applyPlayerAction(hu, second, 'raise', 50);
+  const lastLog = hu.actionLog[hu.actionLog.length - 1];
+  assert.equal(lastLog.text, '5-Bets to 50bb');
+  assert.deepEqual(lastLog.actionSpec, { kind: 'n_bet', amountBb: 50, raiseNumber: 5 });
 });

@@ -155,7 +155,7 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     board: ['9s', '8d', '4h'],
     actionLog: ['BTN opens 2.5bb', 'BB calls', 'Flop: BB checks, BTN bets 1.8bb (33%)'],
     actions: [
-      { action: 'raise_xr', label: 'Check-Raise 6.5bb', frequency: 66, kind: 'raise' },
+      { action: 'raise_xr', label: 'Check-Raise to 6.5bb', frequency: 66, kind: 'raise' },
       { action: 'call', label: 'Call 1.8bb', frequency: 34, kind: 'call' },
       { action: 'fold', label: 'Fold', frequency: 0, kind: 'fold' },
     ],
@@ -227,7 +227,7 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     ],
     decisiveDetail: 'blockers_showdown',
     numbersBreakdown:
-      'Pot is already 21.0bb with 90.0bb left (SPR 4.3) out of position. Neither Ace matches the monotone flop suit, so you have zero redraw to the nut flush and do not block BTN’s made flushes, straights (AK, K9s, 98s), or two pairs.',
+      'Pot is already 21.0bb with 90.0bb left (SPR 4.3) out of position. Neither Ace matches the monotone flop suit, so you have zero redraw to the nut flush and do not block BTN’s made flushes or K9s/98s straights (though your two Aces do remove half of BTN’s AK straights).',
     takeaways: {
       boardTexture: 'Monotone Q-J-T broadway flop where made flushes, straights, and two pairs are already live.',
       rangeAdvantage:
@@ -297,21 +297,21 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     ],
     actions: [
       { action: 'call', label: 'Call 8.2bb', frequency: 74, kind: 'call' },
-      { action: 'raise_allin', label: 'Check-Raise 24bb', frequency: 26, kind: 'raise' },
+      { action: 'raise_xr', label: 'Check-Raise to 24bb', frequency: 26, kind: 'raise' },
       { action: 'fold', label: 'Fold', frequency: 0, kind: 'fold' },
     ],
     decisiveDetail: 'draws_implied_odds',
     numbersBreakdown:
-      'Facing 8.2bb into a 19.3bb pot before your call (27.5bb final pot), you need 8.2 ÷ 27.5 = 29.8% equity to break even directly. Your 9 flush outs + 6 non-flush straight outs = 15 live outs (15 ÷ 46 = 32.6% against the deck, ~34% against a specific one-pair hand), clearing direct pot odds even before implied odds.',
+      'Facing 8.2bb into a 19.3bb pot before your call (27.5bb final pot), you need 8.2 ÷ 27.5 = 29.8% equity to break even directly. You hold 9 nominal flush outs + 6 non-flush straight outs = 15 completion cards (15 ÷ 46 = 32.6% raw hit rate). Because two flush cards pair the board and higher flush draws dominate a 9-high flush, your clean equity is slightly lower, but strong implied odds on straight rivers make calling clear.',
     takeaways: {
       boardTexture:
-        'Turn 6 completes an open-ended straight + flush combo draw (15 live outs, ~33%–34% to improve on the river).',
+        'Turn 6 completes an open-ended straight + flush combo draw (15 nominal outs, ~32.6% raw river completion rate; discount board-pairing cards and dominated flush outs).',
       rangeAdvantage:
         'CO’s 74% turn bet is polarized around strong Kx+ and bluffs; calling requires 29.8% equity.',
       blockerNote:
-        'Your raw draw outs already beat direct pot odds, and non-flush straight rivers carry strong implied odds.',
+        'Even after discounting dirty outs against sets or higher flush draws, your combo draw plus non-flush straight implied odds easily justifies continuing.',
       coreRule:
-        'Before folding a turn draw, count your clean outs and compare river hit odds directly against required pot odds.',
+        'Before folding a turn draw, count your outs, discount dirty or dominated cards, and compare realistic equity plus implied odds against required pot odds.',
     },
   },
   {
@@ -526,22 +526,22 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
       'Turn Ts: BB checks, BTN bets 4.5bb (50%)',
     ],
     actions: [
-      { action: 'raise_xr', label: 'Check-Raise 14.0bb', frequency: 62, kind: 'raise' },
+      { action: 'raise_xr', label: 'Check-Raise to 14.0bb', frequency: 62, kind: 'raise' },
       { action: 'call', label: 'Call 4.5bb', frequency: 38, kind: 'call' },
       { action: 'fold', label: 'Fold', frequency: 0, kind: 'fold' },
     ],
     decisiveDetail: 'draws_implied_odds',
     numbersBreakdown:
-      'Calling 4.5bb into 13.6bb needs only 4.5 ÷ (13.6 + 4.5) = 24.9% equity. You hold 9 nut flush outs plus 3 non-flush Queens for Broadway = 12 live outs (12 ÷ 46 = 26.1%). A raise to 14.0bb works as a pure bluff if BTN folds 14.0 ÷ (13.6 + 14.0) = 50.7% of the time, and your 12 outs cushion every call.',
+      'Calling 4.5bb into 13.6bb needs 4.5 ÷ (13.6 + 4.5) = 24.9% equity. You hold 9 nut flush outs plus 3 non-flush Queens for Broadway = 12 nominal outs (12 ÷ 46 = 26.1%; note that 2 flush cards pair the board vs sets/two pair). Raising to 14.0bb would break even as a pure bluff if BTN folds 14.0 ÷ (13.6 + 14.0) = 50.7%, and your equity when called lowers the fold equity needed.',
     takeaways: {
       boardTexture:
         'Two-tone connected turn where BTN’s wide, small flop bet range contains many weak pairs and floats that cannot continue against a raise.',
       rangeAdvantage:
         'BB’s flop check-call range includes sets, two pairs, and strong draws, so a turn check-raise is credible and keeps BTN’s medium pairs under pressure.',
       blockerNote:
-        'The nut flush draw blocks the strongest flush draws BTN could continue with, and the extra gutshot adds clean outs when called.',
+        'The nut flush draw blocks the strongest flush draws BTN could continue with, and the extra gutshot adds valuable equity when called.',
       coreRule:
-        'Turn check-raise your strongest combo draws: fold equity plus a dozen outs makes the semi-bluff profitable even when called.',
+        'Turn check-raise your strongest combo draws: the combined return of fold equity plus strong draw equity when called makes the semi-bluff profitable overall.',
     },
   },
   {
@@ -643,16 +643,16 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     ],
     decisiveDetail: 'bet_size_pot_odds',
     numbersBreakdown:
-      'Pot is 9.1bb with 95.7bb behind (SPR 10.5). An 11.4bb overbet (125% pot) gives BB 11.4 ÷ (9.1 + 11.4 + 11.4) = 35.7% pot odds and cuts its defense (MDF) to 9.1 ÷ (9.1 + 11.4) = 44.4%, forcing out Ax and pocket pairs that would call a small bet while still leaving 84.3bb for a river shove.',
+      'Pot is 9.1bb with 95.7bb behind (SPR 10.5). An 11.4bb overbet (125% pot) puts maximum pressure on BB’s one-pair Ax and pocket pairs while building a pot that sets up a clean river jam with 84.3bb behind.',
     takeaways: {
       boardTexture:
-        'Ace-high rainbow board where the brick turn changes little, so BB’s Ax one-pair hands remain stuck calling one more bet.',
+        'Ace-high rainbow board where the turn 9 adds a few two-pair/set combos (A9, 97, 99) and straight draws (T8, 86), yet most of BB’s flop check-call range remains capped at one-pair Ax and weaker pairs.',
       rangeAdvantage:
-        'BTN holds the nut sets and two pairs plus many air bluffs, while BB’s flop check-call range is capped at one pair and weak draws, which supports a polarized overbet.',
+        'BTN holds strong sets and two pairs plus many air bluffs, while BB’s flop check-call range is heavily weighted toward one pair and weak draws, supporting a polarized turn overbet.',
       blockerNote:
-        'A set blocks the pairs BB could use to continue and leaves BTN with the strongest hands in the polarized range.',
+        'A set of sevens unblocks BB’s top-pair Ax calls while locking up one of the strongest hands in BTN’s polarized range.',
       coreRule:
-        'When your range is polarized and your opponent is capped, size up to 125% pot on a brick turn with your nutted hands and balance with bluffs.',
+        'When your range has a strong nut advantage and your opponent’s range is mostly one pair, sizing up to a 125% turn overbet with sets and balanced bluffs builds the pot efficiently.',
     },
   },
   // --- PAIRED RIVER BET-SIZE EXERCISE (Identical cards, board, pot; ONLY bet size changes!) ---
@@ -679,7 +679,7 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     actions: [
       { action: 'call', label: 'Call 6.6bb', frequency: 88, kind: 'call' },
       { action: 'fold', label: 'Fold', frequency: 10, kind: 'fold' },
-      { action: 'raise_value', label: 'Raise 20.0bb', frequency: 2, kind: 'raise' },
+      { action: 'raise_value', label: 'Raise to 20.0bb', frequency: 2, kind: 'raise' },
     ],
     decisiveDetail: 'bet_size_pot_odds',
     pairedSpotId: PAIRED_RIVER_OVERBET_ID,
@@ -687,7 +687,7 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
       'Pot before SB’s river bet was 20.0bb. Facing 6.6bb (33% pot), calling 6.6bb to win a 33.2bb final pot requires only 6.6 ÷ 33.2 = 19.9% equity, and MDF is 20.0 ÷ 26.6 = 75.2%. Top pair (QT) easily clears a 19.9% price against a small, wider river bet.',
     takeaways: {
       boardTexture:
-        'Clean Q-8-5-2-3 runout with no possible flush; top pair QT is a classic river bluff-catcher and thin call.',
+        'Unpaired Q-8-5-2-3 runout with no possible flush (only A4 and 64 make straights); top pair QT is a classic river bluff-catcher and thin call.',
       rangeAdvantage:
         'At 33% pot (6.6bb), SB can bet a wider merged value range (including Q9, Q7, strong 8x) alongside bluffs, and you only need 19.9% equity.',
       blockerNote:
@@ -729,9 +729,9 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
       boardTexture:
         'Same Q-8-5-2-3 board, but the 125% overbet completely changes the price and SB’s range shape.',
       rangeAdvantage:
-        'An overbet polarizes SB to strong value (AQ, KQ, two pair, sets) plus bluffs. With MDF down to 44.4%, BB defends stronger hands (AQ, KQ, Q8, sets) instead of QT.',
+        'An overbet polarizes SB to strong value (AQ, KQ, two pair, sets) plus bluffs. With the river toy-game MDF baseline down to 44.4%, BB prefers defending stronger hands (AQ, KQ, Q8, sets) instead of QT.',
       blockerNote:
-        'Your Ten also blocks missed JT and T9 straight-draw bluffs while losing to almost every hand SB overbets for value.',
+        'Your Ten also blocks missed JT and T9 gutshot straight-draw bluffs while losing to almost every hand SB overbets for value.',
       coreRule:
         'When bet size jumps from 33% to 125% pot, required equity climbs from 19.9% to 35.7% and defense shrinks from 75.2% to 44.4%—let medium kickers go.',
     },

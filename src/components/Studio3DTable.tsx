@@ -269,14 +269,31 @@ export function Studio3DTable({
     ? 'relative w-full h-full min-h-0 flex flex-col bg-[#070B0A] select-none overflow-hidden'
     : `relative w-full ${containerHeightClass} flex flex-col rounded-xl overflow-hidden border border-[#1F2D28] bg-[#070B0A] select-none`;
 
+  const heroSeat = seats.find((s) => s.isHero);
+  const activeSeat = seats.find((s) => s.isActiveTurn);
+  const boardText = board.length > 0 ? board.map((c) => `${c.rank}${c.suit}`).join(' ') : 'none';
+  const heroCardsText =
+    heroSeat?.cards && heroSeat.cards.length > 0
+      ? heroSeat.cards.map((c) => `${c.rank}${c.suit}`).join(' ')
+      : 'none';
+  const srTableSummary =
+    locale === 'zh-CN'
+      ? `3D 牌桌状态：${streetLabel}，底池 ${potText || `${potBb}bb`}，公共牌 ${boardText}，我方手牌 ${heroCardsText}${activeSeat ? `，当前行动 ${activeSeat.position}` : ''}。`
+      : `3D Poker Table: ${streetLabel}, Pot ${potText || `${potBb}bb`}, Board ${boardText}, Hero cards ${heroCardsText}${activeSeat ? `, Active seat ${activeSeat.position}` : ''}.`;
+
   return (
     <div className={frameClass}>
+      {/* Screen-reader live summary for the 3D WebGL poker stage */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {srTableSummary}
+      </div>
       {/* Unobstructed Three.js WebGL Stage (bottom controls sit cleanly below, never covering Hero cards or plates) */}
       <div className="relative flex-1 min-h-0 w-full overflow-hidden">
         {/* Full-bleed Three.js WebGL Canvas Mount */}
         <div
           ref={mountRef}
           data-testid="threejs-poker-canvas"
+          aria-hidden="true"
           className={`w-full h-full ${effectiveOrbit ? 'cursor-grab active:cursor-grabbing' : ''}`}
         />
 

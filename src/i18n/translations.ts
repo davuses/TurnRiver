@@ -51,7 +51,7 @@ const en = {
   'matrix.ariaGrid': "13 by 13 Texas Hold'em Hand Range Matrix",
 
   // Grades
-  'grade.Optimal': 'Optimal',
+  'grade.Optimal': 'In Strategy',
   'grade.Acceptable': 'Acceptable',
   'grade.Inaccuracy': 'Inaccuracy',
   'grade.Mistake': 'Mistake',
@@ -121,7 +121,7 @@ const en = {
   'overview.mod.table.title': '3D Multi-Bot Practice Arena',
   'overview.mod.table.meta': '3D Live Bots · BB/$ Stakes · Replay & Flashback · Bankroll',
   'overview.mod.table.desc':
-    'Play complete 2-max to 6-max cash hands on an interactive 3D felt table with BB or $ stakes, live opponent HUD, hand replay & flashback retries, and persistent bankroll tracking.',
+    'Play complete 2-max to 6-max cash hands on an interactive 3D felt table with BB or $ stakes, live opponent HUD, hand replay & flashback retries, and simulated bankroll tracking.',
   'overview.mod.table.cta': 'Enter 3D Bot Arena',
 
   // Preflop Lab
@@ -139,7 +139,7 @@ const en = {
   'preflop.handLabel': 'Hand',
   'preflop.nextSpot': 'Next Hand',
   'preflop.preActionTitle': 'Pre-Action Context',
-  'preflop.preActionDesc': 'Make your decision on the table to unlock the full 169-hand solver matrix.',
+  'preflop.preActionDesc': 'Make your decision on the table to unlock the full 169-hand reference chart (6-max · 100bb · 2.5bb open).',
   'preflop.heroSeat': 'Hero Seat',
   'preflop.startingPot': 'Starting Pot',
   'preflop.scenario': 'Scenario',
@@ -149,7 +149,7 @@ const en = {
   'preflop.facing3Bet': 'Facing 3-Bet',
   'preflop.preActionTip':
     "Evaluate positional equity realization, blocker value against Villain's continuing range, and the players remaining to act behind you.",
-  'preflop.solverSolution': 'Solver Solution',
+  'preflop.solverSolution': 'Reference Strategy',
   'preflop.fullMatrix': 'Full 13×13 Range',
   'preflop.inspecting': 'Inspecting',
 
@@ -256,10 +256,10 @@ const en = {
   'reading.selected': 'Selected',
   'reading.combos': 'combos',
   'reading.diffOverlay': 'Diff Overlay',
-  'reading.solverRange': 'GTO Reference',
+  'reading.solverRange': 'Reference Range',
   'reading.myRange': 'My Estimate',
   'reading.clearGrid': 'Clear Grid',
-  'reading.gridHint': "Click any cell or preset above to toggle hand combos in Villain's range.",
+  'reading.gridHint': "Click any cell or preset above to toggle hand classes in Villain's range (scored at the 169-hand class level, not suit-by-suit).",
   'reading.matched': 'Matched',
   'reading.missed': 'Missed Reference Combo',
   'reading.overIncluded': 'Over-Included',
@@ -268,6 +268,8 @@ const en = {
   'reading.errEmpty': 'Select at least one hand class on the 13×13 grid before grading.',
   'reading.boardRunout': 'Board Runout',
   'reading.timelineTitle': 'Street-by-Street Narrowing',
+  'reading.showHints': 'Show Hints',
+  'reading.hideHints': 'Hide Hints',
   'reading.auditTitle': 'Range Overlap Review',
   'reading.overlap': 'Overlap',
   'reading.precision': 'Precision',
@@ -331,13 +333,13 @@ const en = {
   'arena.speedInstant': 'Instant',
   'arena.speedCycleTitle': 'Cycle bot decision pace (Normal / Fast / Instant)',
   'arena.mathTutorToggle': 'Math Tutor',
-  'arena.mathTutorTitle': 'Show optional Pot Odds & Draw Equity calculation steps',
+  'arena.mathTutorTitle': 'Show optional Pot Odds & Draw Hit % calculation steps',
   'arena.mathPotOddsLabel': 'Pot Odds',
-  'arena.mathDrawEquityLabel': 'Draw Equity',
+  'arena.mathDrawEquityLabel': 'Draw Hit %',
   'arena.mathRuleOf4': 'Rule of 4',
   'arena.mathRuleOf2': 'Rule of 2',
   'arena.mathExactLabel': 'Exact',
-  'arena.mathOddsGood': 'Direct odds favorable (draw equity ≥ needed)',
+  'arena.mathOddsGood': 'Draw hit % ≥ needed (flop 2-card odds assume seeing both streets)',
   'arena.mathOddsNeedImplied': 'Below direct odds (needs implied odds or fold equity)',
   'arena.mathRiverBreakeven': 'River break-even: win at least this often vs. Villain’s bets',
   'arena.mathPracticeLink': 'Practice in Odds & EV →',
@@ -351,7 +353,7 @@ const en = {
   'arena.diff.standard': 'Standard',
   'arena.diff.pro': 'Pro Adaptive',
   'arena.diffDesc.casual': 'Readable lines, fewer river bluffs & 3-bets — great for fundamentals',
-  'arena.diffDesc.standard': 'Calibrated 6-max GTO archetypes with balanced sizing & blocker bluffs',
+  'arena.diffDesc.standard': 'Balanced 6-max bot archetypes with multi-size betting and blocker bluffs — fixed styles (no live counter-exploits)',
   'arena.diffDesc.pro': 'Reads your live HUD leaks, counter-exploits & switches gears dynamically',
   'arena.proRead.unknown': 'Learning you...',
   'arena.proRead.balanced': 'Balanced',
@@ -383,7 +385,7 @@ const en = {
   'arena.tabFeed': 'Log',
   'arena.tabReplay': 'Replay',
   'arena.replayTitle': 'Recent Hands',
-  'arena.replayEmpty': 'Hands that reach showdown are saved here automatically. The last 15 are kept.',
+  'arena.replayEmpty': 'Completed hands are saved here automatically. The last 15 are kept.',
   'arena.replayWon': 'Won',
   'arena.replayLost': 'Lost',
   'arena.replayEven': 'Even',
@@ -425,8 +427,8 @@ const en = {
   'arena.coachOff': 'Off',
   'arena.coachAfter': 'After Hand',
   'arena.coachLive': 'Live Alert',
-  'arena.rngToggle': 'RNG Randomizer',
-  'arena.rngDesc': 'Show a 0–99 roll on your turn to execute mixed-frequency lines cleanly',
+  'arena.rngToggle': 'Randomizer (1–100)',
+  'arena.rngDesc': 'Show a 1–100 roll on your turn to execute mixed-frequency lines cleanly',
   'arena.challengesHeading': 'Arena Challenges',
   'arena.rabbitHunt': 'Rabbit Hunt',
   'arena.rabbitBoard': 'Rabbit Board',
@@ -527,7 +529,7 @@ const en = {
   'studio3d.feltNavy': 'Midnight Navy',
   'studio3d.feltCrimson': 'Club Crimson',
   'studio3d.lightStudio': 'High-Stakes',
-  'studio3d.lightDaylight': 'Solver Bright',
+  'studio3d.lightDaylight': 'Daylight',
   'studio3d.lightLounge': 'Late Lounge',
   'studio3d.dealNew': 'Deal Runout',
   'studio3d.hideDock': 'Hide Controls [H]',
@@ -612,7 +614,7 @@ const en = {
   'math.liveHeroEquity': 'Live Hero Equity',
   'backup.btnLabel': 'Backup / Restore',
   'backup.title': 'Cross-Device Progress Backup',
-  'backup.desc': 'Save or restore your mastery stats, bankroll, scouting notes, and lessons with zero account.',
+  'backup.desc': 'Save or restore your mastery stats, bankroll, scouting notes, and lessons—no account required.',
   'backup.copyCode': 'Copy Backup Code',
   'backup.copied': 'Backup Copied!',
   'backup.copyFailed': 'Could not access clipboard.',
@@ -701,7 +703,7 @@ const zhCN: Record<TranslationKey, string> = {
   'matrix.ariaGrid': '13×13 德州扑克起手牌范围矩阵',
 
   // Grades
-  'grade.Optimal': '最优',
+  'grade.Optimal': '符合参考',
   'grade.Acceptable': '合理',
   'grade.Inaccuracy': '轻微偏差',
   'grade.Mistake': '失误',
@@ -758,19 +760,19 @@ const zhCN: Record<TranslationKey, string> = {
     '练持续下注、过牌加注、转牌继续下注与河牌下注尺度对比：先找出决定动作的关键细节，再结合本手底池与赔率数字核对答案。',
   'overview.mod.postflop.cta': '进入翻后练习',
   'overview.mod.math.title': '底池赔率、权益与 EV',
-  'overview.mod.math.meta': '底池赔率 · 补牌与胜率 · 跟注 EV (bb) · MDF',
+  'overview.mod.math.meta': '底池赔率 · 补牌与权益 · 跟注 EV (bb) · MDF',
   'overview.mod.math.desc':
     '分清底池赔率（误差按个百分点计）、听牌补牌、跟注 EV（bb）与最小防守频率（MDF），把牌桌算术练成条件反射。',
   'overview.mod.math.cta': '练习赔率与 EV',
   'overview.mod.reading.title': '多街读牌与范围推演',
   'overview.mod.reading.meta': '多街行动线 · 13×13 范围矩阵',
   'overview.mod.reading.desc':
-    '根据对手每条街的行动，在 13×13 矩阵上勾选对手可能持有的手牌，并查看范围重合度（%）、精准率与召回率。',
+    '根据对手每条街的行动，在 13×13 矩阵上勾选对手可能持有的手牌，并查看范围重合度（%）、精确率与召回率。',
   'overview.mod.reading.cta': '进入读牌练习',
   'overview.mod.table.title': '3D AI 实战对练牌桌',
   'overview.mod.table.meta': '3D 实时对练 · BB／$ 级别 · 回放与重打 · 资金曲线',
   'overview.mod.table.desc':
-    '在可交互 3D 牌桌上与六类风格 AI 对练 2 至 6 人常规桌，自由切换 BB 与美元级别，支持实时 HUD、牌局回放重打与持久资金追踪。',
+    '在可交互 3D 牌桌上与六类风格 AI 对练 2 至 6 人现金桌，自由切换 BB 与美元级别，支持实时 HUD、牌局回放重打与模拟资金记录。',
   'overview.mod.table.cta': '进入 3D AI 对练',
 
   // Preflop Lab
@@ -788,7 +790,7 @@ const zhCN: Record<TranslationKey, string> = {
   'preflop.handLabel': '起手牌',
   'preflop.nextSpot': '下一手',
   'preflop.preActionTitle': '行动前信息',
-  'preflop.preActionDesc': '在左侧牌桌做出选择后，将解锁完整的 169 种起手牌 GTO 频率矩阵。',
+  'preflop.preActionDesc': '在左侧牌桌做出选择后，将解锁完整的 169 种起手牌参考频率矩阵（6人桌 · 100bb · 2.5bb 开池）。',
   'preflop.heroSeat': '我方位置',
   'preflop.startingPot': '当前底池',
   'preflop.scenario': '当前场景',
@@ -798,7 +800,7 @@ const zhCN: Record<TranslationKey, string> = {
   'preflop.facing3Bet': '面对 3-Bet',
   'preflop.preActionTip':
     '思考翻后是有位置还是没位置、手牌对对手继续范围的阻挡牌效应，以及身后还有几位玩家未行动。',
-  'preflop.solverSolution': 'GTO 参考解',
+  'preflop.solverSolution': '参考策略',
   'preflop.fullMatrix': '13×13 策略矩阵',
   'preflop.inspecting': '查看手牌',
 
@@ -826,12 +828,12 @@ const zhCN: Record<TranslationKey, string> = {
   'postflop.pairedSwitchToOverbet': '同一手牌：改面对 125% 超池下注（25bb）',
   'postflop.pairedSwitchToSmall': '同一手牌：改面对 33% 小下注（6.6bb）',
   'postflop.detailPrompt': '出手前先想一步：这手牌里最决定答案的细节是什么？',
-  'postflop.detailReasonPlaceholder': '可选笔记（例：“125% 池需 35.7% 胜率”）',
+  'postflop.detailReasonPlaceholder': '可选笔记（例：“125% 池需 35.7% 权益”）',
   'postflop.detailRequired': '请先在上方选出最关键的细节，再点击你的行动。',
   'postflop.detail.bet_size_pot_odds': '下注尺度与底池赔率',
   'postflop.detail.board_range_advantage': '牌面结构与范围优势',
   'postflop.detail.blockers_showdown': '阻挡牌与摊牌价值',
-  'postflop.detail.draws_implied_odds': '听牌补牌与成牌胜率',
+  'postflop.detail.draws_implied_odds': '听牌补牌与潜在赔率',
   'postflop.detailReviewTitle': '关键细节与本手数字拆解',
   'postflop.detailMatch': '你抓住了这手牌最决定性的细节。',
   'postflop.detailDiffPrefix': '你选的是：',
@@ -841,7 +843,7 @@ const zhCN: Record<TranslationKey, string> = {
   'postflop.referenceNote': '频率为 6人桌 100bb 常规桌教学参考值，不虚报未计算的 bb 期望收益（EV）。',
   'postflop.filters': '筛选',
   'postflop.checklistTitle': '牌桌三步自问',
-  'postflop.check1': '1. 先看价格：底池多大、对手下注多少、跟注盈亏平衡需要多少胜率（底池赔率）？',
+  'postflop.check1': '1. 先看价格：底池多大、对手下注多少、跟注盈亏平衡需要多少权益（底池赔率）？',
   'postflop.check2': '2. 再看范围：这张牌面更利于谁（范围优势）？这手牌能赢价值牌还是只能抓诈唬？',
   'postflop.check3Prefix': '3. 最后看筹码底池比（SPR',
   'postflop.check3Suffix': '，即剩余筹码 ÷ 底池）和阻挡牌（你手里的牌是否减少了对手强牌组合）。',
@@ -856,7 +858,7 @@ const zhCN: Record<TranslationKey, string> = {
   'metric.overlapSuffix': '% 重合度',
   'metric.ppUnit': '个百分点',
   'metric.bbUnit': 'bb',
-  'metric.potOddsPrefix': '需胜率',
+  'metric.potOddsPrefix': '所需权益',
 
   // Math Lab
   'math.title': '底池赔率、权益与 EV',
@@ -898,17 +900,17 @@ const zhCN: Record<TranslationKey, string> = {
 
   // Hand Reading
   'reading.title': '多街读牌与范围推演',
-  'reading.subtitle': '根据对手的行动推测其范围，并与 GTO 参考范围对照',
+  'reading.subtitle': '根据对手的行动推测其范围，并与教学参考范围对照',
   'reading.ariaScenarios': '读牌场景选择',
   'reading.ariaViewMode': '范围对比视图切换',
   'reading.spotPrefix': '题目',
   'reading.selected': '已选',
   'reading.combos': '个组合',
   'reading.diffOverlay': '差异对比',
-  'reading.solverRange': 'GTO 参考范围',
+  'reading.solverRange': '参考范围',
   'reading.myRange': '我的判断',
   'reading.clearGrid': '清空选择',
-  'reading.gridHint': '点击格子或上方快捷分类，勾选对手可能持有的手牌组合。',
+  'reading.gridHint': '点击格子或上方快捷分类，勾选对手可能持有的手牌类别（按 169 类起手牌计分，不区分具体花色）。',
   'reading.matched': '命中参考范围',
   'reading.missed': '漏选组合',
   'reading.overIncluded': '多选组合',
@@ -917,9 +919,11 @@ const zhCN: Record<TranslationKey, string> = {
   'reading.errEmpty': '提交前请先在 13×13 矩阵中至少勾选一种起手牌。',
   'reading.boardRunout': '公共牌面',
   'reading.timelineTitle': '逐街行动线索',
+  'reading.showHints': '显示线索提示',
+  'reading.hideHints': '隐藏线索提示',
   'reading.auditTitle': '范围对照结果',
   'reading.overlap': '重合度 (IoU)',
-  'reading.precision': '精准率',
+  'reading.precision': '精确率',
   'reading.precisionDesc': '选中的组合有多少符合参考范围',
   'reading.recall': '召回率',
   'reading.recallDesc': '参考范围中的组合覆盖了多少',
@@ -962,7 +966,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.size2': '2人单挑 (HU)',
   'arena.size3': '3人桌',
   'arena.size4': '4人桌',
-  'arena.size6': '6人常规桌',
+  'arena.size6': '6人现金桌',
   'arena.poolPreset': '对手池预设',
   'arena.preset.mixed': '综合混合桌',
   'arena.preset.microstakes': '低级别松软局',
@@ -980,15 +984,15 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.speedInstant': '极速',
   'arena.speedCycleTitle': '切换 AI 决策间隔（标准 / 快速 / 极速）',
   'arena.mathTutorToggle': '数学拆解',
-  'arena.mathTutorTitle': '展开或隐藏底池赔率与听牌胜率计算步骤',
+  'arena.mathTutorTitle': '展开或隐藏底池赔率与补牌命中率计算步骤',
   'arena.mathPotOddsLabel': '底池赔率',
-  'arena.mathDrawEquityLabel': '听牌胜率',
+  'arena.mathDrawEquityLabel': '补牌命中率',
   'arena.mathRuleOf4': '4 倍法则',
   'arena.mathRuleOf2': '2 倍法则',
   'arena.mathExactLabel': '精确',
-  'arena.mathOddsGood': '直接赔率划算（听牌胜率 ≥ 所需胜率）',
+  'arena.mathOddsGood': '补牌命中率 ≥ 所需权益（翻牌两张牌概率假设看全转河牌）',
   'arena.mathOddsNeedImplied': '低于直接赔率门槛（需要潜在赔率或弃牌率）',
-  'arena.mathRiverBreakeven': '河牌盈亏平衡：面对下注需至少达到该抓诈唬胜率',
+  'arena.mathRiverBreakeven': '河牌盈亏平衡：面对下注需至少达到该所需权益',
   'arena.mathPracticeLink': '去赔率与 EV 练习 →',
   'arena.drawKind.flush': '同花听牌',
   'arena.drawKind.oesd': '两头顺听牌',
@@ -1000,7 +1004,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.diff.standard': '标准校准',
   'arena.diff.pro': '专家自适应',
   'arena.diffDesc.casual': '打法直白易读，减少河牌诈唬与轻 3-Bet，适合巩固基础',
-  'arena.diffDesc.standard': '6 人桌标准校准 AI，平衡下注尺度与阻断牌诈唬，风格固定',
+  'arena.diffDesc.standard': '6 人桌均衡风格 AI，采用多尺度下注与阻挡牌诈唬，风格固定（不针对性调整）',
   'arena.diffDesc.pro': '实时分析你的 HUD 漏洞并针对性剥削，动态切换节奏与陷阱打法',
   'arena.proRead.unknown': '观察中…',
   'arena.proRead.balanced': '打法均衡',
@@ -1032,7 +1036,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.tabFeed': '记录',
   'arena.tabReplay': '回放',
   'arena.replayTitle': '最近牌局',
-  'arena.replayEmpty': '打到摊牌的牌局会自动保存在这里，仅保留最近 15 手。',
+  'arena.replayEmpty': '已结束的牌局会自动保存在这里，最多保留最近 15 手。',
   'arena.replayWon': '盈利',
   'arena.replayLost': '亏损',
   'arena.replayEven': '持平',
@@ -1055,11 +1059,11 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.unitBb': 'BB',
   'arena.unitUsd': '$ 美元',
   'arena.ariaChipUnit': '切换筹码显示单位',
-  'arena.stakes': '常规桌级别',
+  'arena.stakes': '现金桌级别',
   'arena.autoTopUp': '自动补码',
   'arena.autoTopUpDesc': '每手结束后若筹码低于起始深度，自动补满至起始筹码',
   'arena.sessionPnl': '本场盈亏',
-  'arena.potOddsNeed': '需胜率',
+  'arena.potOddsNeed': '所需权益',
   'arena.spr': 'SPR',
   'arena.handStrength': '当前牌力',
   'arena.hudColHands': '手数',
@@ -1075,7 +1079,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.coachAfter': '手后复盘',
   'arena.coachLive': '即时提醒',
   'arena.rngToggle': '混合策略随机数',
-  'arena.rngDesc': '轮到你行动时生成 0–99 随机数，辅助执行混合频率策略',
+  'arena.rngDesc': '轮到你行动时生成 1–100 随机数，辅助执行混合频率策略',
   'arena.challengesHeading': '牌桌挑战任务',
   'arena.rabbitHunt': '看未发牌',
   'arena.rabbitBoard': '未发公共牌',
@@ -1256,7 +1260,7 @@ const zhCN: Record<TranslationKey, string> = {
   'math.vsTopPair': '顶对',
   'math.vsTwoPair': '两对',
   'math.vsSet': '暗三条',
-  'math.liveHeroEquity': '实时胜率',
+  'math.liveHeroEquity': '实时权益',
   'backup.btnLabel': '备份 / 恢复',
   'backup.title': '跨设备进度备份',
   'backup.desc': '无需账号，一键备份或恢复你的训练记录、资金曲线、对手笔记与课程进度。',
@@ -1269,7 +1273,7 @@ const zhCN: Record<TranslationKey, string> = {
   'backup.restoreOk': '恢复成功！正在刷新…',
   'backup.restoreError': '备份码或 JSON 格式无效。',
   'arena.formatTitle': '赛制模式',
-  'arena.formatCash': '常规现金桌',
+  'arena.formatCash': '现金桌',
   'arena.formatCashSub': '固定盲注 · 随时补码',
   'arena.formatSng3': '3人极速单桌赛',
   'arena.formatSng3Sub': '50bb · 每 3 手升盲',
@@ -1277,7 +1281,7 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.formatSng6Sub': '100bb · 每 5 手升盲',
   'arena.modeCashShort': '现金桌',
   'arena.modeSngShort': 'SNG 锦标赛',
-  'arena.cashOnlyNote': '仅常规桌',
+  'arena.cashOnlyNote': '仅现金桌',
   'arena.sngVictoryBanner': '第 1 名！恭喜赢下 SNG 单桌锦标赛！',
   'arena.sngEliminatedBanner': '已从 SNG 锦标赛淘汰',
   'arena.sngPlayNew': '再开一局 SNG',
@@ -1338,8 +1342,9 @@ export function translateStreetLabel(locale: Locale, street: Street | 'SHOWDOWN'
 export function translateActionText(locale: Locale, text: string): string {
   if (locale === 'en') return text;
   return text
-    .replace(/\bCalls?\s+All-In\s*\(([\d.]+bb)\)/gi, '跟注全下（$1）')
-    .replace(/\bGoes\s+All-In\s+to\s+([\d.]+bb)\b/gi, '全下到 $1')
+    .replace(/\bCalls?\s+([\d.]+bb|\$[\d.,]+)\s*\(All-In\)/gi, '跟注 $1（全下）')
+    .replace(/\bCalls?\s+All-In\s*\(([\d.]+bb|\$[\d.,]+)\)/gi, '跟注 $1（全下）')
+    .replace(/\bGoes\s+All-In\s+to\s+([\d.]+bb|\$[\d.,]+)\b/gi, '全下到 $1')
     .replace(/\bPosts\s+Ante\s+([\d.]+bb|\$[\d.,]+)\b/gi, '下前注 $1')
     .replace(/\bPosts\s+Ante\b/gi, '下前注')
     .replace(/\bStraddles\s+([\d.]+bb|\$[\d.,]+)\b/gi, '盲抓 $1')
@@ -1350,13 +1355,11 @@ export function translateActionText(locale: Locale, text: string): string {
     .replace(/\bPosts\s+SB\b/gi, '下小盲')
     .replace(/\bPosts\s+BB\b/gi, '下大盲')
     .replace(/\bBlind\s+([\d.]+bb)\b/gi, '盲注 $1')
-    .replace(/\bCheck-Raises?\s+to\s+([\d.]+bb)\b/gi, '过牌加注到 $1')
+    .replace(/\bCheck-Raises?(?:\s+to)?\s+([\d.]+bb|\$[\d.,]+)\b/gi, '过牌加注到 $1')
     .replace(/\bCheck-Raises?\b/gi, '过牌加注')
     .replace(/\bOverbets?\b/gi, '超池下注')
-    .replace(/\b3-Bets?(?:\s+to)?\s+([\d.]+bb)\b/gi, '3-Bet 到 $1')
-    .replace(/\b4-Bets?(?:\s+to)?\s+([\d.]+bb)\b/gi, '4-Bet 到 $1')
-    .replace(/\b3-Bets\b/gi, '3-Bet')
-    .replace(/\b4-Bets\b/gi, '4-Bet')
+    .replace(/\b([3-9])-Bets?(?:\s+to)?\s+([\d.]+bb|\$[\d.,]+)\b/gi, '$1-Bet 到 $2')
+    .replace(/\b([3-9])-Bets\b/gi, '$1-Bet')
     .replace(/\bRaise\s+All-In\b/gi, '加注全下')
     .replace(/\bShoves?\b/gi, '全下')
     .replace(/\bFolded\b/gi, '已弃牌')
@@ -1373,7 +1376,7 @@ export function translateActionText(locale: Locale, text: string): string {
     .replace(/\bTurn\b/g, '转牌')
     .replace(/\bRiver\b/g, '河牌')
     .replace(/\bPot\b/gi, '底池')
-    .replace(/\bsolver combos\b/gi, '个参考组合')
+    .replace(/\b(?:solver|reference) combos\b/gi, '个参考组合')
     .replace(/\bcombos\b/gi, '个组合')
     .replace(/\boverlap\b/gi, '重合度');
 }

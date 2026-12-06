@@ -39,6 +39,7 @@ import {
   generatePostflopSpotById,
 } from '../poker/postflopSpots.ts';
 import { HAND_READING_SPOTS, QUICK_RANGE_PRESETS } from '../poker/handReadingSpots.ts';
+import { FUNDAMENTALS_LESSONS } from '../poker/fundamentalsLessons.ts';
 import {
   generateMathQuestion,
   type MathDrillCategory,
@@ -98,6 +99,9 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
       '湿润牌面',
       '湿润面',
       '估算精确全下胜率',
+      '阻断牌',
+      '精准率',
+      '常规现金桌',
     ];
 
     for (const [key, val] of Object.entries(TRANSLATIONS['zh-CN'])) {
@@ -149,10 +153,29 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
         assert.ok(!blob.includes(banned), `Found "${banned}" in hand reading ${spot.id}`);
       }
     }
+
+    for (const lesson of FUNDAMENTALS_LESSONS) {
+      const blob = [
+        lesson.title['zh-CN'],
+        lesson.subtitle['zh-CN'],
+        lesson.summary['zh-CN'],
+        ...lesson.keyTakeaways.map((k) => k['zh-CN']),
+        ...lesson.questions.flatMap((q) => [
+          q.prompt['zh-CN'],
+          q.hint['zh-CN'],
+          q.explanation['zh-CN'],
+          ...q.options.map((o) => o.label['zh-CN']),
+        ]),
+      ].join(' ');
+      for (const banned of bannedTerms) {
+        assert.ok(!blob.includes(banned), `Found "${banned}" in lesson ${lesson.id}`);
+      }
+    }
   });
 
   it('translates poker grades, positions, streets, archetypes, and action text into Chinese', () => {
-    assert.equal(translateGrade('zh-CN', 'Optimal'), '最优');
+    assert.equal(translateGrade('zh-CN', 'Optimal'), '符合参考');
+    assert.equal(translateGrade('en', 'Optimal'), 'In Strategy');
     assert.equal(translateGrade('zh-CN', 'Acceptable'), '合理');
     assert.equal(translateGrade('zh-CN', 'Blunder'), '严重失误');
 
@@ -180,13 +203,17 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
     assert.equal(translateActionText('zh-CN', '4-Bets to 22bb'), '4-Bet 到 22bb');
     assert.equal(translateActionText('zh-CN', '4-Bet 21bb'), '4-Bet 到 21bb');
     assert.equal(translateActionText('zh-CN', 'Bet 33% Pot'), '下注 33% 底池');
-    assert.equal(translateActionText('zh-CN', 'Check-Raise 6.5bb'), '过牌加注 6.5bb');
+    assert.equal(translateActionText('zh-CN', 'Check-Raise 6.5bb'), '过牌加注到 6.5bb');
+    assert.equal(translateActionText('zh-CN', 'Check-Raise to 6.5bb'), '过牌加注到 6.5bb');
+    assert.equal(translateActionText('zh-CN', '5-Bets to 50bb'), '5-Bet 到 50bb');
     assert.equal(translateActionText('zh-CN', 'Overbet 125% (13.1bb)'), '超池下注 125% (13.1bb)');
     assert.equal(translateActionText('zh-CN', 'Posts SB 0.5bb'), '下小盲 0.5bb');
-    assert.equal(translateActionText('zh-CN', 'Calls All-In (18.5bb)'), '跟注全下（18.5bb）');
+    assert.equal(translateActionText('zh-CN', 'Calls All-In (18.5bb)'), '跟注 18.5bb（全下）');
+    assert.equal(translateActionText('zh-CN', 'Calls 18.5bb (All-In)'), '跟注 18.5bb（全下）');
     assert.equal(translateActionText('zh-CN', 'Goes All-In to 42bb'), '全下到 42bb');
     assert.equal(translateActionText('zh-CN', 'Raise All-In 62bb'), '加注全下 62bb');
     assert.equal(translateActionText('zh-CN', '48 solver combos'), '48 个参考组合');
+    assert.equal(translateActionText('zh-CN', '48 reference combos'), '48 个参考组合');
     assert.equal(translateActionText('zh-CN', '52 combos (81% overlap)'), '52 个组合 (81% 重合度)');
 
     assert.equal(translateKey('zh-CN', 'nav.preflop'), '翻前');
@@ -391,17 +418,32 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
       [{ kind: 'folded' }, 'Folded', '已弃牌'],
       [{ kind: 'check' }, 'Check', '过牌'],
       [{ kind: 'call', amountBb: 6 }, 'Call 6bb', '跟注 6bb'],
-      [{ kind: 'call_allin', amountBb: 14.5 }, 'Calls All-In (14.5bb)', '跟注全下（14.5bb）'],
+      [{ kind: 'call_allin', amountBb: 14.5 }, 'Call 14.5bb (All-In)', '跟注 14.5bb（全下）'],
       [{ kind: 'bet', amountBb: 4.5 }, 'Bet 4.5bb', '下注 4.5bb'],
       [{ kind: 'raise', amountBb: 9 }, 'Raise to 9bb', '加注到 9bb'],
       [{ kind: 'three_bet', amountBb: 8.5 }, '3-Bet to 8.5bb', '3-Bet 到 8.5bb'],
       [{ kind: 'four_bet', amountBb: 22 }, '4-Bet to 22bb', '4-Bet 到 22bb'],
+      [{ kind: 'n_bet', amountBb: 50, raiseNumber: 5 }, '5-Bet to 50bb', '5-Bet 到 50bb'],
       [{ kind: 'all_in', amountBb: 55 }, 'All-In 55bb', '全下到 55bb'],
     ];
     for (const [spec, enExpected, zhExpected] of actions) {
       assert.equal(formatArenaAction('en', spec), enExpected);
       assert.equal(formatArenaAction('zh-CN', spec), zhExpected);
     }
+
+    // Log surface keeps consistent 3rd-person verbs across both bb and usd display modes
+    assert.equal(
+      formatArenaAction('en', { kind: 'call', amountBb: 5 }, '', { unit: 'bb', stakesId: 'nl200' }, 'log'),
+      'Calls 5bb'
+    );
+    assert.equal(
+      formatArenaAction('en', { kind: 'call', amountBb: 5 }, '', { unit: 'usd', stakesId: 'nl200' }, 'log'),
+      'Calls $10'
+    );
+    assert.equal(
+      formatArenaAction('en', { kind: 'n_bet', amountBb: 50, raiseNumber: 5 }, '', { unit: 'bb', stakesId: 'nl200' }, 'log'),
+      '5-Bets to 50bb'
+    );
 
     // New arena action kinds: post_ante, post_straddle, show_hand
     assert.equal(
@@ -796,5 +838,63 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
       }),
       false
     );
+  });
+
+  it('keeps POSTFLOP_ZH suit-agnostic and numerically aligned with POSTFLOP_BLUEPRINTS', () => {
+    for (const bp of POSTFLOP_BLUEPRINTS) {
+      const spot = generatePostflopSpotById(bp.id, { preserveSuits: true })!;
+      const zh = localizePostflopSpot('zh-CN', spot);
+      const prose = [
+        zh.neutralTitle,
+        zh.title,
+        zh.numbersBreakdown,
+        zh.takeaways.boardTexture,
+        zh.takeaways.rangeAdvantage,
+        zh.takeaways.blockerNote,
+        zh.takeaways.coreRule,
+      ].join(' ');
+
+      // No literal suit glyphs or hardcoded Chinese suit names that break under suit rotation
+      assert.ok(
+        !/[♠♥♦♣]/.test(prose) && !prose.includes('非红心'),
+        `Postflop ZH ${bp.id} contains hardcoded suit literal that breaks on suit-rotated deals: ${prose}`
+      );
+
+      // Key blueprint pot/toCall numbers must appear in numbersBreakdown when non-zero
+      if (bp.toCallBb > 0) {
+        assert.ok(
+          zh.numbersBreakdown.includes(`${bp.toCallBb.toFixed(1)}bb`) ||
+            zh.numbersBreakdown.includes(`${bp.toCallBb}bb`),
+          `Postflop ZH ${bp.id} numbersBreakdown missing toCallBb (${bp.toCallBb}bb): ${zh.numbersBreakdown}`
+        );
+      } else {
+        assert.ok(
+          zh.numbersBreakdown.includes(`${bp.potBb.toFixed(1)}bb`) ||
+            zh.numbersBreakdown.includes(`${bp.potBb}bb`),
+          `Postflop ZH ${bp.id} numbersBreakdown missing potBb (${bp.potBb}bb): ${zh.numbersBreakdown}`
+        );
+      }
+    }
+  });
+
+  it('localizes 100% of current preflop, postflop, and hand-reading titles via localizeSpotLabel and spotId', () => {
+    for (const tpl of PREFLOP_TEMPLATES) {
+      const zhByTitle = localizeSpotLabel('zh-CN', tpl.title);
+      const zhById = localizeSpotLabel('zh-CN', `${tpl.title} (AKs)`, tpl.id);
+      assert.notEqual(zhByTitle, tpl.title, `Preflop title not localized: ${tpl.title}`);
+      assert.ok(zhById.endsWith('(AKs)'), `Preflop spotId localization must keep hand suffix: ${zhById}`);
+    }
+    for (const bp of POSTFLOP_BLUEPRINTS) {
+      const zhByTitle = localizeSpotLabel('zh-CN', bp.title);
+      const zhById = localizeSpotLabel('zh-CN', 'unmatched-legacy-title', bp.id);
+      assert.notEqual(zhByTitle, bp.title, `Postflop title not localized: ${bp.title}`);
+      assert.equal(zhById, zhByTitle);
+    }
+    for (const hr of HAND_READING_SPOTS) {
+      const zhByTitle = localizeSpotLabel('zh-CN', hr.title);
+      const zhById = localizeSpotLabel('zh-CN', 'unmatched-legacy-title', hr.id);
+      assert.notEqual(zhByTitle, hr.title, `Hand reading title not localized: ${hr.title}`);
+      assert.equal(zhById, zhByTitle);
+    }
   });
 });

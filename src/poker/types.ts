@@ -67,6 +67,7 @@ export interface DrillAttemptRecord {
   module: DrillModule;
   position: Position | 'ALL';
   street: Street | 'math';
+  spotId?: string;
   spotLabel: string;
   chosenAction: string;
   bestAction: string;

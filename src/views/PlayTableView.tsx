@@ -2547,7 +2547,7 @@ export function PlayTableView({
     }
     const log = replayFrame.latestLog;
     if (!log) return '';
-    return `${log.position} ${formatSeatDisplayName(locale, log.seatName, log.isHero)} ${formatArenaAction(locale, log.actionSpec, log.text, chipDisplay)}`;
+    return `${log.position} ${formatSeatDisplayName(locale, log.seatName, log.isHero)} ${formatArenaAction(locale, log.actionSpec, log.text, chipDisplay, 'log')}`;
   })();
 
   const replayAvailableStreets = useMemo(() => {
@@ -3113,7 +3113,7 @@ export function PlayTableView({
                   {formatSeatDisplayName(locale, item.seatName, item.isHero)}
                 </span>
                 <span className="text-slate-400 shrink-0">
-                  {formatArenaAction(locale, item.actionSpec, item.text, chipDisplay)}
+                  {formatArenaAction(locale, item.actionSpec, item.text, chipDisplay, 'log')}
                 </span>
               </li>
             ))}
