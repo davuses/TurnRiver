@@ -68,7 +68,9 @@ import {
   buildPresetConfig,
   buildSidePots,
   chooseBotAction,
+  computeBotThinkDelayMs,
   computeEffectivePotOdds,
+  computeHeroAuditMathBreakdown,
   computeHudDisplay,
   createEmptyHudStats,
   createInitialTable,
@@ -2431,4 +2433,120 @@ test('SNG invariants: escalated currentBet/minRaise, eliminated-seat skipping, H
     sim = startNewHand(sim, rng);
   }
   assert.ok(handsPlayed >= 1);
+});
+
+test('computeBotThinkDelayMs supports 3-tier bot pace (instant < fast < normal)', () => {
+  const stdOpts = { isFreshStreetOrDeal: false, isLateStreet: false, isBigSpot: false };
+  const freshOpts = { isFreshStreetOrDeal: true, isLateStreet: true, isBigSpot: true };
+
+  assert.equal(computeBotThinkDelayMs('instant', stdOpts, () => 0.5), 45);
+  assert.equal(computeBotThinkDelayMs('instant', freshOpts, () => 0.5), 140);
+
+  const fastLow = computeBotThinkDelayMs('fast', stdOpts, () => 0);
+  const fastHigh = computeBotThinkDelayMs('fast', stdOpts, () => 0.999);
+  assert.ok(fastLow >= 220 && fastHigh <= 460, `Fast base should be 220-460ms, got ${fastLow}-${fastHigh}`);
+
+  const normalLow = computeBotThinkDelayMs('normal', stdOpts, () => 0);
+  const normalHigh = computeBotThinkDelayMs('normal', stdOpts, () => 0.999);
+  assert.ok(normalLow >= 850 && normalHigh <= 1500, `Normal base should be 850-1500ms, got ${normalLow}-${normalHigh}`);
+
+  assert.ok(
+    computeBotThinkDelayMs('instant', freshOpts, () => 0.5) <
+      computeBotThinkDelayMs('fast', freshOpts, () => 0.5) &&
+      computeBotThinkDelayMs('fast', freshOpts, () => 0.5) <
+        computeBotThinkDelayMs('normal', freshOpts, () => 0.5)
+  );
+});
+
+test('computeHeroAuditMathBreakdown snapshots exact pot odds, capped short-stack calls, and deduplicated draw equity', () => {
+  const base = startNewHand(createTableFromConfig(DEFAULT_ARENA_CONFIG), () => 0.5);
+
+  // 1. Flop flush draw facing 5bb into 10bb pot (pot already includes 5bb bet => 15bb total before call)
+  const flopFdState: PokerTableState = {
+    ...base,
+    phase: 'FLOP',
+    board: parseCards(['Ks', '7s', '2d']),
+    potBb: 15,
+    currentBetBb: 5,
+    minRaiseBb: 10,
+    actingSeatIndex: 0,
+    seats: base.seats.map((s, idx) => ({
+      ...s,
+      cards: (idx === 0 ? parseCards(['As', '9s']) : parseCards(['Kd', 'Qc'])) as [any, any],
+      stackBb: 80,
+      streetBetBb: idx === 1 ? 5 : 0,
+      folded: idx > 1,
+      allIn: false,
+    })),
+  };
+  const flopMb = computeHeroAuditMathBreakdown(flopFdState, flopFdState.seats[0], 'flop')!;
+  assert.ok(flopMb, 'Flop flush draw facing bet must produce mathBreakdown');
+  assert.equal(flopMb.effectiveCallBb, 5);
+  assert.equal(flopMb.effectivePotBeforeCallBb, 15);
+  assert.equal(flopMb.finalPotIfCallBb, 20);
+  assert.equal(flopMb.requiredEquityPct, 25.0);
+  assert.equal(flopMb.oddsRatio, 3.0);
+  assert.equal(flopMb.cleanDrawOuts, 9);
+  assert.equal(flopMb.drawKind, 'flush');
+  assert.equal(flopMb.unknownCards, 47);
+  assert.equal(flopMb.exactDrawHitPct, 35.0);
+  assert.equal(flopMb.ruleOf42Pct, 36);
+  assert.equal(flopMb.directOddsFavorable, true);
+
+  // 2. Turn OESD + Flush combo draw (15 deduplicated clean outs, 46 unknown cards => 32.6% exact, 30% Rule of 2)
+  const turnComboState: PokerTableState = {
+    ...flopFdState,
+    phase: 'TURN',
+    board: parseCards(['Ts', '9s', '2d', '3c']),
+    potBb: 20,
+    currentBetBb: 10,
+    seats: flopFdState.seats.map((s, idx) => ({
+      ...s,
+      cards: (idx === 0 ? parseCards(['Js', '8s']) : parseCards(['Ad', 'Ac'])) as [any, any],
+      streetBetBb: idx === 1 ? 10 : 0,
+    })),
+  };
+  const turnMb = computeHeroAuditMathBreakdown(turnComboState, turnComboState.seats[0], 'turn')!;
+  assert.equal(turnMb.cleanDrawOuts, 15);
+  assert.equal(turnMb.drawKind, 'combo_oesd');
+  assert.equal(turnMb.unknownCards, 46);
+  assert.equal(turnMb.exactDrawHitPct, 32.6);
+  assert.equal(turnMb.ruleOf42Pct, 30);
+  assert.equal(turnMb.requiredEquityPct, 33.3);
+  assert.equal(turnMb.directOddsFavorable, false);
+
+  // 3. Short-stack capped all-in: Villain bets 100bb into 10bb pot (potBb=110), Hero has only 20bb left
+  const cappedState: PokerTableState = {
+    ...flopFdState,
+    phase: 'RIVER',
+    board: parseCards(['As', 'Kd', '7c', '4h', '2s']),
+    potBb: 110,
+    currentBetBb: 100,
+    seats: flopFdState.seats.map((s, idx) => ({
+      ...s,
+      cards: (idx === 0 ? parseCards(['Kc', 'Qh']) : parseCards(['Ad', 'Jd'])) as [any, any],
+      stackBb: idx === 0 ? 20 : 0,
+      streetBetBb: idx === 1 ? 100 : 0,
+    })),
+  };
+  const riverMb = computeHeroAuditMathBreakdown(cappedState, cappedState.seats[0], 'river')!;
+  assert.equal(riverMb.effectiveCallBb, 20);
+  assert.equal(riverMb.effectivePotBeforeCallBb, 30);
+  assert.equal(riverMb.finalPotIfCallBb, 50);
+  assert.equal(riverMb.requiredEquityPct, 40.0);
+  assert.equal(riverMb.oddsRatio, 1.5);
+  assert.equal(riverMb.cleanDrawOuts, 0, 'River must never report draw outs');
+
+  // 4. Unopened / checked-to dry flop with no draw returns undefined
+  const dryCheckState: PokerTableState = {
+    ...flopFdState,
+    board: parseCards(['Kh', '7d', '2c']),
+    currentBetBb: 0,
+    seats: flopFdState.seats.map((s, idx) => ({
+      ...s,
+      cards: (idx === 0 ? parseCards(['As', 'Kc']) : parseCards(['Qh', 'Jd'])) as [any, any],
+      streetBetBb: 0,
+    })),
+  };
+  assert.equal(computeHeroAuditMathBreakdown(dryCheckState, dryCheckState.seats[0], 'flop'), undefined);
 });

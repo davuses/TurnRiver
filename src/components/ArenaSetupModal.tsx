@@ -564,12 +564,13 @@ export function ArenaSetupModal({
                     id="arena-bot-speed"
                     value={draft.speed}
                     onChange={(e) =>
-                      setDraft({ ...draft, speed: e.target.value as 'normal' | 'fast' })
+                      setDraft({ ...draft, speed: e.target.value as 'instant' | 'fast' | 'normal' })
                     }
                     className="w-full bg-[#111917] border border-[#22332D] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer"
                   >
                     <option value="normal">{t('arena.speedNormal')}</option>
                     <option value="fast">{t('arena.speedFast')}</option>
+                    <option value="instant">{t('arena.speedInstant')}</option>
                   </select>
                 </div>
               </div>

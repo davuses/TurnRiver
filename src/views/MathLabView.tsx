@@ -152,7 +152,7 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
         <div
           role="group"
           aria-label={t('math.ariaCategoryFilter')}
-          className="flex flex-wrap items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg"
+          className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg max-w-full"
         >
           {CATEGORIES.map((cat) => (
             <button
@@ -235,21 +235,21 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-px bg-[#1F2D28] border border-[#1F2D28] rounded-lg overflow-hidden">
-              <div className="bg-[#0A100E] p-4">
+              <div className="bg-[#0A100E] p-3 sm:p-4">
                 <span className="text-xs text-slate-400 block">{t('math.startingPot')}</span>
-                <span className="text-xl font-mono tabular-nums font-semibold text-white">
+                <span className="text-base sm:text-xl font-mono tabular-nums font-semibold text-white whitespace-nowrap">
                   {question.potBb} bb
                 </span>
               </div>
-              <div className="bg-[#0A100E] p-4">
+              <div className="bg-[#0A100E] p-3 sm:p-4">
                 <span className="text-xs text-slate-400 block">{t('math.betSize')}</span>
-                <span className="text-xl font-mono tabular-nums font-semibold text-amber-300">
+                <span className="text-base sm:text-xl font-mono tabular-nums font-semibold text-amber-300 whitespace-nowrap">
                   {question.betBb} bb
                 </span>
               </div>
-              <div className="bg-[#0A100E] p-4">
+              <div className="bg-[#0A100E] p-3 sm:p-4">
                 <span className="text-xs text-slate-400 block">{t('math.betPotRatio')}</span>
-                <span className="text-xl font-mono tabular-nums font-semibold text-emerald-400">
+                <span className="text-base sm:text-xl font-mono tabular-nums font-semibold text-emerald-400 whitespace-nowrap">
                   {Math.round((question.betBb / Math.max(0.1, question.potBb)) * 100)}%
                 </span>
               </div>

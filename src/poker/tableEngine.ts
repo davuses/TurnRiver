@@ -45,9 +45,39 @@ export type PoolPresetId =
   | 'custom';
 
 export type HeroPositionLock = 'ROTATE' | 'BTN' | 'BB' | 'CO';
-export type BotSpeed = 'normal' | 'fast';
+export type BotSpeed = 'instant' | 'fast' | 'normal';
 export type BotDifficulty = 'casual' | 'standard' | 'pro';
 export type ArenaFormat = 'cash' | 'sng_turbo_3' | 'sng_6max';
+
+/**
+ * Computes the interval (in ms) before a bot executes its next decision.
+ * - `instant`: ~45 ms per action (+140 ms beat on fresh deal/street so 3D cards animate cleanly)
+ * - `fast`: short random 220–460 ms interval (+150 ms on fresh street, +80 ms on late/big spots)
+ * - `normal`: natural random 850–1,500 ms interval (+650 ms on fresh street, +280–600 ms on late/big spots)
+ * Timing depends only on street/pot size and random jitter — never on bot hole-card strength.
+ */
+export function computeBotThinkDelayMs(
+  speed: BotSpeed,
+  opts: { isFreshStreetOrDeal: boolean; isLateStreet: boolean; isBigSpot: boolean },
+  rand: () => number = Math.random
+): number {
+  if (speed === 'instant') {
+    return opts.isFreshStreetOrDeal ? 140 : 45;
+  }
+  const r1 = Math.max(0, Math.min(0.9999, rand()));
+  if (speed === 'fast') {
+    const baseMs = 220 + Math.round(r1 * 240);
+    const dealBeatMs = opts.isFreshStreetOrDeal ? 150 : 0;
+    const decisionBeatMs = opts.isBigSpot || opts.isLateStreet ? 80 : 0;
+    return baseMs + dealBeatMs + decisionBeatMs;
+  }
+  const r2 = Math.max(0, Math.min(0.9999, rand()));
+  const baseMs = 850 + Math.round(r1 * 650);
+  const dealBeatMs = opts.isFreshStreetOrDeal ? 650 : 0;
+  const decisionBeatMs =
+    opts.isBigSpot || opts.isLateStreet ? 280 + Math.round(r2 * 320) : 0;
+  return baseMs + dealBeatMs + decisionBeatMs;
+}
 
 export const SNG_BLIND_MULTIPLIERS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 25] as const;
 
@@ -290,6 +320,38 @@ export interface TableSeat {
   stats: SeatHudStats;
 }
 
+export type AuditDrawKind =
+  | 'flush'
+  | 'oesd'
+  | 'gutshot'
+  | 'combo_oesd'
+  | 'combo_gutshot';
+
+export interface HeroAuditMathBreakdown {
+  street: Street;
+  /** Effective amount Hero must call in bb (capped by Hero's remaining stack) */
+  effectiveCallBb: number;
+  /** Effective pot before Hero's call in bb (excludes uncallable overbet excess) */
+  effectivePotBeforeCallBb: number;
+  /** Final pot after Hero calls (effectivePotBeforeCallBb + effectiveCallBb) */
+  finalPotIfCallBb: number;
+  /** Exact break-even required equity (%) = effectiveCallBb / finalPotIfCallBb * 100 */
+  requiredEquityPct: number;
+  /** Reward-to-risk ratio = effectivePotBeforeCallBb / effectiveCallBb */
+  oddsRatio: number;
+  /** Clean deduplicated flush/straight draw outs on flop or turn (0 on preflop/river or made hand) */
+  cleanDrawOuts: number;
+  drawKind?: AuditDrawKind;
+  /** Unknown deck cards remaining from Hero's perspective (47 on flop, 46 on turn) */
+  unknownCards?: number;
+  /** Exact hypergeometric hit probability by river (%) */
+  exactDrawHitPct?: number;
+  /** Mental shortcut: Rule of 4 (flop) or Rule of 2 (turn) (%) */
+  ruleOf42Pct?: number;
+  /** Whether exact direct draw hit % meets or exceeds required pot-odds equity */
+  directOddsFavorable?: boolean;
+}
+
 export interface HeroStreetAudit {
   street: Street;
   position: Position;
@@ -302,6 +364,7 @@ export interface HeroStreetAudit {
   accuracyScore: number;
   note: string;
   noteSpec?: AuditNoteSpec;
+  mathBreakdown?: HeroAuditMathBreakdown;
   villainName?: string;
   villainArchetype?: BotArchetype;
 }
@@ -1037,6 +1100,90 @@ export function computeEffectivePotOdds(
 }
 
 /**
+ * Snapshots exact decision-time Pot Odds and clean Flop/Turn draw-out equity math
+ * for the optional Street-by-Street Review Math Tutor.
+ * Returns undefined when Hero is neither facing a bet nor holding a flop/turn draw.
+ */
+export function computeHeroAuditMathBreakdown(
+  state: PokerTableState,
+  seat: TableSeat,
+  street: Street
+): HeroAuditMathBreakdown | undefined {
+  const effPotOdds = computeEffectivePotOdds(state, seat);
+  const effectiveCallBb = effPotOdds.effectiveToCall;
+  const effectivePotBeforeCallBb = effPotOdds.effectivePotBb;
+  const finalPotIfCallBb = roundBb(effectivePotBeforeCallBb + effectiveCallBb);
+  const requiredEquityPct =
+    effectiveCallBb > 0 && finalPotIfCallBb > 0
+      ? Number(((effectiveCallBb / finalPotIfCallBb) * 100).toFixed(1))
+      : 0;
+  const oddsRatio =
+    effectiveCallBb > 0
+      ? Number((effectivePotBeforeCallBb / effectiveCallBb).toFixed(1))
+      : 0;
+
+  let cleanDrawOuts = 0;
+  let drawKind: AuditDrawKind | undefined;
+  let unknownCards: number | undefined;
+  let exactDrawHitPct: number | undefined;
+  let ruleOf42Pct: number | undefined;
+
+  if ((street === 'flop' || street === 'turn') && seat.cards && state.board.length >= 3) {
+    const drawInfo = analyzeHeroDraws(seat.cards, state.board);
+    if (drawInfo.flushDraw && drawInfo.oesd) {
+      cleanDrawOuts = 15;
+      drawKind = 'combo_oesd';
+    } else if (drawInfo.flushDraw && drawInfo.gutshot) {
+      cleanDrawOuts = 12;
+      drawKind = 'combo_gutshot';
+    } else if (drawInfo.flushDraw) {
+      cleanDrawOuts = 9;
+      drawKind = 'flush';
+    } else if (drawInfo.oesd) {
+      cleanDrawOuts = 8;
+      drawKind = 'oesd';
+    } else if (drawInfo.gutshot) {
+      cleanDrawOuts = 4;
+      drawKind = 'gutshot';
+    }
+
+    if (cleanDrawOuts > 0) {
+      unknownCards = street === 'flop' ? 47 : 46;
+      const exactProb =
+        street === 'flop'
+          ? 1 - ((47 - cleanDrawOuts) / 47) * ((46 - cleanDrawOuts) / 46)
+          : cleanDrawOuts / 46;
+      exactDrawHitPct = Number((exactProb * 100).toFixed(1));
+      ruleOf42Pct = street === 'flop' ? cleanDrawOuts * 4 : cleanDrawOuts * 2;
+    }
+  }
+
+  if (effectiveCallBb <= 0 && cleanDrawOuts === 0) {
+    return undefined;
+  }
+
+  const directOddsFavorable =
+    effectiveCallBb > 0 && exactDrawHitPct !== undefined
+      ? exactDrawHitPct >= requiredEquityPct
+      : undefined;
+
+  return {
+    street,
+    effectiveCallBb,
+    effectivePotBeforeCallBb,
+    finalPotIfCallBb,
+    requiredEquityPct,
+    oddsRatio,
+    cleanDrawOuts,
+    drawKind,
+    unknownCards,
+    exactDrawHitPct,
+    ruleOf42Pct,
+    directOddsFavorable,
+  };
+}
+
+/**
  * Draw detector delegating to analyzeHeroDraws (distinguishes nut/non-nut FD, OESD vs gutshot,
  * and scales flop vs turn equity properly).
  */
@@ -1338,6 +1485,7 @@ function evaluateHeroActionForAudit(
           : { kind: state.currentBetBb === 0 ? 'bet' : 'raise' };
 
   const villainArchetype = villain && villain.archetype !== 'Hero' ? villain.archetype : undefined;
+  const mathBreakdown = computeHeroAuditMathBreakdown(state, seat, street);
   return {
     street,
     position: seat.position,
@@ -1358,6 +1506,7 @@ function evaluateHeroActionForAudit(
       villainName: villain?.name,
       villainArchetype,
     },
+    mathBreakdown,
     villainName: villain?.name,
     villainArchetype,
   };

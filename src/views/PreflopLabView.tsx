@@ -296,7 +296,7 @@ export function PreflopLabView({
           <div
             role="group"
             aria-label={t('preflop.ariaScenarioFilter')}
-            className="flex flex-wrap items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg max-w-full"
+            className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg w-full sm:w-auto"
           >
             {SCENARIO_OPTIONS.map((opt) => (
               <button

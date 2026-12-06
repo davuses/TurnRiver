@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Globe } from 'lucide-react';
 import type { DrillModule } from './poker/types';
 import { useMasteryStore } from './store/useMasteryStore';
@@ -81,6 +81,7 @@ function getInitialRoute(): AppRouteState {
 function TurnRiverShell() {
   const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
   const store = useMasteryStore();
   const daily = useDailyChallengeStore();
   const { locale, toggleLocale, t } = useLocale();
@@ -158,6 +159,11 @@ function TurnRiverShell() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeView]);
+
+  useEffect(() => {
+    const activeLink = mobileNavRef.current?.querySelector<HTMLAnchorElement>('[aria-current="page"]');
+    activeLink?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [activeView, locale]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -265,6 +271,7 @@ function TurnRiverShell() {
           }`}
         >
           <nav
+            ref={mobileNavRef}
             aria-label={t('nav.ariaMobile')}
             className="no-scrollbar flex items-center gap-0.5 overflow-x-auto pl-3 pr-10 pt-1 pb-1.5"
           >
@@ -386,6 +393,7 @@ function TurnRiverShell() {
                 }
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}
+                onOpenMathLab={() => navigateTo({ view: 'math' })}
               />
             )}
 

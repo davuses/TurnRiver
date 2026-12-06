@@ -339,9 +339,9 @@ export function HandReadingView({
                   key={i}
                   className="bg-[#0A100E] border border-[#1B2823] rounded-lg p-3.5 space-y-1"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-xs">
                     <span className="font-mono font-semibold text-emerald-400 shrink-0">{step.street}</span>
-                    <span className="text-slate-200 font-medium text-right">{step.detail}</span>
+                    <span className="text-slate-200 font-medium sm:text-right">{step.detail}</span>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">{step.narrowingHint}</p>
                 </div>

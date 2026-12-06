@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
+  Calculator,
   Dices,
   Download,
   Expand,
   Eye,
   EyeOff,
+  Gauge,
   GitBranch,
   History,
   Maximize2,
@@ -33,6 +35,7 @@ import {
   applyPlayerAction,
   buildPresetConfig,
   chooseBotAction,
+  computeBotThinkDelayMs,
   computeEffectivePotOdds,
   computeHudDisplay,
   createEmptyHudStats,
@@ -132,6 +135,7 @@ interface PlayTableViewProps {
   onConsumeStartFormat?: () => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onRecordAttempt: (attempt: Omit<DrillAttemptRecord, 'id' | 'timestamp'>) => void;
+  onOpenMathLab?: () => void;
 }
 
 const STAMP_LABELS: Record<ShowdownHandStamp, { en: string; zh: string }> = {
@@ -386,9 +390,29 @@ export function PlayTableView({
   onConsumeStartFormat,
   onUpdatePrefs,
   onRecordAttempt,
+  onOpenMathLab,
 }: PlayTableViewProps) {
   const { locale, t } = useLocale();
   const [rookieBannerOpen, setRookieBannerOpen] = useState<boolean>(startRookieGuide);
+  const [mathTutorEnabled, setMathTutorEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('turnriver_arena_math_tutor_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleMathTutor = () => {
+    setMathTutorEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('turnriver_arena_math_tutor_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const chipDisplay: ChipDisplayConfig = useMemo(
     () => ({
       unit: prefs.chipDisplayUnit ?? 'bb',
@@ -663,7 +687,7 @@ export function PlayTableView({
     activeTable.phase !== 'SHOWDOWN' &&
     activeTable.actingSeatIndex === 0;
   const legal = getLegalActions(activeTable, 0);
-  const isFastSpeed = activeTable.config.speed === 'fast';
+  const botSpeed = activeTable.config.speed ?? 'normal';
   const is3DActive = viewMode === '3d' || theaterMode;
   const prevStreetKeyRef = useRef<string>('');
 
@@ -858,27 +882,21 @@ export function PlayTableView({
 
     // Fast-fold: if Hero folded and fastFold is enabled, pause briefly so fold registers then deal next
     if (heroSeat.folded && activeTable.config.fastFold && liveCoachAlert === null) {
+      const fastFoldMs = botSpeed === 'instant' ? 180 : botSpeed === 'fast' ? 380 : 700;
       const fastTimer = window.setTimeout(() => {
         advanceToNextHand();
-      }, isFastSpeed ? 450 : 750);
+      }, fastFoldMs);
       return () => window.clearTimeout(fastTimer);
     }
 
-    // Human-like think time: natural variance + extra pause after fresh deal/flop/turn/river & big decisions
-    const jitter = Math.random();
+    // Configurable bot decision pace: Instant (~45ms), Fast (short random 220-460ms), Normal (850-1500ms)
     const isLateStreet = activeTable.phase === 'TURN' || activeTable.phase === 'RIVER';
     const isBigSpot = activeTable.currentBetBb >= 4 || activeTable.potBb >= 16;
-    const baseMs = isFastSpeed
-      ? 480 + Math.round(jitter * 240)
-      : 1050 + Math.round(jitter * 550);
-    const dealBeatMs = isFreshStreetOrDeal ? (isFastSpeed ? 360 : 820) : 0;
-    const decisionBeatMs =
-      isBigSpot || isLateStreet
-        ? isFastSpeed
-          ? 140
-          : 320 + Math.round(Math.random() * 360)
-        : 0;
-    const thinkDelayMs = baseMs + dealBeatMs + decisionBeatMs;
+    const thinkDelayMs = computeBotThinkDelayMs(botSpeed, {
+      isFreshStreetOrDeal,
+      isLateStreet,
+      isBigSpot,
+    });
 
     const botIndex = activeTable.actingSeatIndex;
     const timer = window.setTimeout(() => {
@@ -912,7 +930,7 @@ export function PlayTableView({
     activeTable.actionLog.length,
     activeTable.config.fastFold,
     heroSeat.folded,
-    isFastSpeed,
+    botSpeed,
     is3DActive,
     prefs.soundEnabled,
     updateActiveTable,
@@ -1313,6 +1331,25 @@ export function PlayTableView({
       config: { ...curr.config, fastFold: !curr.config.fastFold },
     }));
   };
+
+  const cycleBotSpeed = () => {
+    updateActiveTable((curr) => {
+      const order: Array<'normal' | 'fast' | 'instant'> = ['normal', 'fast', 'instant'];
+      const curIdx = order.indexOf(curr.config.speed ?? 'normal');
+      const nextSpeed = order[(curIdx + 1) % order.length];
+      return {
+        ...curr,
+        config: { ...curr.config, speed: nextSpeed },
+      };
+    });
+  };
+
+  const botSpeedLabel =
+    botSpeed === 'instant'
+      ? t('arena.speedInstant')
+      : botSpeed === 'fast'
+        ? t('arena.speedFast')
+        : t('arena.speedNormal');
 
   const downloadTextFile = (filename: string, content: string) => {
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
@@ -1969,7 +2006,7 @@ export function PlayTableView({
   ) : activeTable.phase === 'SHOWDOWN' ? (
     <div className="space-y-2.5">
       {liveCoachAlertNode}
-      <div className="bg-[#0C1814] border border-emerald-500/30 rounded-lg p-3.5 space-y-3">
+      <div className="bg-[#0C1814] border border-emerald-500/30 rounded-lg px-3.5 py-2.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-[220px] flex-1">
             <p className="text-xs font-mono text-emerald-400">{t('table.showdownResult')}</p>
@@ -2191,54 +2228,52 @@ export function PlayTableView({
       </div>
     </div>
   ) : isHeroTurn ? (
-    <div className={theaterMode ? 'space-y-2' : 'space-y-3'}>
+    <div className={theaterMode ? 'space-y-1.5' : 'space-y-2.5'}>
       {liveCoachAlertNode}
-      {/* Live Pot-Odds, Postflop SPR, Short All-In Call-Only Notice & RNG Randomizer strip */}
-      {(livePotOdds || (activeTable.phase !== 'PREFLOP' && liveSprLabel) || isHeroCallOnly || rngEnabled) && (
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
-          {livePotOdds && (
-            <span
-              data-testid="live-pot-odds-pill"
-              className="px-2 py-0.5 rounded-md bg-sky-500/12 border border-sky-400/35 text-sky-200"
-            >
-              {t('arena.potOddsNeed')} {livePotOdds.reqEqPct.toFixed(1)}% ·{' '}
-              {livePotOdds.oddsRatio.toFixed(1)}:1
+      {/* Reserved 24px context strip so Fold/Check/Call/Raise buttons never shift vertically */}
+      <div className="min-h-[24px] flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+        {livePotOdds && (
+          <span
+            data-testid="live-pot-odds-pill"
+            className="px-2 py-0.5 rounded-md bg-sky-500/12 border border-sky-400/35 text-sky-200"
+          >
+            {t('arena.potOddsNeed')} {livePotOdds.reqEqPct.toFixed(1)}% ·{' '}
+            {livePotOdds.oddsRatio.toFixed(1)}:1
+          </span>
+        )}
+        {activeTable.phase !== 'PREFLOP' && liveSprLabel && (
+          <span
+            data-testid="live-spr-pill"
+            className="px-2 py-0.5 rounded-md bg-[#121D19] border border-[#253832] text-slate-300"
+          >
+            {liveSprLabel}
+          </span>
+        )}
+        {isHeroCallOnly && (
+          <span
+            data-testid="hero-call-only-pill"
+            className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 font-sans"
+          >
+            {locale === 'zh-CN'
+              ? '短筹全下未重开加注（仅可跟注或弃牌）'
+              : 'Short all-in — raising not reopened (Call or Fold only)'}
+          </span>
+        )}
+        {rngEnabled && (
+          <button
+            type="button"
+            data-testid="rng-roll-chip"
+            onClick={() => setRngRoll(Math.floor(Math.random() * 100) + 1)}
+            className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${rngChipClass}`}
+            title={t('arena.rngDesc')}
+          >
+            <Dices className="w-3 h-3" aria-hidden="true" />
+            <span>
+              {t('arena.rngRoll')} {rngRoll}
             </span>
-          )}
-          {activeTable.phase !== 'PREFLOP' && liveSprLabel && (
-            <span
-              data-testid="live-spr-pill"
-              className="px-2 py-0.5 rounded-md bg-[#121D19] border border-[#253832] text-slate-300"
-            >
-              {liveSprLabel}
-            </span>
-          )}
-          {isHeroCallOnly && (
-            <span
-              data-testid="hero-call-only-pill"
-              className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 font-sans"
-            >
-              {locale === 'zh-CN'
-                ? '短筹全下未重开加注（仅可跟注或弃牌）'
-                : 'Short all-in — raising not reopened (Call or Fold only)'}
-            </span>
-          )}
-          {rngEnabled && (
-            <button
-              type="button"
-              data-testid="rng-roll-chip"
-              onClick={() => setRngRoll(Math.floor(Math.random() * 100) + 1)}
-              className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${rngChipClass}`}
-              title={t('arena.rngDesc')}
-            >
-              <Dices className="w-3 h-3" aria-hidden="true" />
-              <span>
-                {t('arena.rngRoll')} {rngRoll}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
+          </button>
+        )}
+      </div>
 
       <div className={theaterMode ? 'flex flex-wrap items-center gap-2 sm:gap-3' : 'space-y-3'}>
         <div
@@ -2321,7 +2356,7 @@ export function PlayTableView({
 
         {legal.canBetOrRaise && (
           <div
-            className={`flex flex-wrap items-center gap-2.5 sm:gap-3 bg-[#0A100E] border border-[#1B2823] rounded-lg px-3 py-2 sm:px-3.5 ${
+            className={`flex flex-wrap items-center gap-2 sm:gap-3 bg-[#0A100E] border border-[#1B2823] rounded-lg px-3 py-1 sm:px-3.5 ${
               theaterMode ? 'flex-1 min-w-0 sm:min-w-[320px]' : ''
             }`}
           >
@@ -2761,14 +2796,31 @@ export function PlayTableView({
           {/* Exploitative EV Audit (hidden when Coach Mode is Off) */}
           {coachMode !== 'off' && (
             <div className="border-t border-[#1C2A25] pt-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-white">{t('table.auditTitle')}</h2>
-                <span className="text-xs font-mono tabular-nums text-slate-400">
-                  {activeTable.heroAudits.length}{' '}
-                  {activeTable.heroAudits.length === 1
-                    ? t('table.actionSingular')
-                    : t('table.actionPlural')}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="toggle-math-tutor"
+                    onClick={toggleMathTutor}
+                    aria-pressed={mathTutorEnabled}
+                    title={t('arena.mathTutorTitle')}
+                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                      mathTutorEnabled
+                        ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                        : 'bg-[#0A100E] border-[#22332D] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Calculator className="w-3 h-3" aria-hidden="true" />
+                    <span>{t('arena.mathTutorToggle')}</span>
+                  </button>
+                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                    {activeTable.heroAudits.length}{' '}
+                    {activeTable.heroAudits.length === 1
+                      ? t('table.actionSingular')
+                      : t('table.actionPlural')}
+                  </span>
+                </div>
               </div>
 
               {activeTable.heroAudits.length === 0 ? (
@@ -2777,36 +2829,130 @@ export function PlayTableView({
                 </p>
               ) : (
                 <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
-                  {activeTable.heroAudits.map((audit, idx) => (
-                    <div
-                      key={idx}
-                      className="bg-[#0A100E] border border-[#1B2823] rounded-lg p-3 space-y-1.5 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-slate-300">
-                          {translateStreetLabel(locale, audit.street)} ·{' '}
-                          {formatArenaAction(
-                            locale,
-                            audit.chosenActionSpec,
-                            audit.chosenAction,
-                            chipDisplay
-                          )}
-                        </span>
-                        <GradeBadge
-                          grade={audit.grade}
-                          metricLabel={
-                            audit.noteSpec?.toCallBb && audit.noteSpec.toCallBb > 0
-                              ? `${t('metric.potOddsPrefix')} ${audit.noteSpec.reqEqPct}%`
-                              : undefined
-                          }
-                          size="sm"
-                        />
+                  {activeTable.heroAudits.map((audit, idx) => {
+                    const mb = audit.mathBreakdown;
+                    const drawLabel =
+                      mb?.drawKind === 'flush'
+                        ? t('arena.drawKind.flush')
+                        : mb?.drawKind === 'oesd'
+                          ? t('arena.drawKind.oesd')
+                          : mb?.drawKind === 'gutshot'
+                            ? t('arena.drawKind.gutshot')
+                            : mb?.drawKind === 'combo_oesd'
+                              ? t('arena.drawKind.combo_oesd')
+                              : mb?.drawKind === 'combo_gutshot'
+                                ? t('arena.drawKind.combo_gutshot')
+                                : '';
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-[#0A100E] border border-[#1B2823] rounded-lg p-3 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-slate-300">
+                            {translateStreetLabel(locale, audit.street)} ·{' '}
+                            {formatArenaAction(
+                              locale,
+                              audit.chosenActionSpec,
+                              audit.chosenAction,
+                              chipDisplay
+                            )}
+                          </span>
+                          <GradeBadge
+                            grade={audit.grade}
+                            metricLabel={
+                              audit.noteSpec?.toCallBb && audit.noteSpec.toCallBb > 0
+                                ? `${t('metric.potOddsPrefix')} ${audit.noteSpec.reqEqPct}%`
+                                : undefined
+                            }
+                            size="sm"
+                          />
+                        </div>
+                        <p className="text-slate-400 leading-relaxed">
+                          {formatArenaAuditNote(locale, audit.noteSpec, audit.note, chipDisplay)}
+                        </p>
+                        {mathTutorEnabled && mb && (
+                          <div
+                            data-testid="audit-math-breakdown"
+                            className="mt-1.5 pt-2 border-t border-[#1A2924] space-y-1.5 text-[11px] font-mono tabular-nums"
+                          >
+                            {mb.effectiveCallBb > 0 && (
+                              <div className="text-sky-200/95 leading-snug">
+                                <span className="text-slate-400 font-sans">
+                                  {t('arena.mathPotOddsLabel')}:{' '}
+                                </span>
+                                {formatChips(mb.effectiveCallBb, chipDisplay, { compact: true })} ÷ (
+                                {formatChips(mb.effectivePotBeforeCallBb, chipDisplay, {
+                                  compact: true,
+                                })}{' '}
+                                + {formatChips(mb.effectiveCallBb, chipDisplay, { compact: true })})
+                                {' = '}
+                                <span className="font-semibold text-sky-300">
+                                  {mb.requiredEquityPct.toFixed(1)}%
+                                </span>{' '}
+                                <span className="text-slate-400">
+                                  ({mb.oddsRatio.toFixed(1)}:1)
+                                </span>
+                              </div>
+                            )}
+                            {mb.cleanDrawOuts > 0 &&
+                              mb.exactDrawHitPct !== undefined &&
+                              mb.ruleOf42Pct !== undefined && (
+                                <div className="text-emerald-200/95 leading-snug">
+                                  <span className="text-slate-400 font-sans">
+                                    {t('arena.mathDrawEquityLabel')} ({drawLabel}):{' '}
+                                  </span>
+                                  {mb.cleanDrawOuts} × {mb.street === 'flop' ? '4' : '2'} ≈{' '}
+                                  <span className="font-semibold text-emerald-300">
+                                    {mb.ruleOf42Pct}%
+                                  </span>{' '}
+                                  <span className="text-slate-400 font-sans">
+                                    ({mb.street === 'flop'
+                                      ? t('arena.mathRuleOf4')
+                                      : t('arena.mathRuleOf2')}
+                                    {' · '}
+                                    {t('arena.mathExactLabel')}{' '}
+                                    <span className="font-mono text-slate-300">
+                                      {mb.exactDrawHitPct.toFixed(1)}%
+                                    </span>
+                                    )
+                                  </span>
+                                </div>
+                              )}
+                            {mb.directOddsFavorable !== undefined ? (
+                              <p
+                                className={`font-sans text-[11px] ${
+                                  mb.directOddsFavorable ? 'text-emerald-300' : 'text-amber-300'
+                                }`}
+                              >
+                                {mb.directOddsFavorable
+                                  ? t('arena.mathOddsGood')
+                                  : t('arena.mathOddsNeedImplied')}
+                              </p>
+                            ) : (
+                              mb.street === 'river' &&
+                              mb.effectiveCallBb > 0 && (
+                                <p className="font-sans text-[11px] text-slate-400">
+                                  {t('arena.mathRiverBreakeven')}
+                                </p>
+                              )
+                            )}
+                            {onOpenMathLab &&
+                              (audit.grade === 'Mistake' || audit.grade === 'Blunder') &&
+                              mb.effectiveCallBb > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={onOpenMathLab}
+                                  className="font-sans text-[11px] text-emerald-400 hover:text-emerald-300 underline underline-offset-2 cursor-pointer"
+                                >
+                                  {t('arena.mathPracticeLink')}
+                                </button>
+                              )}
+                          </div>
+                        )}
                       </div>
-                      <p className="text-slate-400 leading-relaxed">
-                        {formatArenaAuditNote(locale, audit.noteSpec, audit.note, chipDisplay)}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3222,6 +3368,24 @@ export function PlayTableView({
 
               <button
                 type="button"
+                data-testid="cycle-bot-speed"
+                onClick={cycleBotSpeed}
+                title={t('arena.speedCycleTitle')}
+                aria-label={`${t('arena.botSpeed')}: ${botSpeedLabel}`}
+                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                  botSpeed === 'instant'
+                    ? 'bg-amber-400/15 border-amber-400/50 text-amber-200'
+                    : botSpeed === 'fast'
+                      ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                      : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
+                }`}
+              >
+                <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">{botSpeedLabel}</span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="toggle-fast-fold"
                 onClick={toggleFastFold}
                 aria-pressed={activeTable.config.fastFold}
@@ -3380,6 +3544,25 @@ export function PlayTableView({
               <span>
                 {activeTable.config.blindReadMode ? t('arena.revealStyles') : t('arena.hideStyles')}
               </span>
+            </button>
+
+            {/* Bot Pace Quick Cycle (Normal / Fast / Instant) */}
+            <button
+              type="button"
+              data-testid="cycle-bot-speed"
+              onClick={cycleBotSpeed}
+              title={t('arena.speedCycleTitle')}
+              aria-label={`${t('arena.botSpeed')}: ${botSpeedLabel}`}
+              className={`px-2.5 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                botSpeed === 'instant'
+                  ? 'bg-amber-400/15 border-amber-400/50 text-amber-200'
+                  : botSpeed === 'fast'
+                    ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
+                    : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{botSpeedLabel}</span>
             </button>
 
             {/* Fast-Fold Quick Toggle */}
@@ -3573,10 +3756,11 @@ export function PlayTableView({
 
           {/* Showdown Banner or Live Action Console */}
           <div
+            data-testid="arena-action-console"
             className={
               theaterMode
-                ? 'px-2.5 py-2 sm:px-4 sm:py-2.5 lg:py-3 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[56px] lg:min-h-[84px] flex flex-col justify-center'
-                : 'sticky bottom-0 z-20 -mx-3 px-3 sm:-mx-4 sm:px-4 pt-3 pb-2 rounded-b-xl bg-[#0E1513]/95 backdrop-blur-sm border-t border-[#1F2D28] min-h-[84px] flex flex-col justify-center'
+                ? 'px-2.5 py-2 sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[104px] lg:min-h-[108px] flex flex-col justify-center'
+                : 'sticky bottom-0 z-20 -mx-3 px-3 sm:-mx-4 sm:px-4 pt-2.5 pb-2 rounded-b-xl bg-[#0E1513]/95 backdrop-blur-sm border-t border-[#1F2D28] min-h-[112px] flex flex-col justify-center'
             }
           >
             {actionConsoleNode}
