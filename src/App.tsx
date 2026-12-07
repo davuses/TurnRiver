@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Globe } from 'lucide-react';
+import { ChevronRight, Globe } from 'lucide-react';
 import type { DrillModule } from './poker/types';
 import { useMasteryStore } from './store/useMasteryStore';
 import { useDailyChallengeStore, type DailySlotKind } from './poker/dailyChallenge';
@@ -81,7 +81,10 @@ function getInitialRoute(): AppRouteState {
 function TurnRiverShell() {
   const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
+  const [routeAnnouncement, setRouteAnnouncement] = useState('');
   const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const hasNavigatedRef = useRef(false);
   const store = useMasteryStore();
   const daily = useDailyChallengeStore();
   const { locale, toggleLocale, t } = useLocale();
@@ -156,8 +159,34 @@ function TurnRiverShell() {
     }
   };
 
+  const viewTitleMap: Record<AppView, string> = {
+    overview: locale === 'zh-CN' ? '德州扑克训练工作室' : "Hold'em Training Studio",
+    learn: t('nav.learn'),
+    preflop: t('nav.preflop'),
+    postflop: t('nav.postflop'),
+    math: t('nav.math'),
+    reading: t('nav.reading'),
+    table: t('nav.table'),
+    leaks: t('nav.leaks'),
+  };
+
+  useEffect(() => {
+    const viewLabel = viewTitleMap[activeView];
+    document.title =
+      activeView === 'overview' ? t('meta.pageTitle') : `${viewLabel} · TurnRiver`;
+  }, [activeView, locale]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    if (!hasNavigatedRef.current) {
+      hasNavigatedRef.current = true;
+      return;
+    }
+    const viewLabel = viewTitleMap[activeView];
+    setRouteAnnouncement(
+      locale === 'zh-CN' ? `已切换至 ${viewLabel}` : `Navigated to ${viewLabel}`
+    );
+    mainRef.current?.focus({ preventScroll: true });
   }, [activeView]);
 
   useEffect(() => {
@@ -186,22 +215,25 @@ function TurnRiverShell() {
       >
         {t('nav.skipToMain')}
       </a>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {routeAnnouncement}
+      </div>
 
       {/* Single-Row Studio Header — borderless over Overview hero at y=0, crisp separation on scroll */}
       <header
         className={`sticky top-0 z-40 border-b transition-[background-color,border-color] duration-200 ease-out ${headerSurface}`}
       >
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-8">
+        <div className="max-w-[1400px] mx-auto px-2.5 min-[380px]:px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 min-[380px]:gap-3 sm:gap-4 lg:gap-8">
           {/* Brand Wordmark */}
           <a
             href={hrefForView('overview')}
             onClick={handleLinkClick('overview')}
-            className="inline-flex items-center gap-2 font-display text-[22px] font-bold tracking-[-0.03em] text-[#F2F4F1] hover:text-emerald-300 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-[380px]:gap-2 font-display text-[18px] min-[380px]:text-[22px] font-bold tracking-[-0.03em] text-[#F2F4F1] hover:text-emerald-300 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
           >
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"
-              className="w-5 h-5 text-emerald-400 shrink-0"
+              className="w-4 h-4 min-[380px]:w-5 min-[380px]:h-5 text-emerald-400 shrink-0"
               fill="currentColor"
             >
               <path d="M12 2.5C7.6 8 3 11.4 3 15.6c0 2.9 2.2 5 5 5 1.6 0 2.9-.7 3.6-1.8-.2 1.8-.8 3.2-2.2 4.2h5.2c-1.4-1-2-2.4-2.2-4.2.7 1.1 2 1.8 3.6 1.8 2.8 0 5-2.1 5-5 0-4.2-4.6-7.6-9-13.1z" />
@@ -235,13 +267,13 @@ function TurnRiverShell() {
           </nav>
 
           {/* Right Controls: Locale & Leak Tracker */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-[380px]:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleLocale}
               data-testid="locale-toggle"
               aria-label={locale === 'en' ? 'Switch language to Simplified Chinese' : '切换语言为英文'}
-              className="min-h-[40px] px-3 py-1.5 text-[13px] font-medium rounded-lg bg-[#0E1513]/85 text-[#D8E2DD] border border-[#24352F] hover:border-emerald-400/50 hover:text-white inline-flex items-center gap-1.5 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-2 min-[380px]:px-3 py-1.5 text-[12px] min-[380px]:text-[13px] font-medium rounded-lg bg-[#0E1513]/85 text-[#D8E2DD] border border-[#24352F] hover:border-emerald-400/50 hover:text-white inline-flex items-center gap-1 min-[380px]:gap-1.5 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>{locale === 'en' ? '中文' : 'EN'}</span>
@@ -250,14 +282,22 @@ function TurnRiverShell() {
             <a
               href={hrefForView('leaks')}
               onClick={handleLinkClick('leaks')}
+              aria-label={t('nav.leaks')}
               aria-current={activeView === 'leaks' ? 'page' : undefined}
-              className={`min-h-[40px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
+              className={`min-h-[40px] px-2.5 min-[380px]:px-3.5 py-1.5 text-[12px] min-[380px]:text-[13px] font-semibold rounded-lg transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center ${
                 activeView === 'leaks'
                   ? 'bg-emerald-500 text-[#04110C]'
                   : 'bg-[#141E1B]/90 text-[#F2F4F1] border border-[#283B34] hover:border-emerald-400/50 hover:bg-[#1A2824]'
               }`}
             >
-              {t('nav.leaks')}
+              {locale === 'en' ? (
+                <>
+                  <span className="min-[360px]:hidden">Leaks</span>
+                  <span className="hidden min-[360px]:inline">{t('nav.leaks')}</span>
+                </>
+              ) : (
+                t('nav.leaks')
+              )}
             </a>
           </div>
         </div>
@@ -273,7 +313,7 @@ function TurnRiverShell() {
           <nav
             ref={mobileNavRef}
             aria-label={t('nav.ariaMobile')}
-            className="no-scrollbar flex items-center gap-0.5 overflow-x-auto pl-3 pr-10 pt-1 pb-1.5"
+            className="no-scrollbar flex items-center gap-0.5 overflow-x-auto pl-2.5 pr-11 pt-1 pb-1.5"
           >
             {NAV_LINKS.map((item) => {
               const isActive = activeView === item.id;
@@ -283,7 +323,7 @@ function TurnRiverShell() {
                   href={hrefForView(item.id)}
                   onClick={handleLinkClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[40px] px-2.5 py-1.5 text-[13px] font-medium rounded-md whitespace-nowrap shrink-0 inline-flex items-center transition-colors duration-150 ease-out cursor-pointer ${
+                  className={`min-h-[40px] px-2 min-[390px]:px-2.5 py-1.5 text-[12.5px] min-[390px]:text-[13px] font-medium rounded-md whitespace-nowrap shrink-0 inline-flex items-center transition-colors duration-150 ease-out cursor-pointer ${
                     isActive
                       ? 'bg-[#182621] text-emerald-300'
                       : 'text-[#99A8A1] hover:text-[#F2F4F1]'
@@ -296,18 +336,25 @@ function TurnRiverShell() {
           </nav>
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l ${
+            className={`pointer-events-none absolute inset-y-0 right-0 w-11 flex items-center justify-end pr-1.5 bg-gradient-to-l ${
               isHeroView && !scrolled
-                ? 'from-[#070B0A]/90 via-[#070B0A]/55 to-transparent'
-                : 'from-[#070B0A] via-[#070B0A]/80 to-transparent'
+                ? 'from-[#070B0A]/95 via-[#070B0A]/65 to-transparent'
+                : 'from-[#070B0A] via-[#070B0A]/85 to-transparent'
             }`}
-          />
+          >
+            <ChevronRight className="w-3.5 h-3.5 text-emerald-400/80" />
+          </div>
         </div>
       </header>
 
       {/* Main Content Stage */}
       {isHeroView ? (
-        <main id="main-content" tabIndex={-1} className="flex-1 w-full focus:outline-none">
+        <main
+          ref={mainRef}
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 w-full focus:outline-none"
+        >
           <OverviewView
             summary={store.summary}
             attempts={store.attempts}
@@ -321,9 +368,10 @@ function TurnRiverShell() {
         </main>
       ) : (
         <main
+          ref={mainRef}
           id="main-content"
           tabIndex={-1}
-          className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 focus:outline-none ${
+          className={`flex-1 w-full mx-auto px-3 sm:px-6 lg:px-8 pt-6 focus:outline-none ${
             activeView === 'table' ? 'max-w-[1760px]' : 'max-w-[1400px]'
           }`}
         >
@@ -394,6 +442,7 @@ function TurnRiverShell() {
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}
                 onOpenMathLab={() => navigateTo({ view: 'math' })}
+                onNavigateDrill={(mod) => navigateTo({ view: mod })}
               />
             )}
 

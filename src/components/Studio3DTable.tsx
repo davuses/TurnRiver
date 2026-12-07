@@ -41,6 +41,7 @@ export interface Studio3DTableProps {
   fillParent?: boolean;
   isTheater?: boolean;
   onToggleTheater?: () => void;
+  onFallbackTo2D?: () => void;
 }
 
 export function Studio3DTable({
@@ -60,6 +61,7 @@ export function Studio3DTable({
   fillParent = false,
   isTheater = false,
   onToggleTheater,
+  onFallbackTo2D,
 }: Studio3DTableProps) {
   const { locale, t } = useLocale();
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -92,7 +94,6 @@ export function Studio3DTable({
   const orbitLockable = isNarrow && !fullViewport && !isTheater;
   const effectiveOrbit = !orbitLockable || orbitEnabled;
   const [hasWebglError, setHasWebglError] = useState(false);
-  const [webglErrorDetail, setWebglErrorDetail] = useState<string | null>(null);
 
   const effectiveSoundEnabled =
     typeof soundEnabledProp === 'boolean' ? soundEnabledProp : localSoundEnabled;
@@ -127,10 +128,8 @@ export function Studio3DTable({
       });
       sceneRef.current = controller;
       setHasWebglError(false);
-      setWebglErrorDetail(null);
-    } catch (err) {
+    } catch {
       setHasWebglError(true);
-      setWebglErrorDetail(err instanceof Error && err.message ? err.message : null);
     }
 
     return () => {
@@ -271,11 +270,25 @@ export function Studio3DTable({
 
   const heroSeat = seats.find((s) => s.isHero);
   const activeSeat = seats.find((s) => s.isActiveTurn);
-  const boardText = board.length > 0 ? board.map((c) => `${c.rank}${c.suit}`).join(' ') : 'none';
+  const formatSpokenCard = (card: Card): string => {
+    const rankDisplay = card.rank === 'T' ? '10' : card.rank;
+    const suitLabel =
+      card.suit === 's'
+        ? t('common.suit.s')
+        : card.suit === 'h'
+          ? t('common.suit.h')
+          : card.suit === 'd'
+            ? t('common.suit.d')
+            : t('common.suit.c');
+    return locale === 'zh-CN' ? `${suitLabel}${rankDisplay}` : `${rankDisplay} of ${suitLabel}`;
+  };
+  const emptyLabel = locale === 'zh-CN' ? '无' : 'none';
+  const cardSep = locale === 'zh-CN' ? '、' : ', ';
+  const boardText = board.length > 0 ? board.map(formatSpokenCard).join(cardSep) : emptyLabel;
   const heroCardsText =
     heroSeat?.cards && heroSeat.cards.length > 0
-      ? heroSeat.cards.map((c) => `${c.rank}${c.suit}`).join(' ')
-      : 'none';
+      ? heroSeat.cards.map(formatSpokenCard).join(cardSep)
+      : emptyLabel;
   const srTableSummary =
     locale === 'zh-CN'
       ? `3D 牌桌状态：${streetLabel}，底池 ${potText || `${potBb}bb`}，公共牌 ${boardText}，我方手牌 ${heroCardsText}${activeSeat ? `，当前行动 ${activeSeat.position}` : ''}。`
@@ -283,8 +296,8 @@ export function Studio3DTable({
 
   return (
     <div className={frameClass}>
-      {/* Screen-reader live summary for the 3D WebGL poker stage */}
-      <div className="sr-only" role="status" aria-live="polite">
+      {/* Screen-reader summary for the 3D WebGL poker stage (readable on demand without live-region tick spam) */}
+      <div className="sr-only" role="region" aria-label={t('table.view3D')}>
         {srTableSummary}
       </div>
       {/* Unobstructed Three.js WebGL Stage (bottom controls sit cleanly below, never covering Hero cards or plates) */}
@@ -298,14 +311,26 @@ export function Studio3DTable({
         />
 
       {hasWebglError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#070B0A] p-6 text-center">
-          <div className="max-w-md space-y-2">
-            <p className="text-sm font-semibold text-rose-400">{t('studio3d.webglErrorTitle')}</p>
-            <p className="text-xs text-slate-400">
-              {locale === 'zh-CN'
-                ? t('studio3d.webglErrorFallback')
-                : webglErrorDetail || t('studio3d.webglErrorFallback')}
+        <div
+          data-testid="studio3d-webgl-error"
+          role="alert"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#070B0A] p-6 text-center"
+        >
+          <div className="max-w-md space-y-3">
+            <p className="text-sm font-semibold text-rose-300">{t('studio3d.webglErrorTitle')}</p>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {t('studio3d.webglErrorFallback')}
             </p>
+            {onFallbackTo2D && (
+              <button
+                type="button"
+                data-testid="webgl-fallback-2d-btn"
+                onClick={onFallbackTo2D}
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
+              >
+                {locale === 'zh-CN' ? '切换到 2D 经典视图' : 'Switch to 2D Classic'}
+              </button>
+            )}
           </div>
         </div>
       )}

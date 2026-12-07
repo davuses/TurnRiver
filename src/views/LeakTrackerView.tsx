@@ -383,7 +383,7 @@ export function LeakTrackerView({
                       </span>
                     </>
                   ) : (
-                    <span className="text-slate-500">{t('leaks.notDrilled')}</span>
+                    <span className="text-slate-400">{t('leaks.notDrilled')}</span>
                   )}
                 </div>
               </div>

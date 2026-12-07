@@ -562,7 +562,7 @@ export function PostflopTrainerView({
                   key={idx}
                   className="flex items-start gap-2.5 bg-[#0A100E] border border-[#1B2823] rounded-md px-3 py-2"
                 >
-                  <span className="text-slate-500 tabular-nums">{idx + 1}.</span>
+                  <span className="text-slate-400 tabular-nums">{idx + 1}.</span>
                   <span>{line}</span>
                 </li>
               ))}
@@ -605,7 +605,7 @@ export function PostflopTrainerView({
                   <p className="text-slate-300">
                     <span className="text-slate-400">{t('postflop.detailDiffPrefix')} </span>
                     <span className="text-amber-300">{detailLabel(selectedDetail)}</span>
-                    <span className="text-slate-500 mx-1.5">·</span>
+                    <span className="text-slate-400 mx-1.5">·</span>
                     <span className="text-slate-400">{t('postflop.detailTargetPrefix')} </span>
                     <span className="text-emerald-300 font-medium">
                       {detailLabel(spot.decisiveDetail)}
@@ -640,7 +640,7 @@ export function PostflopTrainerView({
 
                 <SolverBars actions={evaluation.actions} chosenLabel={evaluation.chosenAction} />
 
-                <p className="text-[11px] text-slate-500 leading-snug">
+                <p className="text-[11px] text-slate-400 leading-snug">
                   {t('postflop.referenceNote')}
                 </p>
               </div>

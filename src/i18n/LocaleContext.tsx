@@ -74,7 +74,6 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
-      document.title = translateKey(locale, 'meta.pageTitle');
     }
   }, [locale]);
 

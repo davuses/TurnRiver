@@ -130,24 +130,41 @@ export function OverviewView({
           className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070B0A]/92 via-[#070B0A]/45 to-transparent"
         />
 
-        <div className="relative z-10 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-36 pb-14 sm:pb-20">
-          <div className="max-w-3xl space-y-6">
-            <h1 className="font-display text-[clamp(2.4rem,5.6vw,4.6rem)] font-bold tracking-[-0.035em] text-[#F2F4F1] leading-[1.03]">
+        <div className="relative z-10 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-28 lg:pt-36 pb-10 sm:pb-16 lg:pb-20">
+          <div className="max-w-3xl space-y-4 sm:space-y-6">
+            <h1 className="font-display text-[clamp(2rem,5.4vw,4.5rem)] font-bold tracking-[-0.035em] text-[#F2F4F1] leading-[1.04]">
               {t('overview.heroTitle')}
             </h1>
 
-            <p className="text-[15px] sm:text-base text-[#C7D3CD] leading-relaxed max-w-[54ch]">
+            <p className="text-[14px] sm:text-base text-[#C7D3CD] leading-relaxed max-w-[54ch]">
               {t('overview.heroDesc')}
             </p>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
+                data-testid="hero-cta-arena"
+                onClick={() => onNavigate('table')}
+                className="min-h-[44px] px-5 sm:px-6 py-2.5 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold rounded-lg bg-emerald-500 text-[#04110C] hover:bg-emerald-400 transition-colors duration-200 ease-out inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shadow-[0_10px_30px_rgba(16,185,129,0.24)]"
+              >
+                <span>{t('overview.mod.table.cta')}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="hero-cta-preflop"
                 onClick={() => onNavigate('preflop')}
-                className="px-6 py-3.5 text-[15px] font-semibold rounded-lg bg-emerald-500 text-[#04110C] hover:bg-emerald-400 transition-colors duration-200 ease-out inline-flex items-center gap-2.5 cursor-pointer whitespace-nowrap shadow-[0_10px_30px_rgba(16,185,129,0.24)]"
+                className="min-h-[44px] px-4 sm:px-5 py-2.5 sm:py-3.5 text-[14px] sm:text-[15px] font-semibold rounded-lg bg-[#0E1815]/90 text-[#F2F4F1] border border-emerald-400/40 hover:border-emerald-300 hover:bg-[#14241F] transition-colors duration-200 ease-out inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <span>{t('overview.ctaPreflop')}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="hero-cta-learn"
+                onClick={() => onNavigate('learn')}
+                className="min-h-[44px] px-4 sm:px-5 py-2.5 sm:py-3.5 text-[14px] sm:text-[15px] font-medium rounded-lg bg-[#0A100E]/85 text-[#D8E2DD] border border-white/15 hover:border-emerald-400/45 hover:text-white transition-colors duration-200 ease-out inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('nav.learn')}</span>
               </button>
             </div>
           </div>
@@ -186,13 +203,9 @@ export function OverviewView({
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('table')}
-                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-emerald-200 border border-emerald-400/25 hover:border-emerald-400/60 transition-colors cursor-pointer"
-                  >
+                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-emerald-200 border border-emerald-400/25">
                     {t('table.view3D')}
-                  </button>
+                  </span>
                   <button
                     type="button"
                     data-testid="overview-sng-pill"
@@ -202,20 +215,12 @@ export function OverviewView({
                     <Trophy className="w-3 h-3" aria-hidden="true" />
                     <span>{t('overview.sngTag')}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('table')}
-                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-[#D8E2DD] border border-white/15 hover:border-white/35 transition-colors cursor-pointer"
-                  >
+                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-[#D8E2DD] border border-white/15">
                     {t('arena.unitBb')} / {t('arena.unitUsd')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('table')}
-                    className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 hover:bg-[#0D211A] text-[#D8E2DD] border border-white/15 hover:border-white/35 transition-colors cursor-pointer"
-                  >
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#081410]/80 text-[#D8E2DD] border border-white/15">
                     {t('arena.tabReplay')} · {t('arena.flashbackBtn')}
-                  </button>
+                  </span>
                 </div>
               </div>
 

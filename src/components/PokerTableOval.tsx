@@ -110,7 +110,7 @@ export function PokerTableOval({
             ))}
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-1.5 sm:hidden">
+        <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-1.5 sm:hidden">
           {otherSeats
             .filter((s) => !s.folded || s.isVillain || s.actionText || s.isDealer)
             .slice(0, 6)
@@ -125,7 +125,7 @@ export function PokerTableOval({
                       : seat.isVillain
                         ? 'bg-[#121B18] border-sky-400/60'
                         : 'bg-[#0E1513] border-[#23342E]'
-                } ${seat.folded ? 'opacity-50' : ''}`}
+                } ${seat.folded ? 'border-[#1A2622] bg-[#080C0B]' : ''}`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-semibold text-slate-200 truncate">{seat.label}</span>
@@ -293,7 +293,7 @@ export function PokerTableOval({
                         : seat.isVillain
                           ? 'bg-[#121B18] border-sky-400/60'
                           : 'bg-[#0E1513]/95 border-[#23342E]'
-                  } ${seat.folded ? 'opacity-45' : ''}`}
+                  } ${seat.folded ? 'border-[#1A2622] bg-[#080C0B]' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px]">
                     <span className="font-semibold text-slate-100 truncate max-w-[92px]">

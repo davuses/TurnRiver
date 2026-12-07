@@ -41,6 +41,7 @@ import {
 } from '../poker/currency';
 import { useLocale } from '../i18n/LocaleContext';
 import { translateArchetype, type TranslationKey } from '../i18n/translations';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 interface ArenaSetupModalProps {
   open: boolean;
@@ -103,8 +104,6 @@ export function ArenaSetupModal({
   const [draftRngEnabled, setDraftRngEnabled] = useState<boolean>(rngEnabled);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -122,52 +121,12 @@ export function ArenaSetupModal({
     stakesId: draftStakesId,
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const prevActive =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    closeBtnRef.current?.focus();
-
-    const FOCUSABLE_SELECTOR =
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const container = dialogRef.current;
-      if (!container) return;
-      const focusables = Array.from(
-        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
-      if (focusables.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (e.shiftKey) {
-        if (!active || active === first || !container.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (!active || active === last || !container.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      prevActive?.focus();
-    };
-  }, [open]);
+  useDialogFocusTrap({
+    open,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   if (!open) return null;
 

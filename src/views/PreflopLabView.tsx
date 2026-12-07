@@ -540,7 +540,7 @@ export function PreflopLabView({
                     className="flex-1 min-w-[120px] min-h-[44px] px-4 py-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sm font-semibold text-sky-200 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {translateActionText(locale, spot.template.callLabel ?? `Call ${spot.template.toCallBb}bb`)}{' '}
-                    <span className="text-xs font-mono text-sky-300/80 ml-1">[C]</span>
+                    <span className="text-xs font-mono text-sky-200 ml-1">[C]</span>
                   </button>
                 )}
                 <button
@@ -549,7 +549,7 @@ export function PreflopLabView({
                   className="flex-1 min-w-[130px] min-h-[44px] px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {translateActionText(locale, spot.template.raiseLabel)}{' '}
-                  <span className="text-xs font-mono text-slate-900/75 ml-1">[R]</span>
+                  <span className="text-xs font-mono text-slate-950 font-bold ml-1">[R]</span>
                 </button>
               </div>
             ) : (

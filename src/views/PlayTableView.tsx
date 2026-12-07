@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
@@ -101,7 +101,9 @@ import {
   type ShowdownHandStamp,
 } from '../store/useArenaSessionStore';
 import { PokerTableOval, type TableSeatDisplay } from '../components/PokerTableOval';
-import { Studio3DTable } from '../components/Studio3DTable';
+const Studio3DTable = lazy(() =>
+  import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
+);
 import { ArenaSetupModal } from '../components/ArenaSetupModal';
 import { GradeBadge } from '../components/GradeBadge';
 import { PlayingCard } from '../components/PlayingCard';
@@ -111,6 +113,7 @@ import {
 } from '../components/arena/SessionGraphSvg';
 import { PlayerNotePopover } from '../components/arena/PlayerNotePopover';
 import { ReplayConsole } from '../components/arena/ReplayConsole';
+import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { playPokerSound } from '../utils/sound';
 import { sharedCasinoSoundEngine } from '../three/soundEngine';
 import { useLocale } from '../i18n/LocaleContext';
@@ -136,6 +139,7 @@ interface PlayTableViewProps {
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onRecordAttempt: (attempt: Omit<DrillAttemptRecord, 'id' | 'timestamp'>) => void;
   onOpenMathLab?: () => void;
+  onNavigateDrill?: (module: 'preflop' | 'postflop' | 'math') => void;
 }
 
 const STAMP_LABELS: Record<ShowdownHandStamp, { en: string; zh: string }> = {
@@ -268,6 +272,7 @@ export interface HandReplayFrame {
   preflopAggressorSeatIndex?: number | null;
   preflopRaiseCount?: number;
   flopCbetActive?: boolean;
+  callOnlySeatIndices?: number[];
   actionLogLength: number;
   latestLog: TableActionLogItem | null;
   winnerSummary: string | null;
@@ -285,6 +290,7 @@ export interface HandReplayRecord {
   totalPotBb: number;
   frames: HandReplayFrame[];
   actionLog?: TableActionLogItem[];
+  configSnapshot?: ArenaConfig;
 }
 
 function applyAutoTopUp(state: PokerTableState, enabled: boolean): PokerTableState {
@@ -349,6 +355,7 @@ const AGGRESSIVE_ACTION_KINDS = new Set([
   'raise',
   'three_bet',
   'four_bet',
+  'n_bet',
   'all_in',
 ]);
 
@@ -370,6 +377,7 @@ function mapActionKindTo3D(kind?: TableActionKind): Seat3DSpec['actionKind'] {
     case 'raise':
     case 'three_bet':
     case 'four_bet':
+    case 'n_bet':
       return 'raise';
     case 'post_ante':
     case 'post_sb':
@@ -382,6 +390,55 @@ function mapActionKindTo3D(kind?: TableActionKind): Seat3DSpec['actionKind'] {
   }
 }
 
+const ARENA_VIEW_MODE_KEY = 'turnriver_arena_view_mode_v1';
+
+function loadInitialViewMode(): '2d' | '3d' {
+  if (typeof window === 'undefined') return '3d';
+  try {
+    const saved = window.localStorage.getItem(ARENA_VIEW_MODE_KEY);
+    if (saved === '2d' || saved === '3d') return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  // Mobile (<640px) defaults to legible 2D Classic (saving Three.js download until user opts into 3D)
+  return window.innerWidth < 640 ? '2d' : '3d';
+}
+
+function mapAuditToDrillTarget(
+  audit: HeroStreetAudit
+): { module: 'preflop' | 'postflop' | 'math'; labelEn: string; labelZh: string } | null {
+  if (audit.grade !== 'Mistake' && audit.grade !== 'Blunder') return null;
+  const reason = audit.noteSpec?.reason;
+  if (audit.street === 'preflop') {
+    return {
+      module: 'preflop',
+      labelEn: 'Drill Preflop Ranges →',
+      labelZh: '练习翻前范围 →',
+    };
+  }
+  if (reason === 'pot_odds_call' || reason === 'pot_odds_fold') {
+    return {
+      module: 'math',
+      labelEn: 'Drill Pot Odds & EV →',
+      labelZh: '练习底池赔率与 EV →',
+    };
+  }
+  if (
+    reason === 'semi_bluff_cbet' ||
+    reason === 'pot_control' ||
+    reason === 'value_protect_raise' ||
+    reason === 'strong_value' ||
+    reason === 'weak_showdown'
+  ) {
+    return {
+      module: 'postflop',
+      labelEn: 'Drill Postflop Spots →',
+      labelZh: '练习翻后场景 →',
+    };
+  }
+  return null;
+}
+
 export function PlayTableView({
   prefs,
   startRookieGuide = false,
@@ -391,6 +448,7 @@ export function PlayTableView({
   onUpdatePrefs,
   onRecordAttempt,
   onOpenMathLab,
+  onNavigateDrill,
 }: PlayTableViewProps) {
   const { locale, t } = useLocale();
   const [rookieBannerOpen, setRookieBannerOpen] = useState<boolean>(startRookieGuide);
@@ -505,13 +563,36 @@ export function PlayTableView({
 
   const [flashbackTable, setFlashbackTable] = useState<PokerTableState | null>(null);
   const [raiseAmount, setRaiseAmount] = useState<number>(2.5);
-  // 3D Table is the primary default experience for the Multi-Bot Arena
-  const [viewMode, setViewMode] = useState<'2d' | '3d'>('3d');
+  const [viewMode, setViewModeState] = useState<'2d' | '3d'>(loadInitialViewMode);
+  const setViewMode = useCallback((next: '2d' | '3d') => {
+    setViewModeState(next);
+    try {
+      window.localStorage.setItem(ARENA_VIEW_MODE_KEY, next);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
   const [theaterMode, setTheaterMode] = useState<boolean>(false);
   const [theaterHudOpen, setTheaterHudOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [setupOpen, setSetupOpen] = useState<boolean>(false);
   const [confirmFreeFoldOpen, setConfirmFreeFoldOpen] = useState<boolean>(false);
+  const [isMobileTheaterViewport, setIsMobileTheaterViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
+  const freeFoldDialogRef = useRef<HTMLDivElement | null>(null);
+  const freeFoldCancelRef = useRef<HTMLButtonElement | null>(null);
+  const theaterHudDrawerRef = useRef<HTMLElement | null>(null);
+  const closeTheaterHudBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setIsMobileTheaterViewport(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [rightTab, setRightTab] = useState<'hud' | 'session' | 'feed' | 'replay'>('hud');
   const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [replayHistory, setReplayHistory] = useState<HandReplayRecord[]>(loadReplayHistory);
@@ -648,7 +729,6 @@ export function PlayTableView({
     setTheaterMode((prev) => {
       const next = !prev;
       if (next) {
-        setViewMode('3d');
         setTheaterHudOpen(typeof window !== 'undefined' && window.innerWidth >= 1280);
       }
       if (!next && document.fullscreenElement) {
@@ -663,7 +743,6 @@ export function PlayTableView({
     try {
       if (!document.fullscreenElement) {
         setTheaterMode(true);
-        setViewMode('3d');
         setTheaterHudOpen(openDockedHud);
         const targetEl = arenaRootRef.current ?? document.documentElement;
         if (targetEl.requestFullscreen) {
@@ -688,7 +767,7 @@ export function PlayTableView({
     activeTable.actingSeatIndex === 0;
   const legal = getLegalActions(activeTable, 0);
   const botSpeed = activeTable.config.speed ?? 'normal';
-  const is3DActive = viewMode === '3d' || theaterMode;
+  const is3DActive = viewMode === '3d';
   const prevStreetKeyRef = useRef<string>('');
 
   // Evaluate Arena Challenges continuously and persist newly completed challenges
@@ -999,6 +1078,7 @@ export function PlayTableView({
       preflopAggressorSeatIndex: table.preflopAggressorSeatIndex,
       preflopRaiseCount: table.preflopRaiseCount,
       flopCbetActive: table.flopCbetActive,
+      callOnlySeatIndices: table.callOnlySeatIndices ? [...table.callOnlySeatIndices] : [],
       actionLogLength: table.actionLog.length,
       latestLog: table.actionLog.length > 0 ? table.actionLog[table.actionLog.length - 1] : null,
       winnerSummary: table.winnerSummary,
@@ -1042,6 +1122,10 @@ export function PlayTableView({
         totalPotBb: Math.max(...cap.frames.map((f) => f.potBb)),
         frames: [...cap.frames],
         actionLog: [...table.actionLog],
+        configSnapshot: {
+          ...table.config,
+          botArchetypes: [...table.config.botArchetypes],
+        },
       };
       setReplayHistory((prev) => [record, ...prev].slice(0, REPLAY_HISTORY_LIMIT));
     }
@@ -1400,13 +1484,15 @@ export function PlayTableView({
   };
   const replayTotal = replayRecord ? replayRecord.frames.length : 0;
 
-  const handleStartFlashback = () => {
-    if (!replayRecord || !replayFrame) return;
+  const launchFlashbackFromRecord = (
+    sourceRecord: HandReplayRecord,
+    sourceFrame: HandReplayFrame
+  ) => {
     // If on final SHOWDOWN frame, step back to the last playable frame so Hero can try a different line
     const targetFrame =
-      replayFrame.phase === 'SHOWDOWN'
-        ? ([...replayRecord.frames].reverse().find((f) => f.phase !== 'SHOWDOWN') ?? replayFrame)
-        : replayFrame;
+      sourceFrame.phase === 'SHOWDOWN'
+        ? ([...sourceRecord.frames].reverse().find((f) => f.phase !== 'SHOWDOWN') ?? sourceFrame)
+        : sourceFrame;
 
     const usedKeys = new Set<string>();
     for (const c of targetFrame.board) usedKeys.add(cardKey(c));
@@ -1467,23 +1553,31 @@ export function PlayTableView({
       .filter((s) => !s.isHero)
       .map((s) => (s.archetype === 'Hero' ? 'Balanced Reg' : s.archetype));
 
-    const actionLogSlice = replayRecord.actionLog
-      ? replayRecord.actionLog.slice(0, targetFrame.actionLogLength)
+    const actionLogSlice = sourceRecord.actionLog
+      ? sourceRecord.actionLog.slice(0, targetFrame.actionLogLength)
       : [];
+
+    const baseConfig = sourceRecord.configSnapshot
+      ? {
+          ...sourceRecord.configSnapshot,
+          botArchetypes: [...sourceRecord.configSnapshot.botArchetypes],
+        }
+      : table.config;
 
     const clonedState: PokerTableState = {
       config: {
-        ...table.config,
+        ...baseConfig,
         tableSize: flashbackSize,
         botArchetypes,
       },
-      handNumber: replayRecord.handNumber,
+      handNumber: sourceRecord.handNumber,
       phase: targetFrame.phase,
       buttonSeatIndex: targetFrame.buttonSeatIndex,
       actingSeatIndex: actingIdx,
       preflopAggressorSeatIndex: targetFrame.preflopAggressorSeatIndex ?? null,
       preflopRaiseCount: targetFrame.preflopRaiseCount ?? 0,
       flopCbetActive: targetFrame.flopCbetActive ?? false,
+      callOnlySeatIndices: targetFrame.callOnlySeatIndices ? [...targetFrame.callOnlySeatIndices] : [],
       potBb: targetFrame.potBb,
       currentBetBb: derivedCurrentBet,
       minRaiseBb: derivedMinRaise,
@@ -1508,6 +1602,27 @@ export function PlayTableView({
     setPreAction('none');
     setLiveCoachAlert(null);
     setPreHeroState(null);
+    if (theaterMode && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTheaterHudOpen(false);
+    }
+  };
+
+  const handleStartFlashback = () => {
+    if (!replayRecord || !replayFrame) return;
+    launchFlashbackFromRecord(replayRecord, replayFrame);
+  };
+
+  const handleRetryAuditInFlashback = (street: HeroStreetAudit['street']) => {
+    const currentRecord = replayHistory.find((r) => r.handNumber === activeTable.handNumber);
+    if (!currentRecord) return;
+    const targetPhase = street.toUpperCase() as TablePhase;
+    const matchingHeroFrame =
+      currentRecord.frames.find((f) => f.phase === targetPhase && f.actingSeatIndex === 0) ??
+      currentRecord.frames.find((f) => f.phase === targetPhase) ??
+      currentRecord.frames[0];
+    if (matchingHeroFrame) {
+      launchFlashbackFromRecord(currentRecord, matchingHeroFrame);
+    }
   };
 
   const handleExitFlashback = () => {
@@ -1689,6 +1804,22 @@ export function PlayTableView({
     (activeTable.callOnlySeatIndices ?? []).includes(0) &&
     !legal.canBetOrRaise &&
     heroSeat.stackBb > legal.callAmountBb;
+
+  const isFreeFoldModalVisible = confirmFreeFoldOpen && isHeroTurn && !legal.canFold;
+  useDialogFocusTrap({
+    open: isFreeFoldModalVisible,
+    containerRef: freeFoldDialogRef,
+    initialFocusRef: freeFoldCancelRef,
+    onClose: () => setConfirmFreeFoldOpen(false),
+  });
+
+  const isMobileTheaterDrawerOpen = theaterMode && theaterHudOpen && isMobileTheaterViewport;
+  useDialogFocusTrap({
+    open: isMobileTheaterDrawerOpen,
+    containerRef: theaterHudDrawerRef,
+    initialFocusRef: closeTheaterHudBtnRef,
+    onClose: () => setTheaterHudOpen(false),
+  });
 
   const configBadgeText = (() => {
     const sizeText =
@@ -2079,7 +2210,7 @@ export function PlayTableView({
               >
                 <Play className="w-4 h-4" aria-hidden="true" />
                 <span>{t('table.dealNext')}</span>
-                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-950/20 text-slate-950/80">
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-950/15 text-slate-950">
                   Enter
                 </kbd>
               </button>
@@ -2293,15 +2424,15 @@ export function PlayTableView({
             className={`flex-1 min-w-[96px] min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
               legal.canFold
                 ? 'bg-[#16211D] hover:bg-[#20302A] border-[#2B3E37] text-slate-200'
-                : 'bg-[#101715]/70 hover:bg-[#18221F] border-[#1F2C27] text-slate-500 hover:text-slate-300'
+                : 'bg-[#101715]/70 hover:bg-[#18221F] border-[#1F2C27] text-slate-400 hover:text-slate-200'
             }`}
           >
             <span>{t('common.fold')}</span>
             <kbd
               className={`hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border ${
                 legal.canFold
-                  ? 'bg-black/35 text-slate-400 border-white/10'
-                  : 'bg-black/25 text-slate-500 border-white/5'
+                  ? 'bg-black/35 text-slate-300 border-white/10'
+                  : 'bg-black/25 text-slate-300 border-white/10'
               }`}
             >
               F
@@ -2347,7 +2478,7 @@ export function PlayTableView({
                     : t('common.raise')}{' '}
                 {formatChips(raiseAmount, chipDisplay, { compact: true })}
               </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-950/20 text-slate-950/80">
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-950/15 text-slate-950">
                 R
               </kbd>
             </button>
@@ -2532,7 +2663,7 @@ export function PlayTableView({
         ))}
       </span>
     ) : (
-      <span className="text-slate-500">--</span>
+      <span className="text-slate-400">--</span>
     );
 
   const replayLatestLine = (() => {
@@ -2676,6 +2807,9 @@ export function PlayTableView({
                 <thead>
                   <tr className="border-b border-[#1B2823] text-slate-400">
                     <th className="py-2 px-2 font-medium">{t('arena.hudColPlayer')}</th>
+                    <th className="py-2 px-1 text-right font-medium">
+                      {locale === 'zh-CN' ? '筹码' : 'Stack'}
+                    </th>
                     <th className="py-2 px-1.5 font-medium">{t('arena.hudColStyle')}</th>
                     <th
                       className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
@@ -2746,8 +2880,8 @@ export function PlayTableView({
                           data-testid={`opponent-hud-row-${bot.seatIndex}`}
                           onClick={() => setInspectedSeatIndex(bot.seatIndex)}
                           className={`border-b border-[#141E1B] last:border-0 hover:bg-[#14201C] transition-colors cursor-pointer ${
-                            isActing ? 'bg-emerald-500/10' : ''
-                          } ${bot.folded ? 'opacity-50' : ''}`}
+                            isActing ? 'bg-emerald-500/10' : bot.folded ? 'bg-[#080C0B]' : ''
+                          }`}
                         >
                           <td className="py-2 px-2 text-slate-200 whitespace-nowrap">
                             <button
@@ -2756,15 +2890,29 @@ export function PlayTableView({
                                 e.stopPropagation();
                                 setInspectedSeatIndex(bot.seatIndex);
                               }}
-                              className="inline-flex items-center gap-1.5 text-left hover:text-emerald-300 cursor-pointer"
+                              className={`inline-flex items-center gap-1.5 text-left hover:text-emerald-300 cursor-pointer ${
+                                bot.folded ? 'text-slate-400' : ''
+                              }`}
                             >
                               <span
                                 className={`inline-block w-2 h-2 rounded-full shrink-0 ${COLOR_TAG_DOT[note.colorTag]}`}
                                 aria-hidden="true"
                               />
-                              <span className="text-emerald-400">{bot.position}</span>
-                              <span>{bot.name.split(' ')[1] ?? bot.name}</span>
+                              <span className={bot.folded ? 'text-slate-400' : 'text-emerald-400'}>
+                                {bot.position}
+                              </span>
+                              <span className={bot.folded ? 'line-through decoration-slate-500' : ''}>
+                                {bot.name.split(' ')[1] ?? bot.name}
+                              </span>
                             </button>
+                          </td>
+                          <td
+                            data-testid={`hud-stack-${bot.seatIndex}`}
+                            className={`py-2 px-1 text-right whitespace-nowrap ${
+                              bot.folded ? 'text-slate-400' : 'text-slate-200 font-semibold'
+                            }`}
+                          >
+                            {formatChips(bot.stackBb, chipDisplay, { compact: true })}
                           </td>
                           <td
                             className="py-2 px-1.5 text-slate-300 whitespace-nowrap"
@@ -2950,6 +3098,44 @@ export function PlayTableView({
                               )}
                           </div>
                         )}
+                        {(() => {
+                          const drillTarget = mapAuditToDrillTarget(audit);
+                          const canRetryFlashback =
+                            !isFlashback &&
+                            activeTable.phase === 'SHOWDOWN' &&
+                            replayHistory.some((r) => r.handNumber === activeTable.handNumber);
+                          if (!drillTarget && !canRetryFlashback) return null;
+                          return (
+                            <div
+                              data-testid="audit-coaching-actions"
+                              className="pt-1.5 flex flex-wrap items-center gap-2 border-t border-[#16231F]"
+                            >
+                              {drillTarget && onNavigateDrill && (
+                                <button
+                                  type="button"
+                                  data-testid={`audit-drill-cta-${drillTarget.module}`}
+                                  onClick={() => onNavigateDrill(drillTarget.module)}
+                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 transition-colors cursor-pointer"
+                                >
+                                  {locale === 'zh-CN' ? drillTarget.labelZh : drillTarget.labelEn}
+                                </button>
+                              )}
+                              {canRetryFlashback && (
+                                <button
+                                  type="button"
+                                  data-testid="audit-retry-flashback-btn"
+                                  onClick={() => handleRetryAuditInFlashback(audit.street)}
+                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                  <GitBranch className="w-3 h-3" aria-hidden="true" />
+                                  <span>
+                                    {locale === 'zh-CN' ? '闪回重打此手' : 'Retry in Flashback'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -3073,7 +3259,7 @@ export function PlayTableView({
                     className={`px-2 py-1 rounded-md border text-[11px] flex items-center justify-between ${
                       earned
                         ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 font-medium'
-                        : 'bg-[#0E1513] border-[#1A2622] text-slate-500'
+                        : 'bg-[#0E1513] border-[#1A2622] text-slate-400'
                     }`}
                   >
                     <span className="truncate">{lbl}</span>
@@ -3438,7 +3624,7 @@ export function PlayTableView({
               </h1>
               <span
                 data-testid="arena-config-badge"
-                className="inline-block px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-mono rounded-md bg-[#121D19] border border-[#253832] text-emerald-300 whitespace-nowrap"
+                className="inline-block max-w-full truncate px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-mono rounded-md bg-[#121D19] border border-[#253832] text-emerald-300 whitespace-nowrap"
               >
                 {configBadgeText}
               </span>
@@ -3680,12 +3866,48 @@ export function PlayTableView({
                 {heroMiniCardsNode}
                 {heroStrengthPillNode}
               </div>
-              <span className="font-mono tabular-nums text-slate-400">
-                {t('table.heroStack')}{' '}
-                {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
-                {t('table.currentBet')}{' '}
-                {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Mobile 1-tap 2D / 3D Switch directly above the stage */}
+                <div
+                  role="group"
+                  aria-label={t('table.ariaVisualMode')}
+                  data-testid="mobile-stage-view-toggle"
+                  className="sm:hidden flex items-center gap-0.5 p-0.5 bg-[#0A100E] border border-[#1F2D28] rounded-lg"
+                >
+                  <button
+                    type="button"
+                    data-testid="mobile-view-2d"
+                    aria-pressed={viewMode === '2d'}
+                    onClick={() => setViewMode('2d')}
+                    className={`min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      viewMode === '2d'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    2D
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="mobile-view-3d"
+                    aria-pressed={viewMode === '3d'}
+                    onClick={() => setViewMode('3d')}
+                    className={`min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      viewMode === '3d'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    3D
+                  </button>
+                </div>
+                <span className="font-mono tabular-nums text-slate-400">
+                  {t('table.heroStack')}{' '}
+                  {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
+                  {t('table.currentBet')}{' '}
+                  {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
+                </span>
+              </div>
             </div>
           )}
 
@@ -3720,27 +3942,44 @@ export function PlayTableView({
 
           {/* Primary 3D Table (or optional 2D Classic) */}
           <div className={theaterMode ? 'flex-1 min-h-0' : ''}>
-            {viewMode === '3d' || theaterMode ? (
-              <Studio3DTable
-                board={tableBoard}
-                potBb={viewPotBb}
-                potText={formatChips(viewPotBb, chipDisplay)}
-                streetLabel={translateStreetLabel(locale, viewPhase)}
-                seats={seats3D}
-                fourColorDeck={prefs.fourColorDeck}
-                onToggleFourColor={() => onUpdatePrefs({ fourColorDeck: !prefs.fourColorDeck })}
-                cardStyle={prefs.cardStyle ?? 'classic'}
-                onToggleCardStyle={() =>
-                  onUpdatePrefs({
-                    cardStyle: (prefs.cardStyle ?? 'classic') === 'classic' ? 'jumbo' : 'classic',
-                  })
+            {viewMode === '3d' ? (
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    className={`w-full flex items-center justify-center rounded-xl border border-[#1F2D28] bg-[#070B0A] text-xs text-slate-300 ${
+                      theaterMode
+                        ? 'h-full min-h-0'
+                        : 'h-[320px] sm:h-[clamp(440px,calc(100vh-385px),680px)]'
+                    }`}
+                  >
+                    {locale === 'zh-CN' ? '正在加载 3D 牌桌…' : 'Loading 3D table…'}
+                  </div>
                 }
-                soundEnabled={prefs.soundEnabled}
-                onToggleSound={() => onUpdatePrefs({ soundEnabled: !prefs.soundEnabled })}
-                fillParent={theaterMode}
-                isTheater={theaterMode}
-                onToggleTheater={theaterMode ? undefined : handleToggleTheater}
-              />
+              >
+                <Studio3DTable
+                  board={tableBoard}
+                  potBb={viewPotBb}
+                  potText={formatChips(viewPotBb, chipDisplay)}
+                  streetLabel={translateStreetLabel(locale, viewPhase)}
+                  seats={seats3D}
+                  fourColorDeck={prefs.fourColorDeck}
+                  onToggleFourColor={() => onUpdatePrefs({ fourColorDeck: !prefs.fourColorDeck })}
+                  cardStyle={prefs.cardStyle ?? 'classic'}
+                  onToggleCardStyle={() =>
+                    onUpdatePrefs({
+                      cardStyle: (prefs.cardStyle ?? 'classic') === 'classic' ? 'jumbo' : 'classic',
+                    })
+                  }
+                  soundEnabled={prefs.soundEnabled}
+                  onToggleSound={() => onUpdatePrefs({ soundEnabled: !prefs.soundEnabled })}
+                  fillParent={theaterMode}
+                  isTheater={theaterMode}
+                  onToggleTheater={theaterMode ? undefined : handleToggleTheater}
+                  onFallbackTo2D={() => setViewMode('2d')}
+                />
+              </Suspense>
             ) : (
               <PokerTableOval
                 seats={displaySeats}
@@ -3770,11 +4009,16 @@ export function PlayTableView({
         {/* Analytics Column (Always visible in Standard Mode; Full-screen overlay on <lg, side drawer on lg+ in Theater Mode) */}
         {(!theaterMode || theaterHudOpen) && (
           <aside
+            ref={theaterHudDrawerRef}
             id={theaterMode ? 'theater-hud-drawer' : undefined}
             data-testid={theaterMode ? 'theater-hud-drawer' : 'arena-analytics-panel'}
+            role={isMobileTheaterDrawerOpen ? 'dialog' : undefined}
+            aria-modal={isMobileTheaterDrawerOpen ? 'true' : undefined}
+            aria-label={isMobileTheaterDrawerOpen ? t('arena.toggleHudDrawer') : undefined}
+            tabIndex={isMobileTheaterDrawerOpen ? -1 : undefined}
             className={
               theaterMode
-                ? 'fixed inset-0 z-50 lg:static lg:inset-auto lg:z-auto lg:w-[370px] shrink-0 border-l border-[#1F2D28] bg-[#0B1210] p-4 overflow-y-auto flex flex-col'
+                ? 'fixed inset-0 z-50 lg:static lg:inset-auto lg:z-auto lg:w-[370px] shrink-0 border-l border-[#1F2D28] bg-[#0B1210] p-4 overflow-y-auto flex flex-col focus:outline-none'
                 : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-4 sm:p-5'
             }
           >
@@ -3784,6 +4028,7 @@ export function PlayTableView({
                   {t('arena.toggleHudDrawer')}
                 </span>
                 <button
+                  ref={closeTheaterHudBtnRef}
                   type="button"
                   data-testid="close-theater-hud"
                   onClick={() => setTheaterHudOpen(false)}
@@ -3800,7 +4045,7 @@ export function PlayTableView({
       </div>
 
       {/* Free-Check Fold Double-Check Confirmation Modal */}
-      {confirmFreeFoldOpen && isHeroTurn && !legal.canFold && (
+      {isFreeFoldModalVisible && (
         <div
           data-testid="free-fold-confirm-modal"
           role="dialog"
@@ -3810,7 +4055,9 @@ export function PlayTableView({
           onClick={() => setConfirmFreeFoldOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-xl bg-[#0D1512] border border-amber-400/35 shadow-2xl p-5 space-y-4"
+            ref={freeFoldDialogRef}
+            tabIndex={-1}
+            className="w-full max-w-md rounded-xl bg-[#0D1512] border border-amber-400/35 shadow-2xl p-5 space-y-4 focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -3832,6 +4079,7 @@ export function PlayTableView({
             <p className="text-sm text-slate-300 leading-relaxed">{t('arena.freeFoldBody')}</p>
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <button
+                ref={freeFoldCancelRef}
                 type="button"
                 data-testid="free-fold-cancel-btn"
                 onClick={() => setConfirmFreeFoldOpen(false)}

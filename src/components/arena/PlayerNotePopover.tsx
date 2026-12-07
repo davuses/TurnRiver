@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { CheckCircle2, EyeOff, Lock, X, XCircle } from 'lucide-react';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import {
   ALL_BOT_ARCHETYPES,
   computeHudDisplay,
@@ -53,27 +54,15 @@ export function PlayerNotePopover({
   onClose,
 }: PlayerNotePopoverProps) {
   const { locale, t } = useLocale();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
-  useEffect(() => {
-    const prevActive =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeBtnRef.current?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      prevActive?.focus();
-    };
-  }, []);
+  useDialogFocusTrap({
+    open: true,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
 
   const hud = computeHudDisplay(seat.stats);
   const hasGuessed = Boolean(note.blindReadGuess);
@@ -106,7 +95,11 @@ export function PlayerNotePopover({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md bg-[#0E1513] border border-[#243630] rounded-xl shadow-2xl overflow-hidden">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-md bg-[#0E1513] border border-[#243630] rounded-xl shadow-2xl overflow-hidden focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-4 py-3.5 border-b border-[#1B2823] bg-[#0A100E]">
           <div className="min-w-0">
