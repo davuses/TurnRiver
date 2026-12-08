@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Palette, RotateCcw, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Grid3x3, Palette, RotateCcw, Timer, Volume2, VolumeX, Zap } from 'lucide-react';
 import type {
   DecisionEvaluation,
   DrillAttemptRecord,
@@ -7,6 +7,7 @@ import type {
   UserPreferences,
 } from '../poker/types';
 import {
+  PREFLOP_TEMPLATES,
   evaluatePreflopDecision,
   generatePreflopSpot,
   type PreflopDrillSpot,
@@ -60,6 +61,11 @@ export function PreflopLabView({
   onPreflopAnswered,
 }: PreflopLabViewProps) {
   const { locale, t } = useLocale();
+  const isZh = locale === 'zh-CN';
+  const [viewMode, setViewMode] = useState<'drill' | 'charts'>('drill');
+  const [chartScenario, setChartScenario] = useState<PreflopScenarioType | 'ALL'>('RFI');
+  const [selectedChartId, setSelectedChartId] = useState<string>(PREFLOP_TEMPLATES[0].id);
+  const [chartInspectedHand, setChartInspectedHand] = useState<string | null>('AKs');
   const [scenarioFilter, setScenarioFilter] = useState<PreflopScenarioType | 'ALL'>('ALL');
   const [positionFilter, setPositionFilter] = useState<Position | 'ALL'>('ALL');
   const [spot, setSpot] = useState<PreflopDrillSpot>(() =>
@@ -211,6 +217,7 @@ export function PreflopLabView({
 
   // Keyboard shortcuts: F = Fold, C = Call, R = Raise, Enter = Next Spot
   useEffect(() => {
+    if (viewMode !== 'drill') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target;
@@ -237,7 +244,45 @@ export function PreflopLabView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [evaluation, spot.template.scenarioType, handleAction, dealNext]);
+  }, [viewMode, evaluation, spot.template.scenarioType, handleAction, dealNext]);
+
+  const filteredChartTemplates = useMemo(
+    () =>
+      chartScenario === 'ALL'
+        ? PREFLOP_TEMPLATES
+        : PREFLOP_TEMPLATES.filter((tpl) => tpl.scenarioType === chartScenario),
+    [chartScenario]
+  );
+
+  const selectedChart = useMemo(
+    () =>
+      filteredChartTemplates.find((tpl) => tpl.id === selectedChartId) ??
+      filteredChartTemplates[0] ??
+      PREFLOP_TEMPLATES[0],
+    [filteredChartTemplates, selectedChartId]
+  );
+
+  const localizedSelectedChart = localizePreflopTemplate(locale, selectedChart);
+
+  const chartSummary = useMemo(() => {
+    let raiseCombos = 0;
+    let callCombos = 0;
+    for (const [hand, cell] of Object.entries(selectedChart.matrix)) {
+      const weight = hand.length === 2 ? 6 : hand.endsWith('s') ? 4 : 12;
+      raiseCombos += (weight * cell.raise) / 100;
+      callCombos += (weight * cell.call) / 100;
+    }
+    return {
+      raisePct: ((raiseCombos / 1326) * 100).toFixed(1),
+      callPct: ((callCombos / 1326) * 100).toFixed(1),
+      vpipPct: (((raiseCombos + callCombos) / 1326) * 100).toFixed(1),
+    };
+  }, [selectedChart]);
+
+  const chartInspectedCell =
+    (chartInspectedHand && selectedChart.matrix[chartInspectedHand]) ||
+    selectedChart.matrix['AKs'] ||
+    null;
 
   // Build 6-max table seats rotated so Hero is seat 0
   const heroPosIdx = SEAT_ORDER.indexOf(spot.template.heroPos);
@@ -293,6 +338,46 @@ export function PreflopLabView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {/* Drill vs. Preflop Chart Browser Mode Toggle */}
+          <div
+            role="group"
+            aria-label={isZh ? '翻前练习或牌表模式' : 'Preflop Drill or Chart Mode'}
+            className="inline-flex items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg"
+          >
+            <button
+              type="button"
+              data-testid="preflop-mode-drill"
+              aria-pressed={viewMode === 'drill'}
+              onClick={() => setViewMode('drill')}
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                viewMode === 'drill'
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {isZh ? '实战题库' : 'Drill'}
+            </button>
+            <button
+              type="button"
+              data-testid="preflop-mode-charts"
+              aria-pressed={viewMode === 'charts'}
+              onClick={() => {
+                if (blitzActive) stopBlitz();
+                setViewMode('charts');
+              }}
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                viewMode === 'charts'
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Grid3x3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isZh ? '翻前牌表' : 'Preflop Charts'}</span>
+            </button>
+          </div>
+
+          {viewMode === 'drill' && (
+            <>
           {/* Scenario Filter */}
           <div
             role="group"
@@ -384,9 +469,174 @@ export function PreflopLabView({
               <VolumeX className="w-4 h-4 text-slate-500" aria-hidden="true" />
             )}
           </button>
+            </>
+          )}
         </div>
       </div>
 
+      {viewMode === 'charts' ? (
+        <section
+          aria-label={isZh ? '6人桌 100bb 翻前牌表浏览器' : '6-Max 100bb Preflop Chart Browser'}
+          data-testid="preflop-chart-browser"
+          className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
+        >
+          {/* Left: Scenario & Position Chart Picker */}
+          <div className="xl:col-span-5 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-base font-semibold text-white">
+                {isZh ? '6人现金桌 100bb 翻前牌表' : '6-Max 100bb Preflop Charts'}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {isZh
+                  ? '教学示例基线 · 点击任意场景查看完整 13×13 频率矩阵'
+                  : 'Illustrative teaching baseline · Select any spot to inspect the full 13×13 frequency matrix'}
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label={t('preflop.ariaScenarioFilter')}
+              className="grid grid-cols-2 sm:flex flex-wrap items-center gap-1 p-1 bg-[#0A100E] border border-[#1B2823] rounded-lg"
+            >
+              {SCENARIO_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setChartScenario(opt.value);
+                    const nextList =
+                      opt.value === 'ALL'
+                        ? PREFLOP_TEMPLATES
+                        : PREFLOP_TEMPLATES.filter((tpl) => tpl.scenarioType === opt.value);
+                    if (nextList.length > 0 && !nextList.some((tpl) => tpl.id === selectedChartId)) {
+                      setSelectedChartId(nextList[0].id);
+                    }
+                  }}
+                  className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    chartScenario === opt.value
+                      ? 'bg-[#1E2E28] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1">
+              {filteredChartTemplates.map((tpl) => {
+                const loc = localizePreflopTemplate(locale, tpl);
+                const active = tpl.id === selectedChart.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setSelectedChartId(tpl.id)}
+                    className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                      active
+                        ? 'bg-[#141E1B] border-emerald-400/60 text-white'
+                        : 'bg-[#0A100E] border-[#1B2823] text-slate-300 hover:border-slate-500 hover:text-white'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{loc.title}</div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {translatePositionLabel(locale, tpl.heroPos)}
+                        {tpl.villainPos ? ` vs ${translatePositionLabel(locale, tpl.villainPos)}` : ''}
+                        {' · '}
+                        {tpl.potBb.toFixed(1)}bb
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#0E1513] border border-[#243630] text-emerald-300 shrink-0">
+                      {tpl.scenarioType === 'RFI'
+                        ? 'RFI'
+                        : tpl.scenarioType === 'FACING_OPEN'
+                        ? 'vs Open'
+                        : 'vs 3B'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Combo-weighted summary */}
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#1C2A25] text-center">
+              <div className="rounded-lg bg-[#0A100E] border border-[#1B2823] p-2.5">
+                <div className="text-[11px] text-slate-400">{t('common.raise')}</div>
+                <div className="text-sm font-mono font-bold text-emerald-300 tabular-nums">
+                  {chartSummary.raisePct}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#0A100E] border border-[#1B2823] p-2.5">
+                <div className="text-[11px] text-slate-400">{t('common.call')}</div>
+                <div className="text-sm font-mono font-bold text-sky-300 tabular-nums">
+                  {chartSummary.callPct}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#0A100E] border border-[#1B2823] p-2.5">
+                <div className="text-[11px] text-slate-400">{isZh ? '总入池' : 'Continue'}</div>
+                <div className="text-sm font-mono font-bold text-amber-300 tabular-nums">
+                  {chartSummary.vpipPct}%
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed border-t border-[#1C2A25] pt-3">
+              {localizedSelectedChart.strategyNote}
+            </p>
+          </div>
+
+          {/* Right: Full 13x13 Interactive Preflop Matrix */}
+          <div className="xl:col-span-7 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-white">
+                  {localizedSelectedChart.title}
+                </h3>
+                <p className="text-xs text-slate-400">{localizedSelectedChart.subtitle}</p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
+                  {translateActionText(locale, selectedChart.raiseLabel)}
+                </span>
+                {selectedChart.scenarioType !== 'RFI' && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
+                    {t('common.call')}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#192622] border border-[#2C3F38] inline-block" />
+                  {t('common.fold')}
+                </span>
+              </div>
+            </div>
+
+            <div className="max-w-[560px] mx-auto w-full">
+              <RangeMatrix13x13
+                mode="solver"
+                matrix={selectedChart.matrix}
+                inspectedHandKey={chartInspectedHand}
+                onInspectHand={setChartInspectedHand}
+              />
+            </div>
+
+            {chartInspectedCell && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums bg-[#0A100E] border border-[#1B2823] rounded-lg px-3.5 py-2.5">
+                <span className="font-semibold text-amber-300">
+                  {t('preflop.inspecting')} {chartInspectedCell.hand}
+                </span>
+                <span className="text-slate-200">
+                  {t('common.raise')} {chartInspectedCell.raise}% · {t('common.call')}{' '}
+                  {chartInspectedCell.call}% · {t('common.fold')} {chartInspectedCell.fold}%
+                </span>
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <>
       {/* Speed Blitz Live Shot Clock or Summary */}
       {blitzActive && (
         <div
@@ -682,6 +932,8 @@ export function PreflopLabView({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

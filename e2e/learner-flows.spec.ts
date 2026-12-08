@@ -81,6 +81,19 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
     await expect(page.getByText('Loading interactive lab')).toHaveCount(0);
     await expect(page.getByText(/OHH/i).first()).toBeVisible();
 
+    // 6. Verify S03 Preflop Decisions includes the 6-max 100bb Preflop Chart
+    await selectModule(page, 'S03', false);
+    await expect(page.getByRole('heading', { level: 2, name: /Preflop Decisions/i })).toBeVisible();
+    await expect(page.getByText('Loading interactive lab')).toHaveCount(0);
+    await expect(page.getByText(/UTG/).first()).toBeVisible();
+
+    // 7. Verify Preflop Lab Chart Browser mode opens directly without requiring a drill answer
+    await page.goto('/?view=preflop');
+    await page.getByTestId('preflop-mode-charts').click();
+    await expect(page.getByTestId('preflop-chart-browser')).toBeVisible();
+    await expect(page.getByTestId('preflop-chart-browser')).toContainText('AA');
+    await expect(page.getByTestId('preflop-chart-browser')).toContainText('AKs');
+
     expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
   });
 

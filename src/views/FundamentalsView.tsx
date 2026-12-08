@@ -855,7 +855,15 @@ export function FundamentalsView({
               />
             )}
             {moduleContent.widgetKind === 'range_painter' && (
-              <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+              <div className="space-y-6">
+                <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+                {activeId === 'S03' && (
+                  <LessonInteractiveWidget
+                    lessonId="matrix_basics"
+                    fourColor={prefs.fourColorDeck}
+                  />
+                )}
+              </div>
             )}
             {moduleContent.widgetKind === 'contrast_trainer' && (
               <ContrastScenarioTrainerWidget
