@@ -35,7 +35,7 @@ export const ROOKIE_GUIDE_STEPS: { en: string; zh: string }[] = [
   },
   {
     en: 'Hand 2/5 · Pot Odds & Price: Look at the "Need X%" badge above the action buttons—call draws when your equity beats the price.',
-    zh: '第 2/5 手 · 底池赔率：留意行动栏上方的“需胜率 X%”提示，听牌胜率高于所需赔率才值得跟注。',
+    zh: '第 2/5 手 · 底池赔率：留意行动栏上方的“所需权益 X%”提示，听牌权益高于所需赔率才值得跟注。',
   },
   {
     en: 'Hand 3/5 · Board Texture: On dry boards (like K-7-2), small c-bets shine; on wet boards, protect strong pairs and respect raises.',

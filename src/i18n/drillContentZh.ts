@@ -136,7 +136,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
   },
   'pf-srp-co-bb-765tt': {
     neutralTitle: '翻牌决策：CO 有位置面对 BB 过牌（7-6-5 两同花）',
-    title: 'CO 在低张相连两同花牌面在后位过牌',
+    title: 'CO 在低张相连两同花牌面有位置过牌',
     numbersBreakdown:
       '底池 5.5bb，有效筹码 97.5bb（SPR 17.7）。如果在这里习惯性下注，很容易撞上大盲位（BB）密集的两对、暗三条和强听牌过牌加注。',
     takeaways: {
@@ -144,8 +144,8 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
       rangeAdvantage:
         '大盲位（BB）非常契合 7-6-5 结构（98s、84s、76s、75s、65s 以及 55–77），CO 在这里没有坚果优势。',
       blockerNote:
-        'AKo 带有两张高张和后门同花潜质，在后位过牌可以免费看转牌并稳稳实现权益，不必冒被过牌加注逼弃的风险。',
-      coreRule: '在低张相连、明显利于大盲位（BB）的动态连张面上，克制惯性持续下注，提高在后位过牌的频率。',
+        'AKo 带有两张高张和后门同花潜质，过牌可以免费看转牌并稳稳实现权益，不必冒被过牌加注逼弃的风险。',
+      coreRule: '在低张相连、明显利于大盲位（BB）的动态连张面上，克制惯性持续下注，提高有位置过牌的频率。',
     },
   },
   'pf-srp-bb-btn-xr-984': {
@@ -184,7 +184,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
     takeaways: {
       boardTexture: '单花色 Q-J-T 大牌相连牌面，双方范围里都有不少成牌同花、顺子与两对。',
       rangeAdvantage:
-        '手里的口袋 AA 不带牌面同花花色的 A 阻挡牌，面对已成牌的同花、顺子和两对时，实战更接近偏脆的抓诈唬牌。',
+        '口袋 AA 不含与牌面同花的 A，因此没有坚果同花阻挡牌；面对已成牌的同花、顺子和两对时，更接近边缘抓诈唬牌。',
       blockerNote:
         '两张 A 虽能挡掉对手一半 AK 顺子，但既不挡成牌同花，也不挡 K9s／98s 顺子；先过牌能保护没位置的过牌范围，避免被对手加注陷入被动。',
       coreRule: '在单花色且高度相连的翻牌面上，不含同花阻挡牌的超对优先过牌控池。',
@@ -200,7 +200,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
       rangeAdvantage:
         'UTG 握有 KK、AK、KQ、KT 等强 K 组合，大盲位（BB）翻牌跟注范围大多停留在 Tx、6x 和未成牌的听牌上。',
       blockerNote:
-        '顶对顶踢脚在转牌适合两极化并放大尺度，直接向对手的 Tx、6x 和未成听牌榨取价值。',
+        '顶对顶踢脚在转牌适合放大尺度，直接向对手的 Tx、6x 和未成听牌榨取价值。',
       coreRule: '当转牌高张明显偏向翻前加注者范围时，适合放大转牌继续下注的尺度（75%–125% 底池）。',
     },
   },
@@ -208,9 +208,9 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
     neutralTitle: '转牌决策：BB 面对 CO 75% 底池下注（组合听牌）',
     title: 'BB 持 15 张补牌组合听牌，按底池赔率在转牌跟注',
     numbersBreakdown:
-      '下注前底池 11.1bb，CO 下注 8.2bb（74% 底池），跟注前底池 19.3bb、跟注后总底池 27.5bb，盈亏平衡需 8.2 ÷ 27.5 = 29.8% 权益。你手握名义 15 张补牌（15 ÷ 46 = 32.6% 原始命中率）；虽有两张同花牌会使牌面成对且 9 高同花可能被更大同花压制，但顺子河牌的隐含赔率足以支持清晰跟注。',
+      '下注前底池 11.1bb，CO 下注 8.2bb（74% 底池），跟注前底池 19.3bb、跟注后总底池 27.5bb，盈亏平衡需 8.2 ÷ 27.5 = 29.8% 权益。你手握表面 15 张补牌（15 ÷ 46 = 32.6% 原始命中率）；虽有两张同花牌会使牌面成对且 9 高同花可能被更大同花压制，但顺子河牌的隐含赔率足以支持清晰跟注。',
     takeaways: {
-      boardTexture: '转牌发出 6 后，我方组成两头顺加同花组合听牌（名义 15 张补牌、原始命中率约 32.6%，需对成对牌与被压制同花适当打折）。',
+      boardTexture: '转牌发出 6 后，我方组成两头顺加同花组合听牌（表面 15 张补牌、原始命中率约 32.6%，需对成对牌与被压制同花适当打折）。',
       rangeAdvantage:
         'CO 的 74% 转牌继续下注偏两极化（强 Kx+ 价值下注配诈唬）；跟注直接底池赔率门槛为 29.8%。',
       blockerNote:
@@ -220,16 +220,16 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
   },
   'pf-3bp-btn-bb-turn-checkback': {
     neutralTitle: '转牌决策：3-Bet 底池 BTN 有位置面对 BB 过牌（口袋 JJ）',
-    title: '3-Bet 底池转牌有位置用中等成牌在后位过牌控池',
+    title: '3-Bet 底池转牌有位置用中等成牌过牌控池',
     numbersBreakdown:
-      '底池 34.5bb，有效筹码 83.0bb（SPR 2.4）。口袋 JJ 很难在 2.4 SPR 下连打两条街价值，转牌在后位过牌能把底池控制在舒适大小。',
+      '底池 34.5bb，有效筹码 83.0bb（SPR 2.4）。口袋 JJ 很难在 2.4 SPR 下连打两条街价值，转牌有位置过牌能把底池控制在舒适大小。',
     takeaways: {
       boardTexture: '大盲位（BB）翻牌持续下注后，转牌发出低张白板并转入过牌。',
       rangeAdvantage:
         '口袋 JJ 处在按钮位（BTN）范围中段：领先对手的空气牌、TT 与 99，但落后于 Qx 以及慢打的 AA／KK。',
       blockerNote:
         '转牌继续下注会把落后于我们的弱牌打弃，却让更强的 Qx 轻松跟注甚至设下过牌加注陷阱。',
-      coreRule: '有位置拿着中等摊牌价值的成牌时，转牌常选择在后位过牌控池，留到河牌抓诈唬或打薄价值下注。',
+      coreRule: '有位置拿着中等摊牌价值的成牌时，转牌常选择过牌控池，留到河牌抓诈唬或打薄价值下注。',
     },
   },
   'pf-srp-btn-bb-river-thin-value': {
@@ -242,7 +242,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
       rangeAdvantage:
         'BTN 范围未封顶，仍保留暗三条与超对；AJ 顶对顶踢脚明显领先大盲位（BB）绝大多数抓诈唬牌。',
       blockerNote:
-        '对手过牌范围偏弱，河牌在后位过牌会白白错过价值；50% 底池（11.3bb）既能让弱 Jx／8x 跟注，又不会把自己孤立在更强牌面前。',
+        '对手过牌范围偏弱，河牌过牌会白白错过价值；50% 底池（11.3bb）既能让弱 Jx／8x 跟注，又不会把自己孤立在更强牌面前。',
       coreRule: '当对手行动线显露封顶且河牌未成听牌时，强顶对适合用中等尺度做薄价值下注。',
     },
   },
@@ -250,7 +250,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
     neutralTitle: '河牌决策：BB 面对 BTN 71% 底池下注（同花成型河牌）',
     title: '河牌持坚果同花阻挡牌做抓诈唬跟注',
     numbersBreakdown:
-      '下注前底池 29.5bb，BTN 下注 21.0bb（71% 底池），跟注后总底池 71.5bb。跟注盈亏平衡需要 21.0 ÷ 71.5 = 29.4% 胜率；你手里的坚果花色 A 挡掉了对手最多的坚果同花价值组合。',
+      '下注前底池 29.5bb，BTN 下注 21.0bb（71% 底池），跟注后总底池 71.5bb。跟注盈亏平衡需要 21.0 ÷ 71.5 = 29.4% 权益；你手里的坚果花色 A 挡掉了对手最多的坚果同花价值组合。',
     takeaways: {
       boardTexture: '翻牌同花听牌在河牌成花，按钮位（BTN）打出两极化的 71% 底池下注。',
       rangeAdvantage:
@@ -287,7 +287,7 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
         'BTN 在 3-Bet 底池转牌下注接河牌 110% 超池全下，范围高度两极化，价值端集中在同花、AK、A8 与暗三条。',
       blockerNote:
         '口袋 TT 既输给对手所有价值牌，又不带任何同花阻挡牌；面对高门槛赔率（34.4%），在没有关键阻挡牌时应纪律弃牌。',
-      coreRule: '面对河牌超池全下，先算清高昂的底池赔率——没阻挡对手核心价值牌的边缘对子果断弃牌。',
+      coreRule: '面对河牌超池全下，先算清很高的赔率门槛——没阻挡对手核心价值牌的边缘对子果断弃牌。',
     },
   },
   'pf-srp-bb-sb-river-size-small': {
@@ -338,15 +338,15 @@ const POSTFLOP_ZH: Record<string, PostflopZhCopy> = {
   },
   'pf-3bp-btn-bb-flop-low-connected': {
     neutralTitle: '翻牌决策：3-Bet 底池 BTN 有位置面对 BB（低张相连彩虹面）',
-    title: '3-Bet 底池低张相连翻牌，用两张高张在后位过牌控池',
+    title: '3-Bet 底池低张相连翻牌，用两张高张有位置过牌控池',
     numbersBreakdown:
       '底池 20.5bb，有效筹码 90.0bb（SPR 4.4）。下注 6.8bb 时，BB 至少要弃牌 6.8 ÷ (20.5 + 6.8) = 24.9% 才能保本，但 BB 的 3-Bet 范围里满是永不弃牌的超对（AA–88），还会乐于加注，让 AK 只剩两张高张和后门同花听牌。',
     takeaways: {
       boardTexture: '低张相连的彩虹翻牌，超对、顺子和组合听牌占据了双方范围的强牌端。',
       rangeAdvantage:
-        'BB 的 3-Bet 范围保留了全部超对，而 BTN 的跟注范围里相连牌更多，双方都没有明显优势，因此在后位过牌很常见。',
+        'BB 的 3-Bet 范围保留了全部超对，而 BTN 的跟注范围里相连牌更多，双方都没有明显优势，因此有位置过牌很常见。',
       blockerNote: '同花 AK 有两张高张和后门同花听牌，但打不跑任何比它差的牌，免费看牌更能兑现权益。',
-      coreRule: '3-Bet 底池在低张相连翻牌上只有未成对的高张时，应在后位过牌，让权益自然兑现，而不是打大一个守不住的底池。',
+      coreRule: '3-Bet 底池在低张相连翻牌上只有未成对的高张时，应有位置过牌，让权益自然兑现，而不是打大一个守不住的底池。',
     },
   },
   'pf-srp-co-bb-river-thin-value': {
@@ -421,7 +421,7 @@ interface HandReadingZhCopy {
 
 const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
   'hr-utg-cbet-check-turn': {
-    title: 'UTG 在转牌后位过牌后的封顶范围',
+    title: 'UTG 在转牌有位置过牌后的封顶范围',
     streetLabel: '转牌 · 单次加注底池 · 100bb',
     timeline: [
       {
@@ -436,14 +436,14 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
       },
       {
         street: '转牌 2♥',
-        detail: 'BB 过牌，UTG 在后位过牌。',
-        narrowingHint: 'AA、KK、AK、KQ、88 通常会在转牌继续下注拿价值；在后位过牌使 UTG 范围封顶在中等对子、较弱 Kx 与带摊牌价值的 Ax。',
+        detail: 'BB 过牌，UTG 过牌。',
+        narrowingHint: 'AA、KK、AK、KQ、88 通常会在转牌继续下注拿价值；有位置过牌（check back）使 UTG 范围封顶在中等对子、较弱 Kx 与带摊牌价值的 Ax。',
       },
     ],
-    promptQuestion: '请勾选 UTG 在 K♠ 8♦ 3♣ 2♥ 转牌后位过牌后，可能持有的手牌范围。',
+    promptQuestion: '请勾选 UTG 在 K♠ 8♦ 3♣ 2♥ 转牌有位置过牌后，可能持有的手牌范围。',
     explanation:
-      '当 UTG 在 K-8-3 翻牌持续下注、并在白板 2♥ 转牌选择在后位过牌时，最强的一批价值成牌（AA、KK、88、AK、KQ）通常会继续下注。因此 UTG 的过牌范围明显封顶在中等口袋对（QQ–99、77–66）、偏弱的 Kx（KJs、KTs）以及 A 高摊牌牌型。',
-    keyCombosNote: '实战提示：若河牌继续发白板，由于 UTG 范围里大多缺少 AA／KK／AK，面对大尺度两极化领先下注会承受较大压力。',
+      '当 UTG 在 K-8-3 翻牌持续下注、并在白板 2♥ 转牌选择过牌时，最强的一批价值成牌（AA、KK、88、AK、KQ）通常会继续下注。因此 UTG 的过牌范围明显封顶在中等口袋对（QQ–99、77–66）、偏弱的 Kx（KJs、KTs）以及 A 高摊牌牌型。',
+    keyCombosNote: '实战提示：若河牌继续发白板，由于 UTG 范围里大多缺少 AA／KK／AK，面对大尺度两极化试探下注会承受较大压力。',
   },
   'hr-bb-xr-low-board': {
     title: 'BB 在 8♠ 7♠ 3♦ 低张相连两同花牌面的过牌加注范围',
@@ -482,12 +482,12 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
       {
         street: '转牌 2♠',
         detail: 'CO 过牌，BTN 转牌继续下注 14.5bb（53% 底池）。',
-        narrowingHint: '在白板转牌上，BTN 通常会用中等对子（JJ／TT）在后位过牌控池，转而用强 Qx+、超对、暗三条以及方块同花／顺子听牌继续施压。',
+        narrowingHint: '在白板转牌上，BTN 通常会用中等对子（JJ／TT）过牌控池，转而用强 Qx+、超对、暗三条以及方块同花／顺子听牌继续施压。',
       },
     ],
     promptQuestion: '请勾选 BTN 在 Q♦ 9♣ 4♦ 2♠ 转牌继续下注时可能持有的手牌范围。',
     explanation:
-      '在 3-Bet 底池的 2♠ 白板转牌上，BTN 的转牌继续下注更趋两极化：强价值成牌（AA、KK、QQ、99、AQ、KQ、QJs）搭配高权益的方块同花听牌与顺子听牌（AKs、AJs、A5s、A4s、KJs、JTs）；而 JJ、TT 这类中等摊牌牌力倾向在后位过牌控池。',
+      '在 3-Bet 底池的 2♠ 白板转牌上，BTN 的转牌继续下注更趋两极化：强价值成牌（AA、KK、QQ、99、AQ、KQ、QJs）搭配高权益的方块同花听牌与顺子听牌（AKs、AJs、A5s、A4s、KJs、JTs）；而 JJ、TT 这类中等摊牌牌力倾向过牌控池。',
     keyCombosNote: '实战提示：BTN 的转牌继续下注结合了强顶对以上价值牌与方块／顺子半诈唬听牌，迫使 CO 用强 Qx 与高权益听牌继续防守。',
   },
   'hr-co-river-overbet': {
@@ -507,16 +507,16 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
       {
         street: '河牌 2♦',
         detail: 'BB 过牌，CO 打出 27.2bb（120% 底池超池下注）。',
-        narrowingHint: '错失的黑桃听牌与 KQ／KT 卡顺转为诈唬；中等顶对 AT–A8 在后位过牌摊牌，只有两对以上、暗三条、AK 与错失听牌适合打出如此大尺度的超池下注。',
+        narrowingHint: '错失的黑桃听牌与 KQ／KT 卡顺转为诈唬；中等顶对 AT–A8 过牌摊牌，只有两对以上、暗三条、AK 与错失听牌适合打出如此大尺度的超池下注。',
       },
     ],
     promptQuestion: '请勾选 CO 在河牌 120% 底池超池下注时的参考范围（强价值成牌 + 错失听牌诈唬）。',
     explanation:
-      '河牌 120% 底池超池下注需要高度两极化：CO 会用中等顶对（AT、A9、A8）在后位过牌摊牌，用两对以上、暗三条和 AK 做价值下注，并以错失的 KQ／KT／QT 顺子听牌及黑桃听牌（T9s、98s、87s、75s）作为平衡诈唬。',
+      '河牌 120% 底池超池下注需要高度两极化：CO 会用中等顶对（AT、A9、A8）过牌摊牌，用两对以上、暗三条和 AK 做价值下注，并以错失的 KQ／KT／QT 顺子听牌及黑桃听牌（T9s、98s、87s、75s）作为平衡诈唬。',
     keyCombosNote: '留意矩阵中段（QQ、KK、Jx、弱 Ax）在两极化河牌超池下注范围中几乎被抽空的结构特征。',
   },
   'hr-3bp-btn-turn-delayed-cbet': {
-    title: 'BTN 在翻牌后位过牌后，于 9♠ 6♦ 2♣ K♥ 转牌的延迟下注范围',
+    title: 'BTN 在翻牌有位置过牌后，于 9♠ 6♦ 2♣ K♥ 转牌的延迟下注范围',
     streetLabel: '转牌 · 3-Bet 底池 · 100bb',
     timeline: [
       {
@@ -526,8 +526,8 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
       },
       {
         street: '翻牌 9♠ 6♦ 2♣',
-        detail: 'CO 过牌，BTN 在后位过牌。',
-        narrowingHint: '在干燥低张翻牌后位过牌，会去掉大部分一对价值牌和暗三条；BTN 保留未成对高张、慢打的超对和落空的听牌。',
+        detail: 'CO 过牌，BTN 过牌。',
+        narrowingHint: '在干燥低张翻牌有位置过牌，会去掉大部分一对价值牌和暗三条；BTN 保留未成对高张、慢打的超对和落空的听牌。',
       },
       {
         street: '转牌 K♥',
@@ -537,7 +537,7 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
     ],
     promptQuestion: '请勾选 BTN 在 9♠ 6♦ 2♣ K♥ 转牌延迟下注时可能持有的手牌范围。',
     explanation:
-      'BTN 在翻牌后位过牌后，转牌 K 是非常适合打大注的牌：它把 AK、KQs、KJs 这类高张变成顶对，让慢打的 KK／AA 成为明确的价值牌，也让 QJs、JTs 这类卡顺听牌以及 A5s、A4s 这类小 A 阻挡牌有了可信的故事线。TT–JJ 这类中等对子更倾向继续过牌摊牌。',
+      'BTN 在翻牌有位置过牌后，转牌 K 是非常适合打大注的牌：它把 AK、KQs、KJs 这类高张变成顶对，让慢打的 KK／AA 成为明确的价值牌，也让 QJs、JTs 这类卡顺听牌以及 A5s、A4s 这类小 A 阻挡牌有了可信的故事线。TT–JJ 这类中等对子更倾向继续过牌摊牌。',
     keyCombosNote: '实战提示：翻牌过牌后的转牌延迟下注是两极化的，CO 应当用强 Kx 和较好的对子继续，面对大尺度下注则需谨慎评估弱抓诈唬牌。',
   },
   'hr-sb-bb-river-xr-value-polar': {
@@ -562,7 +562,7 @@ const HAND_READING_ZH: Record<string, HandReadingZhCopy> = {
     ],
     promptQuestion: '请勾选 SB 在 9♥ 9♣ 4♥ 6♦ 2♥ 河牌两极化过牌加注时可能持有的手牌范围。',
     explanation:
-      '在原本已成对、且河牌 2♥ 补成同花的牌面上，SB 在不利位置的过牌加注由葫芦（66、44、22）、三条（A9s）和红桃同花（A♥K♥、A♥Q♥、A♥J♥、K♥Q♥）构成价值端，并用非红桃的落空顺子听牌（87s、75s、T8s，其中红桃组合同样成同花）作为平衡诈唬。KK 或 AA 这类中等对子更倾向跟注。',
+      '在原本已成对、且河牌 2♥ 补成同花的牌面上，SB 在不利位置的过牌加注由葫芦（66、44、22）、三条（A9s）和红桃同花（A♥K♥、A♥Q♥、A♥J♥、K♥Q♥）构成价值端，并用非红桃的落空顺子听牌（87s、75s、T8s，其中红桃组合同样成同花）作为平衡诈唬。KK、AA 这类超对更倾向跟注。',
     keyCombosNote: '留意范围中间（超对、弱 Ax、一对）几乎为空：河牌过牌加注是两极化线路，BB 应放弃弱一对，只用强三条或更好的牌继续。',
   },
 };
@@ -586,10 +586,10 @@ export function localizeHandReadingSpot(
 }
 
 const DRAW_SCENARIO_ZH: Record<MathDrawScenarioId, string> = {
-  nut_fd_flop: '翻牌坚果同花听牌',
-  oesd_turn: '转牌两头顺听牌',
-  combo_draw_flop: '翻牌两头顺加同花组合听牌',
-  fd_overcard_turn: '转牌同花听牌加高张',
+  nut_fd_flop: '坚果同花听牌',
+  oesd_turn: '两头顺听牌',
+  combo_draw_flop: '两头顺加同花组合听牌',
+  fd_overcard_turn: '同花听牌加高张',
 };
 
 export function localizeMathQuestion(
@@ -679,9 +679,9 @@ export function localizeMathQuestion(
       prompt: `下注前底池 ${q.potBb}bb，对手在河牌下注 ${q.betBb}bb。你的抓诈唬牌对抗对手范围有 ${equityPct}% 摊牌权益，此时跟注的期望值 EV 是多少（单位：bb）？`,
       contextLine: `6人桌 · 河牌 · 跟注前底池 ${potBeforeCall}bb · 需跟注 ${q.betBb}bb · 摊牌权益 ${equityPct}%`,
       formulaSteps: [
-        'EV（跟注）=（摊牌权益 × 跟注前底池）−（（1 − 摊牌权益）× 跟注额）',
-        `EV（跟注）=（${(equityPct / 100).toFixed(2)} × ${potBeforeCall}bb）−（${((100 - equityPct) / 100).toFixed(2)} × ${q.betBb}bb）`,
-        `EV（跟注）= ${winPart}bb − ${losePart}bb = ${q.exactAnswer > 0 ? '+' : ''}${q.exactAnswer}bb`,
+        'EV(跟注) = (摊牌权益 × 跟注前底池) − ((1 − 摊牌权益) × 跟注额)',
+        `EV(跟注) = (${(equityPct / 100).toFixed(2)} × ${potBeforeCall}bb) − (${((100 - equityPct) / 100).toFixed(2)} × ${q.betBb}bb)`,
+        `EV(跟注) = ${winPart}bb − ${losePart}bb = ${q.exactAnswer > 0 ? '+' : ''}${q.exactAnswer}bb`,
       ],
       takeaway: `当摊牌权益高于底池赔率盈亏平衡点（${reqEq}%）时，跟注优于弃牌（0.00bb），属于正 EV；恰好等于 ${reqEq}% 时为 0 EV（盈亏平衡）。`,
     };

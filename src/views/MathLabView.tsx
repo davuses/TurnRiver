@@ -365,7 +365,7 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
                     {t('math.callEvTitle')}
                   </span>
                   {locale === 'zh-CN'
-                    ? 'EV =（摊牌权益 × 跟注前底池）−（（1 − 摊牌权益）× 跟注额）'
+                    ? 'EV = (摊牌权益 × 跟注前底池) − ((1 − 摊牌权益) × 跟注额)'
                     : 'EV = (Equity × PotBeforeCall) − ((1 − Equity) × Call)'}
                 </div>
                 <div className="border-t border-[#1B2823] pt-2.5">

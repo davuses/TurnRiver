@@ -102,6 +102,18 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
       '阻断牌',
       '精准率',
       '常规现金桌',
+      '街道',
+      '庄位',
+      '关位',
+      '后位过牌',
+      '四色牌面',
+      '双色牌面',
+      '潜在赔率',
+      '回溯重打',
+      '常规高手',
+      '标准校准',
+      '复合听牌',
+      '活盲抓',
     ];
 
     for (const [key, val] of Object.entries(TRANSLATIONS['zh-CN'])) {
@@ -174,8 +186,16 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
   });
 
   it('translates poker grades, positions, streets, archetypes, and action text into Chinese', () => {
-    assert.equal(translateGrade('zh-CN', 'Optimal'), '符合参考');
+    assert.equal(translateGrade('zh-CN', 'Optimal'), '最优');
     assert.equal(translateGrade('en', 'Optimal'), 'In Strategy');
+    assert.equal(translateKey('zh-CN', 'common.fourColor'), '四色牌');
+    assert.equal(translateKey('zh-CN', 'common.twoColor'), '双色牌');
+    assert.equal(translateKey('en', 'postflop.detail.draws_implied_odds'), 'Draw outs & implied odds');
+    assert.equal(translateKey('zh-CN', 'postflop.detail.draws_implied_odds'), '听牌补牌与隐含赔率');
+    assert.ok(!translateKey('zh-CN', 'arena.replayJumpAria').includes('街道'));
+    assert.equal(translateKey('zh-CN', 'preflop.heroPosPrefix'), '我方');
+    assert.equal(translateKey('zh-CN', 'arena.diff.standard'), '标准');
+    assert.equal(translateKey('zh-CN', 'math.colMdf'), 'MDF');
     assert.equal(translateGrade('zh-CN', 'Acceptable'), '合理');
     assert.equal(translateGrade('zh-CN', 'Blunder'), '严重失误');
 

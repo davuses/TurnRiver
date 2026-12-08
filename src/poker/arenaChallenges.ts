@@ -32,9 +32,9 @@ export const ARENA_CHALLENGES: ArenaChallengeSpec[] = [
   {
     id: 'reg_wars_discipline',
     titleEn: 'Reg Wars Discipline',
-    titleZh: '常规高手纪律',
+    titleZh: '常客对练纪律',
     descEn: 'Play 15 hands in Reg Wars while maintaining 80%+ decision accuracy.',
-    descZh: '在常规高手桌打满 15 手牌，且平均决策准确度不低于 80%。',
+    descZh: '在常客桌打满 15 手牌，且平均决策准确度不低于 80%。',
     targetValue: 15,
     recommendedPreset: 'reg_wars',
     recommendedSize: 6,

@@ -74,7 +74,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       },
       {
         en: 'The Dealer Button (D) rotates clockwise by one seat after every hand so everyone pays blinds equally. Action moves clockwise: in 3+ player games, preflop starts left of the Big Blind (UTG) and postflop starts with the first active player left of the Button; in Heads-Up, the Button posts the Small Blind and acts first preflop, then last postflop.',
-        'zh-CN': '庄位按钮（D）每手牌顺时针移动一格，确保大家轮流公平支付盲注。行动按顺时针推进：3 人及以上牌桌，翻前从大盲左侧（枪口位 UTG）先动，翻后从庄位左侧第一位未弃牌玩家先动；2 人单挑时，庄位即小盲，翻前先动、翻后后动。',
+        'zh-CN': '庄家按钮（D）每手牌顺时针移动一格，确保大家轮流公平支付盲注。行动按顺时针推进：3 人及以上牌桌，翻前从大盲左侧（枪口位 UTG）先动，翻后从按钮位左侧第一位未弃牌玩家先动；2 人单挑时，按钮位即小盲，翻前先动、翻后后动。',
       },
     ],
     questions: [
@@ -399,24 +399,24 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
     targetModule: 'preflop',
     title: {
       en: 'Position Is King (UTG → BTN)',
-      'zh-CN': '位置就是筹码（UTG → BTN）',
+      'zh-CN': '位置为王（UTG → BTN）',
     },
     subtitle: {
       en: 'Why the Button plays ~3× more hands than Under the Gun',
-      'zh-CN': '为什么庄位（BTN）能打的手牌数量是枪口位（UTG）的近 3 倍',
+      'zh-CN': '为什么按钮位（BTN）能打的手牌数量是枪口位（UTG）的近 3 倍',
     },
     summary: {
       en: 'Acting last on the flop, turn, and river lets you see your opponent’s action before risking chips. That information edge means you should play tight from UTG and open dramatically wider from CO and BTN.',
-      'zh-CN': '在翻牌、转牌、河牌最后行动，意味着你可以先看对手表态再决定是否投入筹码。这种信息优势决定了枪口位必须打紧，而关位（CO）与庄位（BTN）可以大幅放宽开池。',
+      'zh-CN': '在翻牌、转牌、河牌最后行动，意味着你可以先看对手表态再决定是否投入筹码。这种信息优势决定了枪口位必须打紧，而 CO 与按钮位（BTN）可以大幅放宽开池。',
     },
     keyTakeaways: [
       {
         en: '6-max seat order clockwise: UTG (Under the Gun) → HJ (Hijack) → CO (Cutoff) → BTN (Button) → SB (Small Blind) → BB (Big Blind). Stick to ~13–17% strong hands from UTG at 100bb (exact thresholds vary with stack depth, open size, and rake).',
-        'zh-CN': '6 人桌顺时针位置顺序：UTG（枪口位）→ HJ → CO（关位）→ BTN（庄位）→ SB（小盲）→ BB（大盲）。100bb 筹码下 UTG 身后还有 5 人未行动，开池范围应控制在约 13%–17% 的强牌（具体阈值会随有效筹码、开池尺度与抽水变化）。',
+        'zh-CN': '6 人桌顺时针位置顺序：UTG（枪口位）→ HJ → CO → BTN（按钮位）→ SB（小盲）→ BB（大盲）。100bb 筹码下 UTG 身后还有 5 人未行动，开池范围应控制在约 13%–17% 的强牌（具体阈值会随有效筹码、开池尺度与抽水变化）。',
       },
       {
         en: 'BTN acts last on every postflop street and can profitably open ~42–45% of hands at 100bb when folded to.',
-        'zh-CN': 'BTN 翻后每条街都最后行动，100bb 无人入池时可盈利开池约 42%–45% 的起手牌。',
+        'zh-CN': 'BTN 翻后每条街都最后行动，100bb 无人开池时可盈利开池约 42%–45% 的起手牌。',
       },
       {
         en: 'Avoid open-limping: raising first-in (RFI) builds pots with strong hands and wins the blinds uncontested.',
@@ -428,7 +428,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         id: 'pos-q1',
         prompt: {
           en: 'Everyone folds to you on the Button (BTN) with K♠ 8♠ at 100bb. What is the standard play?',
-          'zh-CN': '100bb 筹码，前面全部弃牌，你在庄位（BTN）拿到 K♠ 8♠，标准打法是？',
+          'zh-CN': '100bb 筹码，前面全部弃牌，你在按钮位（BTN）拿到 K♠ 8♠，标准打法是？',
         },
         heroCards: [
           { rank: 'K', suit: 's' },
@@ -453,17 +453,17 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         id: 'pos-q2',
         prompt: {
           en: 'Which seat has the biggest positional disadvantage after the flop?',
-          'zh-CN': '翻牌后，哪个位置处于最不利的行动顺序？',
+          'zh-CN': '翻后哪个位置最不利？',
         },
         options: [
-          { id: 'btn', label: { en: 'Button (BTN)', 'zh-CN': '庄位（BTN）' } },
+          { id: 'btn', label: { en: 'Button (BTN)', 'zh-CN': '按钮位（BTN）' } },
           { id: 'sb', label: { en: 'Small Blind (SB)', 'zh-CN': '小盲位（SB）' } },
           { id: 'co', label: { en: 'Cutoff (CO)', 'zh-CN': 'CO 位' } },
         ],
         correctOptionId: 'sb',
         hint: {
           en: 'Postflop action always starts immediately to the left of the Button—who is forced to act first every street?',
-          'zh-CN': '翻后行动总是从庄位按钮的左手第一位开始——谁每条街都必须最先表态？',
+          'zh-CN': '翻后行动总是从按钮左手第一位开始——谁每条街都必须最先表态？',
         },
         explanation: {
           en: 'The Small Blind acts first on every postflop street against every other seat at the table, so it should play tight and mostly 3-bet (re-raise) or fold vs opens.',
@@ -496,7 +496,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       },
       {
         en: 'Suited hands realize far more equity than offsuit hands because of flush potential and smoother playability.',
-        'zh-CN': '同花牌因为有成同花潜力与更好的翻后可玩性，能比同牌面杂色牌实现高得多的胜率。',
+        'zh-CN': '同花牌因为有成同花潜力与更好的翻后可玩性，能比同牌面杂色牌实现高得多的权益。',
       },
       {
         en: 'Hands like KJo or QTo look pretty, but from UTG they are easily dominated by AK, KQ, AQ, and AJ.',
@@ -555,7 +555,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
     targetModule: 'math',
     title: {
       en: 'Pot Odds & The Rule of 2 and 4',
-      'zh-CN': '底池赔率与“乘 2 乘 4 法则”',
+      'zh-CN': '底池赔率与“四二法则（Rule of 2 and 4）”',
     },
     subtitle: {
       en: 'Estimate draw hit odds in 3 seconds and compare against pot odds',
@@ -584,7 +584,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         id: 'po-q1',
         prompt: {
           en: 'The pot is 20bb and Villain bets 10bb (50% pot). What minimum equity do you need to call?',
-          'zh-CN': '底池 20bb，对手下注 10bb（半池），你至少需要多少胜率才能直接跟注？',
+          'zh-CN': '底池 20bb，对手下注 10bb（半池），你至少需要多少权益才能直接跟注？',
         },
         options: [
           { id: '20', label: { en: '20%', 'zh-CN': '20%' } },
@@ -598,7 +598,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         },
         explanation: {
           en: 'You call 10bb to win a final pot of 20 + 10 + 10 = 40bb. 10 ÷ 40 = 25%. Memorize: 50% pot = 25% required equity.',
-          'zh-CN': '支付 10bb 争夺 20 + 10 + 10 = 40bb 的总底池，10 ÷ 40 = 25%。记住基准：半池下注 = 25% 胜率门槛。',
+          'zh-CN': '支付 10bb 争夺 20 + 10 + 10 = 40bb 的总底池，10 ÷ 40 = 25%。记住基准：半池下注 = 25% 权益门槛。',
         },
       },
       {
@@ -649,7 +649,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
     },
     summary: {
       en: 'As the preflop raiser, you shouldn’t blindly bet 75% pot on every flop. High, disconnected (“dry”) boards favor your big-card range for cheap 33% c-bets, while low, connected (“wet”) boards hit the Big Blind hard and call for more checking.',
-      'zh-CN': '作为翻前加注者，绝不能每个翻牌都盲目打 3/4 池。高牌且分散的“干燥面”更利好加注者范围，适合 33% 小额高频持续下注；而低连同花听牌多的“动态面”更利好大盲防守范围，应更多过牌。',
+      'zh-CN': '作为翻前加注者，绝不能每个翻牌都盲目打 3/4 池。高牌且分散的“干燥面”更利好加注者范围，适合 33% 小额高频持续下注；而低连、同花听牌多的“动态面”更利好大盲防守范围，应更多过牌。',
     },
     keyTakeaways: [
       {
@@ -658,7 +658,7 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       },
       {
         en: 'Wet low connected boards (9♥ 8♥ 6♣): BB holds tons of two pair, straights, and combo draws—check often and size up when betting.',
-        'zh-CN': '低张动态面（如 9♥ 8♥ 6♣）：大盲拥有大量两对、顺子与复合听牌，加注者应提高过牌频率，下注时用更大尺度。',
+        'zh-CN': '低张动态面（如 9♥ 8♥ 6♣）：大盲拥有大量两对、顺子与组合听牌，加注者应提高过牌频率，下注时用更大尺度。',
       },
       {
         en: 'Small bets force opponents to fold weak air cheaply while letting you keep pressure on with your whole range.',
@@ -744,11 +744,11 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
       },
       {
         en: 'Tight Nit (low VPIP ~14%, low PFR ~11%): Steal their blinds relentlessly, and fold medium hands when they suddenly raise big.',
-        'zh-CN': '紧弱型 Nit（低 VPIP 约 14%、低 PFR 约 11%）：积极偷他们的盲注；一旦他们突然重注加注，尊重其极强的牌力。',
+        'zh-CN': '紧弱型 Nit（低 VPIP 约 14%、低 PFR 约 11%）：积极偷他们的盲注；一旦他们突然大幅加注，尊重其极强的牌力。',
       },
       {
         en: 'Maniac / LAG (high VPIP & high PFR): Tighten your bluffs, widen your bluff-catchers, and let them hang themselves. On the Bot Arena HUD, also glance at 3B (3-Bet %, how often they re-raise preflop) and AF (Aggression Factor, bets & raises vs. calls).',
-        'zh-CN': '松凶 / 激进型（高 VPIP 且高 PFR）：减少无谓诈唬，放宽抓诈唬范围，让对手自己把筹码送进底池。在 Bot Arena 的 HUD 中，还可留意 3B（翻前再加注率）与 AF（激进因子：下注加注与跟注的比值）。',
+        'zh-CN': '激进型（Maniac）/ 松凶（LAG）（高 VPIP 且高 PFR）：减少无谓诈唬，放宽抓诈唬范围，让对手自己把筹码送进底池。在 AI 对练的 HUD 中，还可留意 3B（翻前再加注率）与 AF（激进因子：下注加注与跟注的比值）。',
       },
     ],
     questions: [
@@ -770,14 +770,14 @@ export const FUNDAMENTALS_LESSONS: FundamentalsLesson[] = [
         },
         explanation: {
           en: 'Bluffs only profit when opponents fold often enough. Against Calling Stations, save your chips on missed draws and punish them with big value bets when you hit.',
-          'zh-CN': '诈唬盈利的前提是对手有足够弃牌率。面对跟注站，听牌落空就省下筹码，成牌时靠厚重价值注赢回来。',
+          'zh-CN': '诈唬盈利的前提是对手有足够弃牌率。面对跟注站，听牌落空就省下筹码，成牌时用大额价值下注赢回来。',
         },
       },
       {
         id: 'arch-q2',
         prompt: {
           en: 'Over 200+ hands, a Tight Nit (VPIP 13% / PFR 11% / 3-Bet 2%) 3-bets your CO open from the Button. What does their range look like?',
-          'zh-CN': '超过 200 手样本中，一位紧弱型对手（VPIP 13% / PFR 11% / 3-Bet 2%）在庄位 3-Bet 你的 CO 开池，他的范围大概率是什么？',
+          'zh-CN': '超过 200 手样本中，一位紧弱型对手（VPIP 13% / PFR 11% / 3-Bet 2%）在按钮位 3-Bet 你的 CO 开池，他的范围大概率是什么？',
         },
         options: [
           { id: 'premium', label: { en: 'Heavily weighted to QQ+, AK — fold marginal hands', 'zh-CN': '高度集中在 QQ+、AK 等超强牌——果断弃掉边缘牌' } },

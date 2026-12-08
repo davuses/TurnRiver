@@ -74,6 +74,18 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
+      const isZh = locale === 'zh-CN';
+      const desc = isZh
+        ? '6 人桌 100bb 无限注德州扑克训练与复盘：翻前范围、翻后决策、底池赔率与跟注 EV、多街读牌及 AI 牌桌对练。'
+        : "6-max 100bb Texas Hold'em training studio with preflop ranges, postflop decision drills, pot odds & call EV math, hand reading, and live table play.";
+      const ogTitle = translateKey(locale, 'meta.pageTitle');
+      const setMeta = (selector: string, content: string) => {
+        document.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', content);
+      };
+      setMeta('meta[name="description"]', desc);
+      setMeta('meta[property="og:title"]', ogTitle);
+      setMeta('meta[property="og:description"]', desc);
+      setMeta('meta[property="og:locale"]', isZh ? 'zh_CN' : 'en_US');
     }
   }, [locale]);
 

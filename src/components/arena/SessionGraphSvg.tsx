@@ -224,7 +224,7 @@ export function SessionGraphSvg({
               className="text-[11px] font-mono tabular-nums text-slate-300 truncate"
             >
               {locale === 'zh-CN'
-                ? `${t('table.hand')} ${activePoint.handNumber}`
+                ? `${t('table.hand')} ${activePoint.handNumber} 手`
                 : `#${activePoint.handNumber}`}{' '}
               ·{' '}
               <span

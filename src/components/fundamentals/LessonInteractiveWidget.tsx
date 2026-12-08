@@ -69,7 +69,7 @@ const SEAT_GUIDE: {
     rfiPct: '~29%',
     samples: '44+, A5s+, K9s+, 76s+, KJo+',
     noteEn: 'Only BTN and blinds left — start stealing with suited connectors.',
-    noteZh: '仅剩庄位与大小盲，可加入同花连张积极偷盲。',
+    noteZh: '仅剩按钮位与大小盲，可加入同花连张积极偷盲。',
   },
   {
     pos: 'BTN',
@@ -1030,7 +1030,7 @@ export function LessonInteractiveWidget({
                       ? '判断正确！'
                       : 'Spot on!'
                     : isZh
-                      ? '差一点——'
+                      ? '不太对——'
                       : 'Not quite —'}
                 </span>
                 <span>{puzzle.explanation[locale]}</span>
@@ -1314,7 +1314,7 @@ export function LessonInteractiveWidget({
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#E5B95C]">
-                {isZh ? '交互演示 · 下注尺度 vs 所需胜率' : 'Interactive · Bet Size vs Required Equity'}
+                {isZh ? '交互演示 · 下注尺度 vs 所需权益' : 'Interactive · Bet Size vs Required Equity'}
               </span>
               <div className="flex gap-1.5">
                 {([33, 50, 75, 100] as const).map((pct) => (
@@ -1343,7 +1343,7 @@ export function LessonInteractiveWidget({
               </div>
               <div className="bg-[#0E1513] border border-[#1F2D28] rounded-lg p-3">
                 <span className="text-[11px] text-slate-400 block">
-                  {isZh ? '所需胜率' : 'Need Equity'}
+                  {isZh ? '所需权益' : 'Need Equity'}
                 </span>
                 <span className="text-lg font-bold text-emerald-400">{reqEq}%</span>
               </div>

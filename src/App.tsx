@@ -160,7 +160,7 @@ function TurnRiverShell() {
   };
 
   const viewTitleMap: Record<AppView, string> = {
-    overview: locale === 'zh-CN' ? '德州扑克训练工作室' : "Hold'em Training Studio",
+    overview: locale === 'zh-CN' ? '德州扑克训练与复盘' : "Hold'em Training Studio",
     learn: t('nav.learn'),
     preflop: t('nav.preflop'),
     postflop: t('nav.postflop'),

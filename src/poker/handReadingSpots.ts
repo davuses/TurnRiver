@@ -325,7 +325,7 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       'T8s',
     ]),
     explanation:
-      'On an already-paired board where the 2♥ completes the flush, SB’s out-of-position check-raise is built from full houses (66, 44, 22), trips (A9s), and heart flushes (A♥K♥, A♥Q♥, A♥J♥, K♥Q♥), balanced by non-heart missed straight draws (87s, 75s, T8s — whose heart combos also complete flushes). Medium pairs like KK or AA prefer calling.',
+      'On an already-paired board where the 2♥ completes the flush, SB’s out-of-position check-raise is built from full houses (66, 44, 22), trips (A9s), and heart flushes (A♥K♥, A♥Q♥, A♥J♥, K♥Q♥), balanced by non-heart missed straight draws (87s, 75s, T8s — whose heart combos also complete flushes). Overpairs like KK or AA prefer calling.',
     keyCombosNote: 'Notice how the middle of the range (overpairs, weak Ax, one pair) is empty: a river check-raise is a polar line, so BB should fold weak one-pair hands and continue with strong trips or better.',
   },
 ];
