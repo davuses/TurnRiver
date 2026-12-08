@@ -1,6 +1,6 @@
 import type { CanonicalModuleId, CurriculumRegistryEntry } from './types';
 
-export const CURRICULUM_VERSION = '2.0.0-m1';
+export const CURRICULUM_VERSION = '2.0.0-m2';
 
 const DEFAULT_SOURCES = [
   'SPEC_V2.md (digital-nlhe-cash-v1)',
@@ -172,7 +172,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
   },
-  // --- Milestone 2+ Planned Registry Entries (never marked shipped/complete in M1) ---
+  // --- Milestone 2 Shipped Modules (F07, M01..M05, S01) ---
   {
     id: 'F07',
     version: CURRICULUM_VERSION,
@@ -182,10 +182,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Effective stacks, uncalled refunds, dead money, main/side pots, odd chips, and cumulative reopening.', 'zh-CN': '有效后手、未跟注退回、死钱、主边池、零头筹码与重开加注规则。' },
     prerequisites: ['F03', 'F06'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -216,10 +216,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: '169 classes, 1,326 combos (6/4/12), domination preview, and basic card removal.', 'zh-CN': '169 种起手牌类、1,326 组合权重（6/4/12）、压制关系与阻断牌基础。' },
     prerequisites: ['F02'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -233,10 +233,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Flush draws, OESD, gutshots, overcards, overlapping/dirty outs, and improving vs. winning.', 'zh-CN': '同花听牌、两头顺、卡顺、高张与脏补牌，区分成牌与真正获胜。' },
     prerequisites: ['F03'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -250,10 +250,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Exact unseen denominators (47/46/45), 1-card vs. 2-card odds, Rule of 2 and Adjusted Rule of 4.', 'zh-CN': '未知牌分母（47/46/45）、单张与双张概率、二法则与修正四法则。' },
     prerequisites: ['M02'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -267,10 +267,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Win/tie/loss, HU and multiway pot share, hand vs. range, blockers, and sampling uncertainty.', 'zh-CN': '胜/平/负、单挑与多人底池份额、手牌对范围、阻断牌与抽样误差。' },
     prerequisites: ['M01', 'M03'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -284,10 +284,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Eligible pot P_elig vs. P_prior, incremental call C, C/(P_elig+C), and denominator-omission traps.', 'zh-CN': '可赢底池与先前底池区分、增量跟注额、赔率公式与漏算分母陷阱。' },
     prerequisites: ['M04', 'F06'],
     assessmentKind: 'exact',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'deterministic_rule',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -335,10 +335,10 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'IP vs. OOP, acting last, information advantage, and why late positions widen ranges.', 'zh-CN': '有利位与不利位、后手信息优势，以及为什么后位可以放宽起手范围。' },
     prerequisites: ['F04', 'M01'],
     assessmentKind: 'rubric',
-    shipped: false,
+    shipped: true,
     bypassableByPlacement: true,
     provenanceTag: 'illustrative',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -617,6 +617,21 @@ export const M1_MODULE_IDS: readonly CanonicalModuleId[] = [
   'F04',
   'F05',
   'F06',
+] as const;
+
+export const M2_MODULE_IDS: readonly CanonicalModuleId[] = [
+  'F07',
+  'M01',
+  'M02',
+  'M03',
+  'M04',
+  'M05',
+  'S01',
+] as const;
+
+export const SHIPPED_MODULE_IDS: readonly CanonicalModuleId[] = [
+  ...M1_MODULE_IDS,
+  ...M2_MODULE_IDS,
 ] as const;
 
 export const CANONICAL_31_IDS: readonly CanonicalModuleId[] = CURRICULUM_REGISTRY.filter(

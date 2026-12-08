@@ -1,5 +1,5 @@
 import type { CanonicalModuleId, ShippedModuleContent } from '../content';
-import type { ExactGradeResult } from './grader';
+import type { ExactGradeResult, RubricGradeResult } from './grader';
 
 /**
  * Provisional v1 Mastery Thresholds (SPEC_V2 REQ-PED-01, UD-06).
@@ -134,6 +134,63 @@ export function recordExactAttempt(
   };
 }
 
+/**
+ * Applies a graded rubric assessment attempt to a module's mastery record (S01+).
+ * Hinted attempts never count toward unhinted objective coverage or mastery.
+ */
+export function recordRubricAttempt(
+  prev: ModuleMasteryRecord,
+  moduleContent: ShippedModuleContent,
+  result: RubricGradeResult,
+  nowIso: string = new Date().toISOString()
+): ModuleMasteryRecord {
+  const item = (moduleContent.rubricItems ?? []).find((i) => i.itemId === result.itemId);
+  if (!item) return prev;
+
+  const existing = prev.itemAttempts[result.itemId];
+  const nextItem: ItemAttemptRecord = existing
+    ? {
+        ...existing,
+        lastCorrect: result.passed,
+        unhintedPassed: existing.unhintedPassed || (result.passed && !result.hinted),
+        attempts: existing.attempts + 1,
+        hintedAttempts: existing.hintedAttempts + (result.hinted ? 1 : 0),
+        updatedAt: nowIso,
+      }
+    : {
+        itemId: result.itemId,
+        firstAttemptCorrect: result.passed && !result.hinted,
+        lastCorrect: result.passed,
+        unhintedPassed: result.passed && !result.hinted,
+        attempts: 1,
+        hintedAttempts: result.hinted ? 1 : 0,
+        isRemediation: false,
+        updatedAt: nowIso,
+      };
+
+  const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
+  const nextMisconceptions = { ...prev.misconceptionCounts };
+
+  if (result.passed && !result.hinted && !existing?.unhintedPassed) {
+    for (const objId of item.objectiveIds) {
+      nextObjectivePasses[objId] = (nextObjectivePasses[objId] ?? 0) + 1;
+    }
+  } else if (result.disqualifiedByMisconception) {
+    nextMisconceptions['RUBRIC_MISCONCEPTION'] = (nextMisconceptions['RUBRIC_MISCONCEPTION'] ?? 0) + 1;
+  }
+
+  return {
+    ...prev,
+    itemAttempts: {
+      ...prev.itemAttempts,
+      [result.itemId]: nextItem,
+    },
+    objectiveUnhintedPasses: nextObjectivePasses,
+    misconceptionCounts: nextMisconceptions,
+    lastPracticedAt: nowIso,
+  };
+}
+
 export interface ModuleMasterySummary {
   band: MasteryBand;
   unhintedNovelAttempted: number;
@@ -147,13 +204,20 @@ export interface ModuleMasterySummary {
 
 /**
  * Evaluates a module's mastery band under the configurable v1 hypothesis (UD-06).
+ * Supports both deterministic `exact` modules and `rubric` strategy modules (S01+).
  */
 export function evaluateModuleMastery(
   record: ModuleMasteryRecord,
   moduleContent: ShippedModuleContent,
   config: MasteryConfig = DEFAULT_MASTERY_CONFIG
 ): ModuleMasterySummary {
-  const novelIds = new Set(moduleContent.assessmentItems.map((i) => i.itemId));
+  const isRubricOnly =
+    moduleContent.assessmentItems.length === 0 && (moduleContent.rubricItems?.length ?? 0) > 0;
+
+  const novelIds = isRubricOnly
+    ? new Set((moduleContent.rubricItems ?? []).map((i) => i.itemId))
+    : new Set(moduleContent.assessmentItems.map((i) => i.itemId));
+
   let unhintedNovelAttempted = 0;
   let unhintedNovelPassed = 0;
 
@@ -177,13 +241,23 @@ export function evaluateModuleMastery(
     (obj) => (record.objectiveUnhintedPasses[obj.id] ?? 0) >= 1
   ).length;
 
-  const meetsCount = unhintedNovelAttempted >= config.minUnhintedExactItems;
-  const meetsAccuracy = accuracy >= config.minExactAccuracy;
-  const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
-  const meetsCritical =
-    !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
-
-  const isDemonstrated = meetsCount && meetsAccuracy && meetsObjectives && meetsCritical;
+  let isDemonstrated: boolean;
+  if (isRubricOnly) {
+    const rubricItems = moduleContent.rubricItems ?? [];
+    const passedCounterfactual = rubricItems.some(
+      (i) => Boolean(i.counterfactualVariantId) && Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+    );
+    const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
+    const meetsRubricPasses = unhintedNovelPassed >= Math.min(rubricItems.length, 3);
+    isDemonstrated = meetsObjectives && meetsRubricPasses && passedCounterfactual;
+  } else {
+    const meetsCount = unhintedNovelAttempted >= config.minUnhintedExactItems;
+    const meetsAccuracy = accuracy >= config.minExactAccuracy;
+    const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
+    const meetsCritical =
+      !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
+    isDemonstrated = meetsCount && meetsAccuracy && meetsObjectives && meetsCritical;
+  }
 
   let band: MasteryBand = 'not_started';
   if (isDemonstrated) {

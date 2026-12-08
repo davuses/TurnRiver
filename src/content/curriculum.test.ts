@@ -1,20 +1,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_SHIPPED_MODULES,
   CANONICAL_31_IDS,
   CURRICULUM_REGISTRY,
   GLOSSARY_ENTRIES,
   M1_MODULE_IDS,
+  M2_MODULE_IDS,
   PLACEMENT_QUESTIONS,
   REGISTRY_BY_ID,
-  SHIPPED_M1_MODULES,
   SHIPPED_MODULE_BY_ID,
+  SHIPPED_MODULE_IDS,
   evaluatePlacementDiagnostic,
   validateCurriculumDag,
 } from './index';
 import { assertValidUniqueCards, compareTwoHoldemHands, parseCardCodes } from '../domain';
+import { gradeRubricItem } from '../learning/grader';
 
-describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
+describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)', () => {
   it('preserves all 31 canonical module IDs plus R01-intro', () => {
     assert.equal(CANONICAL_31_IDS.length, 31);
     assert.ok(REGISTRY_BY_ID['R01-intro'], 'R01-intro must exist in registry');
@@ -38,9 +41,11 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
     assert.equal(dag.topologicalOrder.length, CURRICULUM_REGISTRY.length);
   });
 
-  it('marks ONLY M1 modules (R01-intro, F01..F06) as shipped — zero placeholder lessons marked complete', () => {
+  it('marks ONLY M1 + M2 modules as shipped — zero placeholder M3/M4 lessons marked complete', () => {
     const shippedInRegistry = CURRICULUM_REGISTRY.filter((m) => m.shipped).map((m) => m.id);
-    assert.deepEqual(shippedInRegistry, [...M1_MODULE_IDS]);
+    assert.deepEqual(shippedInRegistry, [...SHIPPED_MODULE_IDS]);
+    assert.equal(M1_MODULE_IDS.length, 7);
+    assert.equal(M2_MODULE_IDS.length, 7);
 
     for (const entry of CURRICULUM_REGISTRY) {
       if (entry.shipped) {
@@ -56,8 +61,8 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
     }
   });
 
-  it('validates every shipped M1 module has objectives, worked example, prediction, >=6 unseen items, objective coverage, remediation, and bilingual copy', () => {
-    for (const mod of SHIPPED_M1_MODULES) {
+  it('validates every shipped M1+M2 module has objectives, worked example, prediction, full coverage, unique cards, and bilingual copy', () => {
+    for (const mod of ALL_SHIPPED_MODULES) {
       assert.ok(mod.objectives.length >= 2, `${mod.moduleId} needs objectives`);
       assert.ok(mod.assumptions.length >= 1, `${mod.moduleId} needs assumptions`);
       assert.ok(mod.failureModes.length >= 1, `${mod.moduleId} needs failureModes`);
@@ -67,56 +72,83 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
         mod.predictionPrompt.options.some((o) => o.id === mod.predictionPrompt.correctOptionId),
         `${mod.moduleId} predictionPrompt must have valid correctOptionId`
       );
-      assert.ok(
-        mod.assessmentItems.length >= 6,
-        `${mod.moduleId} needs >=6 unseen assessment items (got ${mod.assessmentItems.length})`
-      );
 
-      // Every objective must be covered by >=1 unseen assessment item
+      const entry = REGISTRY_BY_ID[mod.moduleId];
       const coveredObjectives = new Set<string>();
-      const criticalTagsUsed = new Set<string>();
 
-      for (const item of mod.assessmentItems) {
-        assert.equal(item.moduleId, mod.moduleId);
-        assert.ok(item.prompt.en.length > 0 && item.prompt['zh-CN'].length > 0);
+      if (entry.assessmentKind === 'rubric') {
+        const rubricItems = mod.rubricItems ?? [];
+        assert.ok(rubricItems.length >= 3, `${mod.moduleId} rubric module needs >=3 rubric items`);
+        for (const r of rubricItems) {
+          assert.equal(r.moduleId, mod.moduleId);
+          assert.notEqual(r.reviewStatus, 'draft');
+          assert.ok(r.prompt.en.length > 0 && r.prompt['zh-CN'].length > 0);
+          assert.ok(r.acceptedAlternatives.length >= 1);
+          assert.ok(r.requiredReasoningIds.length >= 1);
+          for (const alt of r.acceptedAlternatives) {
+            assert.ok(
+              r.actionOptions.some((o) => o.id === alt),
+              `${r.itemId} acceptedAlternative ${alt} not in actionOptions`
+            );
+          }
+          for (const objId of r.objectiveIds) coveredObjectives.add(objId);
+          if (r.cards) {
+            const allCards = [
+              ...(r.cards.hero ?? []),
+              ...(r.cards.villain ?? []),
+              ...(r.cards.board ?? []),
+            ];
+            assertValidUniqueCards(parseCardCodes(allCards), r.itemId);
+          }
+        }
+      } else {
         assert.ok(
-          item.options.some((o) => o.id === item.expectedOptionId),
-          `${item.itemId} expectedOptionId not in options`
+          mod.assessmentItems.length >= 6,
+          `${mod.moduleId} needs >=6 unseen assessment items (got ${mod.assessmentItems.length})`
         );
-        assert.ok(item.feedbackByError.default, `${item.itemId} missing default error feedback`);
 
-        for (const objId of item.objectiveIds) {
-          coveredObjectives.add(objId);
-        }
-        for (const tag of item.criticalTags) {
-          criticalTagsUsed.add(tag);
+        const criticalTagsUsed = new Set<string>();
+
+        for (const item of mod.assessmentItems) {
+          assert.equal(item.moduleId, mod.moduleId);
+          assert.ok(item.prompt.en.length > 0 && item.prompt['zh-CN'].length > 0);
+          assert.ok(
+            item.options.some((o) => o.id === item.expectedOptionId),
+            `${item.itemId} expectedOptionId not in options`
+          );
+          assert.ok(item.feedbackByError.default, `${item.itemId} missing default error feedback`);
+
+          for (const objId of item.objectiveIds) coveredObjectives.add(objId);
+          for (const tag of item.criticalTags) criticalTagsUsed.add(tag);
+
+          if (item.cards) {
+            const allCards = [
+              ...(item.cards.hero ?? []),
+              ...(item.cards.villain ?? []),
+              ...(item.cards.board ?? []),
+            ];
+            assertValidUniqueCards(parseCardCodes(allCards), item.itemId);
+          }
+          if (item.oracleCheck && item.oracleCheck.type === 'compare_two_hands') {
+            const hero = parseCardCodes(item.oracleCheck.hero);
+            const villain = parseCardCodes(item.oracleCheck.villain);
+            const board = parseCardCodes(item.oracleCheck.board);
+            const cmp = compareTwoHoldemHands(
+              [hero[0], hero[1]],
+              [villain[0], villain[1]],
+              board
+            );
+            assert.equal(cmp.winner, item.oracleCheck.expectedWinner, `Oracle mismatch on ${item.itemId}`);
+            assert.equal(item.expectedOptionId, item.oracleCheck.expectedWinner);
+          }
         }
 
-        // Validate cards uniqueness & oracle agreement if present
-        if (item.cards) {
-          const allCards = [
-            ...(item.cards.hero ?? []),
-            ...(item.cards.villain ?? []),
-            ...(item.cards.board ?? []),
-          ];
-          const codes = parseCardCodes(allCards);
-          assertValidUniqueCards(codes, item.itemId);
-        }
-        if (item.oracleCheck && item.oracleCheck.type === 'compare_two_hands') {
-          const hero = parseCardCodes(item.oracleCheck.hero);
-          const villain = parseCardCodes(item.oracleCheck.villain);
-          const board = parseCardCodes(item.oracleCheck.board);
-          const cmp = compareTwoHoldemHands(
-            [hero[0], hero[1]],
-            [villain[0], villain[1]],
-            board
+        // Every critical tag used in unseen items must have at least one fresh remediation item
+        for (const tag of criticalTagsUsed) {
+          const hasRem = mod.remediationItems.some(
+            (r) => r.isRemediationPool && r.criticalTags.includes(tag)
           );
-          assert.equal(
-            cmp.winner,
-            item.oracleCheck.expectedWinner,
-            `Oracle mismatch on ${item.itemId}`
-          );
-          assert.equal(item.expectedOptionId, item.oracleCheck.expectedWinner);
+          assert.ok(hasRem, `${mod.moduleId} critical tag ${tag} has no fresh remediation item`);
         }
       }
 
@@ -125,14 +157,6 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
           coveredObjectives.has(obj.id),
           `${mod.moduleId} objective ${obj.id} has no unseen assessment item`
         );
-      }
-
-      // Every critical tag used in unseen items must have at least one fresh remediation item
-      for (const tag of criticalTagsUsed) {
-        const hasRem = mod.remediationItems.some(
-          (r) => r.isRemediationPool && r.criticalTags.includes(tag)
-        );
-        assert.ok(hasRem, `${mod.moduleId} critical tag ${tag} has no fresh remediation item`);
       }
     }
   });
@@ -161,7 +185,6 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
     assert.ok(!res.suggestedSkipModules.includes('R01-intro'));
     assert.deepEqual(res.suggestedSkipModules.sort(), ['F01', 'F02', 'F03', 'F04', 'F05', 'F06']);
 
-    // Failing one F03 question routes directly to F03 while keeping other modules suggested_skip
     const missF03 = { ...allCorrect, 'pl-f03-1': 'b' };
     const resMiss = evaluatePlacementDiagnostic(missF03);
     assert.ok(!resMiss.suggestedSkipModules.includes('F03'));
@@ -169,10 +192,40 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification', () => {
     assert.equal(resMiss.firstRecommendedModule, 'F03');
   });
 
-  it('provides non-censored glossary entries for both M1 core and advanced reference concepts', () => {
-    const core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m1');
+  it('provides non-censored glossary entries for M1 core, M2 core, and advanced reference concepts', () => {
+    const m1Core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m1');
+    const m2Core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m2');
     const ref = GLOSSARY_ENTRIES.filter((g) => g.category === 'reference_advanced');
-    assert.ok(core.length >= 8);
+    assert.ok(m1Core.length >= 8);
+    assert.ok(m2Core.length >= 6);
     assert.ok(ref.length >= 3);
+  });
+});
+
+describe('TST-13 (M2 S01): Rubric Grading & Counterfactual Validity', () => {
+  it('awards full credit to multiple equally supported alternatives and flips feedback across counterfactual seat variants', () => {
+    const s01 = SHIPPED_MODULE_BY_ID['S01']!;
+    const rubItems = s01.rubricItems!;
+
+    // Counterfactual pair: same K9o in UTG (1A) vs BTN (1B)
+    const utgItem = rubItems.find((i) => i.itemId === 'S01-RUB-1A')!;
+    const btnItem = rubItems.find((i) => i.itemId === 'S01-RUB-1B')!;
+    assert.equal(utgItem.counterfactualVariantId, btnItem.itemId);
+    assert.notDeepEqual(utgItem.acceptedAlternatives, btnItem.acceptedAlternatives);
+
+    const openUtg = gradeRubricItem(utgItem, 'open_raise', ['five_behind']);
+    const openBtn = gradeRubricItem(btnItem, 'open_raise', ['only_blinds_ip']);
+    assert.equal(openUtg.actionAccepted, false);
+    assert.equal(openBtn.passed, true);
+
+    // Multi-alternative rubric (S01-RUB-3): both bet_value and check_back earn full credit
+    const ipItem = rubItems.find((i) => i.itemId === 'S01-RUB-3')!;
+    const betRes = gradeRubricItem(ipItem, 'bet_value', ['ip_flexibility']);
+    const checkRes = gradeRubricItem(ipItem, 'check_back', ['ip_flexibility']);
+    const misconceptionRes = gradeRubricItem(ipItem, 'check_back', ['ip_flexibility', 'shove_to_protect']);
+    assert.equal(betRes.passed, true);
+    assert.equal(checkRes.passed, true);
+    assert.equal(misconceptionRes.passed, false);
+    assert.equal(misconceptionRes.disqualifiedByMisconception, true);
   });
 });

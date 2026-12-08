@@ -100,8 +100,8 @@ export function CurriculumToolsBar({
               </h3>
               <p className="text-xs text-slate-400">
                 {isZh
-                  ? '包含阶段一核心术语，以及自由查阅但不计入阶段一考核的进阶参考词条。'
-                  : 'Includes Milestone 1 core terms plus freely readable advanced reference entries (not graded in M1).'}
+                  ? '包含阶段一与阶段二核心术语，以及自由查阅但不计入核心考核的进阶参考词条。'
+                  : 'Includes Milestone 1 & 2 core terms plus freely readable advanced reference entries.'}
               </p>
             </div>
             <button
@@ -126,10 +126,12 @@ export function CurriculumToolsBar({
                     className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
                       entry.category === 'core_m1'
                         ? 'bg-emerald-500/15 text-emerald-300'
+                        : entry.category === 'core_m2'
+                        ? 'bg-sky-500/15 text-sky-300'
                         : 'bg-slate-700/60 text-slate-300'
                     }`}
                   >
-                    {entry.category === 'core_m1'
+                    {entry.category === 'core_m1' || entry.category === 'core_m2'
                       ? entry.moduleIds.join(', ')
                       : isZh
                       ? '进阶参考'

@@ -1,5 +1,5 @@
 import { evaluateBestFromOracle, evaluateFiveReference, type CardCode } from '../domain';
-import type { ExactAssessmentItem, LocaleText } from '../content';
+import type { ExactAssessmentItem, LocaleText, RubricAssessmentItem } from '../content';
 
 export interface ExactGradeResult {
   itemId: string;
@@ -10,6 +10,60 @@ export interface ExactGradeResult {
   triggeredCriticalTags: string[];
   /** Hinted attempts are graded for learning feedback but NEVER count toward independent mastery. */
   hinted: boolean;
+}
+
+export interface RubricGradeResult {
+  itemId: string;
+  passed: boolean;
+  actionAccepted: boolean;
+  reasoningPassed: boolean;
+  disqualifiedByMisconception: boolean;
+  selectedActionId: string;
+  selectedReasoningIds: string[];
+  acceptedAlternatives: string[];
+  actionFeedback: LocaleText;
+  reasoningFeedback: LocaleText;
+  hinted: boolean;
+}
+
+/**
+ * Deterministic, outcome-blind rubric grader (SPEC_V2 REQ-ASSESS-01 / TST-13).
+ * - Equally supported alternatives in `acceptedAlternatives` receive full action credit.
+ * - Requires selecting all core reasoning criteria and zero disqualifying misconceptions.
+ * - Never inspects hidden opponent hole cards or future runouts.
+ */
+export function gradeRubricItem(
+  item: RubricAssessmentItem,
+  selectedActionId: string,
+  selectedReasoningIds: readonly string[],
+  options?: { hinted?: boolean }
+): RubricGradeResult {
+  const hinted = Boolean(options?.hinted);
+  const actionAccepted = item.acceptedAlternatives.includes(selectedActionId);
+  const chosenSet = new Set(selectedReasoningIds);
+
+  const hasAllCore = item.requiredReasoningIds.every((id) => chosenSet.has(id));
+  const hitMisconception = item.disqualifyingMisconceptionIds.some((id) => chosenSet.has(id));
+  const reasoningPassed = hasAllCore && !hitMisconception;
+
+  const actionFeedback =
+    item.feedbackByAction[selectedActionId] ??
+    item.feedbackByAction.default ??
+    item.reasoningFeedback;
+
+  return {
+    itemId: item.itemId,
+    passed: actionAccepted && reasoningPassed,
+    actionAccepted,
+    reasoningPassed,
+    disqualifiedByMisconception: hitMisconception,
+    selectedActionId,
+    selectedReasoningIds: [...selectedReasoningIds],
+    acceptedAlternatives: [...item.acceptedAlternatives],
+    actionFeedback,
+    reasoningFeedback: item.reasoningFeedback,
+    hinted,
+  };
 }
 
 /**

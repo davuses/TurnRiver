@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   M1_MODULE_IDS,
+  M2_MODULE_IDS,
   SHIPPED_MODULE_BY_ID,
+  SHIPPED_MODULE_IDS,
   evaluatePlacementDiagnostic,
   type CanonicalModuleId,
   type ExactAssessmentItem,
+  type RubricAssessmentItem,
 } from '../content';
 import {
   DEFAULT_REVIEW_SCHEDULER,
   createEmptyModuleRecord,
   evaluateModuleMastery,
   gradeExactChoiceItem,
+  gradeRubricItem,
   recordExactAttempt,
+  recordRubricAttempt,
   type ExactGradeResult,
   type ModuleMasteryRecord,
   type ModuleMasterySummary,
+  type RubricGradeResult,
 } from '../learning';
 import {
   exportCurriculumJson,
@@ -143,6 +149,50 @@ export function useCurriculumStore() {
     []
   );
 
+  const submitRubricAnswer = useCallback(
+    (
+      moduleId: CanonicalModuleId,
+      item: RubricAssessmentItem,
+      selectedActionId: string,
+      selectedReasoningIds: readonly string[],
+      hinted: boolean
+    ): RubricGradeResult => {
+      const grade = gradeRubricItem(item, selectedActionId, selectedReasoningIds, { hinted });
+      const content = SHIPPED_MODULE_BY_ID[moduleId];
+      if (!content) return grade;
+
+      const nowIso = new Date().toISOString();
+      setState((prev) => {
+        const existing = prev.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+        const updatedRecord = recordRubricAttempt(existing, content, grade, nowIso);
+        const nextReviewQueue = { ...prev.reviewQueue };
+
+        if (!hinted) {
+          const prevReview = nextReviewQueue[moduleId] ?? null;
+          nextReviewQueue[moduleId] = DEFAULT_REVIEW_SCHEDULER.schedule(
+            prevReview,
+            moduleId,
+            'transfer',
+            grade.passed
+          );
+        }
+
+        return {
+          ...prev,
+          modules: {
+            ...prev.modules,
+            [moduleId]: updatedRecord,
+          },
+          reviewQueue: nextReviewQueue,
+          updatedAt: nowIso,
+        };
+      });
+
+      return grade;
+    },
+    []
+  );
+
   const getModuleRecord = useCallback(
     (moduleId: CanonicalModuleId): ModuleMasteryRecord => {
       return state.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
@@ -161,6 +211,16 @@ export function useCurriculumStore() {
   );
 
   const demonstratedM1Count = M1_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
+  const demonstratedM2Count = M2_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
+  const demonstratedShippedCount = SHIPPED_MODULE_IDS.filter((id) => {
     const summary = getModuleSummary(id);
     return summary?.isDemonstrated;
   }).length;
@@ -187,11 +247,16 @@ export function useCurriculumStore() {
     onboardingMode: state.onboardingMode,
     demonstratedM1Count,
     totalM1Count: M1_MODULE_IDS.length,
+    demonstratedM2Count,
+    totalM2Count: M2_MODULE_IDS.length,
+    demonstratedShippedCount,
+    totalShippedCount: SHIPPED_MODULE_IDS.length,
     setActiveModule,
     chooseStartFromZero,
     submitPlacementDiagnostic,
     markPredictionCompleted,
     submitExactAnswer,
+    submitRubricAnswer,
     getModuleRecord,
     getModuleSummary,
     exportBackup,

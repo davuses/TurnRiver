@@ -128,6 +128,41 @@ export interface ExactAssessmentItem {
   isRemediationPool?: boolean;
 }
 
+export interface RubricReasoningOption {
+  id: string;
+  label: LocaleText;
+  isCoreCriterion: boolean;
+  isDisqualifyingMisconception?: boolean;
+}
+
+export interface RubricAssessmentItem {
+  kind: 'rubric';
+  itemId: string;
+  moduleId: CanonicalModuleId;
+  objectiveIds: string[];
+  scenarioId: string;
+  prompt: LocaleText;
+  cards?: {
+    hero?: string[];
+    villain?: string[];
+    board?: string[];
+  };
+  assumptions: LocaleText[];
+  actionOptions: ExactChoiceOption[];
+  /** Multiple equally supported lines receive full credit (SPEC_V2 REQ-ASSESS-01). */
+  acceptedAlternatives: string[];
+  reasoningOptions: RubricReasoningOption[];
+  /** IDs of reasoningOptions that satisfy core reasoning criteria. */
+  requiredReasoningIds: string[];
+  /** IDs of reasoningOptions representing disqualifying misconceptions. */
+  disqualifyingMisconceptionIds: string[];
+  counterfactualVariantId?: string;
+  reviewStatus: ReviewStatus;
+  hint: LocaleText;
+  feedbackByAction: Record<string, LocaleText>;
+  reasoningFeedback: LocaleText;
+}
+
 export interface ShippedModuleContent {
   moduleId: CanonicalModuleId;
   version: string;
@@ -137,10 +172,18 @@ export interface ShippedModuleContent {
   explanation: LocaleText[];
   workedExample: WorkedExample;
   predictionPrompt: PredictionPrompt;
-  widgetKind: 'outcome_contrast' | 'comparator_lab' | 'guided_table';
+  widgetKind:
+    | 'outcome_contrast'
+    | 'comparator_lab'
+    | 'guided_table'
+    | 'sidepot_slicer'
+    | 'outs_lab'
+    | 'pot_odds_workbench'
+    | 'hand_replayer';
   widgetPresetId?: string;
   assessmentItems: ExactAssessmentItem[];
   remediationItems: ExactAssessmentItem[];
+  rubricItems?: RubricAssessmentItem[];
 }
 
 export interface PlacementQuestion {
@@ -160,7 +203,7 @@ export interface PlacementQuestion {
 export interface GlossaryEntry {
   id: string;
   term: LocaleText;
-  category: 'core_m1' | 'reference_advanced';
+  category: 'core_m1' | 'core_m2' | 'reference_advanced';
   moduleIds: CanonicalModuleId[];
   definition: LocaleText;
   example?: LocaleText;

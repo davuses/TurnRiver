@@ -95,6 +95,67 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
       'zh-CN': '“加注至”指你在本街总投入额；“加注幅”指高出当前最高下注额的增量。面对 1 BB 大盲，最小加注幅为 +1 BB，即最小“加注至” 2 BB。',
     },
   },
+  // --- Core M2 Terms (F07, M01..M05, S01) ---
+  {
+    id: 'side-pot',
+    term: { en: 'Main Pot & Side Pot', 'zh-CN': '主池与边池 (Main Pot & Side Pot)' },
+    category: 'core_m2',
+    moduleIds: ['F07'],
+    definition: {
+      en: 'When a short-stacked player is all-in, their chips and matched calls form the Main Pot; deeper players continuing to bet form a separate Side Pot that the short stack cannot win.',
+      'zh-CN': '当短码全下时，其投入与各方匹配筹码构成主池；更深筹码玩家继续下注的部分形成独立边池，全下短码无权争夺边池。',
+    },
+  },
+  {
+    id: 'blockers',
+    term: { en: 'Card Removal (Blockers)', 'zh-CN': '阻断牌 (Card Removal / Blockers)' },
+    category: 'core_m2',
+    moduleIds: ['M01', 'M04'],
+    definition: {
+      en: 'Every card you see (your hole cards and the board) cannot be in an opponent’s hand—for example, holding A♠ cuts Villain’s AA combos from 6 down to 3.',
+      'zh-CN': '所有已可见的牌（己方底牌与公共牌）都不可能出现在对手手中——例如持有 A♠ 会把对手的 AA 组合从 6 组减半至 3 组。',
+    },
+  },
+  {
+    id: 'outs-dirty-outs',
+    term: { en: 'Outs & Dirty Outs', 'zh-CN': '补牌与脏补牌 (Outs & Dirty Outs)' },
+    category: 'core_m2',
+    moduleIds: ['M02'],
+    definition: {
+      en: 'Outs are unseen cards that improve your hand. Dirty outs improve your hand category while simultaneously giving an opponent an even stronger hand.',
+      'zh-CN': '补牌指能提升你牌力的未知牌；脏补牌虽然帮你成牌，却同时帮对手升级为更强的牌型。',
+    },
+  },
+  {
+    id: 'pot-share-equity',
+    term: { en: 'Pot-Share Equity', 'zh-CN': '底池份额胜率 (Equity)' },
+    category: 'core_m2',
+    moduleIds: ['M04'],
+    definition: {
+      en: 'Your expected share of the pot if all live hands go straight to showdown: P(win) + (1/m) × P(m-way tie). All live players’ equities sum to 100%.',
+      'zh-CN': '所有存活手牌直接摊牌时你期望分得的底池比例：净胜率 + (1/m) × m人平局率，存活各方总和恒为 100%。',
+    },
+  },
+  {
+    id: 'pot-odds-pelig',
+    term: { en: 'Pot Odds & P_elig', 'zh-CN': '底池赔率与可赢底池 (Pot Odds & P_elig)' },
+    category: 'core_m2',
+    moduleIds: ['M05'],
+    definition: {
+      en: 'Required break-even equity for a terminal call is C / (P_elig + C), where P_elig is the eligible pot before your incremental call C.',
+      'zh-CN': '终局跟注盈亏平衡所需胜率为 C / (P_elig + C)，其中 P_elig 为你跟注前可赢底池，C 为你的实际增量跟注额。',
+    },
+  },
+  {
+    id: 'position-ip-oop',
+    term: { en: 'Position (IP vs. OOP) & Initiative', 'zh-CN': '位置优势 (IP / OOP) 与主动权' },
+    category: 'core_m2',
+    moduleIds: ['S01'],
+    definition: {
+      en: 'In Position (IP) means acting last postflop with maximum information; Out of Position (OOP) means acting first. Initiative (last preflop aggressor) is temporary, whereas position lasts every street.',
+      'zh-CN': '有利位（IP）指翻后最后行动并掌握最多信息；不利位（OOP）指率先行动。翻前主动权是暂时的，位置优势贯穿翻后每一条街。',
+    },
+  },
   // --- Non-censored Reference Terms (REQ-PROD-04: freely readable, excluded from M1-M3 mandatory grading) ---
   {
     id: 'ev-reference',

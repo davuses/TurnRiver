@@ -18,20 +18,28 @@ import type { ShowdownPuzzleSlug } from '../poker/showdownPuzzles';
 import {
   CURRICULUM_REGISTRY,
   M1_MODULE_IDS,
+  M2_MODULE_IDS,
   REGISTRY_BY_ID,
   SHIPPED_MODULE_BY_ID,
+  SHIPPED_MODULE_IDS,
   type CanonicalModuleId,
   type ExactAssessmentItem,
+  type RubricAssessmentItem,
 } from '../content';
 import { cardCodeToCard, parseCardCodes } from '../domain';
 import { useCurriculumStore } from '../store/useCurriculumStore';
-import type { ExactGradeResult, MasteryBand } from '../learning';
+import type { ExactGradeResult, MasteryBand, RubricGradeResult } from '../learning';
 import { LessonInteractiveWidget } from '../components/fundamentals/LessonInteractiveWidget';
 import {
   GuidedTableActorWidget,
   type GuidedTablePresetId,
 } from '../components/fundamentals/GuidedTableActorWidget';
 import { OutcomeContrastWidget } from '../components/fundamentals/OutcomeContrastWidget';
+import { SidePotSlicerWidget } from '../components/fundamentals/SidePotSlicerWidget';
+import { OutsProbabilityLabWidget } from '../components/fundamentals/OutsProbabilityLabWidget';
+import { PotOddsWorkbenchWidget } from '../components/fundamentals/PotOddsWorkbenchWidget';
+import { HandReplayerWidget } from '../components/fundamentals/HandReplayerWidget';
+import { RubricAssessmentCard } from '../components/fundamentals/RubricAssessmentCard';
 import { PlacementDiagnosticPanel } from '../components/fundamentals/PlacementDiagnosticPanel';
 import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -88,6 +96,7 @@ export function FundamentalsView({
   const [predictionChoice, setPredictionChoice] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
   const [lastGrades, setLastGrades] = useState<Record<string, ExactGradeResult>>({});
+  const [lastRubricGrades, setLastRubricGrades] = useState<Record<string, RubricGradeResult>>({});
 
   // Preserve deep-link ?puzzle=... directly to F03 (Best Five & Showdown Arena)
   useEffect(() => {
@@ -103,10 +112,10 @@ export function FundamentalsView({
   const moduleRecord = store.getModuleRecord(activeId);
   const moduleSummary = store.getModuleSummary(activeId)!;
 
-  const activeM1Idx = M1_MODULE_IDS.indexOf(activeId);
-  const nextM1Id =
-    activeM1Idx >= 0 && activeM1Idx + 1 < M1_MODULE_IDS.length
-      ? M1_MODULE_IDS[activeM1Idx + 1]
+  const activeShippedIdx = SHIPPED_MODULE_IDS.indexOf(activeId);
+  const nextShippedId =
+    activeShippedIdx >= 0 && activeShippedIdx + 1 < SHIPPED_MODULE_IDS.length
+      ? SHIPPED_MODULE_IDS[activeShippedIdx + 1]
       : null;
 
   const handleSelectModule = (id: CanonicalModuleId) => {
@@ -115,6 +124,7 @@ export function FundamentalsView({
     setPredictionChoice(null);
     setRevealedHints({});
     setLastGrades({});
+    setLastRubricGrades({});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -125,7 +135,26 @@ export function FundamentalsView({
     setLastGrades((prev) => ({ ...prev, [item.itemId]: grade }));
   };
 
-  const progressPct = Math.round((store.demonstratedM1Count / store.totalM1Count) * 100);
+  const handleAnswerRubricItem = (
+    item: RubricAssessmentItem,
+    selectedActionId: string,
+    selectedReasoningIds: string[],
+    hinted: boolean
+  ) => {
+    const grade = store.submitRubricAnswer(
+      activeId,
+      item,
+      selectedActionId,
+      selectedReasoningIds,
+      hinted
+    );
+    playPokerSound(grade.passed ? 'optimal' : 'mistake', prefs.soundEnabled);
+    setLastRubricGrades((prev) => ({ ...prev, [item.itemId]: grade }));
+  };
+
+  const progressPct = Math.round(
+    (store.demonstratedShippedCount / store.totalShippedCount) * 100
+  );
   const plannedModules = CURRICULUM_REGISTRY.filter((m) => !m.shipped);
 
   // Active remediation items if learner has unresolved critical tags
@@ -141,7 +170,9 @@ export function FundamentalsView({
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-emerald-400" aria-hidden="true" />
             <h1 className="text-xl sm:text-2xl font-semibold text-white">
-              {isZh ? '德州扑克系统课程 (阶段一：核心规则与流程)' : 'NLHE Curriculum (Milestone 1: Foundations)'}
+              {isZh
+                ? '德州扑克系统课程 (阶段一 & 阶段二：规则、数学与位置)'
+                : 'NLHE Curriculum (M1 & M2: Foundations, Math & Position)'}
             </h1>
           </div>
           <p className="text-xs text-slate-400">
@@ -154,8 +185,8 @@ export function FundamentalsView({
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-left sm:text-right space-y-1">
             <div className="text-xs font-medium text-slate-300 tabular-nums">
-              {store.demonstratedM1Count} / {store.totalM1Count}{' '}
-              {isZh ? '阶段一已掌握' : 'M1 Demonstrated'}
+              {store.demonstratedShippedCount} / {store.totalShippedCount}{' '}
+              {isZh ? '已掌握模块' : 'Modules Demonstrated'}
             </div>
             <div className="w-40 h-1.5 rounded-full bg-[#141E1B] overflow-hidden">
               <div
@@ -235,7 +266,7 @@ export function FundamentalsView({
 
       {/* Mobile Horizontal Module Selector */}
       <div className="lg:hidden no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-        {M1_MODULE_IDS.map((id) => {
+        {SHIPPED_MODULE_IDS.map((id) => {
           const entry = REGISTRY_BY_ID[id];
           const summary = store.getModuleSummary(id)!;
           const active = id === activeId;
@@ -313,7 +344,60 @@ export function FundamentalsView({
             })}
           </div>
 
-          {/* Collapsible M2-M4 Roadmap (never marked complete) */}
+          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+              {isZh ? '阶段二：边池、数学与位置 (7)' : 'Milestone 2: Side Pots, Math & Position (7)'}
+            </div>
+            {M2_MODULE_IDS.map((id) => {
+              const entry = REGISTRY_BY_ID[id];
+              const summary = store.getModuleSummary(id)!;
+              const mod = SHIPPED_MODULE_BY_ID[id]!;
+              const totalItems =
+                entry.assessmentKind === 'rubric'
+                  ? (mod.rubricItems?.length ?? 0)
+                  : mod.assessmentItems.length;
+              const active = id === activeId;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectModule(id)}
+                  className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                    active
+                      ? 'bg-[#141E1B] border-emerald-400/50 text-white'
+                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-sm font-semibold leading-snug">
+                      <span className="text-sky-400 mr-1.5">{id}</span>
+                      {entry.title[locale]}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
+                          summary.band
+                        )}`}
+                      >
+                        {masteryBadgeLabel(summary.band, isZh)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {summary.unhintedNovelPassed}/{totalItems}
+                      </span>
+                    </div>
+                  </div>
+                  {summary.isDemonstrated && (
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Collapsible M3-M4 Roadmap (never marked complete) */}
           <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-2">
             <button
               type="button"
@@ -377,7 +461,13 @@ export function FundamentalsView({
               <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>
-                  {isZh ? '确定性规则 · 作者校验 (v2 M1)' : 'Deterministic Rule · Author-Verified'}
+                  {registryEntry.provenanceTag === 'illustrative'
+                    ? isZh
+                      ? '教学示例基线 · 作者校验（非外部审计）'
+                      : 'Illustrative Teaching Baseline · Author-Verified'
+                    : isZh
+                    ? '确定性规则/数学 · 作者校验'
+                    : 'Deterministic Rule/Math · Author-Verified'}
                 </span>
               </span>
             </div>
@@ -556,6 +646,26 @@ export function FundamentalsView({
               }
             />
           )}
+          {moduleContent.widgetKind === 'sidepot_slicer' && (
+            <SidePotSlicerWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+          )}
+          {moduleContent.widgetKind === 'outs_lab' && (
+            <OutsProbabilityLabWidget
+              key={activeId}
+              fourColor={prefs.fourColorDeck}
+              initialPresetId={moduleContent.widgetPresetId}
+            />
+          )}
+          {moduleContent.widgetKind === 'pot_odds_workbench' && (
+            <PotOddsWorkbenchWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+          )}
+          {moduleContent.widgetKind === 'hand_replayer' && (
+            <HandReplayerWidget
+              key={activeId}
+              fourColor={prefs.fourColorDeck}
+              initialPresetId={moduleContent.widgetPresetId}
+            />
+          )}
 
           {/* Unhinted Novel Assessment (Exact Grader, UD-06) */}
           <div className="space-y-4 border-t border-[#1C2A25] pt-5">
@@ -580,12 +690,26 @@ export function FundamentalsView({
                 {' · '}
                 {isZh ? '无提示通过：' : 'Unhinted Pass: '}
                 <strong className="text-emerald-300">
-                  {moduleSummary.unhintedNovelPassed}/{moduleContent.assessmentItems.length}
+                  {moduleSummary.unhintedNovelPassed}/
+                  {registryEntry.assessmentKind === 'rubric'
+                    ? (moduleContent.rubricItems?.length ?? 0)
+                    : moduleContent.assessmentItems.length}
                 </strong>
               </div>
             </div>
 
             <div className="space-y-4">
+              {(moduleContent.rubricItems ?? []).map((rItem, idx) => (
+                <RubricAssessmentCard
+                  key={rItem.itemId}
+                  index={idx}
+                  item={rItem}
+                  fourColor={prefs.fourColorDeck}
+                  attemptRecord={moduleRecord.itemAttempts[rItem.itemId]}
+                  lastGrade={lastRubricGrades[rItem.itemId]}
+                  onSubmit={handleAnswerRubricItem}
+                />
+              ))}
               {moduleContent.assessmentItems.map((item, idx) => {
                 const rec = moduleRecord.itemAttempts[item.itemId];
                 const grade = lastGrades[item.itemId];
@@ -799,16 +923,16 @@ export function FundamentalsView({
               </button>
             </div>
 
-            {nextM1Id && (
+            {nextShippedId && (
               <button
                 type="button"
-                onClick={() => handleSelectModule(nextM1Id)}
+                onClick={() => handleSelectModule(nextShippedId)}
                 className="min-h-[44px] px-5 py-2.5 rounded-lg bg-emerald-500 text-[#04110C] hover:bg-emerald-400 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
                 <span>
                   {isZh
-                    ? `下一模块：${nextM1Id} · ${REGISTRY_BY_ID[nextM1Id].title[locale]}`
-                    : `Next: ${nextM1Id} · ${REGISTRY_BY_ID[nextM1Id].title[locale]}`}
+                    ? `下一模块：${nextShippedId} · ${REGISTRY_BY_ID[nextShippedId].title[locale]}`
+                    : `Next: ${nextShippedId} · ${REGISTRY_BY_ID[nextShippedId].title[locale]}`}
                 </span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
