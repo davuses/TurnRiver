@@ -12,6 +12,7 @@ import { copyShareUrl } from '../../utils/shareLink';
 import { PlayingCard, type CardHighlightState } from '../PlayingCard';
 import { RangeMatrix13x13 } from '../RangeMatrix13x13';
 import { NameThatHandDrill } from './NameThatHandDrill';
+import { HandComparatorLab } from './HandComparatorLab';
 import { RiverBluffCatcherSandbox } from './RiverBluffCatcherSandbox';
 import { useLocale } from '../../i18n/LocaleContext';
 import { translateHandRank } from '../../i18n/drillContentZh';
@@ -185,6 +186,7 @@ export function LessonInteractiveWidget({
   const [demoActionMsg, setDemoActionMsg] = useState<string | null>(null);
   const [ladderIdx, setLadderIdx] = useState<number>(0);
   const [ladderTab, setLadderTab] = useState<'ladder' | 'drill'>('ladder');
+  const [showdownModeTab, setShowdownModeTab] = useState<'puzzles' | 'comparator'>('puzzles');
   const [potOddsTab, setPotOddsTab] = useState<'odds' | 'ev_sandbox'>('odds');
   const [archetypeTab, setArchetypeTab] = useState<'profiles' | 'ev_sandbox'>('profiles');
 
@@ -796,7 +798,39 @@ export function LessonInteractiveWidget({
         data-testid="showdown-puzzle-pack"
         className="felt-surface rounded-xl border border-emerald-400/20 p-4 sm:p-5 space-y-4"
       >
-        {/* Top Bar: Stepper + Share Link */}
+        {/* Mode Switcher: 10 Showdown Puzzles vs Compare Two Hands Lab (SPEC_V2 M0) */}
+        <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-white/10">
+          <button
+            type="button"
+            onClick={() => setShowdownModeTab('puzzles')}
+            className={`min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+              showdownModeTab === 'puzzles'
+                ? 'bg-emerald-500 text-[#04110C] border-emerald-300'
+                : 'bg-[#0A100E]/85 text-slate-200 border-[#243630] hover:text-white'
+            }`}
+          >
+            {isZh
+              ? `摊牌谜题 (${SHOWDOWN_PUZZLES.length})`
+              : `Showdown Puzzles (${SHOWDOWN_PUZZLES.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowdownModeTab('comparator')}
+            className={`min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+              showdownModeTab === 'comparator'
+                ? 'bg-emerald-500 text-[#04110C] border-emerald-300'
+                : 'bg-[#0A100E]/85 text-slate-200 border-[#243630] hover:text-white'
+            }`}
+          >
+            {isZh ? '双人摊牌对比实验室' : 'Compare Two Hands Lab'}
+          </button>
+        </div>
+
+        {showdownModeTab === 'comparator' ? (
+          <HandComparatorLab fourColor={fourColor} />
+        ) : (
+          <>
+            {/* Top Bar: Stepper + Share Link */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
@@ -1172,6 +1206,8 @@ export function LessonInteractiveWidget({
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
     );
   }

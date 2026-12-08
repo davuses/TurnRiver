@@ -9,7 +9,7 @@
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "clean": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/poker/engine.test.ts src/i18n/translations.test.ts"
+    "test": "tsx --test src/domain/evaluator.test.ts src/domain/engine.test.ts src/poker/engine.test.ts src/i18n/translations.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",
