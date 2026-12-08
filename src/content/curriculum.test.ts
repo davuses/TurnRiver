@@ -17,6 +17,8 @@ import {
   evaluatePlacementDiagnostic,
   validateCurriculumDag,
 } from './index';
+import { MODULE_MASTERY_META } from './moduleMasteryMeta';
+import { loadModuleContent } from './moduleLoader';
 import { assertValidUniqueCards, compareTwoHoldemHands, parseCardCodes } from '../domain';
 import { gradeRubricItem } from '../learning/grader';
 
@@ -297,5 +299,31 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
     assert.equal(gradeRubricItem(a02Bal, 'call_top_bc', ['balanced_mdf']).passed, true);
     assert.equal(gradeRubricItem(a02Nit, 'exploit_fold', ['underbluff_exploit']).passed, true);
     assert.equal(gradeRubricItem(a02Nit, 'call_for_mdf', ['underbluff_exploit']).passed, false);
+  });
+
+  it('keeps lightweight MODULE_MASTERY_META and dynamic moduleLoader in exact sync with ALL_SHIPPED_MODULES', async () => {
+    for (const mod of ALL_SHIPPED_MODULES) {
+      const meta = MODULE_MASTERY_META[mod.moduleId];
+      assert.ok(meta, `Missing MODULE_MASTERY_META entry for ${mod.moduleId}`);
+      assert.deepEqual(
+        meta.objectiveIds,
+        mod.objectives.map((o) => o.id)
+      );
+      assert.deepEqual(
+        meta.exactItemIds,
+        mod.assessmentItems.map((i) => i.itemId)
+      );
+      assert.deepEqual(
+        meta.rubricItemIds,
+        (mod.rubricItems ?? []).map((i) => i.itemId)
+      );
+      assert.deepEqual(
+        meta.counterfactualRubricItemIds,
+        (mod.rubricItems ?? []).filter((i) => Boolean(i.counterfactualVariantId)).map((i) => i.itemId)
+      );
+
+      const loaded = await loadModuleContent(mod.moduleId);
+      assert.equal(loaded.moduleId, mod.moduleId);
+    }
   });
 });

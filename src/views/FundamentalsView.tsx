@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,34 +19,93 @@ import {
   M3_MODULE_IDS,
   M4_MODULE_IDS,
   REGISTRY_BY_ID,
-  SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
-  type CanonicalModuleId,
-  type ExactAssessmentItem,
-  type RubricAssessmentItem,
-} from '../content';
+} from '../content/curriculumRegistry';
+import { MODULE_MASTERY_META } from '../content/moduleMasteryMeta';
+import { getCachedModuleContent, loadModuleContent } from '../content/moduleLoader';
+import type {
+  CanonicalModuleId,
+  ExactAssessmentItem,
+  RubricAssessmentItem,
+  ShippedModuleContent,
+} from '../content/types';
 import { cardCodeToCard, parseCardCodes } from '../domain';
 import { useCurriculumStore } from '../store/useCurriculumStore';
 import type { ExactGradeResult, MasteryBand, RubricGradeResult } from '../learning';
-import { LessonInteractiveWidget } from '../components/fundamentals/LessonInteractiveWidget';
-import {
-  GuidedTableActorWidget,
-  type GuidedTablePresetId,
-} from '../components/fundamentals/GuidedTableActorWidget';
-import { OutcomeContrastWidget } from '../components/fundamentals/OutcomeContrastWidget';
-import { SidePotSlicerWidget } from '../components/fundamentals/SidePotSlicerWidget';
-import { OutsProbabilityLabWidget } from '../components/fundamentals/OutsProbabilityLabWidget';
-import { PotOddsWorkbenchWidget } from '../components/fundamentals/PotOddsWorkbenchWidget';
-import { HandReplayerWidget } from '../components/fundamentals/HandReplayerWidget';
-import { RangePainterWidget } from '../components/fundamentals/RangePainterWidget';
-import { ContrastScenarioTrainerWidget } from '../components/fundamentals/ContrastScenarioTrainerWidget';
-import { ArchetypeHudWidget } from '../components/fundamentals/ArchetypeHudWidget';
+import type { GuidedTablePresetId } from '../components/fundamentals/GuidedTableActorWidget';
 import { RubricAssessmentCard } from '../components/fundamentals/RubricAssessmentCard';
-import { PlacementDiagnosticPanel } from '../components/fundamentals/PlacementDiagnosticPanel';
 import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
 import { PlayingCard } from '../components/PlayingCard';
 import { playPokerSound } from '../utils/sound';
 import { useLocale } from '../i18n/LocaleContext';
+
+const LessonInteractiveWidget = lazy(() =>
+  import('../components/fundamentals/LessonInteractiveWidget').then((m) => ({
+    default: m.LessonInteractiveWidget,
+  }))
+);
+const GuidedTableActorWidget = lazy(() =>
+  import('../components/fundamentals/GuidedTableActorWidget').then((m) => ({
+    default: m.GuidedTableActorWidget,
+  }))
+);
+const OutcomeContrastWidget = lazy(() =>
+  import('../components/fundamentals/OutcomeContrastWidget').then((m) => ({
+    default: m.OutcomeContrastWidget,
+  }))
+);
+const SidePotSlicerWidget = lazy(() =>
+  import('../components/fundamentals/SidePotSlicerWidget').then((m) => ({
+    default: m.SidePotSlicerWidget,
+  }))
+);
+const OutsProbabilityLabWidget = lazy(() =>
+  import('../components/fundamentals/OutsProbabilityLabWidget').then((m) => ({
+    default: m.OutsProbabilityLabWidget,
+  }))
+);
+const PotOddsWorkbenchWidget = lazy(() =>
+  import('../components/fundamentals/PotOddsWorkbenchWidget').then((m) => ({
+    default: m.PotOddsWorkbenchWidget,
+  }))
+);
+const HandReplayerWidget = lazy(() =>
+  import('../components/fundamentals/HandReplayerWidget').then((m) => ({
+    default: m.HandReplayerWidget,
+  }))
+);
+const RangePainterWidget = lazy(() =>
+  import('../components/fundamentals/RangePainterWidget').then((m) => ({
+    default: m.RangePainterWidget,
+  }))
+);
+const ContrastScenarioTrainerWidget = lazy(() =>
+  import('../components/fundamentals/ContrastScenarioTrainerWidget').then((m) => ({
+    default: m.ContrastScenarioTrainerWidget,
+  }))
+);
+const ArchetypeHudWidget = lazy(() =>
+  import('../components/fundamentals/ArchetypeHudWidget').then((m) => ({
+    default: m.ArchetypeHudWidget,
+  }))
+);
+const PlacementDiagnosticPanel = lazy(() =>
+  import('../components/fundamentals/PlacementDiagnosticPanel').then((m) => ({
+    default: m.PlacementDiagnosticPanel,
+  }))
+);
+
+function WidgetLoadingFallback({ isZh }: { isZh: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="bg-[#0A100E] border border-[#1E2E28] rounded-xl p-6 text-xs text-slate-400"
+    >
+      {isZh ? '正在加载交互实验模块…' : 'Loading interactive lab…'}
+    </div>
+  );
+}
 
 interface FundamentalsViewProps {
   prefs: UserPreferences;
@@ -107,9 +166,35 @@ export function FundamentalsView({
   }, [initialPuzzleSlug]);
 
   const activeId: CanonicalModuleId =
-    store.activeModuleId in SHIPPED_MODULE_BY_ID ? store.activeModuleId : 'R01-intro';
+    store.activeModuleId in REGISTRY_BY_ID ? store.activeModuleId : 'R01-intro';
   const registryEntry = REGISTRY_BY_ID[activeId];
-  const moduleContent = SHIPPED_MODULE_BY_ID[activeId]!;
+  const [loadedModule, setLoadedModule] = useState<ShippedModuleContent | null>(() =>
+    getCachedModuleContent(activeId)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = getCachedModuleContent(activeId);
+    if (cached) {
+      setLoadedModule(cached);
+      return;
+    }
+    setLoadedModule(null);
+    loadModuleContent(activeId)
+      .then((content) => {
+        if (!cancelled) {
+          setLoadedModule(content);
+        }
+      })
+      .catch(() => {
+        // Keep null; UI displays fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId]);
+
+  const moduleContent = loadedModule?.moduleId === activeId ? loadedModule : null;
   const moduleRecord = store.getModuleRecord(activeId);
   const moduleSummary = store.getModuleSummary(activeId)!;
 
@@ -120,18 +205,22 @@ export function FundamentalsView({
       : null;
 
   const handleSelectModule = (id: CanonicalModuleId) => {
-    if (!(id in SHIPPED_MODULE_BY_ID)) return;
+    if (!(id in REGISTRY_BY_ID)) return;
     store.setActiveModule(id);
     setPredictionChoice(null);
     setRevealedHints({});
     setLastGrades({});
     setLastRubricGrades({});
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
   };
 
   const handleAnswerExactItem = (item: ExactAssessmentItem, optionId: string) => {
+    if (!moduleContent) return;
     const hinted = Boolean(revealedHints[item.itemId]);
-    const grade = store.submitExactAnswer(activeId, item, optionId, hinted);
+    const grade = store.submitExactAnswer(activeId, item, optionId, hinted, moduleContent);
     playPokerSound(grade.correct ? 'optimal' : 'mistake', prefs.soundEnabled);
     setLastGrades((prev) => ({ ...prev, [item.itemId]: grade }));
   };
@@ -142,12 +231,14 @@ export function FundamentalsView({
     selectedReasoningIds: string[],
     hinted: boolean
   ) => {
+    if (!moduleContent) return;
     const grade = store.submitRubricAnswer(
       activeId,
       item,
       selectedActionId,
       selectedReasoningIds,
-      hinted
+      hinted,
+      moduleContent
     );
     playPokerSound(grade.passed ? 'optimal' : 'mistake', prefs.soundEnabled);
     setLastRubricGrades((prev) => ({ ...prev, [item.itemId]: grade }));
@@ -158,9 +249,11 @@ export function FundamentalsView({
   );
 
   // Active remediation items if learner has unresolved critical tags
-  const neededRemediationItems = moduleContent.remediationItems.filter((item) =>
-    item.criticalTags.some((tag) => moduleSummary.unresolvedCriticalTags.includes(tag))
-  );
+  const neededRemediationItems = moduleContent
+    ? moduleContent.remediationItems.filter((item) =>
+        item.criticalTags.some((tag) => moduleSummary.unresolvedCriticalTags.includes(tag))
+      )
+    : [];
 
   return (
     <div className="space-y-6 pb-12">
@@ -265,12 +358,14 @@ export function FundamentalsView({
 
       {/* Placement Diagnostic Modal/Panel */}
       {placementOpen && (
-        <PlacementDiagnosticPanel
-          fourColor={prefs.fourColorDeck}
-          onComplete={store.submitPlacementDiagnostic}
-          onJumpToModule={handleSelectModule}
-          onClose={() => setPlacementOpen(false)}
-        />
+        <Suspense fallback={<WidgetLoadingFallback isZh={isZh} />}>
+          <PlacementDiagnosticPanel
+            fourColor={prefs.fourColorDeck}
+            onComplete={store.submitPlacementDiagnostic}
+            onJumpToModule={handleSelectModule}
+            onClose={() => setPlacementOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Mobile Horizontal Module Selector */}
@@ -317,6 +412,7 @@ export function FundamentalsView({
                 <button
                   key={id}
                   type="button"
+                  data-testid={`module-rail-${id}`}
                   onClick={() => handleSelectModule(id)}
                   className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                     active
@@ -326,7 +422,7 @@ export function FundamentalsView({
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="text-sm font-semibold leading-snug">
-                      <span className="text-emerald-400 mr-1.5">{id}</span>
+                      <span className="text-emerald-400 mr-1.5">{id}</span>{' '}
                       {entry.title[locale]}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -338,7 +434,7 @@ export function FundamentalsView({
                         {masteryBadgeLabel(summary.band, isZh)}
                       </span>
                       <span className="text-[11px] text-slate-400 tabular-nums">
-                        {summary.unhintedNovelPassed}/{SHIPPED_MODULE_BY_ID[id]!.assessmentItems.length}
+                        {summary.unhintedNovelPassed}/{MODULE_MASTERY_META[id].exactItemIds.length}
                       </span>
                     </div>
                   </div>
@@ -360,16 +456,17 @@ export function FundamentalsView({
             {M2_MODULE_IDS.map((id) => {
               const entry = REGISTRY_BY_ID[id];
               const summary = store.getModuleSummary(id)!;
-              const mod = SHIPPED_MODULE_BY_ID[id]!;
+              const meta = MODULE_MASTERY_META[id];
               const totalItems =
                 entry.assessmentKind === 'rubric'
-                  ? (mod.rubricItems?.length ?? 0)
-                  : mod.assessmentItems.length;
+                  ? meta.rubricItemIds.length
+                  : meta.exactItemIds.length;
               const active = id === activeId;
               return (
                 <button
                   key={id}
                   type="button"
+                  data-testid={`module-rail-${id}`}
                   onClick={() => handleSelectModule(id)}
                   className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                     active
@@ -379,7 +476,7 @@ export function FundamentalsView({
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="text-sm font-semibold leading-snug">
-                      <span className="text-sky-400 mr-1.5">{id}</span>
+                      <span className="text-sky-400 mr-1.5">{id}</span>{' '}
                       {entry.title[locale]}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -414,14 +511,14 @@ export function FundamentalsView({
               {M3_MODULE_IDS.map((id) => {
                 const entry = REGISTRY_BY_ID[id];
                 const summary = store.getModuleSummary(id)!;
-                const mod = SHIPPED_MODULE_BY_ID[id]!;
-                const totalItems =
-                  mod.assessmentItems.length + (mod.rubricItems?.length ?? 0);
+                const meta = MODULE_MASTERY_META[id];
+                const totalItems = meta.exactItemIds.length + meta.rubricItemIds.length;
                 const active = id === activeId;
                 return (
                   <button
                     key={id}
                     type="button"
+                    data-testid={`module-rail-${id}`}
                     onClick={() => handleSelectModule(id)}
                     className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                       active
@@ -431,7 +528,7 @@ export function FundamentalsView({
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="text-sm font-semibold leading-snug">
-                        <span className="text-amber-300 mr-1.5">{id}</span>
+                        <span className="text-amber-300 mr-1.5">{id}</span>{' '}
                         {entry.title[locale]}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -467,13 +564,14 @@ export function FundamentalsView({
             {M4_MODULE_IDS.map((id) => {
               const entry = REGISTRY_BY_ID[id];
               const summary = store.getModuleSummary(id)!;
-              const mod = SHIPPED_MODULE_BY_ID[id]!;
-              const totalItems = mod.assessmentItems.length + (mod.rubricItems?.length ?? 0);
+              const meta = MODULE_MASTERY_META[id];
+              const totalItems = meta.exactItemIds.length + meta.rubricItemIds.length;
               const active = id === activeId;
               return (
                 <button
                   key={id}
                   type="button"
+                  data-testid={`module-rail-${id}`}
                   onClick={() => handleSelectModule(id)}
                   className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
                     active
@@ -483,7 +581,7 @@ export function FundamentalsView({
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="text-sm font-semibold leading-snug">
-                      <span className="text-violet-300 mr-1.5">{id}</span>
+                      <span className="text-violet-300 mr-1.5">{id}</span>{' '}
                       {entry.title[locale]}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -562,6 +660,16 @@ export function FundamentalsView({
             )}
           </div>
 
+          {!moduleContent ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-[#0A100E] border border-[#1E2E28] rounded-xl p-8 text-center text-sm text-slate-400"
+            >
+              {isZh ? `正在加载 ${activeId} 课程内容…` : `Loading ${activeId} lesson content…`}
+            </div>
+          ) : (
+            <>
           {/* Core Explanation + Assumptions & Failure Modes */}
           <div className="space-y-3">
             {moduleContent.explanation.map((para, idx) => (
@@ -658,7 +766,10 @@ export function FundamentalsView({
           </div>
 
           {/* Interactive Prediction Before Reveal */}
-          <div className="bg-[#0B1311] border border-amber-500/30 rounded-xl p-4 space-y-3">
+          <div
+            data-testid="predict-before-reveal"
+            className="bg-[#0B1311] border border-amber-500/30 rounded-xl p-4 space-y-3"
+          >
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
               <Sparkles className="w-4 h-4" aria-hidden="true" />
               <span>{isZh ? '先预测，再揭晓' : 'Predict Before Reveal'}</span>
@@ -704,55 +815,57 @@ export function FundamentalsView({
           </div>
 
           {/* Module Interactive Widget (Widgets 1 & 2 + R01-intro Contrast) */}
-          {moduleContent.widgetKind === 'outcome_contrast' && <OutcomeContrastWidget />}
-          {moduleContent.widgetKind === 'comparator_lab' && (
-            <LessonInteractiveWidget
-              lessonId="hand_rankings"
-              fourColor={prefs.fourColorDeck}
-              initialPuzzleSlug={initialPuzzleSlug}
-              onSolvedPuzzle={onSolvedPuzzle}
-            />
-          )}
-          {moduleContent.widgetKind === 'guided_table' && (
-            <GuidedTableActorWidget
-              key={activeId}
-              fourColor={prefs.fourColorDeck}
-              initialPresetId={
-                (moduleContent.widgetPresetId as GuidedTablePresetId | undefined) ?? 'f04_positions'
-              }
-            />
-          )}
-          {moduleContent.widgetKind === 'sidepot_slicer' && (
-            <SidePotSlicerWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
-          )}
-          {moduleContent.widgetKind === 'outs_lab' && (
-            <OutsProbabilityLabWidget
-              key={activeId}
-              fourColor={prefs.fourColorDeck}
-              initialPresetId={moduleContent.widgetPresetId}
-            />
-          )}
-          {moduleContent.widgetKind === 'pot_odds_workbench' && (
-            <PotOddsWorkbenchWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
-          )}
-          {moduleContent.widgetKind === 'hand_replayer' && (
-            <HandReplayerWidget
-              key={activeId}
-              fourColor={prefs.fourColorDeck}
-              initialPresetId={moduleContent.widgetPresetId}
-            />
-          )}
-          {moduleContent.widgetKind === 'range_painter' && (
-            <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
-          )}
-          {moduleContent.widgetKind === 'contrast_trainer' && (
-            <ContrastScenarioTrainerWidget
-              key={activeId}
-              fourColor={prefs.fourColorDeck}
-              initialPresetId={moduleContent.widgetPresetId}
-            />
-          )}
-          {moduleContent.widgetKind === 'archetype_hud' && <ArchetypeHudWidget key={activeId} />}
+          <Suspense fallback={<WidgetLoadingFallback isZh={isZh} />}>
+            {moduleContent.widgetKind === 'outcome_contrast' && <OutcomeContrastWidget />}
+            {moduleContent.widgetKind === 'comparator_lab' && (
+              <LessonInteractiveWidget
+                lessonId="hand_rankings"
+                fourColor={prefs.fourColorDeck}
+                initialPuzzleSlug={initialPuzzleSlug}
+                onSolvedPuzzle={onSolvedPuzzle}
+              />
+            )}
+            {moduleContent.widgetKind === 'guided_table' && (
+              <GuidedTableActorWidget
+                key={activeId}
+                fourColor={prefs.fourColorDeck}
+                initialPresetId={
+                  (moduleContent.widgetPresetId as GuidedTablePresetId | undefined) ?? 'f04_positions'
+                }
+              />
+            )}
+            {moduleContent.widgetKind === 'sidepot_slicer' && (
+              <SidePotSlicerWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+            )}
+            {moduleContent.widgetKind === 'outs_lab' && (
+              <OutsProbabilityLabWidget
+                key={activeId}
+                fourColor={prefs.fourColorDeck}
+                initialPresetId={moduleContent.widgetPresetId}
+              />
+            )}
+            {moduleContent.widgetKind === 'pot_odds_workbench' && (
+              <PotOddsWorkbenchWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+            )}
+            {moduleContent.widgetKind === 'hand_replayer' && (
+              <HandReplayerWidget
+                key={activeId}
+                fourColor={prefs.fourColorDeck}
+                initialPresetId={moduleContent.widgetPresetId}
+              />
+            )}
+            {moduleContent.widgetKind === 'range_painter' && (
+              <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+            )}
+            {moduleContent.widgetKind === 'contrast_trainer' && (
+              <ContrastScenarioTrainerWidget
+                key={activeId}
+                fourColor={prefs.fourColorDeck}
+                initialPresetId={moduleContent.widgetPresetId}
+              />
+            )}
+            {moduleContent.widgetKind === 'archetype_hud' && <ArchetypeHudWidget key={activeId} />}
+          </Suspense>
 
           {/* Unhinted Novel Assessment (Exact Grader, UD-06) */}
           <div className="space-y-4 border-t border-[#1C2A25] pt-5">
@@ -985,6 +1098,8 @@ export function FundamentalsView({
               </div>
             )}
           </div>
+            </>
+          )}
 
           {/* Footer Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#1C2A25]">

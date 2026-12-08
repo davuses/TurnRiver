@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, ClipboardCheck, Compass, X } from 'lucide-react';
-import {
-  PLACEMENT_QUESTIONS,
-  REGISTRY_BY_ID,
-  type CanonicalModuleId,
-  type PlacementEvaluation,
-} from '../../content';
+import { PLACEMENT_QUESTIONS, type PlacementEvaluation } from '../../content/placementDiagnostic';
+import { REGISTRY_BY_ID } from '../../content/curriculumRegistry';
+import type { CanonicalModuleId } from '../../content/types';
 import { cardCodeToCard, parseCardCodes } from '../../domain';
 import { PlayingCard } from '../PlayingCard';
 import { useLocale } from '../../i18n/LocaleContext';

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { BookMarked, Clock, Download, RotateCcw, Upload, X } from 'lucide-react';
-import { GLOSSARY_ENTRIES, REGISTRY_BY_ID, type CanonicalModuleId } from '../../content';
+import { GLOSSARY_ENTRIES } from '../../content/glossary';
+import { REGISTRY_BY_ID } from '../../content/curriculumRegistry';
+import type { CanonicalModuleId } from '../../content/types';
 import { DEFAULT_REVIEW_SCHEDULER, type ReviewScheduleItem } from '../../learning';
 import type { SchedulerMode } from '../../storage';
 import { useLocale } from '../../i18n/LocaleContext';

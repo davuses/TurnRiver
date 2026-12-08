@@ -442,7 +442,7 @@ export function GuidedTableActorWidget({
                 <span
                   className={
                     seat.status === 'FOLDED'
-                      ? 'text-slate-500'
+                      ? 'text-slate-400'
                       : seat.status === 'ALL_IN'
                       ? 'text-amber-300 font-semibold'
                       : 'text-emerald-300'

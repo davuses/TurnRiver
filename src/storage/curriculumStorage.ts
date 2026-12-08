@@ -1,4 +1,5 @@
-import { REGISTRY_BY_ID, type CanonicalModuleId } from '../content';
+import { REGISTRY_BY_ID } from '../content/curriculumRegistry';
+import type { CanonicalModuleId } from '../content/types';
 import {
   createEmptyModuleRecord,
   type ModuleMasteryRecord,

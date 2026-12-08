@@ -5,13 +5,17 @@ import {
   M2_MODULE_IDS,
   M3_MODULE_IDS,
   M4_MODULE_IDS,
-  SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
-  evaluatePlacementDiagnostic,
-  type CanonicalModuleId,
-  type ExactAssessmentItem,
-  type RubricAssessmentItem,
-} from '../content';
+} from '../content/curriculumRegistry';
+import { MODULE_MASTERY_META } from '../content/moduleMasteryMeta';
+import { getCachedModuleContent } from '../content/moduleLoader';
+import { evaluatePlacementDiagnostic } from '../content/placementDiagnostic';
+import type {
+  CanonicalModuleId,
+  ExactAssessmentItem,
+  RubricAssessmentItem,
+  ShippedModuleContent,
+} from '../content/types';
 import {
   DEFAULT_REVIEW_SCHEDULER,
   FSRS_RECALL_SCHEDULER,
@@ -124,10 +128,11 @@ export function useCurriculumStore() {
       moduleId: CanonicalModuleId,
       item: ExactAssessmentItem,
       selectedOptionId: string,
-      hinted: boolean
+      hinted: boolean,
+      moduleContent?: ShippedModuleContent
     ): ExactGradeResult => {
       const grade = gradeExactChoiceItem(item, selectedOptionId, { hinted });
-      const content = SHIPPED_MODULE_BY_ID[moduleId];
+      const content = moduleContent ?? getCachedModuleContent(moduleId);
       if (!content) return grade;
 
       const nowIso = new Date().toISOString();
@@ -170,10 +175,11 @@ export function useCurriculumStore() {
       item: RubricAssessmentItem,
       selectedActionId: string,
       selectedReasoningIds: readonly string[],
-      hinted: boolean
+      hinted: boolean,
+      moduleContent?: ShippedModuleContent
     ): RubricGradeResult => {
       const grade = gradeRubricItem(item, selectedActionId, selectedReasoningIds, { hinted });
-      const content = SHIPPED_MODULE_BY_ID[moduleId];
+      const content = moduleContent ?? getCachedModuleContent(moduleId);
       if (!content) return grade;
 
       const nowIso = new Date().toISOString();
@@ -219,10 +225,10 @@ export function useCurriculumStore() {
 
   const getModuleSummary = useCallback(
     (moduleId: CanonicalModuleId): ModuleMasterySummary | null => {
-      const content = SHIPPED_MODULE_BY_ID[moduleId];
-      if (!content) return null;
+      const meta = MODULE_MASTERY_META[moduleId];
+      if (!meta) return null;
       const rec = state.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
-      return evaluateModuleMastery(rec, content);
+      return evaluateModuleMastery(rec, meta);
     },
     [state.modules]
   );

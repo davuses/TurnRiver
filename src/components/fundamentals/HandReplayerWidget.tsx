@@ -192,7 +192,7 @@ export function HandReplayerWidget({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {obs.board.length === 0 ? (
-            <span className="text-xs text-slate-500 italic">
+            <span className="text-xs text-slate-400 italic">
               {isZh ? '翻前（尚未发公共牌）' : 'Preflop (no board cards yet)'}
             </span>
           ) : (
@@ -252,7 +252,7 @@ export function HandReplayerWidget({
                     <PlayingCard key={c} card={cardCodeToCard(c)} fourColor={fourColor} size="sm" />
                   ))
                 ) : (
-                  <span className="text-[11px] text-slate-500 italic">
+                  <span className="text-[11px] text-slate-400 italic">
                     {isZh ? '隐藏底牌（严格公开视图）' : 'Hidden (strict PlayerObservation)'}
                   </span>
                 )}

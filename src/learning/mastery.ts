@@ -1,4 +1,5 @@
-import type { CanonicalModuleId, ShippedModuleContent } from '../content';
+import type { CanonicalModuleId, ShippedModuleContent } from '../content/types';
+import type { ModuleMasteryDescriptor } from '../content/moduleMasteryMeta';
 import type { ExactGradeResult, RubricGradeResult } from './grader';
 
 /**
@@ -202,25 +203,38 @@ export interface ModuleMasterySummary {
   isDemonstrated: boolean;
 }
 
+function toMasteryDescriptor(
+  source: ShippedModuleContent | ModuleMasteryDescriptor
+): ModuleMasteryDescriptor {
+  if ('exactItemIds' in source) return source;
+  const rubricItems = source.rubricItems ?? [];
+  return {
+    moduleId: source.moduleId,
+    objectiveIds: source.objectives.map((o) => o.id),
+    exactItemIds: source.assessmentItems.map((i) => i.itemId),
+    rubricItemIds: rubricItems.map((i) => i.itemId),
+    counterfactualRubricItemIds: rubricItems
+      .filter((i) => Boolean(i.counterfactualVariantId))
+      .map((i) => i.itemId),
+  };
+}
+
 /**
  * Evaluates a module's mastery band under the configurable v1 hypothesis (UD-06).
  * Supports both deterministic `exact` modules and `rubric` strategy modules (S01+).
  */
 export function evaluateModuleMastery(
   record: ModuleMasteryRecord,
-  moduleContent: ShippedModuleContent,
+  moduleContent: ShippedModuleContent | ModuleMasteryDescriptor,
   config: MasteryConfig = DEFAULT_MASTERY_CONFIG
 ): ModuleMasterySummary {
-  const hasExact = moduleContent.assessmentItems.length > 0;
-  const rubricItems = moduleContent.rubricItems ?? [];
-  const hasRubric = rubricItems.length > 0;
+  const desc = toMasteryDescriptor(moduleContent);
+  const hasExact = desc.exactItemIds.length > 0;
+  const hasRubric = desc.rubricItemIds.length > 0;
   const isRubricOnly = !hasExact && hasRubric;
   const isMixed = hasExact && hasRubric;
 
-  const novelIds = new Set<string>([
-    ...moduleContent.assessmentItems.map((i) => i.itemId),
-    ...rubricItems.map((i) => i.itemId),
-  ]);
+  const novelIds = new Set<string>([...desc.exactItemIds, ...desc.rubricItemIds]);
 
   let unhintedNovelAttempted = 0;
   let unhintedNovelPassed = 0;
@@ -240,35 +254,35 @@ export function evaluateModuleMastery(
   const accuracy =
     unhintedNovelAttempted > 0 ? unhintedNovelPassed / unhintedNovelAttempted : 0;
 
-  const objectivesTotal = moduleContent.objectives.length;
-  const objectivesCovered = moduleContent.objectives.filter(
-    (obj) => (record.objectiveUnhintedPasses[obj.id] ?? 0) >= 1
+  const objectivesTotal = desc.objectiveIds.length;
+  const objectivesCovered = desc.objectiveIds.filter(
+    (objId) => (record.objectiveUnhintedPasses[objId] ?? 0) >= 1
   ).length;
 
   const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
   const meetsCritical =
     !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
-  const passedCounterfactual = rubricItems.some(
-    (i) => Boolean(i.counterfactualVariantId) && Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+  const passedCounterfactual = desc.counterfactualRubricItemIds.some((id) =>
+    Boolean(record.itemAttempts[id]?.unhintedPassed)
   );
 
   let isDemonstrated: boolean;
   if (isRubricOnly) {
-    const meetsRubricPasses = unhintedNovelPassed >= Math.min(rubricItems.length, 3);
+    const meetsRubricPasses = unhintedNovelPassed >= Math.min(desc.rubricItemIds.length, 3);
     isDemonstrated = meetsObjectives && meetsRubricPasses && passedCounterfactual;
   } else if (isMixed) {
-    const exactPassed = moduleContent.assessmentItems.filter(
-      (i) => Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+    const exactPassed = desc.exactItemIds.filter((id) =>
+      Boolean(record.itemAttempts[id]?.unhintedPassed)
     ).length;
-    const rubricPassed = rubricItems.filter(
-      (i) => Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+    const rubricPassed = desc.rubricItemIds.filter((id) =>
+      Boolean(record.itemAttempts[id]?.unhintedPassed)
     ).length;
-    const exactRatio = exactPassed / moduleContent.assessmentItems.length;
+    const exactRatio = exactPassed / desc.exactItemIds.length;
     isDemonstrated =
       meetsObjectives &&
       meetsCritical &&
       exactRatio >= config.minExactAccuracy &&
-      rubricPassed >= Math.min(rubricItems.length, 2) &&
+      rubricPassed >= Math.min(desc.rubricItemIds.length, 2) &&
       passedCounterfactual;
   } else {
     const meetsCount = unhintedNovelAttempted >= config.minUnhintedExactItems;

@@ -272,7 +272,11 @@ function TurnRiverShell() {
               type="button"
               onClick={toggleLocale}
               data-testid="locale-toggle"
-              aria-label={locale === 'en' ? 'Switch language to Simplified Chinese' : '切换语言为英文'}
+              aria-label={
+                locale === 'en'
+                  ? '中文 — Switch language to Simplified Chinese'
+                  : 'EN — 切换语言为英文'
+              }
               className="min-h-[40px] px-2 min-[380px]:px-3 py-1.5 text-[12px] min-[380px]:text-[13px] font-medium rounded-lg bg-[#0E1513]/85 text-[#D8E2DD] border border-[#24352F] hover:border-emerald-400/50 hover:text-white inline-flex items-center gap-1 min-[380px]:gap-1.5 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />

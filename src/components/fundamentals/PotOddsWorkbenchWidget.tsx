@@ -194,7 +194,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
             <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2">
               <div className="text-[10px] text-slate-400">P_elig</div>
               <div className="font-mono font-bold text-white">{pElig}</div>
-              <div className="text-[10px] text-slate-500">
+              <div className="text-[10px] text-slate-400">
                 {pPrior} + {matchedVillainBet}
               </div>
             </div>
@@ -203,14 +203,14 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
                 + {isZh ? '你的跟注 C' : 'Your Call C'}
               </div>
               <div className="font-mono font-bold text-emerald-300">+{callC}</div>
-              <div className="text-[10px] text-emerald-400/70">
+              <div className="text-[10px] text-emerald-300">
                 {isZh ? '并入终局底池' : 'enters P_final'}
               </div>
             </div>
             <div className="rounded bg-sky-950/30 border border-sky-500/40 p-2">
               <div className="text-[10px] text-sky-300">P_final</div>
               <div className="font-mono font-bold text-sky-200">{pFinal}</div>
-              <div className="text-[10px] text-sky-400/70">P_elig + C</div>
+              <div className="text-[10px] text-sky-300">P_elig + C</div>
             </div>
           </div>
 

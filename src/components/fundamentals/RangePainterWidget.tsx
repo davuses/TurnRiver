@@ -368,53 +368,60 @@ export function RangePainterWidget({ initialPresetId }: RangePainterWidgetProps)
         <div
           role="grid"
           aria-label={isZh ? '13乘13起手牌范围矩阵' : '13 by 13 starting hand range matrix'}
-          className="grid grid-cols-13 gap-1"
+          className="space-y-1"
         >
-          {RANKS.map((_, r) =>
-            RANKS.map((__, c) => {
-              const cls = cellLabel(r, c);
-              const w = weights[cls] ?? 0;
-              const avail = countAvailableCombos(cls, deadCardCodes);
-              const base = parseHandClass(cls).baseCombos;
-              const isFocused = r === focusedRow && c === focusedCol;
-              const bgClass =
-                w >= 100
-                  ? 'bg-emerald-500/35 border-emerald-400 text-white'
-                  : w >= 50
-                  ? 'bg-sky-500/30 border-sky-400/70 text-sky-100'
-                  : w > 0
-                  ? 'bg-amber-500/25 border-amber-400/60 text-amber-100'
-                  : 'bg-[#0E1614] border-[#1D2D27] text-slate-400 hover:border-slate-500';
+          {RANKS.map((rowRank, r) => (
+            <div key={rowRank} role="row" className="grid grid-cols-13 gap-1">
+              {RANKS.map((__, c) => {
+                const cls = cellLabel(r, c);
+                const w = weights[cls] ?? 0;
+                const avail = countAvailableCombos(cls, deadCardCodes);
+                const base = parseHandClass(cls).baseCombos;
+                const isFocused = r === focusedRow && c === focusedCol;
+                const bgClass =
+                  w >= 100
+                    ? 'bg-emerald-500/35 border-emerald-400 text-white'
+                    : w >= 50
+                    ? 'bg-sky-500/30 border-sky-400/70 text-sky-100'
+                    : w > 0
+                    ? 'bg-amber-500/25 border-amber-400/60 text-amber-100'
+                    : 'bg-[#0E1614] border-[#1D2D27] text-slate-400 hover:border-slate-500';
 
-              return (
-                <button
-                  key={cls}
-                  ref={(el) => {
-                    cellRefs.current[`${r}-${c}`] = el;
-                  }}
-                  type="button"
-                  role="gridcell"
-                  tabIndex={isFocused ? 0 : -1}
-                  aria-label={`${cls}, ${w}%, ${avail} of ${base} combos`}
-                  aria-pressed={w > 0}
-                  onFocus={() => {
-                    setFocusedRow(r);
-                    setFocusedCol(c);
-                  }}
-                  onKeyDown={(e) => handleGridKeyDown(e, r, c)}
-                  onClick={() => {
-                    setFocusedRow(r);
-                    setFocusedCol(c);
-                    paintCell(cls);
-                  }}
-                  className={`min-h-[34px] min-w-[24px] rounded border text-[11px] font-semibold flex flex-col items-center justify-center leading-tight cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400 ${bgClass}`}
-                >
-                  <span>{cls}</span>
-                  {w > 0 && <span className="text-[9px] opacity-85 tabular-nums">{w}%</span>}
-                </button>
-              );
-            })
-          )}
+                return (
+                  <button
+                    key={cls}
+                    ref={(el) => {
+                      cellRefs.current[`${r}-${c}`] = el;
+                    }}
+                    type="button"
+                    role="gridcell"
+                    tabIndex={isFocused ? 0 : -1}
+                    aria-label={`${cls} ${w}% (${avail} of ${base} combos)`}
+                    aria-selected={w > 0}
+                    onFocus={() => {
+                      setFocusedRow(r);
+                      setFocusedCol(c);
+                    }}
+                    onKeyDown={(e) => handleGridKeyDown(e, r, c)}
+                    onClick={() => {
+                      setFocusedRow(r);
+                      setFocusedCol(c);
+                      paintCell(cls);
+                    }}
+                    className={`min-h-[34px] min-w-[24px] rounded border text-[11px] font-semibold flex flex-col items-center justify-center leading-tight cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400 ${bgClass}`}
+                  >
+                    <span>{cls}</span>
+                    {w > 0 && (
+                      <>
+                        {' '}
+                        <span className="text-[9px] opacity-85 tabular-nums">{w}%</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 
