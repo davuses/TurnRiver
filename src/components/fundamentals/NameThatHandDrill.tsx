@@ -176,7 +176,7 @@ export function NameThatHandDrill({ fourColor }: NameThatHandDrillProps) {
                 key={idx}
                 card={c}
                 fourColor={fourColor}
-                size="sm"
+                size="md"
                 highlightState={cardHighlight(cardKey(c))}
               />
             ))}
@@ -193,7 +193,7 @@ export function NameThatHandDrill({ fourColor }: NameThatHandDrillProps) {
                 key={idx}
                 card={c}
                 fourColor={fourColor}
-                size="xs"
+                size="md"
                 highlightState={cardHighlight(cardKey(c))}
               />
             ))}

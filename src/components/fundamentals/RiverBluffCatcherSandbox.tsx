@@ -91,9 +91,9 @@ export function RiverBluffCatcherSandbox({ fourColor }: RiverBluffCatcherSandbox
               ? `河牌底池 ${result.potBb}bb · 对手下注 ${result.betBb}bb`
               : `River Pot ${result.potBb}bb · Villain Bets ${result.betBb}bb`}
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {RIVER_BLUFF_CATCHER_SPOT.board.map((c, idx) => (
-              <PlayingCard key={idx} card={c} fourColor={fourColor} size="xs" />
+              <PlayingCard key={idx} card={c} fourColor={fourColor} size="md" />
             ))}
           </div>
         </div>
@@ -107,9 +107,9 @@ export function RiverBluffCatcherSandbox({ fourColor }: RiverBluffCatcherSandbox
               {isZh ? '顶对强踢脚' : 'Top Pair, Good Kicker'}
             </span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             {RIVER_BLUFF_CATCHER_SPOT.heroCards.map((c, idx) => (
-              <PlayingCard key={idx} card={c} fourColor={fourColor} size="xs" />
+              <PlayingCard key={idx} card={c} fourColor={fourColor} size="md" />
             ))}
           </div>
         </div>

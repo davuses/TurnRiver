@@ -224,6 +224,7 @@ export function LessonInteractiveWidget({
   // Widget 2 state
   const [selectedPos, setSelectedPos] = useState<Position>('BTN');
   // Widget 3 state
+  const [matrixPos, setMatrixPos] = useState<'UTG' | 'HJ' | 'CO' | 'BTN' | 'SB'>('UTG');
   const [matrixFilter, setMatrixFilter] = useState<'all' | 'pairs' | 'suited' | 'offsuit'>('all');
   const [inspectedHand, setInspectedHand] = useState<string>('KJs');
   // Widget 4 state
@@ -234,15 +235,26 @@ export function LessonInteractiveWidget({
   // Widget 6 state
   const [archIdx, setArchIdx] = useState(3);
 
-  const utgTemplate = useMemo(
-    () => PREFLOP_TEMPLATES.find((tpl) => tpl.id === 'rfi-utg') ?? PREFLOP_TEMPLATES[0],
-    []
-  );
+  const matrixTemplate = useMemo(() => {
+    const id = `rfi-${matrixPos.toLowerCase()}`;
+    return PREFLOP_TEMPLATES.find((tpl) => tpl.id === id) ?? PREFLOP_TEMPLATES[0];
+  }, [matrixPos]);
+
+  const matrixOpenPct = useMemo(() => {
+    let weightedRaise = 0;
+    let totalCombos = 0;
+    for (const [hand, strat] of Object.entries(matrixTemplate.matrix)) {
+      const c = hand.length === 2 ? 6 : hand.endsWith('s') ? 4 : 12;
+      totalCombos += c;
+      weightedRaise += c * (strat.raise / 100);
+    }
+    return totalCombos > 0 ? ((weightedRaise / totalCombos) * 100).toFixed(1) : '0.0';
+  }, [matrixTemplate]);
 
   const filteredMatrix = useMemo(() => {
-    if (matrixFilter === 'all') return utgTemplate.matrix;
-    const out: typeof utgTemplate.matrix = {};
-    for (const [hand, strat] of Object.entries(utgTemplate.matrix)) {
+    if (matrixFilter === 'all') return matrixTemplate.matrix;
+    const out: typeof matrixTemplate.matrix = {};
+    for (const [hand, strat] of Object.entries(matrixTemplate.matrix)) {
       const isPair = hand.length === 2;
       const isSuited = hand.endsWith('s');
       const isOffsuit = hand.endsWith('o');
@@ -253,7 +265,7 @@ export function LessonInteractiveWidget({
       out[hand] = keep ? strat : { ...strat, raise: 0, call: 0, fold: 100 };
     }
     return out;
-  }, [utgTemplate.matrix, matrixFilter]);
+  }, [matrixTemplate.matrix, matrixFilter]);
 
   if (lessonId === 'how_holdem_works') {
     const heroHole: [Card, Card] = [
@@ -337,7 +349,7 @@ export function LessonInteractiveWidget({
                   card={idx < stage.visibleCount ? c : undefined}
                   faceDown={idx >= stage.visibleCount}
                   fourColor={fourColor}
-                  size="sm"
+                  size="md"
                 />
               ))}
             </div>
@@ -348,8 +360,8 @@ export function LessonInteractiveWidget({
               {isZh ? '你的 2 张底牌' : 'Your 2 Hole Cards'}
             </span>
             <div className="flex items-center gap-1.5">
-              <PlayingCard card={heroHole[0]} fourColor={fourColor} size="xs" />
-              <PlayingCard card={heroHole[1]} fourColor={fourColor} size="xs" />
+              <PlayingCard card={heroHole[0]} fourColor={fourColor} size="md" />
+              <PlayingCard card={heroHole[1]} fourColor={fourColor} size="md" />
             </div>
           </div>
 
@@ -710,7 +722,7 @@ export function LessonInteractiveWidget({
             <div className="flex flex-col items-center gap-2.5 bg-[#0A100E]/80 border border-[#1E2E28] rounded-lg p-3.5">
               <div className="flex items-center justify-center gap-1.5 sm:gap-2">
                 {active.cards.map((c, idx) => (
-                  <PlayingCard key={idx} card={c} fourColor={fourColor} size="sm" />
+                  <PlayingCard key={idx} card={c} fourColor={fourColor} size="md" />
                 ))}
               </div>
               <p className="text-xs text-slate-200 text-center">
@@ -892,7 +904,7 @@ export function LessonInteractiveWidget({
                     key={i}
                     card={c}
                     fourColor={fourColor}
-                    size="sm"
+                    size="md"
                     highlightState={boardState}
                   />
                 );
@@ -932,7 +944,7 @@ export function LessonInteractiveWidget({
                     key={i}
                     card={c}
                     fourColor={fourColor}
-                    size="sm"
+                    size="md"
                     highlightState={cardStateFor(cardKey(c), heroBestSet)}
                   />
                 ))}
@@ -969,7 +981,7 @@ export function LessonInteractiveWidget({
                     key={i}
                     card={c}
                     fourColor={fourColor}
-                    size="sm"
+                    size="md"
                     highlightState={cardStateFor(cardKey(c), villainBestSet)}
                   />
                 ))}
@@ -1043,13 +1055,13 @@ export function LessonInteractiveWidget({
                     {isZh ? '我方最佳 5 张' : 'Hero’s Best Five'} ·{' '}
                     <span className="text-emerald-300">{heroHandLabel}</span>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {comparison.heroEval.bestFive.map((c, idx) => (
                       <PlayingCard
                         key={idx}
                         card={c}
                         fourColor={fourColor}
-                        size="xs"
+                        size="sm"
                         highlightState={decidingSet.has(cardKey(c)) ? 'decider' : 'used'}
                       />
                     ))}
@@ -1060,13 +1072,13 @@ export function LessonInteractiveWidget({
                     {isZh ? '对手最佳 5 张' : 'Villain’s Best Five'} ·{' '}
                     <span className="text-sky-300">{villainHandLabel}</span>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {comparison.villainEval.bestFive.map((c, idx) => (
                       <PlayingCard
                         key={idx}
                         card={c}
                         fourColor={fourColor}
-                        size="xs"
+                        size="sm"
                         highlightState={decidingSet.has(cardKey(c)) ? 'decider' : 'used'}
                       />
                     ))}
@@ -1111,7 +1123,7 @@ export function LessonInteractiveWidget({
                           key={ck}
                           card={c}
                           fourColor={fourColor}
-                          size="xs"
+                          size="md"
                           highlightState={
                             pickedThis && tapCorrect
                               ? 'decider'
@@ -1217,37 +1229,59 @@ export function LessonInteractiveWidget({
   }
 
   if (lessonId === 'matrix_basics') {
-    const cell = utgTemplate.matrix[inspectedHand] ?? utgTemplate.matrix['KJs'];
+    const cell = matrixTemplate.matrix[inspectedHand] ?? matrixTemplate.matrix['KJs'];
     const combos = inspectedHand.length === 2 ? 6 : inspectedHand.endsWith('s') ? 4 : 12;
+    const matrixPositions = ['UTG', 'HJ', 'CO', 'BTN', 'SB'] as const;
     return (
       <div className="bg-[#0A100E] border border-[#1F2D28] rounded-xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold text-[#E5B95C]">
-            {isZh ? '交互演示 · UTG 13×13 矩阵（点击高亮区域）' : 'Interactive · UTG 13×13 Matrix Explorer'}
+            {isZh
+              ? `交互演示 · ${matrixPos} 13×13 开池矩阵（约 ${matrixOpenPct}%）`
+              : `Interactive · ${matrixPos} 13×13 RFI Matrix (~${matrixOpenPct}%)`}
           </span>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'all', en: 'All', zh: '全部' },
-                { id: 'pairs', en: 'Pairs (6)', zh: '对子 (6)' },
-                { id: 'suited', en: 'Suited (4)', zh: '同花 (4)' },
-                { id: 'offsuit', en: 'Offsuit (12)', zh: '杂色 (12)' },
-              ] as const
-            ).map((f) => (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={isZh ? '选择位置' : 'Select position'}>
+            {matrixPositions.map((pos) => (
               <button
-                key={f.id}
+                key={pos}
                 type="button"
-                onClick={() => setMatrixFilter(f.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
-                  matrixFilter === f.id
-                    ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
+                data-testid={`matrix-pos-${pos}`}
+                aria-pressed={matrixPos === pos}
+                onClick={() => setMatrixPos(pos)}
+                className={`px-2.5 py-1 text-xs font-mono font-semibold rounded-md border transition-colors cursor-pointer ${
+                  matrixPos === pos
+                    ? 'bg-amber-400/20 text-[#E5B95C] border-amber-400/60'
                     : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
                 }`}
               >
-                {isZh ? f.zh : f.en}
+                {pos}
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'all', en: 'All', zh: '全部' },
+              { id: 'pairs', en: 'Pairs (6)', zh: '对子 (6)' },
+              { id: 'suited', en: 'Suited (4)', zh: '同花 (4)' },
+              { id: 'offsuit', en: 'Offsuit (12)', zh: '杂色 (12)' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setMatrixFilter(f.id)}
+              className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
+                matrixFilter === f.id
+                  ? 'bg-emerald-500 text-[#04110C] border-emerald-400 font-semibold'
+                  : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
+              }`}
+            >
+              {isZh ? f.zh : f.en}
+            </button>
+          ))}
         </div>
 
         <div className="w-full min-w-0 max-w-[420px] mx-auto">
@@ -1265,7 +1299,9 @@ export function LessonInteractiveWidget({
             {inspectedHand} ({combos} {isZh ? '种组合' : 'combos'})
           </span>
           <span className="text-slate-300">
-            {isZh ? 'UTG 开池' : 'UTG Raise'}: {cell.raise}% · {isZh ? '弃牌' : 'Fold'}: {cell.fold}%
+            {isZh ? `${matrixPos} 开池` : `${matrixPos} Raise`}: {cell.raise}%
+            {cell.call > 0 ? ` · ${isZh ? '跟注' : 'Call'}: ${cell.call}%` : ''} ·{' '}
+            {isZh ? '弃牌' : 'Fold'}: {cell.fold}%
           </span>
         </div>
       </div>
@@ -1438,7 +1474,7 @@ export function LessonInteractiveWidget({
 
         <div className="flex items-center justify-center gap-2">
           {cards.map((c, i) => (
-            <PlayingCard key={i} card={c} fourColor={fourColor} size="md" />
+            <PlayingCard key={i} card={c} fourColor={fourColor} size="lg" />
           ))}
         </div>
 

@@ -322,13 +322,13 @@ export function HandReadingView({
                 {t('common.villain')}: {spot.villainPos}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               {spot.board.map((c, idx) => (
                 <PlayingCard
                   key={`${c.rank}${c.suit}-${idx}`}
                   card={c}
                   fourColor={prefs.fourColorDeck}
-                  size="sm"
+                  size="lg"
                 />
               ))}
             </div>

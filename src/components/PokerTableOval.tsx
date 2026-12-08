@@ -221,14 +221,14 @@ export function PokerTableOval({
               </div>
 
               {/* Community Cards */}
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2 min-h-[64px] sm:min-h-[82px]">
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2 min-h-[82px] sm:min-h-[104px]">
                 {board.length > 0 ? (
                   board.map((c, idx) => (
                     <PlayingCard
                       key={`${c.rank}${c.suit}-${idx}`}
                       card={c}
                       fourColor={fourColor}
-                      size="sm"
+                      size="md"
                     />
                   ))
                 ) : (
@@ -236,7 +236,7 @@ export function PokerTableOval({
                     {[0, 1, 2].map((slot) => (
                       <div
                         key={slot}
-                        className="w-10 h-14 sm:w-12 sm:h-[68px] rounded-md border border-dashed border-emerald-200/40"
+                        className="w-12 h-[68px] sm:w-[70px] sm:h-[98px] rounded-md border border-dashed border-emerald-200/40"
                       />
                     ))}
                   </div>
@@ -342,13 +342,13 @@ export function PokerTableOval({
                   <PlayingCard
                     card={heroSeat.cards[0]}
                     fourColor={fourColor}
-                    size="md"
+                    size="lg"
                     highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
                   />
                   <PlayingCard
                     card={heroSeat.cards[1]}
                     fourColor={fourColor}
-                    size="md"
+                    size="lg"
                     highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
                   />
                 </div>

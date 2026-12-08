@@ -265,8 +265,8 @@ export function FundamentalsView({
                             <span className="text-[11px] text-emerald-300 font-medium mr-1">
                               {t('common.hero')}
                             </span>
-                            <PlayingCard card={q.heroCards[0]} fourColor={prefs.fourColorDeck} size="sm" />
-                            <PlayingCard card={q.heroCards[1]} fourColor={prefs.fourColorDeck} size="sm" />
+                            <PlayingCard card={q.heroCards[0]} fourColor={prefs.fourColorDeck} size="md" />
+                            <PlayingCard card={q.heroCards[1]} fourColor={prefs.fourColorDeck} size="md" />
                           </div>
                         )}
                         {q.board && (
@@ -275,7 +275,7 @@ export function FundamentalsView({
                               {locale === 'zh-CN' ? '公共牌' : 'Board'}
                             </span>
                             {q.board.map((c, idx) => (
-                              <PlayingCard key={idx} card={c} fourColor={prefs.fourColorDeck} size="sm" />
+                              <PlayingCard key={idx} card={c} fourColor={prefs.fourColorDeck} size="md" />
                             ))}
                           </div>
                         )}
@@ -284,8 +284,8 @@ export function FundamentalsView({
                             <span className="text-[11px] text-sky-300 font-medium mr-1">
                               {t('common.villain')}
                             </span>
-                            <PlayingCard card={q.villainCards[0]} fourColor={prefs.fourColorDeck} size="sm" />
-                            <PlayingCard card={q.villainCards[1]} fourColor={prefs.fourColorDeck} size="sm" />
+                            <PlayingCard card={q.villainCards[0]} fourColor={prefs.fourColorDeck} size="md" />
+                            <PlayingCard card={q.villainCards[1]} fourColor={prefs.fourColorDeck} size="md" />
                           </div>
                         )}
                       </div>

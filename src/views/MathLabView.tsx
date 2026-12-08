@@ -195,20 +195,20 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
                 <div className="space-y-1.5">
                   <span className="text-xs text-emerald-200/80 font-mono">{t('math.heroHand')}</span>
                   <div className="flex items-center gap-2">
-                    <PlayingCard card={question.heroCards[0]} fourColor={prefs.fourColorDeck} size="md" />
-                    <PlayingCard card={question.heroCards[1]} fourColor={prefs.fourColorDeck} size="md" />
+                    <PlayingCard card={question.heroCards[0]} fourColor={prefs.fourColorDeck} size="lg" />
+                    <PlayingCard card={question.heroCards[1]} fourColor={prefs.fourColorDeck} size="lg" />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <span className="text-xs text-amber-200/80 font-mono">{t('math.communityBoard')}</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {question.board.map((c, idx) => (
                       <PlayingCard
                         key={`${c.rank}${c.suit}-${idx}`}
                         card={c}
                         fourColor={prefs.fourColorDeck}
-                        size="md"
+                        size="lg"
                       />
                     ))}
                   </div>
@@ -221,12 +221,12 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
                       <PlayingCard
                         card={question.villainCards[0]}
                         fourColor={prefs.fourColorDeck}
-                        size="md"
+                        size="lg"
                       />
                       <PlayingCard
                         card={question.villainCards[1]}
                         fourColor={prefs.fourColorDeck}
-                        size="md"
+                        size="lg"
                       />
                     </div>
                   </div>
@@ -547,12 +547,12 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
                       <PlayingCard
                         card={sensitivityPreview.villainHand[0]}
                         fourColor={prefs.fourColorDeck}
-                        size="sm"
+                        size="md"
                       />
                       <PlayingCard
                         card={sensitivityPreview.villainHand[1]}
                         fourColor={prefs.fourColorDeck}
-                        size="sm"
+                        size="md"
                       />
                     </div>
                     <div className="text-right font-mono tabular-nums text-xs">

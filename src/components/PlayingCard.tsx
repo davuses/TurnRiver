@@ -20,28 +20,28 @@ const SIZE_STYLES: Record<
   { box: string; pad: string; fallbackRank: string; fallbackSuit: string }
 > = {
   xs: {
-    box: 'w-8 h-11 rounded-[4px]',
-    pad: 'p-[1.5px]',
-    fallbackRank: 'text-[10px]',
-    fallbackSuit: 'text-[11px]',
+    box: 'w-10 h-14 sm:w-12 sm:h-[68px] rounded-[5px]',
+    pad: 'p-[2px]',
+    fallbackRank: 'text-xs sm:text-sm',
+    fallbackSuit: 'text-sm sm:text-base',
   },
   sm: {
-    box: 'w-11 h-16 rounded-[5px]',
+    box: 'w-12 h-[68px] sm:w-[60px] sm:h-[84px] rounded-[6px]',
     pad: 'p-[2px]',
-    fallbackRank: 'text-xs',
-    fallbackSuit: 'text-sm',
+    fallbackRank: 'text-sm sm:text-base',
+    fallbackSuit: 'text-base sm:text-lg',
   },
   md: {
-    box: 'w-14 h-20 rounded-[6px]',
+    box: 'w-14 h-20 sm:w-[72px] sm:h-[100px] rounded-[7px]',
     pad: 'p-[2.5px]',
-    fallbackRank: 'text-sm',
-    fallbackSuit: 'text-base',
+    fallbackRank: 'text-base sm:text-lg',
+    fallbackSuit: 'text-lg sm:text-xl',
   },
   lg: {
-    box: 'w-[68px] h-[96px] rounded-[7px]',
+    box: 'w-[64px] h-[90px] sm:w-[84px] sm:h-[118px] rounded-[8px]',
     pad: 'p-[3px]',
-    fallbackRank: 'text-base',
-    fallbackSuit: 'text-lg',
+    fallbackRank: 'text-lg sm:text-xl',
+    fallbackSuit: 'text-xl sm:text-2xl',
   },
 };
 
