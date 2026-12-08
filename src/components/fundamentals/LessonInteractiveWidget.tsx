@@ -224,7 +224,7 @@ export function LessonInteractiveWidget({
   // Widget 2 state
   const [selectedPos, setSelectedPos] = useState<Position>('BTN');
   // Widget 3 state
-  const [matrixPos, setMatrixPos] = useState<'UTG' | 'HJ' | 'CO' | 'BTN' | 'SB'>('UTG');
+  const [matrixPos, setMatrixPos] = useState<'UTG' | 'HJ' | 'CO' | 'BTN' | 'SB' | 'BB'>('UTG');
   const [matrixFilter, setMatrixFilter] = useState<'all' | 'pairs' | 'suited' | 'offsuit'>('all');
   const [inspectedHand, setInspectedHand] = useState<string>('KJs');
   // Widget 4 state
@@ -236,20 +236,21 @@ export function LessonInteractiveWidget({
   const [archIdx, setArchIdx] = useState(3);
 
   const matrixTemplate = useMemo(() => {
-    const id = `rfi-${matrixPos.toLowerCase()}`;
+    const id = matrixPos === 'BB' ? 'vs-open-bb-btn' : `rfi-${matrixPos.toLowerCase()}`;
     return PREFLOP_TEMPLATES.find((tpl) => tpl.id === id) ?? PREFLOP_TEMPLATES[0];
   }, [matrixPos]);
 
-  const matrixOpenPct = useMemo(() => {
-    let weightedRaise = 0;
+  const matrixActivePct = useMemo(() => {
+    let weightedContinue = 0;
     let totalCombos = 0;
     for (const [hand, strat] of Object.entries(matrixTemplate.matrix)) {
       const c = hand.length === 2 ? 6 : hand.endsWith('s') ? 4 : 12;
       totalCombos += c;
-      weightedRaise += c * (strat.raise / 100);
+      const pct = matrixPos === 'BB' ? strat.raise + strat.call : strat.raise;
+      weightedContinue += c * (pct / 100);
     }
-    return totalCombos > 0 ? ((weightedRaise / totalCombos) * 100).toFixed(1) : '0.0';
-  }, [matrixTemplate]);
+    return totalCombos > 0 ? ((weightedContinue / totalCombos) * 100).toFixed(1) : '0.0';
+  }, [matrixTemplate, matrixPos]);
 
   const filteredMatrix = useMemo(() => {
     if (matrixFilter === 'all') return matrixTemplate.matrix;
@@ -1231,14 +1232,19 @@ export function LessonInteractiveWidget({
   if (lessonId === 'matrix_basics') {
     const cell = matrixTemplate.matrix[inspectedHand] ?? matrixTemplate.matrix['KJs'];
     const combos = inspectedHand.length === 2 ? 6 : inspectedHand.endsWith('s') ? 4 : 12;
-    const matrixPositions = ['UTG', 'HJ', 'CO', 'BTN', 'SB'] as const;
+    const isBbDefense = matrixPos === 'BB';
+    const matrixPositions = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
     return (
       <div className="bg-[#0A100E] border border-[#1F2D28] rounded-xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold text-[#E5B95C]">
-            {isZh
-              ? `交互演示 · ${matrixPos} 13×13 开池矩阵（约 ${matrixOpenPct}%）`
-              : `Interactive · ${matrixPos} 13×13 RFI Matrix (~${matrixOpenPct}%)`}
+            {isBbDefense
+              ? isZh
+                ? `交互演示 · BB 面对 BTN 开池防守矩阵（约 ${matrixActivePct}%）`
+                : `Interactive · BB Defense vs BTN Open (~${matrixActivePct}%)`
+              : isZh
+                ? `交互演示 · ${matrixPos} 13×13 开池矩阵（约 ${matrixActivePct}%）`
+                : `Interactive · ${matrixPos} 13×13 RFI Matrix (~${matrixActivePct}%)`}
           </span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={isZh ? '选择位置' : 'Select position'}>
             {matrixPositions.map((pos) => (
@@ -1254,7 +1260,7 @@ export function LessonInteractiveWidget({
                     : 'bg-[#0E1513] text-slate-300 border-[#22332D] hover:text-white'
                 }`}
               >
-                {pos}
+                {pos === 'BB' ? (isZh ? 'BB (防守)' : 'BB (vs BTN)') : pos}
               </button>
             ))}
           </div>
@@ -1299,9 +1305,13 @@ export function LessonInteractiveWidget({
             {inspectedHand} ({combos} {isZh ? '种组合' : 'combos'})
           </span>
           <span className="text-slate-300">
-            {isZh ? `${matrixPos} 开池` : `${matrixPos} Raise`}: {cell.raise}%
-            {cell.call > 0 ? ` · ${isZh ? '跟注' : 'Call'}: ${cell.call}%` : ''} ·{' '}
-            {isZh ? '弃牌' : 'Fold'}: {cell.fold}%
+            {isBbDefense
+              ? isZh
+                ? `BB 3-Bet: ${cell.raise}% · 跟注: ${cell.call}% · 弃牌: ${cell.fold}%`
+                : `BB 3-Bet: ${cell.raise}% · Call: ${cell.call}% · Fold: ${cell.fold}%`
+              : `${isZh ? `${matrixPos} 开池` : `${matrixPos} Raise`}: ${cell.raise}%${
+                  cell.call > 0 ? ` · ${isZh ? '跟注' : 'Call'}: ${cell.call}%` : ''
+                } · ${isZh ? '弃牌' : 'Fold'}: ${cell.fold}%`}
           </span>
         </div>
       </div>
