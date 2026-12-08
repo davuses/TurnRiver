@@ -1,6 +1,6 @@
 import type { CanonicalModuleId, CurriculumRegistryEntry } from './types';
 
-export const CURRICULUM_VERSION = '2.0.0-m3';
+export const CURRICULUM_VERSION = '2.0.0-m4';
 
 const DEFAULT_SOURCES = [
   'SPEC_V2.md (digital-nlhe-cash-v1)',
@@ -556,11 +556,11 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Short stacks, antes, chip EV vs. prize EV, ICM bubble pressure, and dead-button policy.', 'zh-CN': '短码、前注、筹码 EV 与奖金 EV 差异、ICM 泡沫压力与死按钮规则。' },
     prerequisites: ['F08', 'S12'],
     assessmentKind: 'mixed',
-    shipped: false,
+    shipped: true,
     optional: true,
     bypassableByPlacement: false,
     provenanceTag: 'illustrative',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -574,11 +574,11 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     summary: { en: 'Mixed strategies, exploitability, MDF caveats, and equilibrium vs. exploitative play.', 'zh-CN': '混合策略、可剥削度、MDF 适用前提，以及均衡与剥削的权衡。' },
     prerequisites: ['S12'],
     assessmentKind: 'rubric',
-    shipped: false,
+    shipped: true,
     optional: true,
     bypassableByPlacement: false,
     provenanceTag: 'illustrative',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -589,14 +589,14 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     milestone: 'M4',
     track: 'electives',
     title: { en: 'Deep Hand Review', 'zh-CN': '深度手牌复盘方法' },
-    summary: { en: 'Annotated replay, counterfactual branching, hypothesis testing, and evidence vs. inference.', 'zh-CN': '批注回放、反事实分支对比、假设检验以及证据与推断分离。' },
+    summary: { en: 'Annotated replay, counterfactual branching, hypothesis testing, and OHH v1.4.9 public history.', 'zh-CN': '批注回放、反事实分支对比、假设检验以及 OHH v1.4.9 公开牌谱。' },
     prerequisites: ['S12'],
     assessmentKind: 'rubric',
-    shipped: false,
+    shipped: true,
     optional: true,
     bypassableByPlacement: false,
     provenanceTag: 'illustrative',
-    reviewStatus: 'draft',
+    reviewStatus: 'author_verified',
     sources: DEFAULT_SOURCES,
     license: DEFAULT_LICENSE,
     updatedAt: UPDATED_AT,
@@ -646,6 +646,16 @@ export const M3_MODULE_IDS: readonly CanonicalModuleId[] = [
   'S12',
   'R01',
 ] as const;
+
+export const M4_MODULE_IDS: readonly CanonicalModuleId[] = [
+  'A01',
+  'A02',
+  'A03',
+] as const;
+
+export const CORE_SHIPPED_MODULE_IDS: readonly CanonicalModuleId[] = CURRICULUM_REGISTRY.filter(
+  (m) => m.shipped && !m.optional
+).map((m) => m.id);
 
 export const SHIPPED_MODULE_IDS: readonly CanonicalModuleId[] = CURRICULUM_REGISTRY.filter(
   (m) => m.shipped

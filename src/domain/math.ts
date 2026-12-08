@@ -616,3 +616,75 @@ export function analyzeNextCardOuts(
     cards,
   };
 }
+
+/**
+ * Exact Malmuth-Harville Independent Chip Model (ICM) equity calculation (A01 Elective).
+ * Maps positive integer chip stacks and prize-pool payouts to exact prize-money equity per player.
+ * Explicitly a mathematical approximation assuming equal skill and ignoring positional/blind-level effects.
+ */
+export function computeIcmEquity(
+  stacks: readonly number[],
+  payouts: readonly number[]
+): number[] {
+  if (stacks.length === 0) {
+    throw new Error('computeIcmEquity requires at least one stack');
+  }
+  if (stacks.length > 10) {
+    throw new Error('Exact recursive ICM supports at most 10 players');
+  }
+  for (const s of stacks) {
+    if (!Number.isFinite(s) || s < 0) {
+      throw new Error(`Invalid stack for ICM: ${s}`);
+    }
+  }
+  const totalChips = stacks.reduce((sum, s) => sum + s, 0);
+  if (totalChips <= 0) {
+    throw new Error('Total chips must be positive for ICM');
+  }
+
+  const paidPlaces = Math.min(payouts.length, stacks.filter((s) => s > 0).length);
+  const equities = new Array<number>(stacks.length).fill(0);
+
+  function recurse(
+    remainingMask: number,
+    remainingChips: number,
+    placeIndex: number,
+    probSoFar: number
+  ): void {
+    if (placeIndex >= paidPlaces || remainingChips <= 0 || probSoFar === 0) return;
+    const prize = payouts[placeIndex] ?? 0;
+
+    for (let i = 0; i < stacks.length; i++) {
+      if ((remainingMask & (1 << i)) === 0 || stacks[i] <= 0) continue;
+      const winPlaceProb = probSoFar * (stacks[i] / remainingChips);
+      equities[i] += winPlaceProb * prize;
+      if (placeIndex + 1 < paidPlaces) {
+        recurse(
+          remainingMask ^ (1 << i),
+          remainingChips - stacks[i],
+          placeIndex + 1,
+          winPlaceProb
+        );
+      }
+    }
+  }
+
+  let initialMask = 0;
+  for (let i = 0; i < stacks.length; i++) {
+    if (stacks[i] > 0) initialMask |= 1 << i;
+  }
+  recurse(initialMask, totalChips, 0, 1);
+  return equities;
+}
+
+/**
+ * Minimum Defense Frequency (MDF) benchmark for a terminal polarized river toy model (A02 Elective):
+ *   MDF = P_prior / (P_prior + B) = 1 - alpha.
+ * Caveat: Strictly applies to a polarized river bet vs. bluff-catchers; NOT a universal early-street rule.
+ */
+export function computeMdf(potBeforeBet: number, betAmount: number): number {
+  if (potBeforeBet < 0 || betAmount <= 0) {
+    throw new Error(`Invalid MDF inputs: potBeforeBet=${potBeforeBet}, betAmount=${betAmount}`);
+  }
+  return potBeforeBet / (potBeforeBet + betAmount);
+}

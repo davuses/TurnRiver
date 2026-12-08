@@ -23,6 +23,12 @@ import {
   TRAINING_TIGHT_AGGRESSIVE,
   computeBotTelemetry,
 } from './trainingBots';
+import {
+  ARCHETYPE_MANIAC,
+  ARCHETYPE_NIT,
+  FIVE_ARCHETYPE_LIST,
+  runArchetypeTelemetrySession,
+} from './archetypeBots';
 
 describe('TST-10 (M2 Opponents): Scripted Opponents & Hidden-State Isolation', () => {
   it('produces bit-identical bot decisions when hidden opponent cards and undealt deck are mutated', () => {
@@ -191,5 +197,64 @@ describe('TST-10 & TST-18 (M3 Training Bots): Isolation, Multi-Seed Legality & T
     assert.equal(regularSample.af, 2);
     assert.equal(regularSample.afDisplay, '2.00');
     assert.equal(regularSample.sampleReliability, 'moderate');
+  });
+
+  it('runs 5-archetype contrast suite (Nit, Calling Station, TAG, LAG, Maniac) with hidden-state isolation & accurate telemetry (TST-18)', () => {
+    assert.equal(FIVE_ARCHETYPE_LIST.length, 5);
+
+    // Hidden-state isolation + disclaimer check on all 5 archetypes
+    const stateA = createHand({
+      handId: 'tst18-arch-iso',
+      ruleset: DIGITAL_NLHE_CASH_V1,
+      buttonSeat: 0,
+      deckSeed: 'tst18-iso-seed',
+      seatConfigs: FIVE_ARCHETYPE_LIST.map((p, idx) => ({
+        seatIndex: idx,
+        playerId: p.id,
+        stack: 10000,
+      })),
+    });
+    const actor = stateA.actorSeatIndex!;
+    const obsA = getObservation(stateA, actor);
+    const otherSeat = (actor + 1) % 5;
+    const obsB = getObservation(
+      {
+        ...stateA,
+        deck: [...stateA.deck].reverse(),
+        holeCardsBySeat: {
+          ...stateA.holeCardsBySeat,
+          [otherSeat]: [stateA.deck[44], stateA.deck[45]] as const,
+        },
+      },
+      actor
+    );
+    assert.deepEqual(obsA, obsB);
+
+    for (const policy of FIVE_ARCHETYPE_LIST) {
+      assert.equal(policy.disclaimerEn, TRAINING_OPPONENT_DISCLAIMER_EN);
+      const cmdA = policy.decide(obsA, createXoshiro256StarStar('arch-fixed-rng'));
+      const cmdB = policy.decide(obsB, createXoshiro256StarStar('arch-fixed-rng'));
+      assert.deepEqual(cmdA, cmdB, `Archetype ${policy.id} leaked hidden state`);
+    }
+
+    // 50-hand multi-seed self-play verifying zero illegal commands & accurate VPIP/PFR/AF ordering
+    const reports = runArchetypeTelemetrySession({
+      numHands: 50,
+      seedPrefix: 'tst18-50h',
+    });
+    assert.equal(reports.length, 5);
+    for (const r of reports) {
+      assert.equal(r.summary.hands, 50);
+      assert.equal(r.summary.sampleReliability, 'low');
+      assert.ok(r.summary.vpip !== null && r.summary.vpip >= 0 && r.summary.vpip <= 1);
+      assert.ok(r.summary.pfr !== null && r.summary.pfr >= 0 && r.summary.pfr <= r.summary.vpip);
+    }
+
+    const nit = reports.find((r) => r.policy.id === ARCHETYPE_NIT.id)!;
+    const maniac = reports.find((r) => r.policy.id === ARCHETYPE_MANIAC.id)!;
+    assert.ok(
+      (maniac.summary.vpip ?? 0) > (nit.summary.vpip ?? 0),
+      `Expected Maniac VPIP (${maniac.summary.vpip}) > Nit VPIP (${nit.summary.vpip})`
+    );
   });
 });

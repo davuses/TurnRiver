@@ -10,6 +10,7 @@ export const LEGACY_FUNDAMENTALS_KEY = 'turnriver_fundamentals_v1';
 export const CURRENT_STORAGE_SCHEMA_VERSION = 2;
 
 export type OnboardingMode = 'undecided' | 'start_from_zero' | 'placement_completed';
+export type SchedulerMode = 'expanding' | 'fsrs_recall';
 
 export interface PersistedCurriculumStateV2 {
   schemaVersion: 2;
@@ -18,6 +19,7 @@ export interface PersistedCurriculumStateV2 {
   activeModuleId: CanonicalModuleId;
   modules: Partial<Record<CanonicalModuleId, ModuleMasteryRecord>>;
   reviewQueue: Record<string, ReviewScheduleItem>;
+  schedulerMode?: SchedulerMode;
   updatedAt: string;
 }
 
@@ -47,6 +49,7 @@ export function createDefaultCurriculumState(
     activeModuleId: 'R01-intro',
     modules: {},
     reviewQueue: {},
+    schedulerMode: 'expanding',
     updatedAt: nowIso,
   };
 }
@@ -134,6 +137,7 @@ export function migrateToV2(
       activeModuleId,
       modules,
       reviewQueue,
+      schedulerMode: obj.schedulerMode === 'fsrs_recall' ? 'fsrs_recall' : 'expanding',
       updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : nowIso,
     };
   }

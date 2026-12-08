@@ -9,13 +9,14 @@
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "clean": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/evaluator.test.ts src/domain/engine.test.ts src/domain/mathEquity.test.ts src/opponents/opponents.test.ts src/content/curriculum.test.ts src/learning/learning.test.ts src/storage/storage.test.ts src/poker/engine.test.ts src/i18n/translations.test.ts"
+    "test": "tsx --test src/domain/evaluator.test.ts src/domain/engine.test.ts src/domain/mathEquity.test.ts src/opponents/opponents.test.ts src/content/curriculum.test.ts src/learning/learning.test.ts src/learning/m4Extensions.test.ts src/storage/storage.test.ts src/poker/engine.test.ts src/i18n/translations.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ts-fsrs": "6.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

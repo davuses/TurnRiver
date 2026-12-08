@@ -4,8 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ClipboardCheck,
   Compass,
   Lightbulb,
@@ -16,10 +14,10 @@ import {
 import type { DrillModule, UserPreferences } from '../poker/types';
 import type { ShowdownPuzzleSlug } from '../poker/showdownPuzzles';
 import {
-  CURRICULUM_REGISTRY,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
   M3_MODULE_IDS,
+  M4_MODULE_IDS,
   REGISTRY_BY_ID,
   SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
@@ -42,6 +40,7 @@ import { PotOddsWorkbenchWidget } from '../components/fundamentals/PotOddsWorkbe
 import { HandReplayerWidget } from '../components/fundamentals/HandReplayerWidget';
 import { RangePainterWidget } from '../components/fundamentals/RangePainterWidget';
 import { ContrastScenarioTrainerWidget } from '../components/fundamentals/ContrastScenarioTrainerWidget';
+import { ArchetypeHudWidget } from '../components/fundamentals/ArchetypeHudWidget';
 import { RubricAssessmentCard } from '../components/fundamentals/RubricAssessmentCard';
 import { PlacementDiagnosticPanel } from '../components/fundamentals/PlacementDiagnosticPanel';
 import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
@@ -95,7 +94,6 @@ export function FundamentalsView({
   const store = useCurriculumStore();
 
   const [placementOpen, setPlacementOpen] = useState(false);
-  const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [predictionChoice, setPredictionChoice] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
   const [lastGrades, setLastGrades] = useState<Record<string, ExactGradeResult>>({});
@@ -156,9 +154,8 @@ export function FundamentalsView({
   };
 
   const progressPct = Math.round(
-    (store.demonstratedShippedCount / store.totalShippedCount) * 100
+    (store.demonstratedCoreCount / store.totalCoreCount) * 100
   );
-  const plannedModules = CURRICULUM_REGISTRY.filter((m) => !m.shipped);
 
   // Active remediation items if learner has unresolved critical tags
   const neededRemediationItems = moduleContent.remediationItems.filter((item) =>
@@ -174,8 +171,8 @@ export function FundamentalsView({
             <BookOpen className="w-5 h-5 text-emerald-400" aria-hidden="true" />
             <h1 className="text-xl sm:text-2xl font-semibold text-white">
               {isZh
-                ? '德州扑克完整基础课程 (阶段一至三：规则、数学、策略与风险)'
-                : 'Complete NLHE Fundamentals (M1–M3: Rules, Math, Strategy & Risk)'}
+                ? '德州扑克完整课程体系 (核心 M1–M3 + 选修 M4)'
+                : 'Complete NLHE Learning Platform (Core M1–M3 + Optional M4 Electives)'}
             </h1>
           </div>
           <p className="text-xs text-slate-400">
@@ -188,8 +185,13 @@ export function FundamentalsView({
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-left sm:text-right space-y-1">
             <div className="text-xs font-medium text-slate-300 tabular-nums">
-              {store.demonstratedShippedCount} / {store.totalShippedCount}{' '}
-              {isZh ? '已掌握模块' : 'Modules Demonstrated'}
+              {store.demonstratedCoreCount} / {store.totalCoreCount}{' '}
+              {isZh ? '核心已掌握' : 'Core Demonstrated'}
+              {store.demonstratedM4Count > 0 && (
+                <span className="text-violet-300 ml-1.5">
+                  (+{store.demonstratedM4Count}/{store.totalM4Count} {isZh ? '选修' : 'Electives'})
+                </span>
+              )}
             </div>
             <div className="w-40 h-1.5 rounded-full bg-[#141E1B] overflow-hidden">
               <div
@@ -210,9 +212,11 @@ export function FundamentalsView({
         </div>
       </div>
 
-      {/* Tools Bar: Glossary (non-censored) + Review Queue + Local Storage Export/Import/Reset */}
+      {/* Tools Bar: Glossary (non-censored) + Review Queue (Expanding / optional FSRS) + Local Storage */}
       <CurriculumToolsBar
         reviewQueue={store.state.reviewQueue}
+        schedulerMode={store.schedulerMode}
+        onChangeSchedulerMode={store.setSchedulerMode}
         onJumpToModule={handleSelectModule}
         onExportJson={store.exportBackup}
         onImportJson={store.importBackup}
@@ -455,46 +459,55 @@ export function FundamentalsView({
             </div>
           </div>
 
-          {/* Collapsible M4 Optional Electives Roadmap (never marked complete) */}
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-2">
-            <button
-              type="button"
-              onClick={() => setRoadmapOpen((v) => !v)}
-              aria-expanded={roadmapOpen}
-              className="w-full flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white px-2 py-1 cursor-pointer"
-            >
-              <span>
-                {isZh
-                  ? `完整 31 模块路线图 (即将推出 ${plannedModules.length} 个)`
-                  : `Full 31-Module Roadmap (${plannedModules.length} Upcoming)`}
-              </span>
-              {roadmapOpen ? (
-                <ChevronUp className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
-
-            {roadmapOpen && (
-              <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1 pt-1">
-                {plannedModules.map((mod) => (
-                  <div
-                    key={mod.id}
-                    className="px-2.5 py-2 rounded-lg bg-[#0A100E] border border-[#1A2521] flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-300 truncate">
-                        <span className="text-slate-500 mr-1.5">{mod.id}</span>
-                        {mod.title[locale]}
-                      </div>
+          {/* Milestone 4 Optional Electives (A01-A03, strictly separate from M1-M3 core path) */}
+          <div className="bg-[#0E1513] border border-violet-500/30 rounded-xl p-3 space-y-1.5">
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
+              {isZh ? '阶段四：选修进阶桥梁 (3)' : 'Milestone 4: Optional Electives (3)'}
+            </div>
+            {M4_MODULE_IDS.map((id) => {
+              const entry = REGISTRY_BY_ID[id];
+              const summary = store.getModuleSummary(id)!;
+              const mod = SHIPPED_MODULE_BY_ID[id]!;
+              const totalItems = mod.assessmentItems.length + (mod.rubricItems?.length ?? 0);
+              const active = id === activeId;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectModule(id)}
+                  className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                    active
+                      ? 'bg-[#141E1B] border-violet-400/60 text-white'
+                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-sm font-semibold leading-snug">
+                      <span className="text-violet-300 mr-1.5">{id}</span>
+                      {entry.title[locale]}
                     </div>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#141E1B] text-slate-400 shrink-0">
-                      {mod.milestone}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
+                          summary.band
+                        )}`}
+                      >
+                        {masteryBadgeLabel(summary.band, isZh)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {summary.unhintedNovelPassed}/{totalItems}
+                      </span>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
+                  {summary.isDemonstrated && (
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </aside>
 
@@ -514,6 +527,11 @@ export function FundamentalsView({
                 >
                   {masteryBadgeLabel(moduleSummary.band, isZh)}
                 </span>
+                {registryEntry.optional && (
+                  <span className="text-xs px-2 py-0.5 rounded border border-violet-400/50 bg-violet-500/15 text-violet-200 font-semibold">
+                    {isZh ? 'M4 选修模块' : 'Optional M4 Elective'}
+                  </span>
+                )}
               </div>
 
               <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
@@ -734,6 +752,7 @@ export function FundamentalsView({
               initialPresetId={moduleContent.widgetPresetId}
             />
           )}
+          {moduleContent.widgetKind === 'archetype_hud' && <ArchetypeHudWidget key={activeId} />}
 
           {/* Unhinted Novel Assessment (Exact Grader, UD-06) */}
           <div className="space-y-4 border-t border-[#1C2A25] pt-5">

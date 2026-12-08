@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { BookMarked, Clock, Download, RotateCcw, Upload, X } from 'lucide-react';
 import { GLOSSARY_ENTRIES, REGISTRY_BY_ID, type CanonicalModuleId } from '../../content';
 import { DEFAULT_REVIEW_SCHEDULER, type ReviewScheduleItem } from '../../learning';
+import type { SchedulerMode } from '../../storage';
 import { useLocale } from '../../i18n/LocaleContext';
 
 interface CurriculumToolsBarProps {
   reviewQueue?: Record<string, ReviewScheduleItem>;
+  schedulerMode?: SchedulerMode;
+  onChangeSchedulerMode?: (mode: SchedulerMode) => void;
   onJumpToModule?: (moduleId: CanonicalModuleId) => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => void;
@@ -14,6 +17,8 @@ interface CurriculumToolsBarProps {
 
 export function CurriculumToolsBar({
   reviewQueue = {},
+  schedulerMode = 'expanding',
+  onChangeSchedulerMode,
   onJumpToModule,
   onExportJson,
   onImportJson,
@@ -129,13 +134,50 @@ export function CurriculumToolsBar({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                {isZh ? '间隔复习队列 (Expanding Interval)' : 'Spaced Review Queue (Expanding Interval)'}
+                {schedulerMode === 'fsrs_recall'
+                  ? isZh
+                    ? '间隔复习队列 (FSRS 仅限回忆项 · M4)'
+                    : 'Spaced Review Queue (FSRS Recall-Only · M4)'
+                  : isZh
+                  ? '间隔复习队列 (Expanding Interval)'
+                  : 'Spaced Review Queue (Expanding Interval)'}
               </h3>
               <p className="text-xs text-slate-400">
-                {isZh
+                {schedulerMode === 'fsrs_recall'
+                  ? isZh
+                    ? '仅对规则/数学回忆项启用 ts-fsrs（仅按客观对错评分）；策略迁移项仍保留固定扩展间隔，永不以作答速度扣分。'
+                    : 'Uses ts-fsrs strictly for recall items (binary pass/fail only); transfer items stay on expanding intervals. Speed is never penalized.'
+                  : isZh
                   ? '起始复习间隔 [1, 3, 7, 21] 天（未验证起始策略，答错重置为 1 天；不以作答速度扣分）。'
                   : 'Starting schedule [1, 3, 7, 21] days (resets to 1 day on lapse; never penalizes thinking speed).'}
               </p>
+              {onChangeSchedulerMode && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChangeSchedulerMode('expanding')}
+                    className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
+                      schedulerMode === 'expanding'
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                        : 'bg-[#121C19] border-[#243630] text-slate-300'
+                    }`}
+                  >
+                    {isZh ? '默认扩展间隔 [1,3,7,21]d' : 'Expanding [1,3,7,21]d (Default)'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="scheduler-fsrs-toggle"
+                    onClick={() => onChangeSchedulerMode('fsrs_recall')}
+                    className={`min-h-[32px] px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
+                      schedulerMode === 'fsrs_recall'
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                        : 'bg-[#121C19] border-[#243630] text-slate-300'
+                    }`}
+                  >
+                    {isZh ? 'FSRS 回忆调度器 (M4 选修)' : 'FSRS Recall-Only (M4 Optional)'}
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="button"

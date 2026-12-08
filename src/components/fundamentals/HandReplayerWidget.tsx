@@ -4,12 +4,16 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  FileJson,
   History,
   SkipBack,
   SkipForward,
 } from 'lucide-react';
 import {
   cardCodeToCard,
+  exportInternalLogToOhh,
+  importOhhToPublicSummary,
+  type OhhPublicReplaySummary,
   type PlayerCommand,
 } from '../../domain';
 import {
@@ -59,6 +63,10 @@ export function HandReplayerWidget({
   const [stepIndex, setStepIndex] = useState(0);
   const [xrayEnabled, setXrayEnabled] = useState(false);
   const [unit, setUnit] = useState<'bb' | 'chips'>('bb');
+  const [ohhOpen, setOhhOpen] = useState(false);
+  const [ohhInput, setOhhInput] = useState('');
+  const [ohhSummary, setOhhSummary] = useState<OhhPublicReplaySummary | null>(null);
+  const [ohhError, setOhhError] = useState<string | null>(null);
 
   const activeHand = curatedHands.find((h) => h.id === selectedHandId) ?? curatedHands[0];
   const frames = useMemo(
@@ -98,7 +106,7 @@ export function HandReplayerWidget({
           <button
             type="button"
             onClick={() => setXrayEnabled((v) => !v)}
-            className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${
+            className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
               xrayEnabled
                 ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                 : 'bg-[#121C19] border-[#2A3F38] text-slate-300'
@@ -112,6 +120,29 @@ export function HandReplayerWidget({
               : isZh
               ? '开启复盘 X 光'
               : 'Post-Hand X-Ray'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const nextOpen = !ohhOpen;
+              setOhhOpen(nextOpen);
+              if (nextOpen) {
+                const exported = exportInternalLogToOhh(activeHand.handLog);
+                const pretty = JSON.stringify(exported, null, 2);
+                setOhhInput(pretty);
+                setOhhSummary(importOhhToPublicSummary(exported));
+                setOhhError(null);
+              }
+            }}
+            data-testid="ohh-panel-toggle"
+            className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+              ohhOpen
+                ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                : 'bg-[#121C19] border-[#2A3F38] text-slate-300'
+            }`}
+          >
+            <FileJson className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{isZh ? 'OHH v1.4.9 公开牌谱' : 'OHH v1.4.9 Codec'}</span>
           </button>
         </div>
       </div>
@@ -159,7 +190,7 @@ export function HandReplayerWidget({
           <div className="text-xs text-slate-200">{formatCommandLabel(frame.commandApplied, isZh)}</div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {obs.board.length === 0 ? (
             <span className="text-xs text-slate-500 italic">
               {isZh ? '翻前（尚未发公共牌）' : 'Preflop (no board cards yet)'}
@@ -233,7 +264,7 @@ export function HandReplayerWidget({
 
       {/* Non-Mutating Timeline Scrubber */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#1F2D28]">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             aria-label={isZh ? '回到第一步' : 'First step'}
@@ -287,6 +318,72 @@ export function HandReplayerWidget({
           </span>
         </div>
       </div>
+
+      {/* Optional M4 OHH v1.4.9 Public-History Export / Local Inspector */}
+      {ohhOpen && (
+        <div
+          data-testid="ohh-inspector-panel"
+          className="rounded-lg border border-sky-500/30 bg-[#08100E] p-3.5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-sky-200">
+              {isZh
+                ? 'OHH v1.4.9 本地公开牌谱交换器（绝不泄露未摊牌底牌）'
+                : 'OHH v1.4.9 Local Public-History Codec (Zero Mucked-Card Fabrication)'}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const summary = importOhhToPublicSummary(ohhInput);
+                  setOhhSummary(summary);
+                  setOhhError(null);
+                } catch (err) {
+                  setOhhSummary(null);
+                  setOhhError(err instanceof Error ? err.message : 'Invalid OHH JSON');
+                }
+              }}
+              className="min-h-[34px] px-3 py-1 rounded-md bg-sky-500/20 border border-sky-400/60 text-sky-200 text-xs font-medium cursor-pointer"
+            >
+              {isZh ? '校验并解析 OHH JSON' : 'Validate & Parse OHH JSON'}
+            </button>
+          </div>
+
+          <textarea
+            value={ohhInput}
+            onChange={(e) => setOhhInput(e.target.value)}
+            rows={5}
+            aria-label={isZh ? 'OHH v1.4.9 JSON 内容' : 'OHH v1.4.9 JSON payload'}
+            className="w-full rounded-lg bg-[#050908] border border-[#22352E] p-2 text-[11px] text-slate-200 font-mono"
+          />
+
+          {ohhError && (
+            <div role="alert" className="text-xs text-rose-300">
+              {ohhError}
+            </div>
+          )}
+
+          {ohhSummary && (
+            <div className="rounded-lg border border-[#1E2E28] bg-[#0E1714] p-2.5 space-y-1 text-[11px] text-slate-300">
+              <div>
+                <strong className="text-white">OHH v{ohhSummary.specVersion}</strong> ·{' '}
+                {ohhSummary.siteName} · {ohhSummary.gameNumber} · {ohhSummary.blindsLabel} ·{' '}
+                {isZh ? '总底池' : 'Pot'}: {ohhSummary.totalPot}
+              </div>
+              <div>
+                {isZh ? '公牌' : 'Board'}:{' '}
+                <span className="font-mono text-emerald-300">
+                  {ohhSummary.boardCards.length > 0 ? ohhSummary.boardCards.join(' ') : '—'}
+                </span>{' '}
+                · {isZh ? '街数' : 'Streets'}: {ohhSummary.streets.length} ·{' '}
+                {isZh ? '已公开摊牌人数' : 'Shown hands'}:{' '}
+                {Object.keys(ohhSummary.shownCardsByPlayerId).length}
+              </div>
+              <div className="text-[10px] text-slate-400 italic">{ohhSummary.localOnlyNotice}</div>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

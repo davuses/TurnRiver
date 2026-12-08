@@ -310,4 +310,28 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
       'zh-CN': '仅作参考预览，不计入阶段一至三核心考核。',
     },
   },
+  {
+    id: 'ohh-v149-reference',
+    term: { en: 'Open Hand History (OHH v1.4.9)', 'zh-CN': '开放手牌历史格式 (OHH v1.4.9)' },
+    category: 'reference_advanced',
+    moduleIds: ['A03'],
+    definition: {
+      en: 'An open JSON format for exchanging public poker hand histories (actions, board cards, pots, and revealed showdown cards). Covered in elective A03.',
+      'zh-CN': '用于交换公开扑克牌谱（动作、公共牌、底池与摊牌底牌）的开放 JSON 格式。属于 A03 选修内容。',
+    },
+    caveat: {
+      en: 'Public-history interchange only; never fabricates mucked cards or replaces InternalHandLog for deterministic replay.',
+      'zh-CN': '仅用于公开牌谱交换，绝不捏造已盖底牌，也不替代带种子的内部确定性回放日志。',
+    },
+  },
+  {
+    id: 'dead-button-reference',
+    term: { en: 'Dead Button (Tournament Rule)', 'zh-CN': '死按钮规则（锦标赛）' },
+    category: 'reference_advanced',
+    moduleIds: ['A01', 'F08'],
+    definition: {
+      en: 'A tournament button-movement rule where the dealer button can sit on an empty eliminated seat so that the Big Blind always advances strictly one seat per hand and no player skips paying blinds.',
+      'zh-CN': '锦标赛按钮轮转规则：允许庄位停留在刚出局玩家的空位上，确保大盲每手严格顺移一位，无人能跳过盲注。',
+    },
+  },
 ];

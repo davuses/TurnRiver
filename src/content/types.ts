@@ -181,7 +181,8 @@ export interface ShippedModuleContent {
     | 'pot_odds_workbench'
     | 'hand_replayer'
     | 'range_painter'
-    | 'contrast_trainer';
+    | 'contrast_trainer'
+    | 'archetype_hud';
   widgetPresetId?: string;
   assessmentItems: ExactAssessmentItem[];
   remediationItems: ExactAssessmentItem[];

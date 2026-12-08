@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  CORE_SHIPPED_MODULE_IDS,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
   M3_MODULE_IDS,
+  M4_MODULE_IDS,
   SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
   evaluatePlacementDiagnostic,
@@ -12,6 +14,7 @@ import {
 } from '../content';
 import {
   DEFAULT_REVIEW_SCHEDULER,
+  FSRS_RECALL_SCHEDULER,
   createEmptyModuleRecord,
   evaluateModuleMastery,
   gradeExactChoiceItem,
@@ -31,6 +34,7 @@ import {
   saveCurriculumState,
   type OnboardingMode,
   type PersistedCurriculumStateV2,
+  type SchedulerMode,
 } from '../storage';
 
 export function useCurriculumStore() {
@@ -39,6 +43,14 @@ export function useCurriculumStore() {
   useEffect(() => {
     saveCurriculumState(state);
   }, [state]);
+
+  const setSchedulerMode = useCallback((mode: SchedulerMode) => {
+    setState((prev) => ({
+      ...prev,
+      schedulerMode: mode,
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
 
   const setActiveModule = useCallback((moduleId: CanonicalModuleId) => {
     setState((prev) => ({
@@ -126,7 +138,9 @@ export function useCurriculumStore() {
 
         if (!hinted) {
           const prevReview = nextReviewQueue[moduleId] ?? null;
-          nextReviewQueue[moduleId] = DEFAULT_REVIEW_SCHEDULER.schedule(
+          const scheduler =
+            prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
+          nextReviewQueue[moduleId] = scheduler.schedule(
             prevReview,
             moduleId,
             'recall',
@@ -170,7 +184,9 @@ export function useCurriculumStore() {
 
         if (!hinted) {
           const prevReview = nextReviewQueue[moduleId] ?? null;
-          nextReviewQueue[moduleId] = DEFAULT_REVIEW_SCHEDULER.schedule(
+          const scheduler =
+            prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
+          nextReviewQueue[moduleId] = scheduler.schedule(
             prevReview,
             moduleId,
             'transfer',
@@ -226,6 +242,16 @@ export function useCurriculumStore() {
     return summary?.isDemonstrated;
   }).length;
 
+  const demonstratedM4Count = M4_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
+  const demonstratedCoreCount = CORE_SHIPPED_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
   const demonstratedShippedCount = SHIPPED_MODULE_IDS.filter((id) => {
     const summary = getModuleSummary(id);
     return summary?.isDemonstrated;
@@ -257,8 +283,14 @@ export function useCurriculumStore() {
     totalM2Count: M2_MODULE_IDS.length,
     demonstratedM3Count,
     totalM3Count: M3_MODULE_IDS.length,
+    demonstratedM4Count,
+    totalM4Count: M4_MODULE_IDS.length,
+    demonstratedCoreCount,
+    totalCoreCount: CORE_SHIPPED_MODULE_IDS.length,
     demonstratedShippedCount,
     totalShippedCount: SHIPPED_MODULE_IDS.length,
+    schedulerMode: state.schedulerMode ?? 'expanding',
+    setSchedulerMode,
     setActiveModule,
     chooseStartFromZero,
     submitPlacementDiagnostic,

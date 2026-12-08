@@ -6,6 +6,17 @@
 
 export type ReviewType = 'recall' | 'transfer';
 
+/** Optional serializable FSRS card snapshot (used ONLY by M4 FsrsRecallScheduler on recall items). */
+export interface FsrsCardSnapshot {
+  readonly stability: number;
+  readonly difficulty: number;
+  readonly scheduled_days: number;
+  readonly reps: number;
+  readonly lapses: number;
+  readonly state: number;
+  readonly last_review?: string;
+}
+
 export interface ReviewScheduleItem {
   conceptId: string;
   reviewType: ReviewType;
@@ -14,6 +25,8 @@ export interface ReviewScheduleItem {
   dueAt: string;
   lastReviewedAt: string;
   lapses: number;
+  schedulerId?: string;
+  fsrsCard?: FsrsCardSnapshot;
 }
 
 export interface ReviewScheduler {

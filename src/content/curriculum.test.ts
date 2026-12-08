@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   ALL_SHIPPED_MODULES,
   CANONICAL_31_IDS,
+  CORE_SHIPPED_MODULE_IDS,
   CURRICULUM_REGISTRY,
   GLOSSARY_ENTRIES,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
   M3_MODULE_IDS,
+  M4_MODULE_IDS,
   PLACEMENT_QUESTIONS,
   REGISTRY_BY_ID,
   SHIPPED_MODULE_BY_ID,
@@ -42,26 +44,20 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2 + 
     assert.equal(dag.topologicalOrder.length, CURRICULUM_REGISTRY.length);
   });
 
-  it('marks ONLY M1 + M2 + M3 modules as shipped — zero optional M4 electives marked shipped', () => {
+  it('ships all 29 core M1-M3 modules plus 3 optional M4 electives with zero draft modules shipped', () => {
     const shippedInRegistry = CURRICULUM_REGISTRY.filter((m) => m.shipped).map((m) => m.id);
     assert.deepEqual(shippedInRegistry, [...SHIPPED_MODULE_IDS]);
     assert.equal(M1_MODULE_IDS.length, 7);
     assert.equal(M2_MODULE_IDS.length, 7);
     assert.equal(M3_MODULE_IDS.length, 15);
-    assert.equal(SHIPPED_MODULE_IDS.length, 29);
+    assert.equal(M4_MODULE_IDS.length, 3);
+    assert.equal(CORE_SHIPPED_MODULE_IDS.length, 29);
+    assert.equal(SHIPPED_MODULE_IDS.length, 32);
 
     for (const entry of CURRICULUM_REGISTRY) {
-      if (entry.shipped) {
-        assert.notEqual(entry.reviewStatus, 'draft', `Shipped module ${entry.id} cannot be draft`);
-        assert.ok(SHIPPED_MODULE_BY_ID[entry.id], `Shipped module ${entry.id} missing content`);
-      } else {
-        assert.equal(entry.milestone, 'M4', `Unexpected unshipped non-M4 module ${entry.id}`);
-        assert.equal(
-          SHIPPED_MODULE_BY_ID[entry.id],
-          undefined,
-          `Unshipped module ${entry.id} must not be in shipped map`
-        );
-      }
+      assert.equal(entry.shipped, true, `Module ${entry.id} should be shipped in M4`);
+      assert.notEqual(entry.reviewStatus, 'draft', `Shipped module ${entry.id} cannot be draft`);
+      assert.ok(SHIPPED_MODULE_BY_ID[entry.id], `Shipped module ${entry.id} missing content`);
     }
   });
 
@@ -283,5 +279,23 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
     assert.equal(gradeRubricItem(vsNit, 'fold_nit', ['nit_underbluffs_xr']).passed, true);
     assert.equal(gradeRubricItem(vsLag, 'call_lag', ['lag_overbluffs']).passed, true);
     assert.equal(gradeRubricItem(vsLag, 'fold_lag', ['lag_overbluffs']).passed, false);
+
+    // M4 A01: Identical AJo 15bb cash (call) vs tournament stone bubble (fold)
+    const a01 = SHIPPED_MODULE_BY_ID['A01']!.rubricItems!;
+    const a01Cash = a01.find((i) => i.itemId === 'A01-RUB-1A')!;
+    const a01Bubble = a01.find((i) => i.itemId === 'A01-RUB-1B')!;
+    assert.deepEqual(a01Cash.cards, a01Bubble.cards);
+    assert.equal(gradeRubricItem(a01Cash, 'call_cash', ['cash_linear']).passed, true);
+    assert.equal(gradeRubricItem(a01Bubble, 'fold_bubble', ['icm_overrides']).passed, true);
+    assert.equal(gradeRubricItem(a01Bubble, 'call_bubble', ['icm_overrides']).passed, false);
+
+    // M4 A02: Identical river KQo vs balanced opponent (call) vs Nit (exploitative fold)
+    const a02 = SHIPPED_MODULE_BY_ID['A02']!.rubricItems!;
+    const a02Bal = a02.find((i) => i.itemId === 'A02-RUB-1A')!;
+    const a02Nit = a02.find((i) => i.itemId === 'A02-RUB-1B')!;
+    assert.deepEqual(a02Bal.cards, a02Nit.cards);
+    assert.equal(gradeRubricItem(a02Bal, 'call_top_bc', ['balanced_mdf']).passed, true);
+    assert.equal(gradeRubricItem(a02Nit, 'exploit_fold', ['underbluff_exploit']).passed, true);
+    assert.equal(gradeRubricItem(a02Nit, 'call_for_mdf', ['underbluff_exploit']).passed, false);
   });
 });
