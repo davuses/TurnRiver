@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  M1_MODULE_IDS,
+  SHIPPED_MODULE_BY_ID,
+  evaluatePlacementDiagnostic,
+  type CanonicalModuleId,
+  type ExactAssessmentItem,
+} from '../content';
+import {
+  DEFAULT_REVIEW_SCHEDULER,
+  createEmptyModuleRecord,
+  evaluateModuleMastery,
+  gradeExactChoiceItem,
+  recordExactAttempt,
+  type ExactGradeResult,
+  type ModuleMasteryRecord,
+  type ModuleMasterySummary,
+} from '../learning';
+import {
+  exportCurriculumJson,
+  importCurriculumJson,
+  loadCurriculumState,
+  resetCurriculumState,
+  saveCurriculumState,
+  type OnboardingMode,
+  type PersistedCurriculumStateV2,
+} from '../storage';
+
+export function useCurriculumStore() {
+  const [state, setState] = useState<PersistedCurriculumStateV2>(() => loadCurriculumState());
+
+  useEffect(() => {
+    saveCurriculumState(state);
+  }, [state]);
+
+  const setActiveModule = useCallback((moduleId: CanonicalModuleId) => {
+    setState((prev) => ({
+      ...prev,
+      activeModuleId: moduleId,
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const chooseStartFromZero = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      onboardingMode: 'start_from_zero' as OnboardingMode,
+      activeModuleId: 'R01-intro',
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const submitPlacementDiagnostic = useCallback((answers: Record<string, string>) => {
+    const evalResult = evaluatePlacementDiagnostic(answers);
+    const nowIso = new Date().toISOString();
+
+    setState((prev) => {
+      const nextModules: Partial<Record<CanonicalModuleId, ModuleMasteryRecord>> = {
+        ...prev.modules,
+      };
+
+      for (const modId of evalResult.suggestedSkipModules) {
+        const rec = nextModules[modId] ?? createEmptyModuleRecord(modId);
+        nextModules[modId] = { ...rec, placementStatus: 'suggested_skip' };
+      }
+      for (const modId of evalResult.routedModules) {
+        const rec = nextModules[modId] ?? createEmptyModuleRecord(modId);
+        nextModules[modId] = { ...rec, placementStatus: 'routed' };
+      }
+
+      return {
+        ...prev,
+        onboardingMode: 'placement_completed',
+        placementCompletedAt: nowIso,
+        activeModuleId: 'R01-intro', // R01-intro is never auto-bypassed (REQ-PED-02)
+        modules: nextModules,
+        updatedAt: nowIso,
+      };
+    });
+
+    return evalResult;
+  }, []);
+
+  const markPredictionCompleted = useCallback((moduleId: CanonicalModuleId) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => {
+      const existing = prev.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+      return {
+        ...prev,
+        modules: {
+          ...prev.modules,
+          [moduleId]: {
+            ...existing,
+            predictionCompleted: true,
+            lastPracticedAt: nowIso,
+          },
+        },
+        updatedAt: nowIso,
+      };
+    });
+  }, []);
+
+  const submitExactAnswer = useCallback(
+    (
+      moduleId: CanonicalModuleId,
+      item: ExactAssessmentItem,
+      selectedOptionId: string,
+      hinted: boolean
+    ): ExactGradeResult => {
+      const grade = gradeExactChoiceItem(item, selectedOptionId, { hinted });
+      const content = SHIPPED_MODULE_BY_ID[moduleId];
+      if (!content) return grade;
+
+      const nowIso = new Date().toISOString();
+      setState((prev) => {
+        const existing = prev.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+        const updatedRecord = recordExactAttempt(existing, content, grade, nowIso);
+        const nextReviewQueue = { ...prev.reviewQueue };
+
+        if (!hinted) {
+          const prevReview = nextReviewQueue[moduleId] ?? null;
+          nextReviewQueue[moduleId] = DEFAULT_REVIEW_SCHEDULER.schedule(
+            prevReview,
+            moduleId,
+            'recall',
+            grade.correct
+          );
+        }
+
+        return {
+          ...prev,
+          modules: {
+            ...prev.modules,
+            [moduleId]: updatedRecord,
+          },
+          reviewQueue: nextReviewQueue,
+          updatedAt: nowIso,
+        };
+      });
+
+      return grade;
+    },
+    []
+  );
+
+  const getModuleRecord = useCallback(
+    (moduleId: CanonicalModuleId): ModuleMasteryRecord => {
+      return state.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+    },
+    [state.modules]
+  );
+
+  const getModuleSummary = useCallback(
+    (moduleId: CanonicalModuleId): ModuleMasterySummary | null => {
+      const content = SHIPPED_MODULE_BY_ID[moduleId];
+      if (!content) return null;
+      const rec = state.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+      return evaluateModuleMastery(rec, content);
+    },
+    [state.modules]
+  );
+
+  const demonstratedM1Count = M1_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
+  const exportBackup = useCallback(() => exportCurriculumJson(state), [state]);
+
+  const importBackup = useCallback((rawJson: string) => {
+    const restored = importCurriculumJson(rawJson);
+    setState(restored);
+    return restored;
+  }, []);
+
+  const confirmAndReset = useCallback((confirmed: boolean) => {
+    const res = resetCurriculumState({ confirmed });
+    if (res.reset) {
+      setState(res.state);
+    }
+    return res.reset;
+  }, []);
+
+  return {
+    state,
+    activeModuleId: state.activeModuleId,
+    onboardingMode: state.onboardingMode,
+    demonstratedM1Count,
+    totalM1Count: M1_MODULE_IDS.length,
+    setActiveModule,
+    chooseStartFromZero,
+    submitPlacementDiagnostic,
+    markPredictionCompleted,
+    submitExactAnswer,
+    getModuleRecord,
+    getModuleSummary,
+    exportBackup,
+    importBackup,
+    confirmAndReset,
+  };
+}

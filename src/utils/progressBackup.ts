@@ -5,6 +5,7 @@ export const BACKUP_STORAGE_KEYS = [
   'turnriver_arena_session_v1',
   'turnriver_opponent_notes_v1',
   'turnriver_fundamentals_v1',
+  'turnriver_curriculum_v2',
   'turnriver_daily_v1',
   'turnriver_live_table_v1',
 ] as const;

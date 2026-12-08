@@ -1,0 +1,211 @@
+import type { CanonicalModuleId, ShippedModuleContent } from '../content';
+import type { ExactGradeResult } from './grader';
+
+/**
+ * Provisional v1 Mastery Thresholds (SPEC_V2 REQ-PED-01, UD-06).
+ * Explicitly configurable so they can be calibrated empirically after Milestone 2 usability testing.
+ */
+export interface MasteryConfig {
+  minUnhintedExactItems: number;
+  minExactAccuracy: number;
+  requireAllObjectivesCovered: boolean;
+  requireZeroUnresolvedCriticalTags: boolean;
+}
+
+export const DEFAULT_MASTERY_CONFIG: Readonly<MasteryConfig> = {
+  minUnhintedExactItems: 6,
+  minExactAccuracy: 0.85,
+  requireAllObjectivesCovered: true,
+  requireZeroUnresolvedCriticalTags: true,
+};
+
+export type PlacementStatus = 'none' | 'suggested_skip' | 'routed';
+export type MasteryBand = 'not_started' | 'in_progress' | 'placement_suggested_skip' | 'demonstrated';
+
+export interface ItemAttemptRecord {
+  itemId: string;
+  firstAttemptCorrect: boolean;
+  lastCorrect: boolean;
+  unhintedPassed: boolean;
+  attempts: number;
+  hintedAttempts: number;
+  isRemediation: boolean;
+  updatedAt: string;
+}
+
+export interface ModuleMasteryRecord {
+  moduleId: CanonicalModuleId;
+  placementStatus: PlacementStatus;
+  predictionCompleted: boolean;
+  itemAttempts: Record<string, ItemAttemptRecord>;
+  objectiveUnhintedPasses: Record<string, number>;
+  misconceptionCounts: Record<string, number>;
+  unresolvedCriticalTags: string[];
+  delayedRetentionPasses: number;
+  lastPracticedAt: string | null;
+}
+
+export function createEmptyModuleRecord(moduleId: CanonicalModuleId): ModuleMasteryRecord {
+  return {
+    moduleId,
+    placementStatus: 'none',
+    predictionCompleted: false,
+    itemAttempts: {},
+    objectiveUnhintedPasses: {},
+    misconceptionCounts: {},
+    unresolvedCriticalTags: [],
+    delayedRetentionPasses: 0,
+    lastPracticedAt: null,
+  };
+}
+
+/**
+ * Applies a graded exact assessment attempt to a module's mastery record.
+ * - Hinted attempts NEVER count toward unhintedNovelPasses or clear critical tags.
+ * - A wrong attempt on an item with criticalTags adds those tags to unresolvedCriticalTags
+ *   and increments misconceptionCounts.
+ * - Passing a fresh remediation item (unhinted) clears its matching criticalTags.
+ */
+export function recordExactAttempt(
+  prev: ModuleMasteryRecord,
+  moduleContent: ShippedModuleContent,
+  result: ExactGradeResult,
+  nowIso: string = new Date().toISOString()
+): ModuleMasteryRecord {
+  const allItems = [...moduleContent.assessmentItems, ...moduleContent.remediationItems];
+  const item = allItems.find((i) => i.itemId === result.itemId);
+  if (!item) return prev;
+
+  const existing = prev.itemAttempts[result.itemId];
+  const nextItem: ItemAttemptRecord = existing
+    ? {
+        ...existing,
+        lastCorrect: result.correct,
+        unhintedPassed: existing.unhintedPassed || (result.correct && !result.hinted),
+        attempts: existing.attempts + 1,
+        hintedAttempts: existing.hintedAttempts + (result.hinted ? 1 : 0),
+        updatedAt: nowIso,
+      }
+    : {
+        itemId: result.itemId,
+        firstAttemptCorrect: result.correct && !result.hinted,
+        lastCorrect: result.correct,
+        unhintedPassed: result.correct && !result.hinted,
+        attempts: 1,
+        hintedAttempts: result.hinted ? 1 : 0,
+        isRemediation: Boolean(item.isRemediationPool),
+        updatedAt: nowIso,
+      };
+
+  const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
+  const nextMisconceptions = { ...prev.misconceptionCounts };
+  const unresolvedSet = new Set(prev.unresolvedCriticalTags);
+
+  if (result.correct && !result.hinted) {
+    // Only credit first unhinted pass per item toward objective coverage
+    if (!existing?.unhintedPassed) {
+      for (const objId of item.objectiveIds) {
+        nextObjectivePasses[objId] = (nextObjectivePasses[objId] ?? 0) + 1;
+      }
+    }
+    // Fresh remediation pass clears matching critical tags (UD-06)
+    if (item.isRemediationPool) {
+      for (const tag of item.criticalTags) {
+        unresolvedSet.delete(tag);
+      }
+    }
+  } else if (!result.correct) {
+    for (const tag of result.triggeredCriticalTags) {
+      nextMisconceptions[tag] = (nextMisconceptions[tag] ?? 0) + 1;
+      unresolvedSet.add(tag);
+    }
+  }
+
+  return {
+    ...prev,
+    itemAttempts: {
+      ...prev.itemAttempts,
+      [result.itemId]: nextItem,
+    },
+    objectiveUnhintedPasses: nextObjectivePasses,
+    misconceptionCounts: nextMisconceptions,
+    unresolvedCriticalTags: Array.from(unresolvedSet),
+    lastPracticedAt: nowIso,
+  };
+}
+
+export interface ModuleMasterySummary {
+  band: MasteryBand;
+  unhintedNovelAttempted: number;
+  unhintedNovelPassed: number;
+  accuracy: number;
+  objectivesCovered: number;
+  objectivesTotal: number;
+  unresolvedCriticalTags: string[];
+  isDemonstrated: boolean;
+}
+
+/**
+ * Evaluates a module's mastery band under the configurable v1 hypothesis (UD-06).
+ */
+export function evaluateModuleMastery(
+  record: ModuleMasteryRecord,
+  moduleContent: ShippedModuleContent,
+  config: MasteryConfig = DEFAULT_MASTERY_CONFIG
+): ModuleMasterySummary {
+  const novelIds = new Set(moduleContent.assessmentItems.map((i) => i.itemId));
+  let unhintedNovelAttempted = 0;
+  let unhintedNovelPassed = 0;
+
+  for (const itemId of novelIds) {
+    const rec = record.itemAttempts[itemId];
+    if (!rec) continue;
+    // Count items that have at least one unhinted attempt
+    if (rec.attempts > rec.hintedAttempts) {
+      unhintedNovelAttempted += 1;
+      if (rec.unhintedPassed) {
+        unhintedNovelPassed += 1;
+      }
+    }
+  }
+
+  const accuracy =
+    unhintedNovelAttempted > 0 ? unhintedNovelPassed / unhintedNovelAttempted : 0;
+
+  const objectivesTotal = moduleContent.objectives.length;
+  const objectivesCovered = moduleContent.objectives.filter(
+    (obj) => (record.objectiveUnhintedPasses[obj.id] ?? 0) >= 1
+  ).length;
+
+  const meetsCount = unhintedNovelAttempted >= config.minUnhintedExactItems;
+  const meetsAccuracy = accuracy >= config.minExactAccuracy;
+  const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
+  const meetsCritical =
+    !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
+
+  const isDemonstrated = meetsCount && meetsAccuracy && meetsObjectives && meetsCritical;
+
+  let band: MasteryBand = 'not_started';
+  if (isDemonstrated) {
+    band = 'demonstrated';
+  } else if (
+    unhintedNovelAttempted > 0 ||
+    Object.keys(record.itemAttempts).length > 0 ||
+    record.predictionCompleted
+  ) {
+    band = 'in_progress';
+  } else if (record.placementStatus === 'suggested_skip') {
+    band = 'placement_suggested_skip';
+  }
+
+  return {
+    band,
+    unhintedNovelAttempted,
+    unhintedNovelPassed,
+    accuracy,
+    objectivesCovered,
+    objectivesTotal,
+    unresolvedCriticalTags: record.unresolvedCriticalTags,
+    isDemonstrated,
+  };
+}

@@ -1,17 +1,42 @@
-import { useState } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Lightbulb, Play, RotateCcw } from 'lucide-react';
-import type { DrillModule, UserPreferences } from '../poker/types';
+import { useEffect, useState } from 'react';
 import {
-  FUNDAMENTALS_LESSONS,
-  type FundamentalsLessonId,
-} from '../poker/fundamentalsLessons';
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Compass,
+  Lightbulb,
+  Play,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import type { DrillModule, UserPreferences } from '../poker/types';
 import type { ShowdownPuzzleSlug } from '../poker/showdownPuzzles';
-import { useFundamentalsStore } from '../store/useFundamentalsStore';
+import {
+  CURRICULUM_REGISTRY,
+  M1_MODULE_IDS,
+  REGISTRY_BY_ID,
+  SHIPPED_MODULE_BY_ID,
+  type CanonicalModuleId,
+  type ExactAssessmentItem,
+} from '../content';
+import { cardCodeToCard, parseCardCodes } from '../domain';
+import { useCurriculumStore } from '../store/useCurriculumStore';
+import type { ExactGradeResult, MasteryBand } from '../learning';
 import { LessonInteractiveWidget } from '../components/fundamentals/LessonInteractiveWidget';
+import {
+  GuidedTableActorWidget,
+  type GuidedTablePresetId,
+} from '../components/fundamentals/GuidedTableActorWidget';
+import { OutcomeContrastWidget } from '../components/fundamentals/OutcomeContrastWidget';
+import { PlacementDiagnosticPanel } from '../components/fundamentals/PlacementDiagnosticPanel';
+import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
 import { PlayingCard } from '../components/PlayingCard';
 import { playPokerSound } from '../utils/sound';
 import { useLocale } from '../i18n/LocaleContext';
-import { translateModuleLabel } from '../i18n/translations';
 
 interface FundamentalsViewProps {
   prefs: UserPreferences;
@@ -19,6 +44,32 @@ interface FundamentalsViewProps {
   onSolvedPuzzle?: (slug: ShowdownPuzzleSlug) => void;
   onLaunchRookieTable?: () => void;
   onNavigateDrill: (mod: DrillModule) => void;
+}
+
+function masteryBadgeLabel(band: MasteryBand, isZh: boolean): string {
+  switch (band) {
+    case 'demonstrated':
+      return isZh ? '已掌握' : 'Demonstrated';
+    case 'in_progress':
+      return isZh ? '学习中' : 'In Progress';
+    case 'placement_suggested_skip':
+      return isZh ? '建议跳过' : 'Suggested Skip';
+    default:
+      return isZh ? '未开始' : 'Not Started';
+  }
+}
+
+function masteryBadgeClass(band: MasteryBand): string {
+  switch (band) {
+    case 'demonstrated':
+      return 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300';
+    case 'in_progress':
+      return 'bg-sky-500/15 border-sky-400/50 text-sky-200';
+    case 'placement_suggested_skip':
+      return 'bg-amber-500/15 border-amber-400/50 text-amber-200';
+    default:
+      return 'bg-[#121C19] border-[#243630] text-slate-400';
+  }
 }
 
 export function FundamentalsView({
@@ -29,73 +80,84 @@ export function FundamentalsView({
   onNavigateDrill,
 }: FundamentalsViewProps) {
   const { locale, t } = useLocale();
-  const store = useFundamentalsStore();
-  const [activeId, setActiveId] = useState<FundamentalsLessonId>(() =>
-    initialPuzzleSlug ? 'hand_rankings' : FUNDAMENTALS_LESSONS[0].id
-  );
-  const [solvedAnswers, setSolvedAnswers] = useState<Record<string, string>>({});
-  const [wrongAttempts, setWrongAttempts] = useState<Record<string, string[]>>({});
+  const isZh = locale === 'zh-CN';
+  const store = useCurriculumStore();
+
+  const [placementOpen, setPlacementOpen] = useState(false);
+  const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const [predictionChoice, setPredictionChoice] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
+  const [lastGrades, setLastGrades] = useState<Record<string, ExactGradeResult>>({});
 
-  const activeIdx = FUNDAMENTALS_LESSONS.findIndex((l) => l.id === activeId);
-  const lesson = FUNDAMENTALS_LESSONS[activeIdx >= 0 ? activeIdx : 0];
-  const nextLesson = FUNDAMENTALS_LESSONS[(activeIdx + 1) % FUNDAMENTALS_LESSONS.length];
-
-  const handleSelectOption = (questionId: string, optionId: string, correctId: string) => {
-    if (solvedAnswers[questionId]) return;
-    const prevWrong = wrongAttempts[questionId] ?? [];
-    if (prevWrong.includes(optionId)) return;
-
-    const isCorrect = optionId === correctId;
-    playPokerSound(isCorrect ? 'optimal' : 'mistake', prefs.soundEnabled);
-
-    if (isCorrect) {
-      const nextSolved = { ...solvedAnswers, [questionId]: optionId };
-      setSolvedAnswers(nextSolved);
-
-      const allSolved = lesson.questions.every((q) => Boolean(nextSolved[q.id]));
-      if (allSolved) {
-        // Zero-penalty retry: mastering every question earns 100% completion credit
-        store.markLessonCompleted(lesson.id, 100);
-      }
-    } else {
-      setWrongAttempts((prev) => ({
-        ...prev,
-        [questionId]: [...(prev[questionId] ?? []), optionId],
-      }));
-      setRevealedHints((prev) => ({ ...prev, [questionId]: true }));
+  // Preserve deep-link ?puzzle=... directly to F03 (Best Five & Showdown Arena)
+  useEffect(() => {
+    if (initialPuzzleSlug) {
+      store.setActiveModule('F03');
     }
-  };
+  }, [initialPuzzleSlug]);
 
-  const handleSwitchLesson = (id: FundamentalsLessonId) => {
-    setActiveId(id);
-    setSolvedAnswers({});
-    setWrongAttempts({});
+  const activeId: CanonicalModuleId =
+    store.activeModuleId in SHIPPED_MODULE_BY_ID ? store.activeModuleId : 'R01-intro';
+  const registryEntry = REGISTRY_BY_ID[activeId];
+  const moduleContent = SHIPPED_MODULE_BY_ID[activeId]!;
+  const moduleRecord = store.getModuleRecord(activeId);
+  const moduleSummary = store.getModuleSummary(activeId)!;
+
+  const activeM1Idx = M1_MODULE_IDS.indexOf(activeId);
+  const nextM1Id =
+    activeM1Idx >= 0 && activeM1Idx + 1 < M1_MODULE_IDS.length
+      ? M1_MODULE_IDS[activeM1Idx + 1]
+      : null;
+
+  const handleSelectModule = (id: CanonicalModuleId) => {
+    if (!(id in SHIPPED_MODULE_BY_ID)) return;
+    store.setActiveModule(id);
+    setPredictionChoice(null);
     setRevealedHints({});
+    setLastGrades({});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const progressPct = Math.round((store.completedCount / FUNDAMENTALS_LESSONS.length) * 100);
-  const isLessonComplete = store.completedIds.includes(lesson.id);
+  const handleAnswerExactItem = (item: ExactAssessmentItem, optionId: string) => {
+    const hinted = Boolean(revealedHints[item.itemId]);
+    const grade = store.submitExactAnswer(activeId, item, optionId, hinted);
+    playPokerSound(grade.correct ? 'optimal' : 'mistake', prefs.soundEnabled);
+    setLastGrades((prev) => ({ ...prev, [item.itemId]: grade }));
+  };
+
+  const progressPct = Math.round((store.demonstratedM1Count / store.totalM1Count) * 100);
+  const plannedModules = CURRICULUM_REGISTRY.filter((m) => !m.shipped);
+
+  // Active remediation items if learner has unresolved critical tags
+  const neededRemediationItems = moduleContent.remediationItems.filter((item) =>
+    item.criticalTags.some((tag) => moduleSummary.unresolvedCriticalTags.includes(tag))
+  );
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header & Progress Bar */}
+      {/* Header & M1 Mastery Progress */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2D28] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-emerald-400" aria-hidden="true" />
-            <h1 className="text-xl sm:text-2xl font-semibold text-white">{t('learn.title')}</h1>
+            <h1 className="text-xl sm:text-2xl font-semibold text-white">
+              {isZh ? '德州扑克系统课程 (阶段一：核心规则与流程)' : 'NLHE Curriculum (Milestone 1: Foundations)'}
+            </h1>
           </div>
-          <p className="text-xs text-slate-400">{t('learn.subtitle')}</p>
+          <p className="text-xs text-slate-400">
+            {isZh
+              ? '纯教学虚拟筹码 · 6 人现金桌 100 BB 默认基线 · 确定性规则引擎校验'
+              : 'Educational play chips only · 6-max 100 BB cash baseline · Deterministic engine verified'}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="text-left sm:text-right space-y-1">
             <div className="text-xs font-medium text-slate-300 tabular-nums">
-              {store.completedCount} / {FUNDAMENTALS_LESSONS.length} {t('learn.progress')}
+              {store.demonstratedM1Count} / {store.totalM1Count}{' '}
+              {isZh ? '阶段一已掌握' : 'M1 Demonstrated'}
             </div>
-            <div className="w-36 h-1.5 rounded-full bg-[#141E1B] overflow-hidden">
+            <div className="w-40 h-1.5 rounded-full bg-[#141E1B] overflow-hidden">
               <div
                 className="h-full rounded-full bg-emerald-500 transition-[width] duration-200 ease-out"
                 style={{ width: `${progressPct}%` }}
@@ -103,218 +165,535 @@ export function FundamentalsView({
             </div>
           </div>
 
-          {store.completedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                store.resetFundamentalsProgress();
-                setSolvedAnswers({});
-                setWrongAttempts({});
-                setRevealedHints({});
-              }}
-              className="p-2 rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-400 hover:text-white transition-colors cursor-pointer"
-              aria-label={t('learn.resetProgress')}
-              title={t('learn.resetProgress')}
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setPlacementOpen((v) => !v)}
+            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0E1513] border border-[#1F2D28] text-xs font-medium text-emerald-300 hover:border-emerald-400/60 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{isZh ? '分班诊断' : 'Placement Check'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Mobile Horizontal Lesson Selector */}
+      {/* Tools Bar: Glossary (non-censored) + Local Storage Export/Import/Reset */}
+      <CurriculumToolsBar
+        onExportJson={store.exportBackup}
+        onImportJson={store.importBackup}
+        onConfirmReset={store.confirmAndReset}
+      />
+
+      {/* Onboarding Entry Banner (REQ-PED-02: Start from Zero vs. Short Placement Check) */}
+      {store.onboardingMode === 'undecided' && !placementOpen && (
+        <section
+          aria-label={isZh ? '新手启航选择' : 'Onboarding Path Choice'}
+          className="bg-gradient-to-r from-emerald-950/50 via-[#0E1714] to-[#0E1513] border border-emerald-500/40 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="space-y-1 max-w-[64ch]">
+            <div className="flex items-center gap-2 text-emerald-300 text-sm font-semibold">
+              <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {isZh
+                  ? '欢迎来到 TurnRiver 阶段一课程：请选择起点'
+                  : 'Welcome to TurnRiver Milestone 1: Choose Your Starting Path'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {isZh
+                ? '零基础可直接从 R01-intro 与 F01 按序开始；若已熟悉基础规则，可做 12 题精准分班诊断，按模块标记“建议跳过”。'
+                : 'New to Hold’em? Start from zero with R01-intro and F01. Already know the basics? Take the 12-item skill-mapped Placement Check.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={store.chooseStartFromZero}
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 text-[#04110C] text-xs sm:text-sm font-semibold cursor-pointer hover:bg-emerald-400"
+            >
+              {isZh ? '从零开始' : 'Start from Zero'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlacementOpen(true)}
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-[#141E1B] border border-emerald-400/50 text-emerald-200 text-xs sm:text-sm font-semibold cursor-pointer hover:bg-[#192622]"
+            >
+              {isZh ? '做分班诊断 (12 题)' : 'Short Placement Check'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* Placement Diagnostic Modal/Panel */}
+      {placementOpen && (
+        <PlacementDiagnosticPanel
+          fourColor={prefs.fourColorDeck}
+          onComplete={store.submitPlacementDiagnostic}
+          onJumpToModule={handleSelectModule}
+          onClose={() => setPlacementOpen(false)}
+        />
+      )}
+
+      {/* Mobile Horizontal Module Selector */}
       <div className="lg:hidden no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-        {FUNDAMENTALS_LESSONS.map((item) => {
-          const active = item.id === lesson.id;
-          const done = store.completedIds.includes(item.id);
+        {M1_MODULE_IDS.map((id) => {
+          const entry = REGISTRY_BY_ID[id];
+          const summary = store.getModuleSummary(id)!;
+          const active = id === activeId;
           return (
             <button
-              key={item.id}
+              key={id}
               type="button"
-              onClick={() => handleSwitchLesson(item.id)}
-              className={`min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+              onClick={() => handleSelectModule(id)}
+              className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
                 active
                   ? 'bg-emerald-500/15 border-emerald-400 text-emerald-200'
                   : 'bg-[#0E1513] border-[#1F2D28] text-slate-300'
               }`}
             >
-              {done && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />}
+              {summary.isDemonstrated && (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              )}
               <span>
-                {item.order}. {item.title[locale]}
+                {id} · {entry.title[locale]}
               </span>
             </button>
           );
         })}
       </div>
 
-      {/* Main Two-Column Lesson Workspace */}
+      {/* Main Two-Column Curriculum Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Desktop Left Lesson Rail */}
-        <aside className="hidden lg:block lg:col-span-4 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
-          {FUNDAMENTALS_LESSONS.map((item) => {
-            const active = item.id === lesson.id;
-            const done = store.completedIds.includes(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSwitchLesson(item.id)}
-                className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-3 ${
-                  active
-                    ? 'bg-[#141E1B] border-emerald-400/50 text-white'
-                    : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
-                }`}
-              >
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-sm font-semibold leading-snug">
-                    {item.order}. {item.title[locale]}
+        {/* Desktop Left Module Rail */}
+        <aside className="hidden lg:block lg:col-span-4 space-y-4">
+          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              {isZh ? '阶段一：已发布模块 (7)' : 'Milestone 1: Shipped Modules (7)'}
+            </div>
+            {M1_MODULE_IDS.map((id) => {
+              const entry = REGISTRY_BY_ID[id];
+              const summary = store.getModuleSummary(id)!;
+              const active = id === activeId;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectModule(id)}
+                  className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                    active
+                      ? 'bg-[#141E1B] border-emerald-400/50 text-white'
+                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-sm font-semibold leading-snug">
+                      <span className="text-emerald-400 mr-1.5">{id}</span>
+                      {entry.title[locale]}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
+                          summary.band
+                        )}`}
+                      >
+                        {masteryBadgeLabel(summary.band, isZh)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {summary.unhintedNovelPassed}/{SHIPPED_MODULE_BY_ID[id]!.assessmentItems.length}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-400 truncate">
-                    {item.durationMin} {t('learn.minRead')} · {translateModuleLabel(locale, item.targetModule)}
+                  {summary.isDemonstrated && (
+                    <CheckCircle2
+                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Collapsible M2-M4 Roadmap (never marked complete) */}
+          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-2">
+            <button
+              type="button"
+              onClick={() => setRoadmapOpen((v) => !v)}
+              aria-expanded={roadmapOpen}
+              className="w-full flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white px-2 py-1 cursor-pointer"
+            >
+              <span>
+                {isZh
+                  ? `完整 31 模块路线图 (即将推出 ${plannedModules.length} 个)`
+                  : `Full 31-Module Roadmap (${plannedModules.length} Upcoming)`}
+              </span>
+              {roadmapOpen ? (
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
+            {roadmapOpen && (
+              <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1 pt-1">
+                {plannedModules.map((mod) => (
+                  <div
+                    key={mod.id}
+                    className="px-2.5 py-2 rounded-lg bg-[#0A100E] border border-[#1A2521] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-300 truncate">
+                        <span className="text-slate-500 mr-1.5">{mod.id}</span>
+                        {mod.title[locale]}
+                      </div>
+                    </div>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#141E1B] text-slate-400 shrink-0">
+                      {mod.milestone}
+                    </span>
                   </div>
-                </div>
-                {done && (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
+                ))}
+              </div>
+            )}
+          </div>
         </aside>
 
-        {/* Right Active Lesson Stage */}
-        <div className="lg:col-span-8 min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5 sm:p-7 space-y-6">
-          {/* Lesson Title & Summary */}
-          <div className="space-y-2">
+        {/* Right Active Module Stage */}
+        <div className="lg:col-span-8 min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-4 sm:p-7 space-y-6">
+          {/* Module Header & Provenance */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl sm:text-2xl font-semibold text-white">
-                {lesson.title[locale]}
-              </h2>
-              {isLessonComplete && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('learn.completedBadge')}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-xs font-bold text-emerald-300">
+                  {activeId}
                 </span>
-              )}
+                <span
+                  className={`text-xs px-2 py-0.5 rounded border font-semibold ${masteryBadgeClass(
+                    moduleSummary.band
+                  )}`}
+                >
+                  {masteryBadgeLabel(moduleSummary.band, isZh)}
+                </span>
+              </div>
+
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                <span>
+                  {isZh ? '确定性规则 · 作者校验 (v2 M1)' : 'Deterministic Rule · Author-Verified'}
+                </span>
+              </span>
             </div>
-            <p className="text-xs text-[#E5B95C]">{lesson.subtitle[locale]}</p>
-            <p className="text-sm text-slate-300 leading-relaxed max-w-[65ch] pt-1">
-              {lesson.summary[locale]}
-            </p>
+
+            <h2 className="text-xl sm:text-2xl font-semibold text-white">
+              {registryEntry.title[locale]}
+            </h2>
+            <p className="text-xs text-[#E5B95C]">{registryEntry.summary[locale]}</p>
+
+            {/* Advisory Prerequisites */}
+            {registryEntry.prerequisites.length > 0 && (
+              <div className="text-xs text-slate-400">
+                {isZh ? '建议前置模块：' : 'Advisory prerequisites: '}
+                {registryEntry.prerequisites.join(', ')}
+              </div>
+            )}
           </div>
 
-          {/* Tailored Interactive Visual Sandbox */}
-          <LessonInteractiveWidget
-            lessonId={lesson.id}
-            fourColor={prefs.fourColorDeck}
-            initialPuzzleSlug={initialPuzzleSlug}
-            onSolvedPuzzle={onSolvedPuzzle}
-          />
+          {/* Core Explanation + Assumptions & Failure Modes */}
+          <div className="space-y-3">
+            {moduleContent.explanation.map((para, idx) => (
+              <p key={idx} className="text-sm text-slate-200 leading-relaxed max-w-[68ch]">
+                {para[locale]}
+              </p>
+            ))}
 
-          {/* 3 Key Takeaways */}
-          <div className="space-y-2.5 border-t border-[#1C2A25] pt-5">
-            <h3 className="text-sm font-semibold text-white">{t('learn.takeaways')}</h3>
-            <ul className="space-y-2 text-sm text-slate-300 leading-relaxed">
-              {lesson.keyTakeaways.map((point, idx) => (
-                <li key={idx} className="flex items-start gap-2.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-2 shrink-0" />
-                  <span>{point[locale]}</span>
-                </li>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div className="bg-[#0A100E] border border-[#1C2A25] rounded-lg p-3 space-y-1.5">
+                <div className="text-xs font-semibold text-emerald-300">
+                  {isZh ? '前提假设 (Assumptions)' : 'Assumptions'}
+                </div>
+                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed">
+                  {moduleContent.assumptions.map((a, i) => (
+                    <li key={i}>• {a[locale]}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="bg-[#0A100E] border border-[#2B201C] rounded-lg p-3 space-y-1.5">
+                <div className="text-xs font-semibold text-amber-300">
+                  {isZh ? '常见误区与失效场景' : 'Common Misconceptions & Failure Modes'}
+                </div>
+                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed">
+                  {moduleContent.failureModes.map((f, i) => (
+                    <li key={i}>• {f[locale]}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* Worked Example */}
+          <div className="bg-[#0A100E] border border-[#1E2E28] rounded-xl p-4 space-y-3">
+            <div className="text-sm font-semibold text-white">
+              {moduleContent.workedExample.title[locale]}
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {moduleContent.workedExample.setup[locale]}
+            </p>
+            {moduleContent.workedExample.cards && (
+              <div className="flex flex-wrap items-center gap-4 py-1">
+                {moduleContent.workedExample.cards.hero && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-400">Hero</span>
+                    {parseCardCodes(moduleContent.workedExample.cards.hero).map((c, idx) => (
+                      <PlayingCard
+                        key={`${c}-${idx}`}
+                        card={cardCodeToCard(c)}
+                        fourColor={prefs.fourColorDeck}
+                        size="sm"
+                      />
+                    ))}
+                  </div>
+                )}
+                {moduleContent.workedExample.cards.villain && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-400">
+                      {isZh ? '对手' : 'Villain'}
+                    </span>
+                    {parseCardCodes(moduleContent.workedExample.cards.villain).map((c, idx) => (
+                      <PlayingCard
+                        key={`${c}-${idx}`}
+                        card={cardCodeToCard(c)}
+                        fourColor={prefs.fourColorDeck}
+                        size="sm"
+                      />
+                    ))}
+                  </div>
+                )}
+                {moduleContent.workedExample.cards.board && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-400">{isZh ? '公牌' : 'Board'}</span>
+                    {parseCardCodes(moduleContent.workedExample.cards.board).map((c, idx) => (
+                      <PlayingCard
+                        key={`${c}-${idx}`}
+                        card={cardCodeToCard(c)}
+                        fourColor={prefs.fourColorDeck}
+                        size="sm"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
+              {moduleContent.workedExample.walkthrough.map((step, idx) => (
+                <li key={idx}>{step[locale]}</li>
               ))}
             </ul>
+            <div className="text-xs font-medium text-emerald-300 pt-1 border-t border-[#1A2823]">
+              {moduleContent.workedExample.takeaway[locale]}
+            </div>
           </div>
 
-          {/* 2-Question Quick Check */}
+          {/* Interactive Prediction Before Reveal */}
+          <div className="bg-[#0B1311] border border-amber-500/30 rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>{isZh ? '先预测，再揭晓' : 'Predict Before Reveal'}</span>
+            </div>
+            <p className="text-sm text-white font-medium leading-snug">
+              {moduleContent.predictionPrompt.prompt[locale]}
+            </p>
+            <div className="space-y-2">
+              {moduleContent.predictionPrompt.options.map((opt) => {
+                const selected = predictionChoice === opt.id;
+                const isCorrect = opt.id === moduleContent.predictionPrompt.correctOptionId;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setPredictionChoice(opt.id);
+                      store.markPredictionCompleted(activeId);
+                      playPokerSound(isCorrect ? 'optimal' : 'mistake', prefs.soundEnabled);
+                    }}
+                    className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm cursor-pointer transition-colors ${
+                      selected
+                        ? isCorrect
+                          ? 'bg-emerald-500/15 border-emerald-400 text-emerald-100'
+                          : 'bg-rose-500/15 border-rose-400 text-rose-100'
+                        : 'bg-[#0E1614] border-[#1F2F29] text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    {opt.label[locale]}
+                  </button>
+                );
+              })}
+            </div>
+            {predictionChoice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="text-xs text-slate-200 bg-[#0E1714] border border-[#22352E] rounded-lg p-3 leading-relaxed"
+              >
+                {moduleContent.predictionPrompt.revealExplanation[locale]}
+              </div>
+            )}
+          </div>
+
+          {/* Module Interactive Widget (Widgets 1 & 2 + R01-intro Contrast) */}
+          {moduleContent.widgetKind === 'outcome_contrast' && <OutcomeContrastWidget />}
+          {moduleContent.widgetKind === 'comparator_lab' && (
+            <LessonInteractiveWidget
+              lessonId="hand_rankings"
+              fourColor={prefs.fourColorDeck}
+              initialPuzzleSlug={initialPuzzleSlug}
+              onSolvedPuzzle={onSolvedPuzzle}
+            />
+          )}
+          {moduleContent.widgetKind === 'guided_table' && (
+            <GuidedTableActorWidget
+              key={activeId}
+              fourColor={prefs.fourColorDeck}
+              initialPresetId={
+                (moduleContent.widgetPresetId as GuidedTablePresetId | undefined) ?? 'f04_positions'
+              }
+            />
+          )}
+
+          {/* Unhinted Novel Assessment (Exact Grader, UD-06) */}
           <div className="space-y-4 border-t border-[#1C2A25] pt-5">
-            <h3 className="text-sm font-semibold text-white">{t('learn.quickCheck')}</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  {isZh
+                    ? '独立掌握度检验（无提示新题）'
+                    : 'Independent Mastery Check (Unhinted Novel Items)'}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {isZh
+                    ? '达到“已掌握”条件：覆盖全部学习目标 + 无提示正确率 ≥85%（至少 6 题）+ 无未解决的关键规则错误。使用提示的作答不计入独立掌握。'
+                    : 'Demonstrated requires 100% objective coverage + ≥85% unhinted accuracy across ≥6 novel items + 0 unresolved critical errors. Hinted attempts do not count toward mastery.'}
+                </p>
+              </div>
+              <div className="text-xs text-slate-300 tabular-nums">
+                {isZh ? '目标覆盖：' : 'Objectives: '}
+                <strong className="text-emerald-300">
+                  {moduleSummary.objectivesCovered}/{moduleSummary.objectivesTotal}
+                </strong>
+                {' · '}
+                {isZh ? '无提示通过：' : 'Unhinted Pass: '}
+                <strong className="text-emerald-300">
+                  {moduleSummary.unhintedNovelPassed}/{moduleContent.assessmentItems.length}
+                </strong>
+              </div>
+            </div>
 
             <div className="space-y-4">
-              {lesson.questions.map((q, qIdx) => {
-                const isSolved = Boolean(solvedAnswers[q.id]);
-                const triedWrong = wrongAttempts[q.id] ?? [];
-                const hintVisible = Boolean(revealedHints[q.id]);
+              {moduleContent.assessmentItems.map((item, idx) => {
+                const rec = moduleRecord.itemAttempts[item.itemId];
+                const grade = lastGrades[item.itemId];
+                const hintVisible = Boolean(revealedHints[item.itemId]);
 
                 return (
                   <div
-                    key={q.id}
-                    data-testid={`lesson-question-${q.id}`}
+                    key={item.itemId}
+                    data-testid={`m1-item-${item.itemId}`}
                     className="bg-[#0A100E] border border-[#1B2823] rounded-xl p-4 space-y-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <p className="text-sm font-medium text-white leading-snug flex-1 min-w-[200px]">
-                        {qIdx + 1}. {q.prompt[locale]}
+                        {idx + 1}. {item.prompt[locale]}
                       </p>
-                      {!isSolved && !hintVisible && (
-                        <button
-                          type="button"
-                          data-testid={`lesson-hint-btn-${q.id}`}
-                          onClick={() =>
-                            setRevealedHints((prev) => ({ ...prev, [q.id]: true }))
-                          }
-                          className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 hover:bg-amber-500/20 inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
-                        >
-                          <Lightbulb className="w-3 h-3" aria-hidden="true" />
-                          <span>{t('learn.giveHint')}</span>
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {rec?.unhintedPassed && (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{isZh ? '已独立通过' : 'Passed'}</span>
+                          </span>
+                        )}
+                        {!hintVisible && !rec?.unhintedPassed && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedHints((prev) => ({ ...prev, [item.itemId]: true }))
+                            }
+                            className="min-h-[32px] px-2.5 py-1 rounded-md bg-[#131E1A] border border-[#243630] text-[11px] text-amber-200 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Lightbulb className="w-3 h-3" aria-hidden="true" />
+                            <span>{isZh ? '查看提示 (不计入掌握)' : 'Hint (excludes mastery)'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {(q.board || q.heroCards) && (
-                      <div className="flex flex-wrap items-center gap-4 pt-1">
-                        {q.heroCards && (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-emerald-300 font-medium mr-1">
-                              {t('common.hero')}
-                            </span>
-                            <PlayingCard card={q.heroCards[0]} fourColor={prefs.fourColorDeck} size="md" />
-                            <PlayingCard card={q.heroCards[1]} fourColor={prefs.fourColorDeck} size="md" />
-                          </div>
-                        )}
-                        {q.board && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] text-[#E5B95C] font-medium mr-1">
-                              {locale === 'zh-CN' ? '公共牌' : 'Board'}
-                            </span>
-                            {q.board.map((c, idx) => (
-                              <PlayingCard key={idx} card={c} fourColor={prefs.fourColorDeck} size="md" />
+                    {item.cards && (
+                      <div className="flex flex-wrap items-center gap-4">
+                        {item.cards.hero && (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 mr-1">Hero</span>
+                            {parseCardCodes(item.cards.hero).map((c, cIdx) => (
+                              <PlayingCard
+                                key={`${c}-${cIdx}`}
+                                card={cardCodeToCard(c)}
+                                fourColor={prefs.fourColorDeck}
+                                size="sm"
+                              />
                             ))}
                           </div>
                         )}
-                        {q.villainCards && (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-sky-300 font-medium mr-1">
-                              {t('common.villain')}
+                        {item.cards.villain && (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 mr-1">
+                              {isZh ? '对手' : 'Villain'}
                             </span>
-                            <PlayingCard card={q.villainCards[0]} fourColor={prefs.fourColorDeck} size="md" />
-                            <PlayingCard card={q.villainCards[1]} fourColor={prefs.fourColorDeck} size="md" />
+                            {parseCardCodes(item.cards.villain).map((c, cIdx) => (
+                              <PlayingCard
+                                key={`${c}-${cIdx}`}
+                                card={cardCodeToCard(c)}
+                                fourColor={prefs.fourColorDeck}
+                                size="sm"
+                              />
+                            ))}
+                          </div>
+                        )}
+                        {item.cards.board && (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] text-slate-400 mr-1">
+                              {isZh ? '公牌' : 'Board'}
+                            </span>
+                            {parseCardCodes(item.cards.board).map((c, cIdx) => (
+                              <PlayingCard
+                                key={`${c}-${cIdx}`}
+                                card={cardCodeToCard(c)}
+                                fourColor={prefs.fourColorDeck}
+                                size="sm"
+                              />
+                            ))}
                           </div>
                         )}
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {q.options.map((opt) => {
-                        const isThisCorrect = opt.id === q.correctOptionId;
-                        const isThisWrongTried = triedWrong.includes(opt.id);
-                        let btnStyle =
-                          'bg-[#0E1513] border-[#22332D] text-slate-200 hover:border-emerald-400/60 hover:text-white';
-                        if (isSolved) {
-                          if (isThisCorrect) {
-                            btnStyle = 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-semibold';
-                          } else if (isThisWrongTried) {
-                            btnStyle = 'bg-rose-500/15 border-rose-400/50 text-rose-200/75 line-through';
-                          } else {
-                            btnStyle = 'bg-[#0E1513] border-[#1A2622] text-slate-500';
-                          }
-                        } else if (isThisWrongTried) {
-                          btnStyle = 'bg-rose-500/15 border-rose-400/60 text-rose-200/80 line-through';
-                        }
+                    {hintVisible && (
+                      <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
+                        {item.hint[locale]}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {item.options.map((opt) => {
+                        const selectedNow = grade?.selectedOptionId === opt.id;
+                        const isCorrectNow = selectedNow && grade?.correct;
+                        const isWrongNow = selectedNow && !grade?.correct;
                         return (
                           <button
                             key={opt.id}
                             type="button"
-                            disabled={isSolved || isThisWrongTried}
-                            onClick={() => handleSelectOption(q.id, opt.id, q.correctOptionId)}
-                            className={`px-3 py-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer disabled:cursor-default ${btnStyle}`}
+                            onClick={() => handleAnswerExactItem(item, opt.id)}
+                            className={`w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm cursor-pointer transition-colors ${
+                              isCorrectNow
+                                ? 'bg-emerald-500/15 border-emerald-400 text-emerald-100'
+                                : isWrongNow
+                                ? 'bg-rose-500/15 border-rose-400 text-rose-100'
+                                : 'bg-[#0E1614] border-[#1F2F29] text-slate-200 hover:border-slate-500 hover:text-white'
+                            }`}
                           >
                             {opt.label[locale]}
                           </button>
@@ -322,67 +701,118 @@ export function FundamentalsView({
                       })}
                     </div>
 
-                    {!isSolved && (hintVisible || triedWrong.length > 0) && (
+                    {grade && (
                       <div
-                        data-testid={`lesson-hint-box-${q.id}`}
-                        className="text-xs leading-relaxed rounded-lg px-3 py-2 border bg-amber-500/10 border-amber-500/35 text-amber-100"
+                        role="status"
+                        aria-live="polite"
+                        className={`text-xs rounded-lg p-3 border leading-relaxed ${
+                          grade.correct
+                            ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+                            : 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+                        }`}
                       >
-                        <span className="font-semibold text-amber-300 mr-1.5">
-                          {triedWrong.length > 0 ? t('learn.retryNoPenalty') : t('learn.hintLabel')}
-                        </span>
-                        <span className="text-slate-200">{q.hint[locale]}</span>
-                      </div>
-                    )}
-
-                    {isSolved && (
-                      <div className="text-xs leading-relaxed rounded-lg px-3 py-2 border bg-emerald-500/10 border-emerald-500/30 text-emerald-200">
-                        <span className="font-semibold mr-1.5">{t('learn.correct')}</span>
-                        <span className="text-slate-200">{q.explanation[locale]}</span>
+                        {grade.feedback[locale]}
+                        {grade.hinted && grade.correct && (
+                          <span className="block mt-1 text-amber-200">
+                            {isZh
+                              ? '提示已开启：本次作答用于理解，不计入独立掌握度。'
+                              : 'Hint was used: credited for learning feedback, not counted toward independent mastery.'}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
+
+            {/* Critical-Error Fresh Equivalent Re-Test Panel (UD-06) */}
+            {neededRemediationItems.length > 0 && (
+              <div className="bg-amber-500/10 border border-amber-400/50 rounded-xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-amber-200 text-sm font-semibold">
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {isZh
+                      ? '关键规则错题复测（无提示通过新题即可消除）'
+                      : 'Critical Rule Remediation (Pass a Fresh Equivalent Item Unhinted)'}
+                  </span>
+                </div>
+                {neededRemediationItems.map((rem) => {
+                  const grade = lastGrades[rem.itemId];
+                  return (
+                    <div
+                      key={rem.itemId}
+                      className="bg-[#0A100E] border border-[#2A2317] rounded-lg p-3.5 space-y-3"
+                    >
+                      <p className="text-sm text-white font-medium">{rem.prompt[locale]}</p>
+                      <div className="space-y-2">
+                        {rem.options.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleAnswerExactItem(rem, opt.id)}
+                            className="w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg border bg-[#0E1614] border-[#26352F] text-xs sm:text-sm text-slate-200 hover:border-amber-400 hover:text-white cursor-pointer"
+                          >
+                            {opt.label[locale]}
+                          </button>
+                        ))}
+                      </div>
+                      {grade && (
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          className={`text-xs rounded-lg p-2.5 border ${
+                            grade.correct
+                              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+                              : 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+                          }`}
+                        >
+                          {grade.feedback[locale]}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Footer Bridge Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1C2A25] pt-5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigateDrill(lesson.targetModule)}
-                className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04110C] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>
-                  {t('learn.practiceNow')} {translateModuleLabel(locale, lesson.targetModule)}
-                </span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-
+          {/* Footer Navigation */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#1C2A25]">
+            <div className="flex flex-wrap items-center gap-2">
               {onLaunchRookieTable && (
                 <button
                   type="button"
-                  data-testid="launch-rookie-table-btn"
                   onClick={onLaunchRookieTable}
-                  className="px-4 py-2.5 text-sm font-medium rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-[#141E1B] border border-[#253731] text-xs sm:text-sm font-medium text-slate-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('learn.rookieTableCta')}</span>
+                  <Play className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                  <span>{isZh ? '进入新手练习桌' : 'Practice at Rookie Table'}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onNavigateDrill('preflop')}
+                className="min-h-[44px] px-4 py-2 rounded-lg bg-[#141E1B] border border-[#253731] text-xs sm:text-sm font-medium text-slate-200 hover:text-white cursor-pointer"
+              >
+                {t('nav.preflop')}
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleSwitchLesson(nextLesson.id)}
-              className="max-w-full px-4 py-2.5 text-sm font-medium rounded-lg bg-[#141E1B] hover:bg-[#1D2D27] border border-[#273A33] text-slate-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <span className="truncate">
-                {t('learn.nextLesson')}: {nextLesson.title[locale]}
-              </span>
-              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
+            {nextM1Id && (
+              <button
+                type="button"
+                onClick={() => handleSelectModule(nextM1Id)}
+                className="min-h-[44px] px-5 py-2.5 rounded-lg bg-emerald-500 text-[#04110C] hover:bg-emerald-400 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>
+                  {isZh
+                    ? `下一模块：${nextM1Id} · ${REGISTRY_BY_ID[nextM1Id].title[locale]}`
+                    : `Next: ${nextM1Id} · ${REGISTRY_BY_ID[nextM1Id].title[locale]}`}
+                </span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </div>
