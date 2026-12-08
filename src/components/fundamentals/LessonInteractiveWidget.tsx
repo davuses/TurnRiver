@@ -1237,15 +1237,26 @@ export function LessonInteractiveWidget({
     return (
       <div className="bg-[#0A100E] border border-[#1F2D28] rounded-xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#E5B95C]">
-            {isBbDefense
-              ? isZh
-                ? `交互演示 · BB 面对 BTN 开池防守矩阵（约 ${matrixActivePct}%）`
-                : `Interactive · BB Defense vs BTN Open (~${matrixActivePct}%)`
-              : isZh
-                ? `交互演示 · ${matrixPos} 13×13 开池矩阵（约 ${matrixActivePct}%）`
-                : `Interactive · ${matrixPos} 13×13 RFI Matrix (~${matrixActivePct}%)`}
-          </span>
+          <div className="space-y-0.5">
+            <span className="text-xs font-semibold text-[#E5B95C] block">
+              {isBbDefense
+                ? isZh
+                  ? `交互演示 · BB 面对 BTN 开池防守矩阵（约 ${matrixActivePct}%）`
+                  : `Interactive · BB Defense vs BTN Open (~${matrixActivePct}%)`
+                : isZh
+                  ? `交互演示 · ${matrixPos} 13×13 开池矩阵（约 ${matrixActivePct}%）`
+                  : `Interactive · ${matrixPos} 13×13 RFI Matrix (~${matrixActivePct}%)`}
+            </span>
+            <span className="text-[11px] text-slate-400 block">
+              {isBbDefense
+                ? isZh
+                  ? '6 人桌 · 100bb · 面对 BTN 2.5bb 开池（3-Bet、跟注或弃牌）'
+                  : '6-max · 100bb · Facing 2.5bb BTN open (3-bet, call, or fold)'
+                : isZh
+                  ? '6 人桌 · 100bb · 无人开池（标准开池加注或弃牌）'
+                  : '6-max · 100bb · Unopened pot (standard raise-or-fold RFI)'}
+            </span>
+          </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={isZh ? '选择位置' : 'Select position'}>
             {matrixPositions.map((pos) => (
               <button
@@ -1298,6 +1309,34 @@ export function LessonInteractiveWidget({
             inspectedHandKey={inspectedHand}
             onInspectHand={setInspectedHand}
           />
+        </div>
+
+        {/* Color Legend */}
+        <div
+          data-testid="matrix-color-legend"
+          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[#10B981] shrink-0" aria-hidden="true" />
+            {isBbDefense
+              ? isZh
+                ? '绿色 = 3-Bet'
+                : 'Green = 3-Bet'
+              : isZh
+                ? '绿色 = 开池加注'
+                : 'Green = Raise'}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[#38BDF8] shrink-0" aria-hidden="true" />
+            {isZh ? '蓝色 = 跟注' : 'Blue = Call'}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-[2px] bg-[#111917] border border-slate-600 shrink-0" aria-hidden="true" />
+            {isZh ? '深色 = 弃牌' : 'Dark = Fold'}
+          </span>
+          <span className="text-slate-400">
+            {isZh ? '双色格 = 混合频率' : 'Split cell = Mixed %'}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums bg-[#0E1513] border border-[#1F2D28] rounded-lg px-3 py-2">
