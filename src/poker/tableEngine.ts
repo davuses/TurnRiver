@@ -727,74 +727,34 @@ function computeNextButtonIndex(prev: PokerTableState, isSng: boolean): number {
   return (prev.buttonSeatIndex + 1) % size;
 }
 
-export function startNewHand(
-  prev: PokerTableState,
-  rng: () => number = Math.random
+function finalizeDealtHand(
+  config: ArenaConfig,
+  handNumber: number,
+  buttonSeatIndex: number,
+  initialSeats: TableSeat[],
+  remainingDeck: Card[]
 ): PokerTableState {
-  const size = prev.config.tableSize;
-  const defaultStack = prev.config.startingStackBb;
-  const isSng = isSngFormat(prev.config.arenaFormat);
-
-  // Do not deal another hand once an SNG tournament has concluded
-  if (isSng && prev.phase === 'SHOWDOWN') {
-    const status = getSngTournamentStatus(prev);
-    if (status.isFinished) {
-      return prev;
-    }
-  }
-
-  const nextBtn = computeNextButtonIndex(prev, isSng);
-  const deck = shuffleDeck(createDeck(), rng);
-  let cursor = 0;
-
-  const nextHandNum = prev.handNumber + 1;
-  const sngLevel = isSng ? getSngBlindLevel(nextHandNum, prev.config.arenaFormat) : null;
+  const size = config.tableSize;
+  const isSng = isSngFormat(config.arenaFormat);
+  const sngLevel = isSng ? getSngBlindLevel(handNumber, config.arenaFormat) : null;
   const blindMult = sngLevel ? sngLevel.multiplier : 1;
   const bbUnit = roundBb(1.0 * blindMult);
 
-  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG never tops up busted seats
-  const minThreshold = Math.max(15, defaultStack * 0.2);
-  let seats: TableSeat[] = prev.seats.map((s) => {
-    const toppedStack = isSng
-      ? roundBb(Math.max(0, s.stackBb))
-      : s.stackBb < minThreshold
-        ? defaultStack
-        : roundBb(s.stackBb);
-    const busted = isSng && toppedStack <= 0;
-    const c1 = busted ? null : deck[cursor++];
-    const c2 = busted ? null : deck[cursor++];
-    return {
-      ...s,
-      stackBb: toppedStack,
-      streetBetBb: 0,
-      totalInvestedBb: 0,
-      cards: c1 && c2 ? [c1, c2] : null,
-      folded: busted,
-      allIn: false,
-      actedThisStreet: busted,
-      lastActionText: busted ? 'Eliminated' : '',
-      lastActionSpec: undefined,
-      didVpipThisHand: false,
-      didPfrThisHand: false,
-      didThreeBetThisHand: false,
-      hadThreeBetOppThisHand: false,
-      didSawFlopThisHand: false,
-      hadCbetOppThisHand: false,
-      hadFoldToCbetOppThisHand: false,
-      stats: {
-        ...s.stats,
-        handsDealt: busted ? s.stats.handsDealt : s.stats.handsDealt + 1,
-      },
-    };
-  });
+  let seats: TableSeat[] = initialSeats.map((s) => ({
+    ...s,
+    cards: s.cards ? [s.cards[0], s.cards[1]] : null,
+    stats: { ...s.stats },
+  }));
 
-  seats = isSng ? assignSngPositions(seats, nextBtn) : assignPositions(seats, nextBtn, size);
+  seats = isSng
+    ? assignSngPositions(seats, buttonSeatIndex)
+    : assignPositions(seats, buttonSeatIndex, size);
 
   const actionLog: TableActionLogItem[] = [];
   let potBb = 0;
 
   // Optional Antes: every active seat with chips posts into potBb & totalInvestedBb (NOT streetBetBb or currentBetBb)
-  const anteTarget = roundBb((prev.config.anteBb ?? 0) * blindMult);
+  const anteTarget = roundBb((config.anteBb ?? 0) * blindMult);
   if (anteTarget > 0) {
     for (const seat of seats) {
       if (seat.folded || seat.stackBb <= 0) continue;
@@ -840,7 +800,7 @@ export function startNewHand(
     return posted;
   };
 
-  const sbAmt = postBlind(sbSeat, roundBb((prev.config.sbBb ?? 0.5) * blindMult), 'post_sb');
+  const sbAmt = postBlind(sbSeat, roundBb((config.sbBb ?? 0.5) * blindMult), 'post_sb');
   const bbAmt = postBlind(bbSeat, bbUnit, 'post_bb');
   potBb = roundBb(potBb + sbAmt + bbAmt);
 
@@ -870,7 +830,7 @@ export function startNewHand(
   let firstPreflopIndex: number | null = nextSeatToAct(seats, bbSeat.seatIndex);
 
   // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments)
-  if (!isSng && prev.config.straddleEnabled && size >= 4 && firstPreflopIndex !== null) {
+  if (!isSng && config.straddleEnabled && size >= 4 && firstPreflopIndex !== null) {
     const utgIdx = firstPreflopIndex;
     const utgSeat = seats[utgIdx];
     const straddleAmt = roundBb(Math.min(utgSeat.stackBb, roundBb(bbUnit * 2)));
@@ -899,10 +859,13 @@ export function startNewHand(
   }
 
   const dealtState: PokerTableState = {
-    ...prev,
-    handNumber: prev.handNumber + 1,
+    config: {
+      ...config,
+      botArchetypes: [...config.botArchetypes],
+    },
+    handNumber,
     phase: 'PREFLOP',
-    buttonSeatIndex: nextBtn,
+    buttonSeatIndex,
     actingSeatIndex: firstPreflopIndex,
     preflopAggressorSeatIndex: null,
     preflopRaiseCount: 0,
@@ -913,7 +876,7 @@ export function startNewHand(
     lastFullRaiseIncrementBb,
     callOnlySeatIndices: [],
     board: [],
-    deck: deck.slice(cursor),
+    deck: [...remainingDeck],
     seats,
     actionLog,
     heroAudits: [],
@@ -937,6 +900,66 @@ export function startNewHand(
   }
 
   return dealtState;
+}
+
+export function startNewHand(
+  prev: PokerTableState,
+  rng: () => number = Math.random
+): PokerTableState {
+  const defaultStack = prev.config.startingStackBb;
+  const isSng = isSngFormat(prev.config.arenaFormat);
+
+  // Do not deal another hand once an SNG tournament has concluded
+  if (isSng && prev.phase === 'SHOWDOWN') {
+    const status = getSngTournamentStatus(prev);
+    if (status.isFinished) {
+      return prev;
+    }
+  }
+
+  const nextBtn = computeNextButtonIndex(prev, isSng);
+  const deck = shuffleDeck(createDeck(), rng);
+  let cursor = 0;
+
+  const nextHandNum = prev.handNumber + 1;
+
+  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG never tops up busted seats
+  const minThreshold = Math.max(15, defaultStack * 0.2);
+  const seats: TableSeat[] = prev.seats.map((s) => {
+    const toppedStack = isSng
+      ? roundBb(Math.max(0, s.stackBb))
+      : s.stackBb < minThreshold
+        ? defaultStack
+        : roundBb(s.stackBb);
+    const busted = isSng && toppedStack <= 0;
+    const c1 = busted ? null : deck[cursor++];
+    const c2 = busted ? null : deck[cursor++];
+    return {
+      ...s,
+      stackBb: toppedStack,
+      streetBetBb: 0,
+      totalInvestedBb: 0,
+      cards: c1 && c2 ? [c1, c2] : null,
+      folded: busted,
+      allIn: false,
+      actedThisStreet: busted,
+      lastActionText: busted ? 'Eliminated' : '',
+      lastActionSpec: undefined,
+      didVpipThisHand: false,
+      didPfrThisHand: false,
+      didThreeBetThisHand: false,
+      hadThreeBetOppThisHand: false,
+      didSawFlopThisHand: false,
+      hadCbetOppThisHand: false,
+      hadFoldToCbetOppThisHand: false,
+      stats: {
+        ...s.stats,
+        handsDealt: busted ? s.stats.handsDealt : s.stats.handsDealt + 1,
+      },
+    };
+  });
+
+  return finalizeDealtHand(prev.config, nextHandNum, nextBtn, seats, deck.slice(cursor));
 }
 
 export function rebuyHeroTo100(state: PokerTableState): PokerTableState {
@@ -2502,4 +2525,197 @@ export function chooseBotAction(
   const legal = getLegalActions(state, seatIndex);
   const effPotOdds = computeEffectivePotOdds(state, seat);
   return decideBotAction(state, seatIndex, legal, effPotOdds, rng);
+}
+
+// ---------------------------------------------------------------------------
+// Proposal 3 Prototype: Deterministic Event-Sourced Hand Replay Reducer
+// ---------------------------------------------------------------------------
+
+export interface HandInitialSeat {
+  seatIndex: number;
+  name: string;
+  isHero: boolean;
+  archetype: BotArchetype | 'Hero';
+  /** Optional seat position preserved for eliminated SNG seats */
+  position?: Position;
+  /** Starting stack BEFORE blinds/antes/straddle are posted for this hand */
+  startingStackBb: number;
+  /** Hole cards dealt to this seat (null if eliminated in SNG) */
+  cards: [Card, Card] | null;
+  /** Optional pre-hand HUD stats snapshot for exact HUD parity */
+  preHandStats?: SeatHudStats;
+}
+
+export interface HandInitialDeal {
+  config: ArenaConfig;
+  handNumber: number;
+  buttonSeatIndex: number;
+  seats: HandInitialSeat[];
+  /** Remaining undealt deck in exact deal order (flop/turn/river + RIT/rabbit hunt) */
+  deck: Card[];
+}
+
+export type HandReplayEvent =
+  | {
+      type: 'action';
+      seatIndex: number;
+      action: 'fold' | 'check' | 'call' | 'raise';
+      raiseToBb?: number;
+    }
+  | {
+      type: 'run_it_twice';
+      runTwice: boolean;
+    }
+  | {
+      type: 'rabbit_hunt';
+    }
+  | {
+      type: 'show_hand';
+    };
+
+/**
+ * Extracts a compact, deterministic HandInitialDeal from the PREFLOP state
+ * immediately returned by startNewHand() (before any player actions occur).
+ */
+export function extractInitialDeal(dealtState: PokerTableState): HandInitialDeal {
+  return {
+    config: {
+      ...dealtState.config,
+      botArchetypes: [...dealtState.config.botArchetypes],
+    },
+    handNumber: dealtState.handNumber,
+    buttonSeatIndex: dealtState.buttonSeatIndex,
+    seats: dealtState.seats.map((s) => ({
+      seatIndex: s.seatIndex,
+      name: s.name,
+      isHero: s.isHero,
+      archetype: s.archetype,
+      position: s.position,
+      startingStackBb: roundBb(s.stackBb + s.totalInvestedBb),
+      cards: s.cards ? [s.cards[0], s.cards[1]] : null,
+      preHandStats: {
+        ...s.stats,
+        handsDealt: Math.max(0, s.stats.handsDealt - (s.cards ? 1 : 0)),
+      },
+    })),
+    deck: [...dealtState.deck],
+  };
+}
+
+/**
+ * Deterministically reconstructs the post-blinds/antes/straddle PREFLOP PokerTableState
+ * from a HandInitialDeal using the exact same rules path as startNewHand().
+ */
+export function dealHandFromInitialDeal(initialDeal: HandInitialDeal): PokerTableState {
+  const isSng = isSngFormat(initialDeal.config.arenaFormat);
+  const seats: TableSeat[] = initialDeal.seats.map((s) => {
+    const stackBb = roundBb(Math.max(0, s.startingStackBb));
+    const busted = (isSng && stackBb <= 0) || s.cards === null;
+    const baseStats = s.preHandStats ? { ...s.preHandStats } : createEmptyHudStats();
+    return {
+      seatIndex: s.seatIndex,
+      name: s.name,
+      isHero: s.isHero,
+      position: s.position ?? 'BTN',
+      archetype: s.archetype,
+      stackBb,
+      streetBetBb: 0,
+      totalInvestedBb: 0,
+      cards: busted || !s.cards ? null : [s.cards[0], s.cards[1]],
+      folded: busted,
+      allIn: false,
+      actedThisStreet: busted,
+      lastActionText: busted ? 'Eliminated' : '',
+      lastActionSpec: undefined,
+      didVpipThisHand: false,
+      didPfrThisHand: false,
+      didThreeBetThisHand: false,
+      hadThreeBetOppThisHand: false,
+      didSawFlopThisHand: false,
+      hadCbetOppThisHand: false,
+      hadFoldToCbetOppThisHand: false,
+      stats: {
+        ...baseStats,
+        handsDealt: busted ? baseStats.handsDealt : baseStats.handsDealt + 1,
+      },
+    };
+  });
+
+  return finalizeDealtHand(
+    initialDeal.config,
+    initialDeal.handNumber,
+    initialDeal.buttonSeatIndex,
+    seats,
+    initialDeal.deck
+  );
+}
+
+/**
+ * Pure event-sourced reducer: replays a hand from initialDeal through events[0..upToEventIndex).
+ * Produces 100% state parity with live play across side pots, RIT, straddles, antes,
+ * TDA 49-A reopening, Rabbit Hunt, uncontested show_hand, and SNG blind escalation.
+ */
+export function replayHandFromEvents(
+  initialDeal: HandInitialDeal,
+  events: readonly HandReplayEvent[],
+  upToEventIndex?: number
+): PokerTableState {
+  let state = dealHandFromInitialDeal(initialDeal);
+  const limit =
+    upToEventIndex === undefined
+      ? events.length
+      : Math.max(0, Math.min(events.length, upToEventIndex));
+
+  for (let i = 0; i < limit; i++) {
+    const ev = events[i];
+    switch (ev.type) {
+      case 'action':
+        state = applyPlayerAction(state, ev.seatIndex, ev.action, ev.raiseToBb);
+        break;
+      case 'run_it_twice':
+        state = resolveRunItTwice(state, ev.runTwice);
+        break;
+      case 'rabbit_hunt':
+        state = revealRabbitHunt(state);
+        break;
+      case 'show_hand':
+        state = toggleHeroShowHand(state);
+        break;
+    }
+  }
+
+  return state;
+}
+
+/**
+ * Generates the full ordered list of PokerTableState snapshots for a hand
+ * ([initialState, afterEvent0, ..., afterLastEvent]) in a single deterministic pass.
+ */
+export function replayHandTimeline(
+  initialDeal: HandInitialDeal,
+  events: readonly HandReplayEvent[]
+): PokerTableState[] {
+  const timeline: PokerTableState[] = [];
+  let state = dealHandFromInitialDeal(initialDeal);
+  timeline.push(state);
+
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'action':
+        state = applyPlayerAction(state, ev.seatIndex, ev.action, ev.raiseToBb);
+        break;
+      case 'run_it_twice':
+        state = resolveRunItTwice(state, ev.runTwice);
+        break;
+      case 'rabbit_hunt':
+        state = revealRabbitHunt(state);
+        break;
+      case 'show_hand':
+        state = toggleHeroShowHand(state);
+        break;
+    }
+    timeline.push(state);
+  }
+
+  return timeline;
 }

@@ -1,34 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Box,
-  Calculator,
-  Dices,
-  Download,
-  Expand,
-  Eye,
-  EyeOff,
-  Gauge,
-  GitBranch,
-  History,
-  Maximize2,
-  Minimize2,
-  Palette,
-  PanelRightClose,
-  PanelRightOpen,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Settings2,
-  SlidersHorizontal,
-  Sparkles,
-  Split,
-  Trophy,
-  Volume2,
-  VolumeX,
-  X,
-  Zap,
-} from 'lucide-react';
+import { GitBranch, Sparkles, Trophy, X } from 'lucide-react';
 import type { Card, CoachMode, DrillAttemptRecord, UserPreferences } from '../poker/types';
 import { inferHeroTendencies } from '../poker/botAi';
 import {
@@ -42,7 +13,6 @@ import {
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
   getLegalActions,
-  getSngBlindLevel,
   getSngTournamentStatus,
   isSngFormat,
   rebuyHeroTo100,
@@ -59,19 +29,15 @@ import {
   type HeroStreetAudit,
   type PokerTableState,
   type SeatHudStats,
-  type TableActionKind,
   type TableActionLogItem,
   type TablePhase,
   type TableSeat,
-  type WinnerSummarySpec,
 } from '../poker/tableEngine';
 import {
   cardKey,
-  compareShowdownCards,
   createDeck,
   describeHeroHand,
   evaluateHand,
-  HandCategory,
   shuffleDeck,
 } from '../poker/evaluator';
 import {
@@ -79,40 +45,57 @@ import {
   evaluateChallengeProgress,
   type ArenaChallengeSpec,
 } from '../poker/arenaChallenges';
-import {
-  exportHandToPokerStarsText,
-  exportSessionHandsText,
-} from '../poker/handHistoryExport';
+import { exportHandToPokerStarsText } from '../poker/handHistoryExport';
 import {
   formatChips,
   formatSignedChips,
   getCashStakes,
-  getSliderStepBb,
   snapRaiseBb,
   type ChipDisplayConfig,
   type ChipDisplayUnit,
 } from '../poker/currency';
 import {
-  ALL_SHOWDOWN_STAMPS,
-  COLOR_TAG_DOT,
   EMPTY_OPPONENT_NOTE,
   useArenaSessionStore,
   type HeroArenaLifetime,
-  type ShowdownHandStamp,
 } from '../store/useArenaSessionStore';
 import { PokerTableOval, type TableSeatDisplay } from '../components/PokerTableOval';
 const Studio3DTable = lazy(() =>
   import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
 );
 import { ArenaSetupModal } from '../components/ArenaSetupModal';
-import { GradeBadge } from '../components/GradeBadge';
-import { PlayingCard } from '../components/PlayingCard';
-import {
-  SessionGraphSvg,
-  type SessionChallengeItem,
-} from '../components/arena/SessionGraphSvg';
+import { type SessionChallengeItem } from '../components/arena/SessionGraphSvg';
 import { PlayerNotePopover } from '../components/arena/PlayerNotePopover';
 import { ReplayConsole } from '../components/arena/ReplayConsole';
+import {
+  AGGRESSIVE_ACTION_KINDS,
+  applyAutoTopUp,
+  ARCHETYPE_SHORT,
+  ARCHETYPE_SHORT_ZH,
+  ARENA_VIEW_MODE_KEY,
+  categoryToStamp,
+  downloadTextFile,
+  loadInitialViewMode,
+  loadReplayHistory,
+  loadSavedLiveTable,
+  mapActionKindTo3D,
+  REPLAY_HISTORY_LIMIT,
+  REPLAY_STREETS,
+  ROOKIE_GUIDE_STEPS,
+  saveLiveTable,
+  saveReplayHistory,
+  snapshotSeat,
+  SUIT_GLYPH,
+  type HandReplayFrame,
+  type HandReplayRecord,
+} from '../components/arena/arenaHelpers';
+import { ArenaActionConsole } from '../components/arena/ArenaActionConsole';
+import {
+  ArenaAnalyticsPanel,
+  type ArenaRightTab,
+} from '../components/arena/ArenaAnalyticsPanel';
+import { ArenaStageHeader } from '../components/arena/ArenaStageHeader';
+import { FreeFoldConfirmModal } from '../components/arena/FreeFoldConfirmModal';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { playPokerSound } from '../utils/sound';
 import { sharedCasinoSoundEngine } from '../three/soundEngine';
@@ -124,11 +107,12 @@ import {
 } from '../i18n/translations';
 import {
   formatArenaAction,
-  formatArenaAuditNote,
   formatSeatDisplayName,
   formatWinnerSummary,
 } from '../i18n/drillContentZh';
 import type { Seat3DSpec } from '../three/models';
+
+export type { HandReplayFrame, HandReplayRecord };
 
 interface PlayTableViewProps {
   prefs: UserPreferences;
@@ -140,303 +124,6 @@ interface PlayTableViewProps {
   onRecordAttempt: (attempt: Omit<DrillAttemptRecord, 'id' | 'timestamp'>) => void;
   onOpenMathLab?: () => void;
   onNavigateDrill?: (module: 'preflop' | 'postflop' | 'math') => void;
-}
-
-const STAMP_LABELS: Record<ShowdownHandStamp, { en: string; zh: string }> = {
-  high_card: { en: 'High Card', zh: '高牌' },
-  one_pair: { en: 'One Pair', zh: '一对' },
-  two_pair: { en: 'Two Pair', zh: '两对' },
-  trips: { en: 'Trips', zh: '三条' },
-  straight: { en: 'Straight', zh: '顺子' },
-  flush: { en: 'Flush', zh: '同花' },
-  full_house: { en: 'Full House', zh: '葫芦' },
-  quads: { en: 'Quads', zh: '四条' },
-  straight_flush: { en: 'Str. Flush', zh: '同花顺' },
-  royal_flush: { en: 'Royal Flush', zh: '皇家同花顺' },
-};
-
-const ROOKIE_GUIDE_STEPS: { en: string; zh: string }[] = [
-  {
-    en: 'Hand 1/5 · Your Hole Cards: Check your position (BTN/CO play wider than UTG) and pair strength before putting chips in.',
-    zh: '第 1/5 手 · 底牌与位置：先看座位（BTN/CO 可打得更宽，UTG 保持紧手），再决定入池。',
-  },
-  {
-    en: 'Hand 2/5 · Pot Odds & Price: Look at the "Need X%" badge above the action buttons—call draws when your equity beats the price.',
-    zh: '第 2/5 手 · 底池赔率：留意行动栏上方的“需胜率 X%”提示，听牌胜率高于所需赔率才值得跟注。',
-  },
-  {
-    en: 'Hand 3/5 · Board Texture: On dry boards (like K-7-2), small c-bets shine; on wet boards, protect strong pairs and respect raises.',
-    zh: '第 3/5 手 · 牌面结构：干燥面可用小尺度持续下注；湿润连张/同花面要保护成牌并尊重加注。',
-  },
-  {
-    en: 'Hand 4/5 · Best Five Cards: At showdown, the gold-ringed card shows the exact kicker or tiebreaker that decided the pot.',
-    zh: '第 4/5 手 · 最强五张牌：摊牌时，金框标注的牌就是最终打破平局的决胜踢脚。',
-  },
-  {
-    en: 'Hand 5/5 · Review & Improve: Click any opponent seat to inspect their 6-axis scouting profile, or open Replay to re-play a key spot.',
-    zh: '第 5/5 手 · 复盘提升：点击任意对手可查看六维风格画像，或在回放标签中从关键街重打。',
-  },
-];
-
-function categoryToStamp(category: HandCategory, tiebreakers: number[]): ShowdownHandStamp {
-  switch (category) {
-    case HandCategory.HighCard:
-      return 'high_card';
-    case HandCategory.OnePair:
-      return 'one_pair';
-    case HandCategory.TwoPair:
-      return 'two_pair';
-    case HandCategory.ThreeOfAKind:
-      return 'trips';
-    case HandCategory.Straight:
-      return 'straight';
-    case HandCategory.Flush:
-      return 'flush';
-    case HandCategory.FullHouse:
-      return 'full_house';
-    case HandCategory.FourOfAKind:
-      return 'quads';
-    case HandCategory.StraightFlush:
-      return tiebreakers[0] === 14 ? 'royal_flush' : 'straight_flush';
-  }
-}
-
-const ARCHETYPE_SHORT: Record<string, string> = {
-  'Balanced Reg': 'REG',
-  'Tight-Aggressive': 'TAG',
-  'Loose-Aggressive': 'LAG',
-  'Calling Station': 'CS',
-  'Tight Nit': 'NIT',
-  Maniac: 'MANIAC',
-};
-
-const ARCHETYPE_SHORT_ZH: Record<string, string> = {
-  'Balanced Reg': '均衡',
-  'Tight-Aggressive': '紧凶',
-  'Loose-Aggressive': '松凶',
-  'Calling Station': '跟注站',
-  'Tight Nit': '紧弱',
-  Maniac: '激进',
-};
-
-const REPLAY_HISTORY_KEY = 'turnriver_arena_history_v1';
-const REPLAY_HISTORY_LIMIT = 15;
-const LIVE_TABLE_STORAGE_KEY = 'turnriver_live_table_v1';
-
-function loadSavedLiveTable(): PokerTableState | null {
-  try {
-    const raw = window.localStorage.getItem(LIVE_TABLE_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PokerTableState> | null;
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !Array.isArray(parsed.seats) ||
-      parsed.seats.length < 2 ||
-      !Array.isArray(parsed.board) ||
-      !Array.isArray(parsed.deck) ||
-      !parsed.config ||
-      typeof parsed.handNumber !== 'number' ||
-      typeof parsed.phase !== 'string'
-    ) {
-      return null;
-    }
-    return parsed as PokerTableState;
-  } catch {
-    return null;
-  }
-}
-
-function saveLiveTable(state: PokerTableState) {
-  try {
-    window.localStorage.setItem(LIVE_TABLE_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-const REPLAY_STREETS: TablePhase[] = ['PREFLOP', 'FLOP', 'TURN', 'RIVER', 'SHOWDOWN'];
-const SUIT_GLYPH: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
-
-type ReplaySeat = Omit<TableSeat, 'stats'>;
-
-export interface HandReplayFrame {
-  phase: TablePhase;
-  board: Card[];
-  potBb: number;
-  seats: ReplaySeat[];
-  buttonSeatIndex: number;
-  actingSeatIndex?: number | null;
-  currentBetBb?: number;
-  minRaiseBb?: number;
-  lastFullRaiseIncrementBb?: number;
-  preflopAggressorSeatIndex?: number | null;
-  preflopRaiseCount?: number;
-  flopCbetActive?: boolean;
-  callOnlySeatIndices?: number[];
-  actionLogLength: number;
-  latestLog: TableActionLogItem | null;
-  winnerSummary: string | null;
-  winnerSpec: WinnerSummarySpec | null;
-  winnerSeatIndices: number[];
-}
-
-export interface HandReplayRecord {
-  id: string;
-  handNumber: number;
-  tableSize: number;
-  heroCards: [Card, Card] | null;
-  netBb: number;
-  won: boolean;
-  totalPotBb: number;
-  frames: HandReplayFrame[];
-  actionLog?: TableActionLogItem[];
-  configSnapshot?: ArenaConfig;
-}
-
-function applyAutoTopUp(state: PokerTableState, enabled: boolean): PokerTableState {
-  if (!enabled || isSngFormat(state.config.arenaFormat)) return state;
-  const hero = state.seats[0];
-  if (!hero) return state;
-  const startTotal = roundBb(hero.stackBb + hero.totalInvestedBb);
-  const target = state.config.startingStackBb;
-  if (startTotal >= target) return state;
-  const addBb = roundBb(target - startTotal);
-  return {
-    ...state,
-    seats: state.seats.map((s) =>
-      s.isHero
-        ? {
-            ...s,
-            stackBb: roundBb(s.stackBb + addBb),
-            allIn: false,
-          }
-        : s
-    ),
-  };
-}
-
-function snapshotSeat(seat: TableSeat): ReplaySeat {
-  const copy: Partial<TableSeat> = { ...seat };
-  delete copy.stats;
-  return copy as ReplaySeat;
-}
-
-function loadReplayHistory(): HandReplayRecord[] {
-  try {
-    const raw = window.localStorage.getItem(REPLAY_HISTORY_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as HandReplayRecord[])
-      .filter(
-        (r) =>
-          r &&
-          typeof r.handNumber === 'number' &&
-          Array.isArray(r.frames) &&
-          r.frames.length > 0 &&
-          r.frames.every((f) => f && Array.isArray(f.seats) && Array.isArray(f.board))
-      )
-      .slice(0, REPLAY_HISTORY_LIMIT);
-  } catch {
-    return [];
-  }
-}
-
-function saveReplayHistory(history: HandReplayRecord[]) {
-  try {
-    window.localStorage.setItem(REPLAY_HISTORY_KEY, JSON.stringify(history));
-  } catch {
-    // Storage may be full or unavailable; replay history is a best-effort convenience.
-  }
-}
-
-const AGGRESSIVE_ACTION_KINDS = new Set([
-  'bet',
-  'raise',
-  'three_bet',
-  'four_bet',
-  'n_bet',
-  'all_in',
-]);
-
-function mapActionKindTo3D(kind?: TableActionKind): Seat3DSpec['actionKind'] {
-  if (!kind) return undefined;
-  switch (kind) {
-    case 'fold':
-    case 'folded':
-      return 'fold';
-    case 'check':
-      return 'check';
-    case 'call':
-      return 'call';
-    case 'call_allin':
-    case 'all_in':
-      return 'all_in';
-    case 'bet':
-      return 'bet';
-    case 'raise':
-    case 'three_bet':
-    case 'four_bet':
-    case 'n_bet':
-      return 'raise';
-    case 'post_ante':
-    case 'post_sb':
-    case 'post_bb':
-    case 'post_straddle':
-    case 'blind':
-      return 'post_blind';
-    default:
-      return undefined;
-  }
-}
-
-const ARENA_VIEW_MODE_KEY = 'turnriver_arena_view_mode_v1';
-
-function loadInitialViewMode(): '2d' | '3d' {
-  if (typeof window === 'undefined') return '3d';
-  try {
-    const saved = window.localStorage.getItem(ARENA_VIEW_MODE_KEY);
-    if (saved === '2d' || saved === '3d') return saved;
-  } catch {
-    // Ignore storage access errors
-  }
-  // Mobile (<640px) defaults to legible 2D Classic (saving Three.js download until user opts into 3D)
-  return window.innerWidth < 640 ? '2d' : '3d';
-}
-
-function mapAuditToDrillTarget(
-  audit: HeroStreetAudit
-): { module: 'preflop' | 'postflop' | 'math'; labelEn: string; labelZh: string } | null {
-  if (audit.grade !== 'Mistake' && audit.grade !== 'Blunder') return null;
-  const reason = audit.noteSpec?.reason;
-  if (audit.street === 'preflop') {
-    return {
-      module: 'preflop',
-      labelEn: 'Drill Preflop Ranges →',
-      labelZh: '练习翻前范围 →',
-    };
-  }
-  if (reason === 'pot_odds_call' || reason === 'pot_odds_fold') {
-    return {
-      module: 'math',
-      labelEn: 'Drill Pot Odds & EV →',
-      labelZh: '练习底池赔率与 EV →',
-    };
-  }
-  if (
-    reason === 'semi_bluff_cbet' ||
-    reason === 'pot_control' ||
-    reason === 'value_protect_raise' ||
-    reason === 'strong_value' ||
-    reason === 'weak_showdown'
-  ) {
-    return {
-      module: 'postflop',
-      labelEn: 'Drill Postflop Spots →',
-      labelZh: '练习翻后场景 →',
-    };
-  }
-  return null;
 }
 
 export function PlayTableView({
@@ -580,8 +267,6 @@ export function PlayTableView({
   const [isMobileTheaterViewport, setIsMobileTheaterViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
-  const freeFoldDialogRef = useRef<HTMLDivElement | null>(null);
-  const freeFoldCancelRef = useRef<HTMLButtonElement | null>(null);
   const theaterHudDrawerRef = useRef<HTMLElement | null>(null);
   const closeTheaterHudBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -593,7 +278,7 @@ export function PlayTableView({
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-  const [rightTab, setRightTab] = useState<'hud' | 'session' | 'feed' | 'replay'>('hud');
+  const [rightTab, setRightTab] = useState<ArenaRightTab>('hud');
   const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [replayHistory, setReplayHistory] = useState<HandReplayRecord[]>(loadReplayHistory);
   const [replayRecord, setReplayRecord] = useState<HandReplayRecord | null>(null);
@@ -1435,18 +1120,6 @@ export function PlayTableView({
         ? t('arena.speedFast')
         : t('arena.speedNormal');
 
-  const downloadTextFile = (filename: string, content: string) => {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   // Replay Mode drives the table from the selected frame; exiting restores the active table untouched
   const replayFrame: HandReplayFrame | null = replayRecord
     ? replayRecord.frames[Math.min(replayStep, replayRecord.frames.length - 1)]
@@ -1806,12 +1479,6 @@ export function PlayTableView({
     heroSeat.stackBb > legal.callAmountBb;
 
   const isFreeFoldModalVisible = confirmFreeFoldOpen && isHeroTurn && !legal.canFold;
-  useDialogFocusTrap({
-    open: isFreeFoldModalVisible,
-    containerRef: freeFoldDialogRef,
-    initialFocusRef: freeFoldCancelRef,
-    onClose: () => setConfirmFreeFoldOpen(false),
-  });
 
   const isMobileTheaterDrawerOpen = theaterMode && theaterHudOpen && isMobileTheaterViewport;
   useDialogFocusTrap({
@@ -2021,650 +1688,47 @@ export function PlayTableView({
             ? `${activeActorName} ${t('table.acting')}`
             : t('table.ready');
 
-  const isRaiseAllIn = legal.canBetOrRaise && raiseAmount >= legal.maxTotalBetBb - 1e-6;
-
-  const canRabbitHunt =
-    activeTable.phase === 'SHOWDOWN' &&
-    !activeTable.rabbitHuntBoard &&
-    activeTable.board.length < 5 &&
-    activeTable.deck.length >= 5 - activeTable.board.length;
-
-  const canShowUncontestedHand =
-    activeTable.phase === 'SHOWDOWN' &&
-    activeTable.winnerSpec?.type === 'uncontested' &&
-    activeTable.winnerSpec.winners.some((w) => w.isHero);
-
-  const canShowPreActions =
-    !isHeroTurn &&
-    !heroSeat.folded &&
-    activeTable.phase !== 'SHOWDOWN' &&
-    !activeTable.awaitingRunItTwiceChoice &&
-    replayRecord === null;
-
-  const rngChipClass =
-    rngRoll <= 33
-      ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/25'
-      : rngRoll <= 66
-        ? 'bg-amber-400/15 border-amber-400/45 text-amber-200 hover:bg-amber-400/25'
-        : 'bg-violet-500/15 border-violet-400/45 text-violet-200 hover:bg-violet-500/25';
-
-  const liveCoachAlertNode = liveCoachAlert ? (
-    <div
-      data-testid="live-coach-alert"
-      role="status"
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
-        liveCoachAlert.grade === 'Blunder'
-          ? 'bg-rose-500/12 border-rose-400/45 text-rose-100'
-          : 'bg-amber-400/12 border-amber-400/45 text-amber-100'
-      }`}
-    >
-      <div className="flex items-start gap-2 min-w-0 flex-1">
-        <AlertTriangle
-          className={`w-4 h-4 mt-0.5 shrink-0 ${
-            liveCoachAlert.grade === 'Blunder' ? 'text-rose-300' : 'text-amber-300'
-          }`}
-          aria-hidden="true"
-        />
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-white">{t('arena.coachAlertTitle')}</span>
-            <GradeBadge grade={liveCoachAlert.grade} size="sm" />
-          </div>
-          <p className="text-slate-200 leading-relaxed">
-            {formatArenaAuditNote(locale, liveCoachAlert.noteSpec, liveCoachAlert.note, chipDisplay)}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        {preHeroState && (
-          <button
-            type="button"
-            data-testid="coach-undo-retry-btn"
-            onClick={handleUndoRetry}
-            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t('arena.undoRetry')}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          data-testid="coach-alert-dismiss"
-          onClick={() => setLiveCoachAlert(null)}
-          aria-label={t('common.close')}
-          className="p-1.5 rounded-lg bg-black/25 hover:bg-black/40 text-slate-300 hover:text-white cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
-  ) : null;
-
-  const liveConsoleNode = activeTable.awaitingRunItTwiceChoice ? (
-    <div
-      data-testid="run-it-twice-prompt"
-      className="flex flex-wrap items-center justify-between gap-3 bg-[#0C1814] border border-amber-400/45 rounded-lg p-3.5"
-    >
-      <div className="flex items-start gap-2.5 min-w-0">
-        <Split className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" aria-hidden="true" />
-        <div className="space-y-0.5">
-          <p className="text-xs font-mono font-semibold text-amber-300">
-            {t('arena.runItTwice')}
-          </p>
-          <p className="text-sm font-medium text-white">{t('arena.runItTwicePrompt')}</p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          data-testid="run-it-once-btn"
-          onClick={() => updateActiveTable((curr) => resolveRunItTwice(curr, false))}
-          className="min-h-[40px] px-4 py-2 rounded-lg bg-[#16211D] hover:bg-[#20302A] border border-[#2B3E37] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          {t('arena.runOnce')}
-        </button>
-        <button
-          type="button"
-          data-testid="run-it-twice-btn"
-          onClick={() => updateActiveTable((curr) => resolveRunItTwice(curr, true))}
-          className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          {t('arena.runTwice')}
-        </button>
-      </div>
-    </div>
-  ) : activeTable.phase === 'SHOWDOWN' ? (
-    <div className="space-y-2.5">
-      {liveCoachAlertNode}
-      <div className="bg-[#0C1814] border border-emerald-500/30 rounded-lg px-3.5 py-2.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5 min-w-[220px] flex-1">
-            <p className="text-xs font-mono text-emerald-400">{t('table.showdownResult')}</p>
-            <p className="text-sm font-semibold text-white">
-              {formatWinnerSummary(
-                locale,
-                activeTable.winnerSpec,
-                activeTable.winnerSummary,
-                chipDisplay
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canRabbitHunt && (
-              <button
-                type="button"
-                data-testid="rabbit-hunt-btn"
-                onClick={() => updateActiveTable((curr) => revealRabbitHunt(curr))}
-                className="min-h-[40px] px-3 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('arena.rabbitHunt')}</span>
-              </button>
-            )}
-            {canShowUncontestedHand && (
-              <button
-                type="button"
-                data-testid="show-hand-btn"
-                disabled={Boolean(activeTable.heroShowedUncontested)}
-                onClick={() => updateActiveTable((curr) => toggleHeroShowHand(curr))}
-                className={`min-h-[40px] px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  activeTable.heroShowedUncontested
-                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300 cursor-default'
-                    : 'bg-[#141E1B] hover:bg-[#1F2F29] border-[#283B34] text-slate-200 cursor-pointer'
-                }`}
-              >
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>
-                  {activeTable.heroShowedUncontested
-                    ? t('arena.handShown')
-                    : t('arena.showHand')}
-                </span>
-              </button>
-            )}
-            {sngStatus.isFinished ? (
-              <>
-                <button
-                  type="button"
-                  data-testid="sng-switch-cash-btn"
-                  onClick={() => handleQuickFormatSwitch('cash')}
-                  className="min-h-[42px] px-4 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {t('arena.sngBackToCash')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="sng-play-again-btn"
-                  onClick={handleRestartSng}
-                  className="min-h-[42px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Trophy className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('arena.sngPlayNew')}</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={handleDealNext}
-                className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-4 h-4" aria-hidden="true" />
-                <span>{t('table.dealNext')}</span>
-                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-950/15 text-slate-950">
-                  Enter
-                </kbd>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* SNG Tournament Finish Banner (Victory or Elimination) */}
-        {sngStatus.isFinished && (
-          <div
-            data-testid="sng-finished-banner"
-            className={`rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
-              sngStatus.heroWon
-                ? 'bg-amber-400/15 border-amber-400/50 text-amber-100'
-                : 'bg-rose-500/12 border-rose-400/45 text-rose-100'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <Trophy
-                className={`w-4 h-4 shrink-0 ${
-                  sngStatus.heroWon ? 'text-amber-300' : 'text-rose-300'
-                }`}
-                aria-hidden="true"
-              />
-              <span>
-                {sngStatus.heroWon
-                  ? t('arena.sngVictoryBanner')
-                  : locale === 'zh-CN'
-                    ? `${t('arena.sngEliminatedBanner')}（第 ${sngStatus.heroFinishPlace ?? sngStatus.totalSeats} / ${sngStatus.totalSeats} 名）`
-                    : `${t('arena.sngEliminatedBanner')} (#${sngStatus.heroFinishPlace ?? sngStatus.totalSeats} of ${sngStatus.totalSeats})`}
-              </span>
-            </span>
-            <span className="font-mono text-[11px] opacity-90">
-              {locale === 'zh-CN'
-                ? `SNG 战绩：${arenaStore.sngWins} 胜 / ${arenaStore.sngPlayed} 场`
-                : `SNG Record: ${arenaStore.sngWins}W / ${arenaStore.sngPlayed} played`}
-            </span>
-          </div>
-        )}
-
-        {/* Visual Best-5 Showdown Comparison with Gold Decider Highlight */}
-        {activeTable.board.length === 5 &&
-          activeTable.seats[0]?.cards &&
-          !activeTable.seats[0].folded &&
-          (() => {
-            const heroSeat = activeTable.seats[0];
-            const rival = activeTable.seats.find(
-              (s) => !s.isHero && !s.folded && Boolean(s.cards)
-            );
-            if (!rival || !heroSeat.cards || !rival.cards) return null;
-            const cmp = compareShowdownCards(heroSeat.cards, rival.cards, activeTable.board);
-            const decSet = new Set(cmp.decidingCardKeys);
-            return (
-              <div
-                data-testid="arena-showdown-best5"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-emerald-500/20"
-              >
-                <div className="space-y-1.5">
-                  <span className="text-[11px] text-emerald-300 font-medium block">
-                    {t('common.hero')} · {cmp.heroEval.label}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {cmp.heroEval.bestFive.map((c, idx) => (
-                      <PlayingCard
-                        key={idx}
-                        card={c}
-                        fourColor={prefs.fourColorDeck}
-                        size="sm"
-                        highlightState={decSet.has(cardKey(c)) ? 'decider' : 'used'}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-[11px] text-sky-300 font-medium block">
-                    {rival.name} · {cmp.villainEval.label}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {cmp.villainEval.bestFive.map((c, idx) => (
-                      <PlayingCard
-                        key={idx}
-                        card={c}
-                        fourColor={prefs.fourColorDeck}
-                        size="sm"
-                        highlightState={decSet.has(cardKey(c)) ? 'decider' : 'used'}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-        {/* Run It Twice dual-board display */}
-        {activeTable.runItTwiceBoards && (
-          <div
-            data-testid="run-it-twice-boards"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-emerald-500/20"
-          >
-            {activeTable.runItTwiceBoards.map((boardCards, boardIdx) => (
-              <div
-                key={boardIdx}
-                className="flex flex-wrap items-center gap-2.5 bg-[#09120F] border border-[#1E312B] rounded-lg px-3 py-2"
-              >
-                <span className="text-xs font-mono font-semibold text-emerald-300 whitespace-nowrap shrink-0">
-                  {boardIdx === 0 ? t('arena.board1') : t('arena.board2')}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {boardCards.map((c, idx) => (
-                    <PlayingCard
-                      key={`${boardIdx}-${idx}`}
-                      card={c}
-                      fourColor={prefs.fourColorDeck}
-                      size="sm"
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Rabbit Hunt revealed community cards */}
-        {activeTable.rabbitHuntBoard && activeTable.rabbitHuntBoard.length > 0 && (
-          <div
-            data-testid="rabbit-hunt-board"
-            className="flex flex-wrap items-center gap-3 pt-3 border-t border-amber-400/25"
-          >
-            <span className="text-xs font-mono font-semibold text-amber-300 inline-flex items-center gap-1.5 shrink-0">
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
-              <span>{t('arena.rabbitBoard')}</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              {activeTable.rabbitHuntBoard.map((c, idx) => (
-                <PlayingCard
-                  key={`rabbit-${idx}`}
-                  card={c}
-                  fourColor={prefs.fourColorDeck}
-                  size="md"
-                  highlightState={idx >= activeTable.board.length ? 'decider' : 'none'}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  ) : isHeroTurn ? (
-    <div className={theaterMode ? 'space-y-1.5' : 'space-y-2.5'}>
-      {liveCoachAlertNode}
-      {/* Reserved 24px context strip so Fold/Check/Call/Raise buttons never shift vertically */}
-      <div className="min-h-[24px] flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
-        {livePotOdds && (
-          <span
-            data-testid="live-pot-odds-pill"
-            className="px-2 py-0.5 rounded-md bg-sky-500/12 border border-sky-400/35 text-sky-200"
-          >
-            {t('arena.potOddsNeed')} {livePotOdds.reqEqPct.toFixed(1)}% ·{' '}
-            {livePotOdds.oddsRatio.toFixed(1)}:1
-          </span>
-        )}
-        {activeTable.phase !== 'PREFLOP' && liveSprLabel && (
-          <span
-            data-testid="live-spr-pill"
-            className="px-2 py-0.5 rounded-md bg-[#121D19] border border-[#253832] text-slate-300"
-          >
-            {liveSprLabel}
-          </span>
-        )}
-        {isHeroCallOnly && (
-          <span
-            data-testid="hero-call-only-pill"
-            className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-amber-200 font-sans"
-          >
-            {locale === 'zh-CN'
-              ? '短筹全下未重开加注（仅可跟注或弃牌）'
-              : 'Short all-in — raising not reopened (Call or Fold only)'}
-          </span>
-        )}
-        {rngEnabled && (
-          <button
-            type="button"
-            data-testid="rng-roll-chip"
-            onClick={() => setRngRoll(Math.floor(Math.random() * 100) + 1)}
-            className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${rngChipClass}`}
-            title={t('arena.rngDesc')}
-          >
-            <Dices className="w-3 h-3" aria-hidden="true" />
-            <span>
-              {t('arena.rngRoll')} {rngRoll}
-            </span>
-          </button>
-        )}
-      </div>
-
-      <div className={theaterMode ? 'flex flex-wrap items-center gap-2 sm:gap-3' : 'space-y-3'}>
-        <div
-          className={`flex flex-wrap items-center gap-2 sm:gap-2.5 ${theaterMode ? 'flex-1 min-w-0 sm:min-w-[300px]' : ''}`}
-        >
-          <button
-            type="button"
-            data-testid="hero-fold-btn"
-            onClick={() => {
-              if (legal.canFold) {
-                handleHeroAction('fold');
-              } else {
-                setConfirmFreeFoldOpen(true);
-              }
-            }}
-            title={!legal.canFold ? t('arena.freeFoldTitle') : undefined}
-            className={`flex-1 min-w-[96px] min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
-              legal.canFold
-                ? 'bg-[#16211D] hover:bg-[#20302A] border-[#2B3E37] text-slate-200'
-                : 'bg-[#101715]/70 hover:bg-[#18221F] border-[#1F2C27] text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>{t('common.fold')}</span>
-            <kbd
-              className={`hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border ${
-                legal.canFold
-                  ? 'bg-black/35 text-slate-300 border-white/10'
-                  : 'bg-black/25 text-slate-300 border-white/10'
-              }`}
-            >
-              F
-            </kbd>
-          </button>
-          {legal.canCheck ? (
-            <button
-              type="button"
-              onClick={() => handleHeroAction('check')}
-              className="flex-1 min-w-[106px] min-h-[42px] px-4 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-sm font-semibold text-amber-200 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <span>{t('common.check')}</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-950/50 text-amber-300/80 border border-amber-400/25">
-                C
-              </kbd>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleHeroAction('call')}
-              className="flex-1 min-w-[118px] min-h-[42px] px-4 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sm font-semibold text-sky-200 font-mono tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <span>
-                {t('common.call')} {formatChips(legal.callAmountBb, chipDisplay, { compact: true })}
-              </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-sky-950/60 text-sky-300/80 border border-sky-400/25">
-                C
-              </kbd>
-            </button>
-          )}
-          {legal.canBetOrRaise && (
-            <button
-              type="button"
-              data-testid="hero-raise-btn"
-              onClick={() => handleHeroAction('raise', raiseAmount)}
-              className="flex-1 min-w-[144px] min-h-[42px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 font-mono tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <span>
-                {isRaiseAllIn
-                  ? t('common.allIn')
-                  : legal.isBet
-                    ? t('common.bet')
-                    : t('common.raise')}{' '}
-                {formatChips(raiseAmount, chipDisplay, { compact: true })}
-              </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-950/15 text-slate-950">
-                R
-              </kbd>
-            </button>
-          )}
-        </div>
-
-        {legal.canBetOrRaise && (
-          <div
-            className={`flex flex-wrap items-center gap-2 sm:gap-3 bg-[#0A100E] border border-[#1B2823] rounded-lg px-3 py-1 sm:px-3.5 ${
-              theaterMode ? 'flex-1 min-w-0 sm:min-w-[320px]' : ''
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(activeTable.phase === 'PREFLOP'
-                ? (() => {
-                    const preflopBase = Math.max(1, activeTable.currentBetBb);
-                    return [
-                      { label: '2.2x', val: roundBb(preflopBase * 2.2) },
-                      { label: '2.5x', val: roundBb(preflopBase * 2.5) },
-                      { label: '3x', val: roundBb(preflopBase * 3) },
-                      { label: '4x', val: roundBb(preflopBase * 4) },
-                      { label: t('common.allIn'), val: legal.maxTotalBetBb },
-                    ];
-                  })()
-                : activeTable.currentBetBb > 0
-                  ? [
-                      { label: '2.2x', val: roundBb(activeTable.currentBetBb * 2.2) },
-                      { label: '2.5x', val: roundBb(activeTable.currentBetBb * 2.5) },
-                      { label: '3x', val: roundBb(activeTable.currentBetBb * 3) },
-                      {
-                        label: t('common.pot'),
-                        val: roundBb(
-                          activeTable.currentBetBb + activeTable.potBb + legal.callAmountBb
-                        ),
-                      },
-                      { label: t('common.allIn'), val: legal.maxTotalBetBb },
-                    ]
-                  : [
-                      { label: '33%', val: roundBb(activeTable.potBb * 0.33) },
-                      { label: '50%', val: roundBb(activeTable.potBb * 0.5) },
-                      { label: '75%', val: roundBb(activeTable.potBb * 0.75) },
-                      { label: t('common.pot'), val: roundBb(activeTable.potBb) },
-                      { label: t('common.allIn'), val: legal.maxTotalBetBb },
-                    ]
-              ).map((preset) => {
-                const snapped = snapRaiseBb(
-                  preset.val,
-                  chipDisplay,
-                  legal.minTotalBetBb,
-                  legal.maxTotalBetBb
-                );
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setRaiseAmount(snapped);
-                      if (prefs.soundEnabled) {
-                        sharedCasinoSoundEngine.enabled = true;
-                        sharedCasinoSoundEngine.playUiTick();
-                      }
-                    }}
-                    className="min-h-[38px] px-2.5 py-1.5 text-xs font-mono rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-slate-200 inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex-1 min-w-[140px] flex items-center gap-3">
-              <label htmlFor="table-raise-slider" className="sr-only">
-                {t('table.ariaRaiseSlider')}
-              </label>
-              <input
-                id="table-raise-slider"
-                type="range"
-                min={legal.minTotalBetBb}
-                max={legal.maxTotalBetBb}
-                step={getSliderStepBb(chipDisplay)}
-                value={raiseAmount}
-                onChange={(e) =>
-                  setRaiseAmount(
-                    snapRaiseBb(
-                      Number(e.target.value),
-                      chipDisplay,
-                      legal.minTotalBetBb,
-                      legal.maxTotalBetBb
-                    )
-                  )
-                }
-                className="w-full h-9 accent-emerald-500 cursor-pointer touch-pan-x [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:h-5"
-              />
-              <span className="font-mono tabular-nums text-xs text-emerald-300 min-w-[4.75rem] text-right shrink-0">
-                {formatChips(raiseAmount, chipDisplay, { compact: true })}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  ) : (
-    <div className="space-y-2.5">
-      {liveCoachAlertNode}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-400 py-1.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span>
-            {heroSeat.folded
-              ? t('table.foldedWait')
-              : `${t('table.waitingFor')} ${activeActorName ?? '...'}`}
-          </span>
-          {canShowPreActions && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group">
-              <button
-                type="button"
-                data-testid="pre-action-check-fold"
-                aria-pressed={preAction === 'check_fold'}
-                onClick={() =>
-                  setPreAction((prev) => (prev === 'check_fold' ? 'none' : 'check_fold'))
-                }
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                  preAction === 'check_fold'
-                    ? 'bg-rose-500/15 border-rose-400/50 text-rose-200 font-semibold'
-                    : 'bg-[#121D19] hover:bg-[#1B2B25] border-[#253832] text-slate-300'
-                }`}
-              >
-                {t('arena.preCheckFold')}
-              </button>
-              <button
-                type="button"
-                data-testid="pre-action-auto-check"
-                aria-pressed={preAction === 'auto_check'}
-                onClick={() =>
-                  setPreAction((prev) => (prev === 'auto_check' ? 'none' : 'auto_check'))
-                }
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                  preAction === 'auto_check'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-amber-200 font-semibold'
-                    : 'bg-[#121D19] hover:bg-[#1B2B25] border-[#253832] text-slate-300'
-                }`}
-              >
-                {t('arena.preAutoCheck')}
-              </button>
-            </div>
-          )}
-        </div>
-        {heroSeat.folded && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="jump-to-result-btn"
-              onClick={handleJumpToResult}
-              className="px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/50 text-emerald-200 cursor-pointer whitespace-nowrap"
-            >
-              {t('table.jumpToResult')}
-            </button>
-            <button
-              type="button"
-              data-testid="skip-next-hand-btn"
-              onClick={handleDealNext}
-              className="px-3 py-2 min-h-[38px] text-xs font-medium rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-slate-300 cursor-pointer whitespace-nowrap"
-            >
-              {t('table.nextHandShort')}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+  const liveConsoleNode = (
+    <ArenaActionConsole
+      activeTable={activeTable}
+      heroSeat={heroSeat}
+      legal={legal}
+      sngStatus={sngStatus}
+      sngWins={arenaStore.sngWins}
+      sngPlayed={arenaStore.sngPlayed}
+      prefs={prefs}
+      chipDisplay={chipDisplay}
+      theaterMode={theaterMode}
+      isHeroTurn={isHeroTurn}
+      isHeroCallOnly={isHeroCallOnly}
+      isReplayActive={replayRecord !== null}
+      activeActorName={activeActorName}
+      raiseAmount={raiseAmount}
+      onChangeRaiseAmount={setRaiseAmount}
+      rngEnabled={rngEnabled}
+      rngRoll={rngRoll}
+      onRerollRng={() => setRngRoll(Math.floor(Math.random() * 100) + 1)}
+      livePotOdds={livePotOdds}
+      liveSprLabel={liveSprLabel ?? null}
+      liveCoachAlert={liveCoachAlert}
+      hasPreHeroState={preHeroState !== null}
+      onUndoRetry={handleUndoRetry}
+      onDismissCoachAlert={() => setLiveCoachAlert(null)}
+      preAction={preAction}
+      onTogglePreAction={(action) => setPreAction((prev) => (prev === action ? 'none' : action))}
+      onHeroAction={handleHeroAction}
+      onOpenConfirmFreeFold={() => setConfirmFreeFoldOpen(true)}
+      onResolveRunItTwice={(runTwice) =>
+        updateActiveTable((curr) => resolveRunItTwice(curr, runTwice))
+      }
+      onRevealRabbitHunt={() => updateActiveTable((curr) => revealRabbitHunt(curr))}
+      onToggleHeroShowHand={() => updateActiveTable((curr) => toggleHeroShowHand(curr))}
+      onQuickFormatSwitch={handleQuickFormatSwitch}
+      onRestartSng={handleRestartSng}
+      onDealNext={handleDealNext}
+      onJumpToResult={handleJumpToResult}
+    />
   );
-
-  const renderCardsText = (cards: Card[] | null) =>
-    cards ? (
-      <span className="inline-flex items-center gap-1 font-mono">
-        {cards.map((c, i) => (
-          <span
-            key={i}
-            className={c.suit === 'h' || c.suit === 'd' ? 'text-rose-300' : 'text-slate-100'}
-          >
-            {c.rank}
-            {SUIT_GLYPH[c.suit]}
-          </span>
-        ))}
-      </span>
-    ) : (
-      <span className="text-slate-400">--</span>
-    );
 
   const replayLatestLine = (() => {
     if (!replayFrame) return '';
@@ -2719,691 +1783,41 @@ export function PlayTableView({
   const actionConsoleNode = replayConsoleNode ?? liveConsoleNode;
 
   const analyticsPanelNode = (
-    <div className="space-y-4">
-      {/* Compact 4-Tab Switcher: HUD | Session | Log | Replay */}
-      <div
-        role="tablist"
-        aria-label={t('table.ariaAnalyticsTabs')}
-        className="grid grid-cols-4 gap-1 p-1 bg-[#0A100E] border border-[#1B2823] rounded-lg"
-      >
-        <button
-          id="arena-tab-hud"
-          type="button"
-          role="tab"
-          aria-selected={rightTab === 'hud'}
-          aria-controls="arena-panel-hud"
-          onClick={() => setRightTab('hud')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'hud' ? 'bg-[#192823] text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {t('arena.tabHud')}
-        </button>
-        <button
-          id="arena-tab-session"
-          type="button"
-          role="tab"
-          data-testid="arena-tab-session"
-          aria-selected={rightTab === 'session'}
-          aria-controls="arena-panel-session"
-          onClick={() => setRightTab('session')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'session'
-              ? 'bg-[#192823] text-white'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {t('arena.tabSession')}
-        </button>
-        <button
-          id="arena-tab-feed"
-          type="button"
-          role="tab"
-          aria-selected={rightTab === 'feed'}
-          aria-controls="arena-panel-feed"
-          onClick={() => setRightTab('feed')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'feed' ? 'bg-[#192823] text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {t('arena.tabFeed')} ({displayedActionLog.length})
-        </button>
-        <button
-          id="arena-tab-replay"
-          type="button"
-          role="tab"
-          data-testid="arena-tab-replay"
-          aria-selected={rightTab === 'replay'}
-          aria-controls="arena-panel-replay"
-          onClick={() => setRightTab('replay')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'replay'
-              ? 'bg-[#192823] text-white'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {t('arena.tabReplay')} ({replayHistory.length})
-        </button>
-      </div>
-
-      {rightTab === 'hud' ? (
-        <div
-          id="arena-panel-hud"
-          role="tabpanel"
-          aria-labelledby="arena-tab-hud"
-          className="space-y-5"
-        >
-          {/* Live Opponent HUD Table */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">{t('arena.hudTitle')}</h2>
-              {activeTable.config.blindReadMode && (
-                <span className="text-[11px] font-mono text-amber-300">{t('arena.hudHidden')}</span>
-              )}
-            </div>
-
-            <div className="overflow-x-auto border border-[#1B2823] rounded-lg bg-[#0A100E]">
-              <table className="w-full text-left text-[11px] font-mono tabular-nums">
-                <thead>
-                  <tr className="border-b border-[#1B2823] text-slate-400">
-                    <th className="py-2 px-2 font-medium">{t('arena.hudColPlayer')}</th>
-                    <th className="py-2 px-1 text-right font-medium">
-                      {locale === 'zh-CN' ? '筹码' : 'Stack'}
-                    </th>
-                    <th className="py-2 px-1.5 font-medium">{t('arena.hudColStyle')}</th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={locale === 'zh-CN' ? '已观察的手牌数量' : 'Hands observed at this table'}
-                    >
-                      {t('arena.hudColHands')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '主动入池率（VPIP）：翻前主动跟注或加注的频率'
-                          : 'VPIP (Voluntarily Put Money In Pot): % of hands entered preflop'
-                      }
-                    >
-                      {t('arena.hudColVpip')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '翻前加注率（PFR）：翻前主动加注或再加注的频率'
-                          : 'PFR (Preflop Raise): % of hands raised preflop'
-                      }
-                    >
-                      {t('arena.hudColPfr')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '3-Bet 率（3B）：面对开池时翻前再加注的频率'
-                          : '3B (3-Bet %): % of times player re-raises an open preflop'
-                      }
-                    >
-                      {t('arena.hudCol3b')}
-                    </th>
-                    <th
-                      className="py-2 px-1.5 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '激进因子（AF）：翻后下注与加注次数 ÷ 跟注次数'
-                          : 'AF (Aggression Factor): postflop (bets + raises) ÷ calls'
-                      }
-                    >
-                      {t('arena.hudColAf')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-testid="opponent-hud-rows">
-                  {activeTable.seats
-                    .filter((s) => !s.isHero)
-                    .map((bot) => {
-                      const hud = computeHudDisplay(bot.stats);
-                      const note = arenaStore.opponentNotes[bot.name] ?? EMPTY_OPPONENT_NOTE;
-                      const isActing = activeTable.actingSeatIndex === bot.seatIndex;
-                      const styleLabel = activeTable.config.blindReadMode
-                        ? t('arena.hiddenTag')
-                        : translateArchetype(locale, bot.archetype);
-                      const compactStyleLabel = activeTable.config.blindReadMode
-                        ? t('arena.hiddenTag')
-                        : locale === 'zh-CN'
-                          ? (ARCHETYPE_SHORT_ZH[bot.archetype] ?? styleLabel)
-                          : (ARCHETYPE_SHORT[bot.archetype] ?? styleLabel);
-                      return (
-                        <tr
-                          key={bot.seatIndex}
-                          data-testid={`opponent-hud-row-${bot.seatIndex}`}
-                          onClick={() => setInspectedSeatIndex(bot.seatIndex)}
-                          className={`border-b border-[#141E1B] last:border-0 hover:bg-[#14201C] transition-colors cursor-pointer ${
-                            isActing ? 'bg-emerald-500/10' : bot.folded ? 'bg-[#080C0B]' : ''
-                          }`}
-                        >
-                          <td className="py-2 px-2 text-slate-200 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setInspectedSeatIndex(bot.seatIndex);
-                              }}
-                              className={`inline-flex items-center gap-1.5 text-left hover:text-emerald-300 cursor-pointer ${
-                                bot.folded ? 'text-slate-400' : ''
-                              }`}
-                            >
-                              <span
-                                className={`inline-block w-2 h-2 rounded-full shrink-0 ${COLOR_TAG_DOT[note.colorTag]}`}
-                                aria-hidden="true"
-                              />
-                              <span className={bot.folded ? 'text-slate-400' : 'text-emerald-400'}>
-                                {bot.position}
-                              </span>
-                              <span className={bot.folded ? 'line-through decoration-slate-500' : ''}>
-                                {bot.name.split(' ')[1] ?? bot.name}
-                              </span>
-                            </button>
-                          </td>
-                          <td
-                            data-testid={`hud-stack-${bot.seatIndex}`}
-                            className={`py-2 px-1 text-right whitespace-nowrap ${
-                              bot.folded ? 'text-slate-400' : 'text-slate-200 font-semibold'
-                            }`}
-                          >
-                            {formatChips(bot.stackBb, chipDisplay, { compact: true })}
-                          </td>
-                          <td
-                            className="py-2 px-1.5 text-slate-300 whitespace-nowrap"
-                            title={styleLabel}
-                          >
-                            {activeTable.config.blindReadMode ? (
-                              <span className="text-amber-300">{compactStyleLabel}</span>
-                            ) : (
-                              compactStyleLabel
-                            )}
-                          </td>
-                          <td className="py-2 px-1 text-right text-slate-400">
-                            {bot.stats.handsDealt}
-                          </td>
-                          <td className="py-2 px-1 text-right text-slate-200">{hud.vpipPct}%</td>
-                          <td className="py-2 px-1 text-right text-slate-300">{hud.pfrPct}%</td>
-                          <td className="py-2 px-1 text-right text-sky-300">
-                            {hud.threeBetPct}%
-                          </td>
-                          <td className="py-2 px-1.5 text-right text-amber-300">{hud.af}</td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Exploitative EV Audit (hidden when Coach Mode is Off) */}
-          {coachMode !== 'off' && (
-            <div className="border-t border-[#1C2A25] pt-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-white">{t('table.auditTitle')}</h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="toggle-math-tutor"
-                    onClick={toggleMathTutor}
-                    aria-pressed={mathTutorEnabled}
-                    title={t('arena.mathTutorTitle')}
-                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                      mathTutorEnabled
-                        ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                        : 'bg-[#0A100E] border-[#22332D] text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <Calculator className="w-3 h-3" aria-hidden="true" />
-                    <span>{t('arena.mathTutorToggle')}</span>
-                  </button>
-                  <span className="text-xs font-mono tabular-nums text-slate-400">
-                    {activeTable.heroAudits.length}{' '}
-                    {activeTable.heroAudits.length === 1
-                      ? t('table.actionSingular')
-                      : t('table.actionPlural')}
-                  </span>
-                </div>
-              </div>
-
-              {activeTable.heroAudits.length === 0 ? (
-                <p className="text-xs text-slate-400 bg-[#0A100E] border border-[#1B2823] rounded-lg p-3.5 leading-relaxed">
-                  {t('table.auditEmpty')}
-                </p>
-              ) : (
-                <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
-                  {activeTable.heroAudits.map((audit, idx) => {
-                    const mb = audit.mathBreakdown;
-                    const drawLabel =
-                      mb?.drawKind === 'flush'
-                        ? t('arena.drawKind.flush')
-                        : mb?.drawKind === 'oesd'
-                          ? t('arena.drawKind.oesd')
-                          : mb?.drawKind === 'gutshot'
-                            ? t('arena.drawKind.gutshot')
-                            : mb?.drawKind === 'combo_oesd'
-                              ? t('arena.drawKind.combo_oesd')
-                              : mb?.drawKind === 'combo_gutshot'
-                                ? t('arena.drawKind.combo_gutshot')
-                                : '';
-                    return (
-                      <div
-                        key={idx}
-                        className="bg-[#0A100E] border border-[#1B2823] rounded-lg p-3 space-y-1.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-slate-300">
-                            {translateStreetLabel(locale, audit.street)} ·{' '}
-                            {formatArenaAction(
-                              locale,
-                              audit.chosenActionSpec,
-                              audit.chosenAction,
-                              chipDisplay
-                            )}
-                          </span>
-                          <GradeBadge
-                            grade={audit.grade}
-                            metricLabel={
-                              audit.noteSpec?.toCallBb && audit.noteSpec.toCallBb > 0
-                                ? `${t('metric.potOddsPrefix')} ${audit.noteSpec.reqEqPct}%`
-                                : undefined
-                            }
-                            size="sm"
-                          />
-                        </div>
-                        <p className="text-slate-400 leading-relaxed">
-                          {formatArenaAuditNote(locale, audit.noteSpec, audit.note, chipDisplay)}
-                        </p>
-                        {mathTutorEnabled && mb && (
-                          <div
-                            data-testid="audit-math-breakdown"
-                            className="mt-1.5 pt-2 border-t border-[#1A2924] space-y-1.5 text-[11px] font-mono tabular-nums"
-                          >
-                            {mb.effectiveCallBb > 0 && (
-                              <div className="text-sky-200/95 leading-snug">
-                                <span className="text-slate-400 font-sans">
-                                  {t('arena.mathPotOddsLabel')}:{' '}
-                                </span>
-                                {formatChips(mb.effectiveCallBb, chipDisplay, { compact: true })} ÷ (
-                                {formatChips(mb.effectivePotBeforeCallBb, chipDisplay, {
-                                  compact: true,
-                                })}{' '}
-                                + {formatChips(mb.effectiveCallBb, chipDisplay, { compact: true })})
-                                {' = '}
-                                <span className="font-semibold text-sky-300">
-                                  {mb.requiredEquityPct.toFixed(1)}%
-                                </span>{' '}
-                                <span className="text-slate-400">
-                                  ({mb.oddsRatio.toFixed(1)}:1)
-                                </span>
-                              </div>
-                            )}
-                            {mb.cleanDrawOuts > 0 &&
-                              mb.exactDrawHitPct !== undefined &&
-                              mb.ruleOf42Pct !== undefined && (
-                                <div className="text-emerald-200/95 leading-snug">
-                                  <span className="text-slate-400 font-sans">
-                                    {t('arena.mathDrawEquityLabel')} ({drawLabel}):{' '}
-                                  </span>
-                                  {mb.cleanDrawOuts} × {mb.street === 'flop' ? '4' : '2'} ≈{' '}
-                                  <span className="font-semibold text-emerald-300">
-                                    {mb.ruleOf42Pct}%
-                                  </span>{' '}
-                                  <span className="text-slate-400 font-sans">
-                                    ({mb.street === 'flop'
-                                      ? t('arena.mathRuleOf4')
-                                      : t('arena.mathRuleOf2')}
-                                    {' · '}
-                                    {t('arena.mathExactLabel')}{' '}
-                                    <span className="font-mono text-slate-300">
-                                      {mb.exactDrawHitPct.toFixed(1)}%
-                                    </span>
-                                    )
-                                  </span>
-                                </div>
-                              )}
-                            {mb.directOddsFavorable !== undefined ? (
-                              <p
-                                className={`font-sans text-[11px] ${
-                                  mb.directOddsFavorable ? 'text-emerald-300' : 'text-amber-300'
-                                }`}
-                              >
-                                {mb.directOddsFavorable
-                                  ? t('arena.mathOddsGood')
-                                  : t('arena.mathOddsNeedImplied')}
-                              </p>
-                            ) : (
-                              mb.street === 'river' &&
-                              mb.effectiveCallBb > 0 && (
-                                <p className="font-sans text-[11px] text-slate-400">
-                                  {t('arena.mathRiverBreakeven')}
-                                </p>
-                              )
-                            )}
-                            {onOpenMathLab &&
-                              (audit.grade === 'Mistake' || audit.grade === 'Blunder') &&
-                              mb.effectiveCallBb > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={onOpenMathLab}
-                                  className="font-sans text-[11px] text-emerald-400 hover:text-emerald-300 underline underline-offset-2 cursor-pointer"
-                                >
-                                  {t('arena.mathPracticeLink')}
-                                </button>
-                              )}
-                          </div>
-                        )}
-                        {(() => {
-                          const drillTarget = mapAuditToDrillTarget(audit);
-                          const canRetryFlashback =
-                            !isFlashback &&
-                            activeTable.phase === 'SHOWDOWN' &&
-                            replayHistory.some((r) => r.handNumber === activeTable.handNumber);
-                          if (!drillTarget && !canRetryFlashback) return null;
-                          return (
-                            <div
-                              data-testid="audit-coaching-actions"
-                              className="pt-1.5 flex flex-wrap items-center gap-2 border-t border-[#16231F]"
-                            >
-                              {drillTarget && onNavigateDrill && (
-                                <button
-                                  type="button"
-                                  data-testid={`audit-drill-cta-${drillTarget.module}`}
-                                  onClick={() => onNavigateDrill(drillTarget.module)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 transition-colors cursor-pointer"
-                                >
-                                  {locale === 'zh-CN' ? drillTarget.labelZh : drillTarget.labelEn}
-                                </button>
-                              )}
-                              {canRetryFlashback && (
-                                <button
-                                  type="button"
-                                  data-testid="audit-retry-flashback-btn"
-                                  onClick={() => handleRetryAuditInFlashback(audit.street)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                                >
-                                  <GitBranch className="w-3 h-3" aria-hidden="true" />
-                                  <span>
-                                    {locale === 'zh-CN' ? '闪回重打此手' : 'Retry in Flashback'}
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Compact Arena Challenges Card directly visible in the default HUD rail */}
-          {!isFlashback && (
-            <div
-              data-testid="hud-arena-challenges"
-              className="space-y-2 pt-3 border-t border-[#1B2823]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold text-white inline-flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                  <span>{t('arena.challengesHeading')}</span>
-                </h2>
-                <span className="text-[11px] font-mono tabular-nums text-amber-300/90">
-                  {arenaStore.completedChallengeIds.length} / {ARENA_CHALLENGES.length}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {sessionChallenges.map(({ spec, current, target, completed }) => {
-                  const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
-                  return (
-                    <div
-                      key={spec.id}
-                      data-testid={`hud-challenge-${spec.id}`}
-                      className={`rounded-lg border px-2.5 py-2 space-y-1.5 ${
-                        completed
-                          ? 'bg-emerald-500/10 border-emerald-400/40'
-                          : 'bg-[#0A100E] border-[#1B2823]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white leading-snug">
-                            {locale === 'zh-CN' ? spec.titleZh : spec.titleEn}
-                            {completed && (
-                              <span className="ml-1.5 text-[10px] font-mono text-emerald-300">
-                                ✓ {t('arena.challengeDone')}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                            {locale === 'zh-CN' ? spec.descZh : spec.descEn}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleLaunchChallenge(spec)}
-                          className="px-2 py-1 text-[10px] font-semibold rounded bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
-                        >
-                          <Play className="w-2.5 h-2.5" aria-hidden="true" />
-                          <span>{t('arena.challengeLaunch')}</span>
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1 rounded-full bg-[#16211D] overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-[width] duration-200 ${
-                              completed ? 'bg-emerald-400' : 'bg-amber-400'
-                            }`}
-                            style={{ width: `${completed ? 100 : pct}%` }}
-                          />
-                        </div>
-                        <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-                          {completed ? `${target}/${target}` : `${current}/${target}`}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : rightTab === 'session' ? (
-        /* Persistent Bankroll, Session P&L Graph, Hero HUD & Challenges Tab */
-        <div
-          id="arena-panel-session"
-          role="tabpanel"
-          aria-labelledby="arena-tab-session"
-          data-testid="arena-panel-session"
-        >
-          <SessionGraphSvg
-            points={arenaStore.sessionPoints}
-            bankrollBb={arenaStore.bankrollBb}
-            sessionNetBb={arenaStore.sessionNetBb}
-            sessionHands={arenaStore.sessionHands}
-            heroLifetime={arenaStore.heroLifetime}
-            chipDisplay={chipDisplay}
-            challenges={sessionChallenges}
-            onResetBankroll={() => arenaStore.resetBankroll()}
-            onLaunchChallenge={handleLaunchChallenge}
-          />
-
-          {/* 10-Stamp Showdown Hand Collection & SNG Record */}
-          <div
-            data-testid="hand-stamp-collection"
-            className="mt-4 bg-[#0A100E] border border-[#1B2823] rounded-xl p-3.5 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-white">{t('arena.handStampsTitle')}</span>
-              <span className="font-mono tabular-nums text-emerald-300">
-                {arenaStore.handStamps.length} / {ALL_SHOWDOWN_STAMPS.length}
-                {arenaStore.sngPlayed > 0
-                  ? ` · SNG ${arenaStore.sngWins}/${arenaStore.sngPlayed}`
-                  : ''}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {ALL_SHOWDOWN_STAMPS.map((stamp) => {
-                const earned = arenaStore.handStamps.includes(stamp);
-                const lbl = locale === 'zh-CN' ? STAMP_LABELS[stamp].zh : STAMP_LABELS[stamp].en;
-                return (
-                  <div
-                    key={stamp}
-                    className={`px-2 py-1 rounded-md border text-[11px] flex items-center justify-between ${
-                      earned
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 font-medium'
-                        : 'bg-[#0E1513] border-[#1A2622] text-slate-400'
-                    }`}
-                  >
-                    <span className="truncate">{lbl}</span>
-                    <span>{earned ? '✓' : '·'}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      ) : rightTab === 'feed' ? (
-        /* Live or Replayed Table Action Feed Tab */
-        <div
-          id="arena-panel-feed"
-          role="tabpanel"
-          aria-labelledby="arena-tab-feed"
-          className="space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">
-              {replayRecord ? t('arena.replayFeedLabel') : t('table.actionFeedTitle')}
-            </h3>
-            {replayRecord && (
-              <span className="text-[11px] font-mono text-amber-300">
-                {handLabelText(replayRecord.handNumber)}
-              </span>
-            )}
-          </div>
-          <ol className="space-y-1 max-h-[480px] overflow-y-auto text-xs font-mono pr-1">
-            {displayedActionLog.map((item, idx) => (
-              <li
-                key={idx}
-                className="flex items-center justify-between gap-2 py-1.5 border-b border-[#182130] last:border-0"
-              >
-                <span className="text-slate-300 truncate">
-                  <span className="text-emerald-400 mr-1.5">{item.position}</span>
-                  {formatSeatDisplayName(locale, item.seatName, item.isHero)}
-                </span>
-                <span className="text-slate-400 shrink-0">
-                  {formatArenaAction(locale, item.actionSpec, item.text, chipDisplay, 'log')}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : (
-        /* Hand History Replay Tab */
-        <div
-          id="arena-panel-replay"
-          role="tabpanel"
-          aria-labelledby="arena-tab-replay"
-          data-testid="arena-panel-replay"
-          className="space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-white">{t('arena.replayTitle')}</h3>
-            {replayHistory.length > 0 && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="export-session-btn"
-                  onClick={() => {
-                    const text = exportSessionHandsText(replayHistory, chipDisplay);
-                    downloadTextFile('turnriver-session-hands.txt', text);
-                  }}
-                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-emerald-300 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="w-3 h-3" aria-hidden="true" />
-                  <span>{t('arena.exportSession')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReplayHistory([]);
-                    exitReplay();
-                  }}
-                  className="text-[11px] text-slate-400 hover:text-white underline underline-offset-2 cursor-pointer"
-                >
-                  {t('arena.replayClear')}
-                </button>
-              </div>
-            )}
-          </div>
-          {replayHistory.length === 0 ? (
-            <p className="text-xs text-slate-400 bg-[#0A100E] border border-[#1B2823] rounded-lg p-3.5 leading-relaxed">
-              {t('arena.replayEmpty')}
-            </p>
-          ) : (
-            <ol className="space-y-1.5 max-h-[480px] overflow-y-auto pr-1">
-              {replayHistory.map((rec) => {
-                const selected = replayRecord?.id === rec.id;
-                const netLabel =
-                  rec.netBb > 0
-                    ? t('arena.replayWon')
-                    : rec.netBb < 0
-                      ? t('arena.replayLost')
-                      : t('arena.replayEven');
-                return (
-                  <li key={rec.id}>
-                    <button
-                      type="button"
-                      data-testid="replay-hand-item"
-                      onClick={() => startReplay(rec)}
-                      className={`w-full text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                        selected
-                          ? 'bg-emerald-500/10 border-emerald-400/50'
-                          : 'bg-[#0A100E] border-[#1B2823] hover:border-emerald-500/40'
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-slate-300">
-                          {handLabelText(rec.handNumber)}
-                        </span>
-                        {renderCardsText(rec.heroCards)}
-                        <span
-                          className={`font-mono tabular-nums ${
-                            rec.netBb > 0
-                              ? 'text-emerald-300'
-                              : rec.netBb < 0
-                                ? 'text-rose-300'
-                                : 'text-slate-300'
-                          }`}
-                        >
-                          {netLabel} {formatSignedChips(rec.netBb, chipDisplay, { compact: true })}
-                        </span>
-                      </span>
-                      <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                        <span className="font-mono tabular-nums">
-                          {t('common.pot')} {formatChips(rec.totalPotBb, chipDisplay, { compact: true })}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-emerald-300">
-                          <History className="w-3 h-3" aria-hidden="true" />
-                          {t('arena.replayWatch')}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-      )}
-    </div>
+    <ArenaAnalyticsPanel
+      activeTable={activeTable}
+      rightTab={rightTab}
+      onChangeRightTab={setRightTab}
+      coachMode={coachMode}
+      mathTutorEnabled={mathTutorEnabled}
+      onToggleMathTutor={toggleMathTutor}
+      isFlashback={isFlashback}
+      chipDisplay={chipDisplay}
+      displayedActionLog={displayedActionLog}
+      replayHistory={replayHistory}
+      replayRecord={replayRecord}
+      onStartReplay={startReplay}
+      onClearReplayHistory={() => {
+        setReplayHistory([]);
+        exitReplay();
+      }}
+      onInspectSeat={setInspectedSeatIndex}
+      onOpenMathLab={onOpenMathLab}
+      onNavigateDrill={onNavigateDrill}
+      onRetryAuditInFlashback={handleRetryAuditInFlashback}
+      onLaunchChallenge={handleLaunchChallenge}
+      sessionChallenges={sessionChallenges}
+      opponentNotes={arenaStore.opponentNotes}
+      completedChallengeIds={arenaStore.completedChallengeIds}
+      sessionPoints={arenaStore.sessionPoints}
+      bankrollBb={arenaStore.bankrollBb}
+      sessionNetBb={arenaStore.sessionNetBb}
+      sessionHands={arenaStore.sessionHands}
+      heroLifetime={arenaStore.heroLifetime}
+      handStamps={arenaStore.handStamps}
+      sngWins={arenaStore.sngWins}
+      sngPlayed={arenaStore.sngPlayed}
+      onResetBankroll={() => arenaStore.resetBankroll()}
+    />
   );
 
   const inspectedSeat =
@@ -3443,405 +1857,43 @@ export function PlayTableView({
       }
     >
       {/* Header Bar: Compact Single-Row Scrollable Cinema Bar in Theater Mode (<lg), Full Config Toolbar in Standard Mode */}
-      {theaterMode ? (
-        <div className="relative border-b border-[#1B2823] bg-[#0A100E] shrink-0">
-          <div className="no-scrollbar flex flex-nowrap lg:flex-wrap items-center justify-between gap-2 lg:gap-2.5 px-2.5 py-1.5 pr-8 lg:px-4 lg:py-2.5 lg:pr-4 overflow-x-auto lg:overflow-visible">
-            <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 lg:gap-2.5 shrink-0">
-              <span
-                data-testid="arena-config-badge"
-                className="px-2 py-0.5 text-[11px] lg:text-xs font-mono rounded-md bg-[#121D19] border border-[#253832] text-emerald-300 whitespace-nowrap shrink-0"
-              >
-                {configBadgeText}
-              </span>
-              <span className="text-xs font-mono text-emerald-400 font-semibold whitespace-nowrap shrink-0">
-                {statusText}
-              </span>
-              {heroMiniCardsNode}
-              {heroStrengthPillNode}
-              {sessionPnlNode}
-              <span className="hidden lg:inline text-xs font-mono tabular-nums text-slate-400">
-                {t('table.heroStack')} {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
-                {t('table.currentBet')}{' '}
-                {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
-              </span>
-            </div>
-
-            <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
-              {isFlashback && (
-                <button
-                  type="button"
-                  data-testid="theater-exit-flashback-btn"
-                  onClick={handleExitFlashback}
-                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-200 hover:bg-amber-400/30 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('arena.exitFlashback')}</span>
-                </button>
-              )}
-              {chipUnitToggleNode}
-
-              <button
-                type="button"
-                data-testid="theater-top-up"
-                onClick={handleRebuy}
-                disabled={!canManualTopUp}
-                title={topUpDisabledReason}
-                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">
-                  {t('table.topUp')} {formatChips(activeTable.config.startingStackBb, chipDisplay)}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="theater-toggle-hud"
-                aria-expanded={theaterHudOpen}
-                aria-controls="theater-hud-drawer"
-                onClick={() => setTheaterHudOpen((v) => !v)}
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                  theaterHudOpen
-                    ? 'bg-[#192823] border-emerald-500/50 text-white'
-                    : 'bg-[#0E1513] border-[#1F2D28] text-slate-300 hover:text-white'
-                }`}
-              >
-                {theaterHudOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <PanelRightOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{t('arena.toggleHudDrawer')}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="open-arena-setup"
-                onClick={() => setSetupOpen(true)}
-                aria-label={t('arena.configure')}
-                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t('arena.configure')}</span>
-              </button>
-
-              {formatSwitcherNode}
-              {difficultyPillNode}
-
-              <button
-                type="button"
-                data-testid="toggle-blind-read"
-                onClick={toggleBlindRead}
-                aria-pressed={activeTable.config.blindReadMode}
-                aria-label={
-                  activeTable.config.blindReadMode ? t('arena.revealStyles') : t('arena.hideStyles')
-                }
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTable.config.blindReadMode
-                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                    : 'bg-[#0E1513] border-[#1F2D28] text-slate-300 hover:text-white'
-                }`}
-              >
-                {activeTable.config.blindReadMode ? (
-                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span className="hidden md:inline">
-                  {activeTable.config.blindReadMode ? t('arena.revealStyles') : t('arena.hideStyles')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="cycle-bot-speed"
-                onClick={cycleBotSpeed}
-                title={t('arena.speedCycleTitle')}
-                aria-label={`${t('arena.botSpeed')}: ${botSpeedLabel}`}
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  botSpeed === 'instant'
-                    ? 'bg-amber-400/15 border-amber-400/50 text-amber-200'
-                    : botSpeed === 'fast'
-                      ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                      : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
-                }`}
-              >
-                <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">{botSpeedLabel}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="toggle-fast-fold"
-                onClick={toggleFastFold}
-                aria-pressed={activeTable.config.fastFold}
-                aria-label={t('arena.fastFoldShort')}
-                className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTable.config.fastFold
-                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                    : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
-                }`}
-              >
-                <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">{t('arena.fastFoldShort')}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="toggle-fullscreen-btn"
-                onClick={handleToggleFullscreen}
-                aria-label={isFullscreen ? t('arena.exitFullscreen') : t('arena.fullscreen')}
-                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:border-emerald-500/50 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Expand className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {isFullscreen ? t('arena.exitFullscreen') : t('arena.fullscreen')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="exit-theater-btn"
-                onClick={handleToggleTheater}
-                className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#17231F] border border-[#293C35] text-slate-100 hover:bg-[#21332C] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('arena.exitTheater')}</span>
-              </button>
-            </div>
-          </div>
-          <div
-            aria-hidden="true"
-            className="lg:hidden pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#0A100E] via-[#0A100E]/80 to-transparent"
-          />
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2.5 sm:gap-3 border-b border-[#1F2D28] pb-3 sm:pb-4">
-          <div className="space-y-1.5 min-w-0 flex-1 sm:flex-none">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base sm:text-2xl font-semibold text-white leading-tight">
-                {t('table.title')}
-              </h1>
-              <span
-                data-testid="arena-config-badge"
-                className="inline-block max-w-full truncate px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-mono rounded-md bg-[#121D19] border border-[#253832] text-emerald-300 whitespace-nowrap"
-              >
-                {configBadgeText}
-              </span>
-              {formatSwitcherNode}
-              {difficultyPillNode}
-              {isSngFormat(activeTable.config.arenaFormat) && (() => {
-                const lvl = getSngBlindLevel(
-                  activeTable.handNumber,
-                  activeTable.config.arenaFormat
-                );
-                return (
-                  <button
-                    type="button"
-                    data-testid="arena-sng-badge"
-                    onClick={() => setSetupOpen(true)}
-                    title={t('arena.configure')}
-                    className="px-2 py-0.5 text-xs font-mono rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 cursor-pointer whitespace-nowrap"
-                  >
-                    SNG Lv.{lvl.level} · {lvl.multiplier}x · {sngStatus.aliveCount}/
-                    {activeTable.config.tableSize}
-                  </button>
-                );
-              })()}
-              {sessionPnlNode}
-            </div>
-            <p className="hidden sm:block text-xs text-slate-400">
-              {locale === 'zh-CN'
-                ? `${t('table.hand')} ${activeTable.handNumber} 手`
-                : `${t('table.hand')} #${activeTable.handNumber}`}{' '}
-              · {t('table.subtitleSuffix')}
-            </p>
-          </div>
-
-          {/* <640px: primary buttons join the title row and secondary controls collapse into a strip */}
-          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-            {/* Open Configure Arena Modal */}
-            <button
-              type="button"
-              data-testid="open-arena-setup"
-              onClick={() => setSetupOpen(true)}
-              aria-label={t('arena.configure')}
-              className="min-h-[38px] min-w-[38px] px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('arena.configure')}</span>
-            </button>
-
-            {/* Theater / Fullscreen Mode Button */}
-            <button
-              type="button"
-              data-testid="enter-theater-btn"
-              onClick={handleToggleTheater}
-              aria-label={t('arena.theaterMode')}
-              className="min-h-[38px] min-w-[38px] px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg bg-[#121D19] hover:bg-[#1D2D44] border border-emerald-500/40 text-emerald-300 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('arena.theaterMode')}</span>
-            </button>
-
-            {/* Compact Options toggle (hidden on sm+, where the strip is always visible) */}
-            <button
-              type="button"
-              data-testid="toggle-arena-options"
-              onClick={() => setOptionsOpen((v) => !v)}
-              aria-expanded={optionsOpen}
-              aria-controls="arena-options-strip"
-              aria-label={t('arena.optionsAria')}
-              className={`sm:hidden min-h-[38px] min-w-[38px] px-2.5 py-2 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                optionsOpen
-                  ? 'bg-[#192823] border-emerald-500/50 text-white'
-                  : 'bg-[#0E1513] border-[#1F2D28] text-slate-300'
-              }`}
-            >
-              <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t('arena.optionsToggle')}</span>
-            </button>
-
-            <div
-              id="arena-options-strip"
-              className={`${optionsOpen ? 'flex' : 'hidden'} w-full basis-full flex-wrap items-center gap-2 sm:contents`}
-            >
-
-            {/* Quick Live BB / $ Chip Unit Toggle */}
-            {chipUnitToggleNode}
-
-            {/* Blind Read Quick Toggle */}
-            <button
-              type="button"
-              data-testid="toggle-blind-read"
-              onClick={toggleBlindRead}
-              aria-pressed={activeTable.config.blindReadMode}
-              className={`px-3 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                activeTable.config.blindReadMode
-                  ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                  : 'bg-[#0E1513] border-[#1F2D28] text-slate-300 hover:text-white'
-              }`}
-            >
-              {activeTable.config.blindReadMode ? (
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {activeTable.config.blindReadMode ? t('arena.revealStyles') : t('arena.hideStyles')}
-              </span>
-            </button>
-
-            {/* Bot Pace Quick Cycle (Normal / Fast / Instant) */}
-            <button
-              type="button"
-              data-testid="cycle-bot-speed"
-              onClick={cycleBotSpeed}
-              title={t('arena.speedCycleTitle')}
-              aria-label={`${t('arena.botSpeed')}: ${botSpeedLabel}`}
-              className={`px-2.5 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                botSpeed === 'instant'
-                  ? 'bg-amber-400/15 border-amber-400/50 text-amber-200'
-                  : botSpeed === 'fast'
-                    ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
-                    : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
-              }`}
-            >
-              <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{botSpeedLabel}</span>
-            </button>
-
-            {/* Fast-Fold Quick Toggle */}
-            <button
-              type="button"
-              data-testid="toggle-fast-fold"
-              onClick={toggleFastFold}
-              aria-pressed={activeTable.config.fastFold}
-              className={`px-2.5 py-2 text-xs font-medium rounded-lg border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                activeTable.config.fastFold
-                  ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                  : 'bg-[#0E1513] border-[#1F2D28] text-slate-400 hover:text-white'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t('arena.fastFoldShort')}</span>
-            </button>
-
-            {/* 3D / 2D Switcher */}
-            <div
-              role="group"
-              aria-label={t('table.ariaVisualMode')}
-              className="flex items-center gap-1 p-1 bg-[#0E1513] border border-[#1F2D28] rounded-lg"
-            >
-              <button
-                type="button"
-                data-testid="play-view-3d"
-                onClick={() => setViewMode('3d')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                  viewMode === '3d'
-                    ? 'bg-emerald-500 text-slate-950 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('table.view3D')}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="play-view-2d"
-                onClick={() => setViewMode('2d')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  viewMode === '2d'
-                    ? 'bg-[#1E2E28] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {t('table.view2D')}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleRebuy}
-              disabled={!canManualTopUp}
-              title={topUpDisabledReason}
-              className="px-2.5 py-2 text-xs font-medium rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-200 hover:bg-[#17231F] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {t('table.topUp')} {formatChips(activeTable.config.startingStackBb, chipDisplay)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onUpdatePrefs({ fourColorDeck: !prefs.fourColorDeck })}
-              aria-label={prefs.fourColorDeck ? t('common.fourColor') : t('common.twoColor')}
-              className={`min-h-[38px] min-w-[38px] p-2 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
-                prefs.fourColorDeck
-                  ? 'bg-[#172634] border-sky-500/40 text-sky-300'
-                  : 'bg-[#0E1513] border-[#1F2D28] text-slate-400'
-              }`}
-            >
-              <Palette className="w-4 h-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onUpdatePrefs({ soundEnabled: !prefs.soundEnabled })}
-              aria-label={prefs.soundEnabled ? t('common.muteSound') : t('common.enableSound')}
-              className="min-h-[38px] min-w-[38px] p-2 rounded-lg bg-[#0E1513] border border-[#1F2D28] text-slate-300 hover:text-white inline-flex items-center justify-center cursor-pointer"
-            >
-              {prefs.soundEnabled ? (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-500" aria-hidden="true" />
-              )}
-            </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ArenaStageHeader
+        theaterMode={theaterMode}
+        theaterHudOpen={theaterHudOpen}
+        onToggleTheaterHud={() => setTheaterHudOpen((v) => !v)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
+        onToggleTheater={handleToggleTheater}
+        optionsOpen={optionsOpen}
+        onToggleOptions={() => setOptionsOpen((v) => !v)}
+        activeTable={activeTable}
+        heroSeat={heroSeat}
+        sngStatus={sngStatus}
+        configBadgeText={configBadgeText}
+        statusText={statusText}
+        chipDisplay={chipDisplay}
+        isFlashback={isFlashback}
+        onExitFlashback={handleExitFlashback}
+        onOpenSetup={() => setSetupOpen(true)}
+        onToggleBlindRead={toggleBlindRead}
+        botSpeed={botSpeed}
+        botSpeedLabel={botSpeedLabel}
+        onCycleBotSpeed={cycleBotSpeed}
+        onToggleFastFold={toggleFastFold}
+        viewMode={viewMode}
+        onChangeViewMode={setViewMode}
+        canManualTopUp={canManualTopUp}
+        topUpDisabledReason={topUpDisabledReason}
+        onRebuy={handleRebuy}
+        prefs={prefs}
+        onUpdatePrefs={onUpdatePrefs}
+        chipUnitToggleNode={chipUnitToggleNode}
+        formatSwitcherNode={formatSwitcherNode}
+        difficultyPillNode={difficultyPillNode}
+        sessionPnlNode={sessionPnlNode}
+        heroMiniCardsNode={heroMiniCardsNode}
+        heroStrengthPillNode={heroStrengthPillNode}
+      />
 
       {/* Unified Stage Layout: preserves a single WebGL canvas seamlessly across Standard & Theater modes */}
       <div
@@ -4045,74 +2097,12 @@ export function PlayTableView({
       </div>
 
       {/* Free-Check Fold Double-Check Confirmation Modal */}
-      {isFreeFoldModalVisible && (
-        <div
-          data-testid="free-fold-confirm-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="free-fold-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
-          onClick={() => setConfirmFreeFoldOpen(false)}
-        >
-          <div
-            ref={freeFoldDialogRef}
-            tabIndex={-1}
-            className="w-full max-w-md rounded-xl bg-[#0D1512] border border-amber-400/35 shadow-2xl p-5 space-y-4 focus:outline-none"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" aria-hidden="true" />
-                <h3 id="free-fold-confirm-title" className="text-base font-semibold text-white">
-                  {t('arena.freeFoldTitle')}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmFreeFoldOpen(false)}
-                aria-label={t('common.close')}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <p className="text-sm text-slate-300 leading-relaxed">{t('arena.freeFoldBody')}</p>
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <button
-                ref={freeFoldCancelRef}
-                type="button"
-                data-testid="free-fold-cancel-btn"
-                onClick={() => setConfirmFreeFoldOpen(false)}
-                className="px-3.5 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1E2D28] border border-[#283B34] text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                data-testid="free-fold-confirm-btn"
-                onClick={() => {
-                  setConfirmFreeFoldOpen(false);
-                  handleHeroAction('fold');
-                }}
-                className="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-xs font-semibold text-rose-200 cursor-pointer"
-              >
-                {t('arena.freeFoldConfirm')}
-              </button>
-              <button
-                type="button"
-                data-testid="free-fold-check-btn"
-                onClick={() => {
-                  setConfirmFreeFoldOpen(false);
-                  handleHeroAction('check');
-                }}
-                className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 cursor-pointer"
-              >
-                {t('arena.freeFoldCheckInstead')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <FreeFoldConfirmModal
+        open={isFreeFoldModalVisible}
+        onClose={() => setConfirmFreeFoldOpen(false)}
+        onConfirmFold={() => handleHeroAction('fold')}
+        onCheckInstead={() => handleHeroAction('check')}
+      />
 
       {/* Arena Configuration Modal */}
       <ArenaSetupModal

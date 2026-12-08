@@ -61,8 +61,13 @@ import { evaluateMathAnswer, generateMathQuestion } from './mathDrills';
 import {
   ALL_BOT_ARCHETYPES,
   applyPlayerAction,
+  dealHandFromInitialDeal,
+  extractInitialDeal,
   getActiveBlindUnitBb,
   getSngBlindLevel,
+  replayHandFromEvents,
+  replayHandTimeline,
+  type HandReplayEvent,
   getSngTournamentStatus,
   isSngFormat,
   buildPresetConfig,
@@ -2736,4 +2741,264 @@ test('HUD AF distinguishes agg/0 (∞) from 0/0 (—) and preflop 5-bet logs dyn
   const lastLog = hu.actionLog[hu.actionLog.length - 1];
   assert.equal(lastLog.text, '5-Bets to 50bb');
   assert.deepEqual(lastLog.actionSpec, { kind: 'n_bet', amountBb: 50, raiseNumber: 5 });
+});
+
+test('Proposal 3: replayHandFromEvents achieves 100% state parity across multi-street, side pots, RIT, straddle, TDA 49-A, Rabbit Hunt & SNG', () => {
+  // Deterministic PRNG helper
+  const makeRng = (seed: number) => {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  };
+
+  // Helper: play a live hand while recording HandReplayEvent[] and all intermediate states
+  const playAndRecord = (
+    initialState: PokerTableState,
+    rng: () => number,
+    options?: { runTwice?: boolean; doRabbitHunt?: boolean; doShowHand?: boolean }
+  ) => {
+    const deal = extractInitialDeal(initialState);
+    const liveStates: PokerTableState[] = [initialState];
+    const events: HandReplayEvent[] = [];
+    let state = initialState;
+    let safety = 0;
+
+    while (state.phase !== 'SHOWDOWN' && safety < 120) {
+      safety++;
+      if (state.awaitingRunItTwiceChoice) {
+        const runTwice = options?.runTwice ?? true;
+        events.push({ type: 'run_it_twice', runTwice });
+        state = resolveRunItTwice(state, runTwice);
+        liveStates.push(state);
+        continue;
+      }
+      if (state.actingSeatIndex === null) break;
+      const actor = state.actingSeatIndex;
+      const move = chooseBotAction(state, actor, rng);
+      events.push({
+        type: 'action',
+        seatIndex: actor,
+        action: move.type,
+        raiseToBb: move.raiseToBb,
+      });
+      state = applyPlayerAction(state, actor, move.type, move.raiseToBb);
+      liveStates.push(state);
+    }
+
+    if (options?.doRabbitHunt && state.phase === 'SHOWDOWN' && state.board.length < 5) {
+      events.push({ type: 'rabbit_hunt' });
+      state = revealRabbitHunt(state);
+      liveStates.push(state);
+    }
+    if (options?.doShowHand && state.phase === 'SHOWDOWN') {
+      events.push({ type: 'show_hand' });
+      state = toggleHeroShowHand(state);
+      liveStates.push(state);
+    }
+
+    return { deal, events, liveStates, finalLive: state };
+  };
+
+  // 1. Standard 6-max cash hand: 100% parity at EVERY step via replayHandTimeline + partial replay
+  {
+    const rng = makeRng(4201);
+    const base = createTableFromConfig({ ...DEFAULT_ARENA_CONFIG, tableSize: 6 });
+    const dealt = startNewHand(base, rng);
+    const { deal, events, liveStates, finalLive } = playAndRecord(dealt, rng);
+
+    assert.ok(events.length >= 2, 'Should record multiple player events');
+    assert.deepEqual(dealHandFromInitialDeal(deal), dealt);
+    assert.deepEqual(replayHandFromEvents(deal, events), finalLive);
+
+    const timeline = replayHandTimeline(deal, events);
+    assert.equal(timeline.length, liveStates.length);
+    for (let i = 0; i < liveStates.length; i++) {
+      assert.deepEqual(timeline[i], liveStates[i], `Step ${i} must match live state`);
+      assert.deepEqual(
+        replayHandFromEvents(deal, events, i),
+        liveStates[i],
+        `Partial replay upTo=${i} must match live state`
+      );
+    }
+  }
+
+  // 2. Antes (0.25bb) + UTG Live Straddle (2bb) on 6-max cash
+  {
+    const rng = makeRng(7711);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 6,
+      anteBb: 0.25,
+      straddleEnabled: true,
+    });
+    const dealt = startNewHand(base, rng);
+    const { deal, events, finalLive } = playAndRecord(dealt, rng);
+    assert.deepEqual(replayHandFromEvents(deal, events), finalLive);
+  }
+
+  // 3. Multiway Side Pots (20 / 100 / 100 bb all-in showdown)
+  {
+    const rng = makeRng(9001);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 3,
+      startingStackBb: 100,
+    });
+    base.seats[0].stackBb = 20;
+    base.seats[1].stackBb = 100;
+    base.seats[2].stackBb = 100;
+    const dealt = startNewHand(base, rng);
+    const deal = extractInitialDeal(dealt);
+
+    let live = dealt;
+    const events: HandReplayEvent[] = [];
+    // Everyone shoves preflop to trigger side pots
+    while (live.phase !== 'SHOWDOWN' && live.actingSeatIndex !== null) {
+      const idx = live.actingSeatIndex;
+      const legal = getLegalActions(live, idx);
+      const ev: HandReplayEvent = legal.canBetOrRaise
+        ? { type: 'action', seatIndex: idx, action: 'raise', raiseToBb: legal.maxTotalBetBb }
+        : { type: 'action', seatIndex: idx, action: 'call' };
+      events.push(ev);
+      live = applyPlayerAction(live, ev.seatIndex, ev.action, ev.raiseToBb);
+    }
+    assert.equal(live.phase, 'SHOWDOWN');
+    assert.deepEqual(replayHandFromEvents(deal, events), live);
+  }
+
+  // 4. Run It Twice (both runTwice=true and runTwice=false)
+  for (const runTwice of [true, false]) {
+    const rng = makeRng(3311);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      startingStackBb: 100,
+      runItTwiceEnabled: true,
+    });
+    const dealt = startNewHand(base, rng);
+    const deal = extractInitialDeal(dealt);
+    let live = dealt;
+    const events: HandReplayEvent[] = [];
+
+    const first = live.actingSeatIndex!;
+    const second = (first + 1) % 2;
+    const legal1 = getLegalActions(live, first);
+    events.push({ type: 'action', seatIndex: first, action: 'raise', raiseToBb: legal1.maxTotalBetBb });
+    live = applyPlayerAction(live, first, 'raise', legal1.maxTotalBetBb);
+    events.push({ type: 'action', seatIndex: second, action: 'call' });
+    live = applyPlayerAction(live, second, 'call');
+
+    assert.equal(live.awaitingRunItTwiceChoice, true);
+    events.push({ type: 'run_it_twice', runTwice });
+    live = resolveRunItTwice(live, runTwice);
+
+    assert.equal(live.phase, 'SHOWDOWN');
+    assert.deepEqual(replayHandFromEvents(deal, events), live);
+  }
+
+  // 5. TDA 49-A cumulative short all-ins reopening + mid-street partial replay parity
+  {
+    const rng = makeRng(5522);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 4,
+      startingStackBb: 100,
+    });
+    const dealt = startNewHand(base, rng);
+    // Customize stacks cleanly before extracting initialDeal via dealHandFromInitialDeal
+    const rawDeal = extractInitialDeal(dealt);
+    // Seat order from button: 0=BTN, 1=SB, 2=BB, 3=CO (first to act preflop)
+    // Set CO=100, BTN=6.5 (short shove +1.5), SB=8.5 (short shove +2.0 => cumulative +3.5 < 4.0 full raise)
+    const customDeal = {
+      ...rawDeal,
+      seats: rawDeal.seats.map((s) => ({
+        ...s,
+        startingStackBb: s.seatIndex === 0 ? 6.5 : s.seatIndex === 1 ? 8.5 : 100,
+      })),
+    };
+    let live = dealHandFromInitialDeal(customDeal);
+    const events: HandReplayEvent[] = [];
+    const stepStates: PokerTableState[] = [live];
+
+    const pushAction = (
+      seatIndex: number,
+      action: 'fold' | 'check' | 'call' | 'raise',
+      raiseToBb?: number
+    ) => {
+      events.push({ type: 'action', seatIndex, action, raiseToBb });
+      live = applyPlayerAction(live, seatIndex, action, raiseToBb);
+      stepStates.push(live);
+    };
+
+    const first = live.actingSeatIndex!;
+    pushAction(first, 'raise', 5); // CO opens to 5bb (full raise increment = 4bb)
+    pushAction(live.actingSeatIndex!, 'raise', 6.5); // BTN short all-in (+1.5bb)
+    pushAction(live.actingSeatIndex!, 'raise', 8.5); // SB short all-in (+2.0bb; cumulative +3.5bb < 4bb)
+    pushAction(live.actingSeatIndex!, 'call'); // BB calls 8.5bb
+
+    // CO must be call-only at this mid-street snapshot!
+    assert.ok(
+      (live.callOnlySeatIndices ?? []).includes(first),
+      'Original opener must be call-only after cumulative short all-ins < full raise'
+    );
+    const replayedMidStreet = replayHandFromEvents(customDeal, events);
+    assert.deepEqual(replayedMidStreet, live);
+    assert.deepEqual(replayHandTimeline(customDeal, events), stepStates);
+  }
+
+  // 6. Uncontested fold win + Rabbit Hunt + Show Hand
+  {
+    const rng = makeRng(8844);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      startingStackBb: 100,
+    });
+    const dealt = startNewHand(base, rng);
+    const deal = extractInitialDeal(dealt);
+    let live = dealt;
+    const events: HandReplayEvent[] = [];
+
+    // Ensure Hero wins uncontested: if Hero acts first, raise & bot folds; if bot acts first, bot folds
+    if (live.actingSeatIndex === 0) {
+      events.push({ type: 'action', seatIndex: 0, action: 'raise', raiseToBb: 3 });
+      live = applyPlayerAction(live, 0, 'raise', 3);
+      events.push({ type: 'action', seatIndex: 1, action: 'fold' });
+      live = applyPlayerAction(live, 1, 'fold');
+    } else {
+      events.push({ type: 'action', seatIndex: 1, action: 'fold' });
+      live = applyPlayerAction(live, 1, 'fold');
+    }
+    events.push({ type: 'rabbit_hunt' });
+    live = revealRabbitHunt(live);
+    events.push({ type: 'show_hand' });
+    live = toggleHeroShowHand(live);
+
+    assert.equal(live.phase, 'SHOWDOWN');
+    assert.equal(live.rabbitHuntBoard?.length, 5);
+    assert.equal(live.heroShowedUncontested, true);
+    assert.deepEqual(replayHandFromEvents(deal, events), live);
+  }
+
+  // 7. SNG 3-max with escalated blinds (hand #8) and 1 eliminated seat (HU transition)
+  {
+    const rng = makeRng(6161);
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 3,
+      arenaFormat: 'sng_turbo_3',
+      startingStackBb: 50,
+    });
+    base.handNumber = 7; // next hand is #8 (escalated blind level)
+    base.seats[0].stackBb = 40;
+    base.seats[1].stackBb = 35;
+    base.seats[2].stackBb = 0; // eliminated seat
+    const dealt = startNewHand(base, rng);
+    const { deal, events, finalLive } = playAndRecord(dealt, rng);
+    assert.equal(dealt.seats[2].folded, true);
+    assert.equal(dealt.seats[2].cards, null);
+    assert.deepEqual(replayHandFromEvents(deal, events), finalLive);
+  }
 });
