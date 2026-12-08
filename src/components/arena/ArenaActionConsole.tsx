@@ -248,7 +248,7 @@ export function ArenaActionConsole({
                   type="button"
                   data-testid="rabbit-hunt-btn"
                   onClick={onRevealRabbitHunt}
-                  className="min-h-[40px] px-3 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[42px] px-3.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t('arena.rabbitHunt')}</span>
@@ -260,7 +260,7 @@ export function ArenaActionConsole({
                   data-testid="show-hand-btn"
                   disabled={Boolean(activeTable.heroShowedUncontested)}
                   onClick={onToggleHeroShowHand}
-                  className={`min-h-[40px] px-3 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`min-h-[42px] px-3.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     activeTable.heroShowedUncontested
                       ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300 cursor-default'
                       : 'bg-[#141E1B] hover:bg-[#1F2F29] border-[#283B34] text-slate-200 cursor-pointer'
@@ -679,15 +679,48 @@ export function ArenaActionConsole({
     );
   }
 
+  if (heroSeat.folded) {
+    return (
+      <div className="space-y-2.5">
+        {liveCoachAlertNode}
+        <div className="bg-[#0C1814] border border-emerald-500/30 rounded-lg px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-slate-300">{t('table.foldedWait')}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="jump-to-result-btn"
+                onClick={onJumpToResult}
+                className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {t('table.jumpToResult')}
+              </button>
+              <button
+                type="button"
+                data-testid="skip-next-hand-btn"
+                onClick={onDealNext}
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>{t('table.dealNext')}</span>
+                <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-950/15 text-slate-950">
+                  Enter
+                </kbd>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2.5">
       {liveCoachAlertNode}
       <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-400 py-1.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <span>
-            {heroSeat.folded
-              ? t('table.foldedWait')
-              : `${t('table.waitingFor')} ${activeActorName ?? '...'}`}
+            {`${t('table.waitingFor')} ${activeActorName ?? '...'}`}
           </span>
           {canShowPreActions && (
             <div className="flex flex-wrap items-center gap-1.5" role="group">
@@ -720,26 +753,6 @@ export function ArenaActionConsole({
             </div>
           )}
         </div>
-        {heroSeat.folded && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="jump-to-result-btn"
-              onClick={onJumpToResult}
-              className="px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded-lg bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/50 text-emerald-200 cursor-pointer whitespace-nowrap"
-            >
-              {t('table.jumpToResult')}
-            </button>
-            <button
-              type="button"
-              data-testid="skip-next-hand-btn"
-              onClick={onDealNext}
-              className="px-3 py-2 min-h-[38px] text-xs font-medium rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-slate-300 cursor-pointer whitespace-nowrap"
-            >
-              {t('table.nextHandShort')}
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

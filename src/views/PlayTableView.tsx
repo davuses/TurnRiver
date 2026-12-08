@@ -939,6 +939,7 @@ export function PlayTableView({
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
     phase: activeTable.phase,
+    heroFolded: Boolean(heroSeat?.folded),
     isHeroTurn,
     legal,
     raiseAmount,
@@ -954,6 +955,7 @@ export function PlayTableView({
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
     phase: activeTable.phase,
+    heroFolded: Boolean(heroSeat?.folded),
     isHeroTurn,
     legal,
     raiseAmount,
@@ -995,7 +997,7 @@ export function PlayTableView({
       if (st.setupOpen || st.replaying || st.popoverOpen || st.awaitingRit) return;
 
       const key = e.key.toLowerCase();
-      if (st.phase === 'SHOWDOWN' && e.key === 'Enter') {
+      if ((st.phase === 'SHOWDOWN' || st.heroFolded) && e.key === 'Enter') {
         e.preventDefault();
         st.handleDealNext();
         return;
