@@ -179,7 +179,9 @@ export interface ShippedModuleContent {
     | 'sidepot_slicer'
     | 'outs_lab'
     | 'pot_odds_workbench'
-    | 'hand_replayer';
+    | 'hand_replayer'
+    | 'range_painter'
+    | 'contrast_trainer';
   widgetPresetId?: string;
   assessmentItems: ExactAssessmentItem[];
   remediationItems: ExactAssessmentItem[];
@@ -203,7 +205,7 @@ export interface PlacementQuestion {
 export interface GlossaryEntry {
   id: string;
   term: LocaleText;
-  category: 'core_m1' | 'core_m2' | 'reference_advanced';
+  category: 'core_m1' | 'core_m2' | 'core_m3' | 'reference_advanced';
   moduleIds: CanonicalModuleId[];
   definition: LocaleText;
   example?: LocaleText;

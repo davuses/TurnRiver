@@ -19,6 +19,7 @@ import {
   CURRICULUM_REGISTRY,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
+  M3_MODULE_IDS,
   REGISTRY_BY_ID,
   SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
@@ -39,6 +40,8 @@ import { SidePotSlicerWidget } from '../components/fundamentals/SidePotSlicerWid
 import { OutsProbabilityLabWidget } from '../components/fundamentals/OutsProbabilityLabWidget';
 import { PotOddsWorkbenchWidget } from '../components/fundamentals/PotOddsWorkbenchWidget';
 import { HandReplayerWidget } from '../components/fundamentals/HandReplayerWidget';
+import { RangePainterWidget } from '../components/fundamentals/RangePainterWidget';
+import { ContrastScenarioTrainerWidget } from '../components/fundamentals/ContrastScenarioTrainerWidget';
 import { RubricAssessmentCard } from '../components/fundamentals/RubricAssessmentCard';
 import { PlacementDiagnosticPanel } from '../components/fundamentals/PlacementDiagnosticPanel';
 import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
@@ -171,8 +174,8 @@ export function FundamentalsView({
             <BookOpen className="w-5 h-5 text-emerald-400" aria-hidden="true" />
             <h1 className="text-xl sm:text-2xl font-semibold text-white">
               {isZh
-                ? '德州扑克系统课程 (阶段一 & 阶段二：规则、数学与位置)'
-                : 'NLHE Curriculum (M1 & M2: Foundations, Math & Position)'}
+                ? '德州扑克完整基础课程 (阶段一至三：规则、数学、策略与风险)'
+                : 'Complete NLHE Fundamentals (M1–M3: Rules, Math, Strategy & Risk)'}
             </h1>
           </div>
           <p className="text-xs text-slate-400">
@@ -207,8 +210,10 @@ export function FundamentalsView({
         </div>
       </div>
 
-      {/* Tools Bar: Glossary (non-censored) + Local Storage Export/Import/Reset */}
+      {/* Tools Bar: Glossary (non-censored) + Review Queue + Local Storage Export/Import/Reset */}
       <CurriculumToolsBar
+        reviewQueue={store.state.reviewQueue}
+        onJumpToModule={handleSelectModule}
         onExportJson={store.exportBackup}
         onImportJson={store.importBackup}
         onConfirmReset={store.confirmAndReset}
@@ -397,7 +402,60 @@ export function FundamentalsView({
             })}
           </div>
 
-          {/* Collapsible M3-M4 Roadmap (never marked complete) */}
+          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+              {isZh ? '阶段三：完整策略、结业与风险 (15)' : 'Milestone 3: Full Strategy, Capstone & Risk (15)'}
+            </div>
+            <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+              {M3_MODULE_IDS.map((id) => {
+                const entry = REGISTRY_BY_ID[id];
+                const summary = store.getModuleSummary(id)!;
+                const mod = SHIPPED_MODULE_BY_ID[id]!;
+                const totalItems =
+                  mod.assessmentItems.length + (mod.rubricItems?.length ?? 0);
+                const active = id === activeId;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSelectModule(id)}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                      active
+                        ? 'bg-[#141E1B] border-emerald-400/50 text-white'
+                        : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-sm font-semibold leading-snug">
+                        <span className="text-amber-300 mr-1.5">{id}</span>
+                        {entry.title[locale]}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
+                            summary.band
+                          )}`}
+                        >
+                          {masteryBadgeLabel(summary.band, isZh)}
+                        </span>
+                        <span className="text-[11px] text-slate-400 tabular-nums">
+                          {summary.unhintedNovelPassed}/{totalItems}
+                        </span>
+                      </div>
+                    </div>
+                    {summary.isDemonstrated && (
+                      <CheckCircle2
+                        className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Collapsible M4 Optional Electives Roadmap (never marked complete) */}
           <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-2">
             <button
               type="button"
@@ -557,7 +615,7 @@ export function FundamentalsView({
                   </div>
                 )}
                 {moduleContent.workedExample.cards.board && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-slate-400">{isZh ? '公牌' : 'Board'}</span>
                     {parseCardCodes(moduleContent.workedExample.cards.board).map((c, idx) => (
                       <PlayingCard
@@ -666,6 +724,16 @@ export function FundamentalsView({
               initialPresetId={moduleContent.widgetPresetId}
             />
           )}
+          {moduleContent.widgetKind === 'range_painter' && (
+            <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
+          )}
+          {moduleContent.widgetKind === 'contrast_trainer' && (
+            <ContrastScenarioTrainerWidget
+              key={activeId}
+              fourColor={prefs.fourColorDeck}
+              initialPresetId={moduleContent.widgetPresetId}
+            />
+          )}
 
           {/* Unhinted Novel Assessment (Exact Grader, UD-06) */}
           <div className="space-y-4 border-t border-[#1C2A25] pt-5">
@@ -691,9 +759,7 @@ export function FundamentalsView({
                 {isZh ? '无提示通过：' : 'Unhinted Pass: '}
                 <strong className="text-emerald-300">
                   {moduleSummary.unhintedNovelPassed}/
-                  {registryEntry.assessmentKind === 'rubric'
-                    ? (moduleContent.rubricItems?.length ?? 0)
-                    : moduleContent.assessmentItems.length}
+                  {moduleContent.assessmentItems.length + (moduleContent.rubricItems?.length ?? 0)}
                 </strong>
               </div>
             </div>
@@ -778,7 +844,7 @@ export function FundamentalsView({
                           </div>
                         )}
                         {item.cards.board && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1">
                             <span className="text-[11px] text-slate-400 mr-1">
                               {isZh ? '公牌' : 'Board'}
                             </span>

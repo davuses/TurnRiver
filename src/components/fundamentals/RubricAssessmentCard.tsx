@@ -103,7 +103,7 @@ export function RubricAssessmentCard({
       {item.cards && (
         <div className="flex flex-wrap items-center gap-4">
           {item.cards.hero && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <span className="text-[11px] text-slate-400 mr-1">Hero</span>
               {parseCardCodes(item.cards.hero).map((c, cIdx) => (
                 <PlayingCard key={`${c}-${cIdx}`} card={cardCodeToCard(c)} fourColor={fourColor} size="sm" />
@@ -111,7 +111,7 @@ export function RubricAssessmentCard({
             </div>
           )}
           {item.cards.board && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <span className="text-[11px] text-slate-400 mr-1">{isZh ? '公牌' : 'Board'}</span>
               {parseCardCodes(item.cards.board).map((c, cIdx) => (
                 <PlayingCard key={`${c}-${cIdx}`} card={cardCodeToCard(c)} fourColor={fourColor} size="sm" />

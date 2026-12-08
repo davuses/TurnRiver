@@ -156,21 +156,118 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
       'zh-CN': '有利位（IP）指翻后最后行动并掌握最多信息；不利位（OOP）指率先行动。翻前主动权是暂时的，位置优势贯穿翻后每一条街。',
     },
   },
-  // --- Non-censored Reference Terms (REQ-PROD-04: freely readable, excluded from M1-M3 mandatory grading) ---
+  // --- Core M3 Terms (F08, M06-M07, S02-S12, R01) ---
   {
-    id: 'ev-reference',
-    term: { en: 'Expected Value (EV)', 'zh-CN': '期望值 (EV)' },
-    category: 'reference_advanced',
+    id: 'expected-value',
+    term: { en: 'Expected Value (EV) & Sunk Cost', 'zh-CN': '期望值 (EV) 与沉没成本' },
+    category: 'core_m3',
     moduleIds: ['M06'],
     definition: {
-      en: 'The probability-weighted average chip gain or loss of a decision over many repetitions. Covered formally in M06.',
-      'zh-CN': '某项决策在大量重复后的概率加权平均筹码盈亏。将在 M06 正式学习。',
-    },
-    caveat: {
-      en: 'Reference preview only — not graded in Milestone 1.',
-      'zh-CN': '仅作参考预览，不计入阶段一考核。',
+      en: 'Probability-weighted average incremental chip gain or loss from the current decision forward. Prior chips belong to the pot (sunk cost), so folding always has incremental EV = 0.',
+      'zh-CN': '从当前决策节点往后的概率加权平均增量筹码盈亏。之前投入的筹码已成沉没成本，因此弃牌增量 EV 恒为 0。',
     },
   },
+  {
+    id: 'fold-equity-alpha',
+    term: { en: 'Fold Equity & Break-Even Alpha (α)', 'zh-CN': '弃牌率与纯诈唬平衡点 (α)' },
+    category: 'core_m3',
+    moduleIds: ['M06', 'S05', 'S09'],
+    definition: {
+      en: 'In a terminal pure-bluff toy model betting B into P_prior, break-even fold frequency is α = B / (P_prior + B) (e.g., 33.33% for half-pot, 50% for full-pot).',
+      'zh-CN': '在终局纯诈唬简化模型中，向 P_prior 下注 B 的盈亏平衡弃牌率为 α = B / (P_prior + B)（半池 33.33%，满池 50%）。',
+    },
+  },
+  {
+    id: 'implied-odds-realization',
+    term: { en: 'Implied Odds, Reverse Implied Odds & Equity Realization', 'zh-CN': '隐含赔率、反向隐含赔率与胜率实现' },
+    category: 'core_m3',
+    moduleIds: ['M07'],
+    definition: {
+      en: 'Implied odds estimate extra net chips won on future streets when hitting; reverse implied odds measure extra losses when making a second-best hand; equity realization is the share of raw equity you actually capture.',
+      'zh-CN': '隐含赔率衡量击中后未来街额外赢取的筹码；反向隐含赔率衡量做成第二大牌时的额外亏损；胜率实现指实际兑现的原始胜率比例。',
+    },
+  },
+  {
+    id: 'linear-vs-polarized',
+    term: { en: 'Linear vs. Polarized Ranges', 'zh-CN': '线性范围 vs. 极化范围' },
+    category: 'core_m3',
+    moduleIds: ['S02', 'S09'],
+    definition: {
+      en: 'A linear (merged) range includes top hands plus contiguous medium-strong hands; a polarized range pairs very strong value hands with bluffs while checking/folding medium bluff-catchers.',
+      'zh-CN': '线性范围包含最强牌及连续中强牌；极化范围由极强价值牌与诈唬牌组成，中等抓诈唬牌选择过牌或弃牌。',
+    },
+  },
+  {
+    id: 'two-axis-texture',
+    term: { en: 'Two-Axis Board Texture (Dry/Wet × Static/Dynamic)', 'zh-CN': '双轴牌面结构（干湿 × 静动态）' },
+    category: 'core_m3',
+    moduleIds: ['S04', 'S07'],
+    definition: {
+      en: 'Dry/Wet describes draw density right now; Static/Dynamic describes how likely turn/river cards are to change which hand is best. Always pair texture with both ranges.',
+      'zh-CN': '干/湿刻画当前听牌密度；静态/动态刻画转河牌改写最强牌的概率。必须结合双方范围一起解读。',
+    },
+  },
+  {
+    id: 'spr-geometric',
+    term: { en: 'SPR & Geometric Bet Sizing', 'zh-CN': '筹码底池比 (SPR) 与几何尺度' },
+    category: 'core_m3',
+    moduleIds: ['S06', 'S08'],
+    definition: {
+      en: 'SPR = Effective Stack / Pot (pairwise min in multiway pots). Geometric sizing b = ((1 + 2·SPR)^(1/n) − 1) / 2 puts stacks all-in in equal pot fractions over n streets.',
+      'zh-CN': 'SPR = 有效后手 / 底池（多人池按两两最小计算）。等比几何尺度 b = ((1 + 2·SPR)^(1/n) − 1) / 2 在 n 条街内等比例平滑打光。',
+    },
+  },
+  {
+    id: 'range-nut-advantage',
+    term: { en: 'Range Advantage & Nut Advantage', 'zh-CN': '范围优势与坚果优势' },
+    category: 'core_m3',
+    moduleIds: ['S07'],
+    definition: {
+      en: 'Range advantage means higher average equity across your entire range on a board; nut advantage means holding a higher density of the very strongest combinations (sets, straights, flushes).',
+      'zh-CN': '范围优势指整体范围在某牌面平均胜率更高；坚果优势指拥有更高密度的顶级成牌组合。',
+    },
+  },
+  {
+    id: 'shared-defense-burden',
+    term: { en: 'Shared Defense Burden (Multiway)', 'zh-CN': '多人防守分摊 (Shared Defense Burden)' },
+    category: 'core_m3',
+    moduleIds: ['S10'],
+    definition: {
+      en: 'In multiway pots, defensive responsibility is split across multiple players, allowing each individual player to fold tighter while sharply reducing bluff fold equity.',
+      'zh-CN': '多人底池中防守义务由多名玩家共同承担，每位玩家都应更紧地继续，同时大幅降低诈唬方的弃牌率。',
+    },
+  },
+  {
+    id: 'vpip-pfr-af',
+    term: { en: 'VPIP, PFR & Aggression Factor (AF)', 'zh-CN': 'VPIP、PFR 与激进因子 (AF)' },
+    category: 'core_m3',
+    moduleIds: ['S11'],
+    definition: {
+      en: 'VPIP = voluntary preflop puts / dealt hands; PFR = preflop raises / dealt hands; AF = (postflop bets + raises) / postflop calls (∞ if calls = 0 and agg > 0). Always interpret with sample size.',
+      'zh-CN': 'VPIP = 翻前主动入池 / 发牌手数；PFR = 翻前加注 / 发牌手数；AF = (翻后下注 + 加注) / 翻后跟注。必须结合样本量解读。',
+    },
+  },
+  {
+    id: 'variance-tilt',
+    term: { en: 'Variance, Hand Independence & Tilt', 'zh-CN': '统计波动、手牌独立性与上头 (Tilt)' },
+    category: 'core_m3',
+    moduleIds: ['R01', 'R01-intro'],
+    definition: {
+      en: 'Short-term outcomes swing widely even on +EV decisions. Shuffled hands are independent (never “due”), and emotional tilt degrades decision quality if you chase losses.',
+      'zh-CN': '即便正 EV 决策在短期也会大幅波动。每手洗牌彼此独立（绝无“该赢了”），上头追损会破坏决策质量。',
+    },
+  },
+  {
+    id: 'live-etiquette-single-chip',
+    term: { en: 'Single-Chip Call & Binding Verbal Action', 'zh-CN': '单筹码跟注与口头宣告优先' },
+    category: 'core_m3',
+    moduleIds: ['F08'],
+    definition: {
+      en: 'In standard live rules (TDA / Robert’s Rules), tossing a single oversized chip silently facing a bet is a CALL; verbally announcing “raise” in turn before moving chips is binding.',
+      'zh-CN': '主流线下规则中，面对下注沉默扔出一枚大面额筹码一律判为跟注；轮到你时先口头宣告“加注”具有约束力。',
+    },
+  },
+  // --- Non-censored Reference Terms (REQ-PROD-04: freely readable, excluded from M1-M3 mandatory grading) ---
   {
     id: 'mdf-reference',
     term: { en: 'Minimum Defense Frequency (MDF)', 'zh-CN': '最小防守频率 (MDF)' },
@@ -197,6 +294,20 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     caveat: {
       en: 'Reference preview only — core TurnRiver baseline is 6-max cash.',
       'zh-CN': '仅作参考预览，核心教学基线为 6 人现金桌。',
+    },
+  },
+  {
+    id: 'mixed-strategy-reference',
+    term: { en: 'Mixed Strategy & Nash Equilibrium', 'zh-CN': '混合策略与纳什均衡' },
+    category: 'reference_advanced',
+    moduleIds: ['A02'],
+    definition: {
+      en: 'Taking two or more actions with the same hand at defined frequencies when their EVs are equal against an unexploitable opponent. Covered as an elective in A02.',
+      'zh-CN': '当同一手牌采取两种或以上动作对抗不可剥削对手的期望值相等时，按特定频率混合执行。属于 A02 选修内容。',
+    },
+    caveat: {
+      en: 'Reference preview only — not graded in Milestones 1–3.',
+      'zh-CN': '仅作参考预览，不计入阶段一至三核心考核。',
     },
   },
 ];

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   M1_MODULE_IDS,
   M2_MODULE_IDS,
+  M3_MODULE_IDS,
   SHIPPED_MODULE_BY_ID,
   SHIPPED_MODULE_IDS,
   evaluatePlacementDiagnostic,
@@ -220,6 +221,11 @@ export function useCurriculumStore() {
     return summary?.isDemonstrated;
   }).length;
 
+  const demonstratedM3Count = M3_MODULE_IDS.filter((id) => {
+    const summary = getModuleSummary(id);
+    return summary?.isDemonstrated;
+  }).length;
+
   const demonstratedShippedCount = SHIPPED_MODULE_IDS.filter((id) => {
     const summary = getModuleSummary(id);
     return summary?.isDemonstrated;
@@ -249,6 +255,8 @@ export function useCurriculumStore() {
     totalM1Count: M1_MODULE_IDS.length,
     demonstratedM2Count,
     totalM2Count: M2_MODULE_IDS.length,
+    demonstratedM3Count,
+    totalM3Count: M3_MODULE_IDS.length,
     demonstratedShippedCount,
     totalShippedCount: SHIPPED_MODULE_IDS.length,
     setActiveModule,

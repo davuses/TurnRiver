@@ -7,6 +7,7 @@ import {
   GLOSSARY_ENTRIES,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
+  M3_MODULE_IDS,
   PLACEMENT_QUESTIONS,
   REGISTRY_BY_ID,
   SHIPPED_MODULE_BY_ID,
@@ -17,7 +18,7 @@ import {
 import { assertValidUniqueCards, compareTwoHoldemHands, parseCardCodes } from '../domain';
 import { gradeRubricItem } from '../learning/grader';
 
-describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)', () => {
+describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2 + M3)', () => {
   it('preserves all 31 canonical module IDs plus R01-intro', () => {
     assert.equal(CANONICAL_31_IDS.length, 31);
     assert.ok(REGISTRY_BY_ID['R01-intro'], 'R01-intro must exist in registry');
@@ -41,17 +42,20 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
     assert.equal(dag.topologicalOrder.length, CURRICULUM_REGISTRY.length);
   });
 
-  it('marks ONLY M1 + M2 modules as shipped — zero placeholder M3/M4 lessons marked complete', () => {
+  it('marks ONLY M1 + M2 + M3 modules as shipped — zero optional M4 electives marked shipped', () => {
     const shippedInRegistry = CURRICULUM_REGISTRY.filter((m) => m.shipped).map((m) => m.id);
     assert.deepEqual(shippedInRegistry, [...SHIPPED_MODULE_IDS]);
     assert.equal(M1_MODULE_IDS.length, 7);
     assert.equal(M2_MODULE_IDS.length, 7);
+    assert.equal(M3_MODULE_IDS.length, 15);
+    assert.equal(SHIPPED_MODULE_IDS.length, 29);
 
     for (const entry of CURRICULUM_REGISTRY) {
       if (entry.shipped) {
         assert.notEqual(entry.reviewStatus, 'draft', `Shipped module ${entry.id} cannot be draft`);
         assert.ok(SHIPPED_MODULE_BY_ID[entry.id], `Shipped module ${entry.id} missing content`);
       } else {
+        assert.equal(entry.milestone, 'M4', `Unexpected unshipped non-M4 module ${entry.id}`);
         assert.equal(
           SHIPPED_MODULE_BY_ID[entry.id],
           undefined,
@@ -61,7 +65,7 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
     }
   });
 
-  it('validates every shipped M1+M2 module has objectives, worked example, prediction, full coverage, unique cards, and bilingual copy', () => {
+  it('validates every shipped M1+M2+M3 module has objectives, worked example, prediction, full coverage, unique cards, and bilingual copy', () => {
     for (const mod of ALL_SHIPPED_MODULES) {
       assert.ok(mod.objectives.length >= 2, `${mod.moduleId} needs objectives`);
       assert.ok(mod.assumptions.length >= 1, `${mod.moduleId} needs assumptions`);
@@ -76,15 +80,27 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
       const entry = REGISTRY_BY_ID[mod.moduleId];
       const coveredObjectives = new Set<string>();
 
-      if (entry.assessmentKind === 'rubric') {
+      const validateRubricItems = (minCount: number) => {
         const rubricItems = mod.rubricItems ?? [];
-        assert.ok(rubricItems.length >= 3, `${mod.moduleId} rubric module needs >=3 rubric items`);
+        assert.ok(
+          rubricItems.length >= minCount,
+          `${mod.moduleId} needs >=${minCount} rubric items (got ${rubricItems.length})`
+        );
+        const byId = new Set(rubricItems.map((r) => r.itemId));
+        let hasCounterfactual = false;
         for (const r of rubricItems) {
           assert.equal(r.moduleId, mod.moduleId);
           assert.notEqual(r.reviewStatus, 'draft');
           assert.ok(r.prompt.en.length > 0 && r.prompt['zh-CN'].length > 0);
           assert.ok(r.acceptedAlternatives.length >= 1);
           assert.ok(r.requiredReasoningIds.length >= 1);
+          if (r.counterfactualVariantId) {
+            hasCounterfactual = true;
+            assert.ok(
+              byId.has(r.counterfactualVariantId),
+              `${r.itemId} counterfactualVariantId ${r.counterfactualVariantId} not found in ${mod.moduleId}`
+            );
+          }
           for (const alt of r.acceptedAlternatives) {
             assert.ok(
               r.actionOptions.some((o) => o.id === alt),
@@ -101,10 +117,13 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
             assertValidUniqueCards(parseCardCodes(allCards), r.itemId);
           }
         }
-      } else {
+        assert.ok(hasCounterfactual, `${mod.moduleId} must include at least one counterfactual rubric pair`);
+      };
+
+      const validateExactItems = (minCount: number) => {
         assert.ok(
-          mod.assessmentItems.length >= 6,
-          `${mod.moduleId} needs >=6 unseen assessment items (got ${mod.assessmentItems.length})`
+          mod.assessmentItems.length >= minCount,
+          `${mod.moduleId} needs >=${minCount} unseen assessment items (got ${mod.assessmentItems.length})`
         );
 
         const criticalTagsUsed = new Set<string>();
@@ -150,6 +169,15 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
           );
           assert.ok(hasRem, `${mod.moduleId} critical tag ${tag} has no fresh remediation item`);
         }
+      };
+
+      if (entry.assessmentKind === 'rubric') {
+        validateRubricItems(3);
+      } else if (entry.assessmentKind === 'mixed') {
+        validateExactItems(2);
+        validateRubricItems(2);
+      } else {
+        validateExactItems(6);
       }
 
       for (const obj of mod.objectives) {
@@ -192,17 +220,19 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2)',
     assert.equal(resMiss.firstRecommendedModule, 'F03');
   });
 
-  it('provides non-censored glossary entries for M1 core, M2 core, and advanced reference concepts', () => {
+  it('provides non-censored glossary entries for M1, M2, M3 core, and advanced reference concepts', () => {
     const m1Core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m1');
     const m2Core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m2');
+    const m3Core = GLOSSARY_ENTRIES.filter((g) => g.category === 'core_m3');
     const ref = GLOSSARY_ENTRIES.filter((g) => g.category === 'reference_advanced');
     assert.ok(m1Core.length >= 8);
     assert.ok(m2Core.length >= 6);
+    assert.ok(m3Core.length >= 10);
     assert.ok(ref.length >= 3);
   });
 });
 
-describe('TST-13 (M2 S01): Rubric Grading & Counterfactual Validity', () => {
+describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
   it('awards full credit to multiple equally supported alternatives and flips feedback across counterfactual seat variants', () => {
     const s01 = SHIPPED_MODULE_BY_ID['S01']!;
     const rubItems = s01.rubricItems!;
@@ -227,5 +257,31 @@ describe('TST-13 (M2 S01): Rubric Grading & Counterfactual Validity', () => {
     assert.equal(checkRes.passed, true);
     assert.equal(misconceptionRes.passed, false);
     assert.equal(misconceptionRes.disqualifiedByMisconception, true);
+  });
+
+  it('verifies M3 counterfactual opponent-profile flip (S05 & S11) and outcome-blind grading', () => {
+    // S05: Identical river K9624 with QJh vs. Calling Station (check/give up) vs. Tight Folder (bluff 75%)
+    const s05 = SHIPPED_MODULE_BY_ID['S05']!.rubricItems!;
+    const vsStation = s05.find((i) => i.itemId === 'S05-RUB-1A')!;
+    const vsFolder = s05.find((i) => i.itemId === 'S05-RUB-1B')!;
+    assert.deepEqual(vsStation.cards, vsFolder.cards);
+    assert.equal(vsStation.counterfactualVariantId, vsFolder.itemId);
+    assert.notDeepEqual(vsStation.acceptedAlternatives, vsFolder.acceptedAlternatives);
+
+    const stationGiveUp = gradeRubricItem(vsStation, 'check_giveup', ['no_fold_eq']);
+    const folderGiveUp = gradeRubricItem(vsFolder, 'check_giveup', ['exceeds_alpha']);
+    const folderBluff = gradeRubricItem(vsFolder, 'bluff_75', ['exceeds_alpha']);
+    assert.equal(stationGiveUp.passed, true);
+    assert.equal(folderGiveUp.passed, false);
+    assert.equal(folderBluff.passed, true);
+
+    // S11: Identical river K9624 with AK vs. Nit (fold) vs. LAG (call)
+    const s11 = SHIPPED_MODULE_BY_ID['S11']!.rubricItems!;
+    const vsNit = s11.find((i) => i.itemId === 'S11-RUB-1A')!;
+    const vsLag = s11.find((i) => i.itemId === 'S11-RUB-1B')!;
+    assert.deepEqual(vsNit.cards, vsLag.cards);
+    assert.equal(gradeRubricItem(vsNit, 'fold_nit', ['nit_underbluffs_xr']).passed, true);
+    assert.equal(gradeRubricItem(vsLag, 'call_lag', ['lag_overbluffs']).passed, true);
+    assert.equal(gradeRubricItem(vsLag, 'fold_lag', ['lag_overbluffs']).passed, false);
   });
 });

@@ -211,12 +211,16 @@ export function evaluateModuleMastery(
   moduleContent: ShippedModuleContent,
   config: MasteryConfig = DEFAULT_MASTERY_CONFIG
 ): ModuleMasterySummary {
-  const isRubricOnly =
-    moduleContent.assessmentItems.length === 0 && (moduleContent.rubricItems?.length ?? 0) > 0;
+  const hasExact = moduleContent.assessmentItems.length > 0;
+  const rubricItems = moduleContent.rubricItems ?? [];
+  const hasRubric = rubricItems.length > 0;
+  const isRubricOnly = !hasExact && hasRubric;
+  const isMixed = hasExact && hasRubric;
 
-  const novelIds = isRubricOnly
-    ? new Set((moduleContent.rubricItems ?? []).map((i) => i.itemId))
-    : new Set(moduleContent.assessmentItems.map((i) => i.itemId));
+  const novelIds = new Set<string>([
+    ...moduleContent.assessmentItems.map((i) => i.itemId),
+    ...rubricItems.map((i) => i.itemId),
+  ]);
 
   let unhintedNovelAttempted = 0;
   let unhintedNovelPassed = 0;
@@ -241,21 +245,34 @@ export function evaluateModuleMastery(
     (obj) => (record.objectiveUnhintedPasses[obj.id] ?? 0) >= 1
   ).length;
 
+  const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
+  const meetsCritical =
+    !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
+  const passedCounterfactual = rubricItems.some(
+    (i) => Boolean(i.counterfactualVariantId) && Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+  );
+
   let isDemonstrated: boolean;
   if (isRubricOnly) {
-    const rubricItems = moduleContent.rubricItems ?? [];
-    const passedCounterfactual = rubricItems.some(
-      (i) => Boolean(i.counterfactualVariantId) && Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
-    );
-    const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
     const meetsRubricPasses = unhintedNovelPassed >= Math.min(rubricItems.length, 3);
     isDemonstrated = meetsObjectives && meetsRubricPasses && passedCounterfactual;
+  } else if (isMixed) {
+    const exactPassed = moduleContent.assessmentItems.filter(
+      (i) => Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+    ).length;
+    const rubricPassed = rubricItems.filter(
+      (i) => Boolean(record.itemAttempts[i.itemId]?.unhintedPassed)
+    ).length;
+    const exactRatio = exactPassed / moduleContent.assessmentItems.length;
+    isDemonstrated =
+      meetsObjectives &&
+      meetsCritical &&
+      exactRatio >= config.minExactAccuracy &&
+      rubricPassed >= Math.min(rubricItems.length, 2) &&
+      passedCounterfactual;
   } else {
     const meetsCount = unhintedNovelAttempted >= config.minUnhintedExactItems;
     const meetsAccuracy = accuracy >= config.minExactAccuracy;
-    const meetsObjectives = !config.requireAllObjectivesCovered || objectivesCovered >= objectivesTotal;
-    const meetsCritical =
-      !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
     isDemonstrated = meetsCount && meetsAccuracy && meetsObjectives && meetsCritical;
   }
 

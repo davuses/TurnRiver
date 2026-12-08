@@ -8,7 +8,9 @@ import {
   evaluateModuleMastery,
   gradeBestFiveSubset,
   gradeExactChoiceItem,
+  gradeRubricItem,
   recordExactAttempt,
+  recordRubricAttempt,
 } from './index';
 
 describe('Learning Engine: Exact Grader, Mastery (UD-06) & Spaced Review (UD-07)', () => {
@@ -101,5 +103,28 @@ describe('Learning Engine: Exact Grader, Mastery (UD-06) & Spaced Review (UD-07)
     const lapsed = scheduler.schedule(s4, 'F02', 'recall', false, t0);
     assert.equal(lapsed.intervalDays, 1);
     assert.equal(lapsed.lapses, 1);
+  });
+
+  it('evaluates mixed modules (exact + rubric, e.g. S02) requiring both exact accuracy and counterfactual rubric pass', () => {
+    const s02 = SHIPPED_MODULE_BY_ID.S02!;
+    let rec = createEmptyModuleRecord('S02');
+
+    // Pass all exact items in S02 — still NOT demonstrated because rubric items are not passed yet
+    for (const item of s02.assessmentItems) {
+      rec = recordExactAttempt(rec, s02, gradeExactChoiceItem(item, item.expectedOptionId));
+    }
+    assert.equal(evaluateModuleMastery(rec, s02).isDemonstrated, false);
+
+    // Pass both counterfactual rubric items
+    for (const rItem of s02.rubricItems!) {
+      rec = recordRubricAttempt(
+        rec,
+        s02,
+        gradeRubricItem(rItem, rItem.acceptedAlternatives[0], rItem.requiredReasoningIds)
+      );
+    }
+    const summary = evaluateModuleMastery(rec, s02);
+    assert.equal(summary.isDemonstrated, true);
+    assert.equal(summary.band, 'demonstrated');
   });
 });
