@@ -1185,7 +1185,20 @@ export function PlayTableView({
         usedKeys.add(cardKey(s.cards[1]));
       }
     }
-    const deck = shuffleDeck(createDeck().filter((c) => !usedKeys.has(cardKey(c))));
+    // Lock in the original hand's runout cards (remaining community cards from the deepest frame)
+    const longestOriginalBoard = sourceRecord.frames.reduce(
+      (best, frame) => (frame.board.length > best.length ? frame.board : best),
+      targetFrame.board
+    );
+    const lockedRunoutCards = longestOriginalBoard
+      .slice(targetFrame.board.length)
+      .filter((c) => !usedKeys.has(cardKey(c)))
+      .map((c) => {
+        usedKeys.add(cardKey(c));
+        return { ...c };
+      });
+    const remainingShuffled = shuffleDeck(createDeck().filter((c) => !usedKeys.has(cardKey(c))));
+    const deck = [...lockedRunoutCards, ...remainingShuffled];
     const clonedSeats: TableSeat[] = targetFrame.seats.map((rs) => {
       const liveMatch = table.seats.find(
         (s) => s.seatIndex === rs.seatIndex && s.name === rs.name
