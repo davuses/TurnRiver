@@ -1315,6 +1315,41 @@ export function PlayTableView({
     setPreHeroState(null);
   };
 
+  const handleCommitFlashbackToMainLine = () => {
+    const branch = flashbackTableRef.current;
+    if (!branch) return;
+    const nextHandNum = Math.max(tableRef.current.handNumber, branch.handNumber);
+    const promoted: PokerTableState = {
+      ...branch,
+      handNumber: nextHandNum,
+    };
+    const heroStartBb = roundBb(
+      (promoted.seats[0]?.stackBb ?? promoted.config.startingStackBb) +
+        (promoted.seats[0]?.totalInvestedBb ?? 0)
+    );
+    const isSettled = promoted.phase === 'SHOWDOWN';
+    captureRef.current = {
+      hand: nextHandNum,
+      frames: [],
+      startStackBb: heroStartBb,
+      saved: isSettled,
+    };
+    handAccountingRef.current = {
+      handNumber: nextHandNum,
+      startStackBb: heroStartBb,
+      startHeroStats: promoted.seats[0]?.stats
+        ? { ...promoted.seats[0].stats }
+        : createEmptyHudStats(),
+      settledHandNumber: isSettled ? nextHandNum : Math.max(0, nextHandNum - 1),
+    };
+    loggedHandRef.current = isSettled ? nextHandNum : Math.max(0, nextHandNum - 1);
+    setTable(promoted);
+    setFlashbackTable(null);
+    setPreAction('none');
+    setLiveCoachAlert(null);
+    setPreHeroState(null);
+  };
+
   const displaySeats: TableSeatDisplay[] = useMemo(() => {
     const activeCount = viewSeats.filter((x) => !x.folded).length;
     return viewSeats.map((s) => {
@@ -1844,15 +1879,26 @@ export function PlayTableView({
         <GitBranch className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
         <span>{t('arena.flashbackBanner')}</span>
       </div>
-      <button
-        type="button"
-        data-testid="exit-flashback-btn"
-        onClick={handleExitFlashback}
-        className="px-3 py-1 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-      >
-        <X className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>{t('arena.exitFlashback')}</span>
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="commit-flashback-btn"
+          onClick={handleCommitFlashbackToMainLine}
+          className="px-3 py-1 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{t('arena.makeMainLine')}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="exit-flashback-btn"
+          onClick={handleExitFlashback}
+          className="px-3 py-1 text-xs font-semibold rounded-md bg-[#141E1B] hover:bg-[#1E2E28] border border-amber-400/40 text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{t('arena.exitFlashback')}</span>
+        </button>
+      </div>
     </div>
   ) : null;
 
@@ -1884,6 +1930,7 @@ export function PlayTableView({
         chipDisplay={chipDisplay}
         isFlashback={isFlashback}
         onExitFlashback={handleExitFlashback}
+        onCommitFlashback={handleCommitFlashbackToMainLine}
         onOpenSetup={() => setSetupOpen(true)}
         onToggleBlindRead={toggleBlindRead}
         botSpeed={botSpeed}

@@ -46,6 +46,7 @@ export interface ArenaStageHeaderProps {
   chipDisplay: ChipDisplayConfig;
   isFlashback: boolean;
   onExitFlashback: () => void;
+  onCommitFlashback: () => void;
   onOpenSetup: () => void;
   onToggleBlindRead: () => void;
   botSpeed: 'normal' | 'fast' | 'instant';
@@ -84,6 +85,7 @@ export function ArenaStageHeader({
   chipDisplay,
   isFlashback,
   onExitFlashback,
+  onCommitFlashback,
   onOpenSetup,
   onToggleBlindRead,
   botSpeed,
@@ -133,15 +135,25 @@ export function ArenaStageHeader({
 
           <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
             {isFlashback && (
-              <button
-                type="button"
-                data-testid="theater-exit-flashback-btn"
-                onClick={onExitFlashback}
-                className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-200 hover:bg-amber-400/30 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('arena.exitFlashback')}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="theater-commit-flashback-btn"
+                  onClick={onCommitFlashback}
+                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('arena.makeMainLine')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="theater-exit-flashback-btn"
+                  onClick={onExitFlashback}
+                  className="min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-200 hover:bg-amber-400/30 inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>{t('arena.exitFlashback')}</span>
+                </button>
+              </>
             )}
             {chipUnitToggleNode}
 
