@@ -389,28 +389,7 @@ export function PlayTableView({
     [arenaStore]
   );
 
-  // Track native Fullscreen API state and allow Escape to exit Theater Mode cleanly
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && theaterMode && !setupOpen && inspectedSeatIndex === null) {
-        setTheaterMode(false);
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
-      }
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [theaterMode, setupOpen, inspectedSeatIndex]);
-
-  const handleToggleTheater = () => {
+  const handleToggleTheater = useCallback(() => {
     setTheaterMode((prev) => {
       const next = !prev;
       if (next) {
@@ -421,7 +400,36 @@ export function PlayTableView({
       }
       return next;
     });
-  };
+  }, []);
+
+  // Track native Fullscreen API state and allow Escape to toggle (enter/exit) Theater Mode cleanly
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
+      if (setupOpen || inspectedSeatIndex !== null || confirmFreeFoldOpen || optionsOpen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      handleToggleTheater();
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [setupOpen, inspectedSeatIndex, confirmFreeFoldOpen, optionsOpen, handleToggleTheater]);
 
   const handleToggleFullscreen = async () => {
     const openDockedHud = typeof window !== 'undefined' && window.innerWidth >= 1280;

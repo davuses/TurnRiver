@@ -94,6 +94,14 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
     await expect(page.getByTestId('preflop-chart-browser')).toContainText('AA');
     await expect(page.getByTestId('preflop-chart-browser')).toContainText('AKs');
 
+    // 8. Verify Escape toggles (enters and exits) Theater Mode in AI Play Table
+    await page.goto('/?view=table');
+    await expect(page.getByTestId('arena-analytics-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('theater-hud-drawer')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('arena-analytics-panel')).toBeVisible();
+
     expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
   });
 
