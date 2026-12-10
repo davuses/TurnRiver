@@ -2131,7 +2131,7 @@ export function PlayTableView({
             data-testid="arena-action-console"
             className={
               theaterMode
-                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] [@media(min-height:700px)]:min-h-[176px] lg:min-h-[108px] flex flex-col justify-center'
+                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] [@media(min-height:700px)]:min-h-[220px] lg:min-h-[108px] flex flex-col justify-end sm:justify-center'
                 : 'sm:sticky sm:bottom-0 sm:z-20 -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] rounded-b-xl bg-[#0E1513] sm:bg-[#0E1513]/95 sm:backdrop-blur-sm border-t border-[#1F2D28] sm:min-h-[112px] flex flex-col justify-center'
             }
           >
