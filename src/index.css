@@ -31,6 +31,21 @@
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  summary,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  @media (display-mode: standalone) {
+    html,
+    body {
+      overscroll-behavior-y: none;
+    }
   }
 
   dialog:modal {

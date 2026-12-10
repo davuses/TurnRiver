@@ -666,6 +666,16 @@ const en = {
   'arena.fourColorDeckDesc': 'Blue diamonds & green clubs for instant flush reads',
   'arena.soundEffects': 'Table Audio',
   'arena.soundEffectsDesc': 'Card deal, chip clack & turn sound cues',
+  'pwa.install': 'Install',
+  'pwa.installAria': 'Install TurnRiver app on your device',
+  'pwa.offlineBadge': 'Offline mode · Playing locally',
+  'pwa.updateReady': 'New version ready',
+  'pwa.reload': 'Reload',
+  'pwa.iosTitle': 'Install TurnRiver',
+  'pwa.iosSubtitle': 'Full-screen offline play on iPhone & iPad',
+  'pwa.iosStep1': 'Tap the Share button in Safari’s toolbar',
+  'pwa.iosStep2': 'Scroll down and tap “Add to Home Screen”',
+  'pwa.gotIt': 'Got it',
 
   // Error Boundary
   'error.title': 'Session Interrupted',
@@ -1334,6 +1344,16 @@ const zhCN: Record<TranslationKey, string> = {
   'arena.fourColorDeckDesc': '蓝方块、绿梅花，快速分辨同花面',
   'arena.soundEffects': '牌桌音效',
   'arena.soundEffectsDesc': '发牌、筹码与行动提示音效',
+  'pwa.install': '安装',
+  'pwa.installAria': '将 TurnRiver 安装到设备主屏幕',
+  'pwa.offlineBadge': '离线模式 · 本地训练可用',
+  'pwa.updateReady': '发现新版本',
+  'pwa.reload': '刷新',
+  'pwa.iosTitle': '安装 TurnRiver',
+  'pwa.iosSubtitle': '在 iPhone / iPad 上全屏离线训练',
+  'pwa.iosStep1': '轻点 Safari 工具栏底部的“分享”按钮',
+  'pwa.iosStep2': '向下滑动并轻点“添加到主屏幕”',
+  'pwa.gotIt': '知道了',
 
   // Error Boundary
   'error.title': '本次训练已中断',

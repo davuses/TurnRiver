@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { ChevronRight, Globe } from 'lucide-react';
+import { ChevronRight, Download, Globe } from 'lucide-react';
 import type { DrillModule } from './poker/types';
 import { useMasteryStore } from './store/useMasteryStore';
 import { useDailyChallengeStore, type DailySlotKind } from './poker/dailyChallenge';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import type { TranslationKey } from './i18n/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PwaStatusBar } from './components/PwaStatusBar';
+import { usePwaStatus } from './pwa/usePwaStatus';
 import { OverviewView } from './views/OverviewView';
 import {
   buildRouteUrl,
@@ -82,11 +84,13 @@ function TurnRiverShell() {
   const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
   const [routeAnnouncement, setRouteAnnouncement] = useState('');
+  const [iosInstallGuideOpen, setIosInstallGuideOpen] = useState(false);
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const hasNavigatedRef = useRef(false);
   const store = useMasteryStore();
   const daily = useDailyChallengeStore();
+  const pwa = usePwaStatus();
   const { locale, toggleLocale, t } = useLocale();
 
   const activeView = route.view;
@@ -208,7 +212,7 @@ function TurnRiverShell() {
       : 'bg-[#070B0A]/98 border-[#1F2D28] backdrop-blur-md';
 
   return (
-    <div className="min-h-screen bg-[#070B0A] text-[#F2F4F1] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#070B0A] text-[#F2F4F1] flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-emerald-500 focus:text-[#04110C] focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -221,7 +225,7 @@ function TurnRiverShell() {
 
       {/* Single-Row Studio Header — borderless over Overview hero at y=0, crisp separation on scroll */}
       <header
-        className={`sticky top-0 z-40 border-b transition-[background-color,border-color] duration-200 ease-out ${headerSurface}`}
+        className={`sticky top-0 z-40 border-b pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color] duration-200 ease-out ${headerSurface}`}
       >
         <div className="max-w-[1400px] mx-auto px-2.5 min-[380px]:px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 min-[380px]:gap-3 sm:gap-4 lg:gap-8">
           {/* Brand Wordmark */}
@@ -266,8 +270,27 @@ function TurnRiverShell() {
             })}
           </nav>
 
-          {/* Right Controls: Locale & Leak Tracker */}
+          {/* Right Controls: Install (when eligible), Locale & Leak Tracker */}
           <div className="flex items-center gap-1.5 min-[380px]:gap-2 shrink-0">
+            {(pwa.canPromptInstall || pwa.isIosInstallable) && !pwa.installDismissed && (
+              <button
+                type="button"
+                data-testid="pwa-install-btn"
+                onClick={() => {
+                  if (pwa.canPromptInstall) {
+                    void pwa.promptInstall();
+                  } else {
+                    setIosInstallGuideOpen(true);
+                  }
+                }}
+                aria-label={t('pwa.installAria')}
+                className="min-h-[40px] min-w-[40px] px-2 min-[380px]:px-2.5 py-1.5 text-[12px] min-[380px]:text-[13px] font-medium rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 hover:text-emerald-200 inline-flex items-center justify-center gap-1.5 transition-colors duration-200 ease-out whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('pwa.install')}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleLocale}
@@ -461,6 +484,15 @@ function TurnRiverShell() {
           </Suspense>
         </main>
       )}
+
+      <PwaStatusBar
+        isOnline={pwa.isOnline}
+        updateAvailable={pwa.updateAvailable}
+        onApplyUpdate={pwa.applyUpdate}
+        onDismissUpdate={pwa.dismissUpdate}
+        iosGuideOpen={iosInstallGuideOpen}
+        onCloseIosGuide={() => setIosInstallGuideOpen(false)}
+      />
     </div>
   );
 }
