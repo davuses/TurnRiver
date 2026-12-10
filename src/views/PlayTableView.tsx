@@ -1955,7 +1955,7 @@ export function PlayTableView({
       data-testid={theaterMode ? 'arena-theater-container' : 'arena-standard-container'}
       className={
         theaterMode
-          ? 'fixed inset-0 z-40 h-[100dvh] bg-[#080B11] flex flex-col overflow-hidden'
+          ? 'fixed inset-0 z-40 h-[100dvh] pt-[env(safe-area-inset-top,0px)] bg-[#080B11] flex flex-col overflow-hidden'
           : '-mt-3 sm:mt-0 space-y-2.5 sm:space-y-5 pb-10'
       }
     >
@@ -2110,7 +2110,7 @@ export function PlayTableView({
                 />
               </Suspense>
             ) : (
-              <div className={theaterMode ? 'my-auto w-full' : ''}>
+              <div className={theaterMode ? 'w-full sm:my-auto' : ''}>
                 <PokerTableOval
                   seats={displaySeats}
                   board={tableBoard}
@@ -2131,7 +2131,7 @@ export function PlayTableView({
             data-testid="arena-action-console"
             className={
               theaterMode
-                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] lg:min-h-[108px] flex flex-col justify-center'
+                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] [@media(min-height:700px)]:min-h-[176px] lg:min-h-[108px] flex flex-col justify-center'
                 : 'sm:sticky sm:bottom-0 sm:z-20 -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] rounded-b-xl bg-[#0E1513] sm:bg-[#0E1513]/95 sm:backdrop-blur-sm border-t border-[#1F2D28] sm:min-h-[112px] flex flex-col justify-center'
             }
           >

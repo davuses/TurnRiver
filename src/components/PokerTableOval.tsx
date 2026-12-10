@@ -181,7 +181,7 @@ export function PokerTableOval({
                     <span className="font-semibold text-slate-200 truncate">{seat.label}</span>
                     <span className="font-mono font-bold text-emerald-400 shrink-0">{seat.position}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] text-slate-300 mt-0.5">
+                  <div className="flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] text-slate-300 mt-0.5 min-h-[18px]">
                     <span>{fmtStack(seat.stackBb, true)}</span>
                     {seat.isDealer && (
                       <span
@@ -193,11 +193,16 @@ export function PokerTableOval({
                       </span>
                     )}
                   </div>
-                  {(seat.actionSpec || seat.actionText) && (
-                    <div className="font-mono tabular-nums text-[11px] text-amber-300 truncate mt-0.5">
-                      {formatArenaAction(locale, seat.actionSpec, seat.actionText, chipDisplay)}
-                    </div>
-                  )}
+                  <div
+                    className={`font-mono tabular-nums text-[11px] h-[16px] leading-[16px] truncate mt-0.5 ${
+                      seat.actionSpec || seat.actionText ? 'text-amber-300' : 'text-transparent select-none'
+                    }`}
+                    aria-hidden={!(seat.actionSpec || seat.actionText)}
+                  >
+                    {seat.actionSpec || seat.actionText
+                      ? formatArenaAction(locale, seat.actionSpec, seat.actionText, chipDisplay)
+                      : '\u00A0'}
+                  </div>
                   {seat.revealCards && seat.cards && (
                     <div
                       data-testid={`mobile-seat-cards-${seat.seatIndex}`}
@@ -497,7 +502,7 @@ export function PokerTableOval({
                     : 'bg-[#0E1513] border-[#2C3B50]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs min-h-[18px]">
                 <span className="font-semibold text-white truncate">{t('common.hero')}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="font-mono font-bold text-emerald-400">
@@ -516,11 +521,16 @@ export function PokerTableOval({
               <div className="font-mono tabular-nums text-sm font-semibold text-slate-100 mt-0.5">
                 {fmtStack(heroSeat.stackBb)}
               </div>
-              {(heroSeat.actionSpec || heroSeat.actionText) && (
-                <div className="text-[11px] font-mono tabular-nums text-amber-300 mt-0.5 truncate">
-                  {formatArenaAction(locale, heroSeat.actionSpec, heroSeat.actionText, chipDisplay)}
-                </div>
-              )}
+              <div
+                className={`text-[11px] font-mono tabular-nums h-[16px] leading-[16px] mt-0.5 truncate ${
+                  heroSeat.actionSpec || heroSeat.actionText ? 'text-amber-300' : 'text-transparent select-none'
+                }`}
+                aria-hidden={!(heroSeat.actionSpec || heroSeat.actionText)}
+              >
+                {heroSeat.actionSpec || heroSeat.actionText
+                  ? formatArenaAction(locale, heroSeat.actionSpec, heroSeat.actionText, chipDisplay)
+                  : '\u00A0'}
+              </div>
             </div>
           </div>
         )}

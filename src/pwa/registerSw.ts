@@ -4,9 +4,11 @@ export interface SwRegistrationHandle {
 
 export function registerServiceWorker(onUpdateAvailable: () => void): SwRegistrationHandle {
   let waitingWorker: ServiceWorker | null = null;
+  let updateRequested = false;
   let reloading = false;
 
   const applyUpdate = () => {
+    updateRequested = true;
     if (waitingWorker) {
       waitingWorker.postMessage({ type: 'SKIP_WAITING' });
     } else if (typeof window !== 'undefined') {
@@ -23,7 +25,7 @@ export function registerServiceWorker(onUpdateAvailable: () => void): SwRegistra
   }
 
   const onControllerChange = () => {
-    if (reloading) return;
+    if (!updateRequested || reloading) return;
     reloading = true;
     window.location.reload();
   };
