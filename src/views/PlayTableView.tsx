@@ -2025,8 +2025,21 @@ export function PlayTableView({
               </div>
               <span className="font-mono tabular-nums text-[11px] sm:text-xs text-slate-400 whitespace-nowrap shrink-0">
                 <span className="hidden sm:inline">{t('table.heroStack')} </span>
-                {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
-                <span className="hidden sm:inline">{t('table.currentBet')} </span>
+                {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })}
+                {viewMode === '3d' && (
+                  <span
+                    className={`sm:hidden ml-1 font-semibold ${
+                      arenaStore.sessionNetBb > 0
+                        ? 'text-emerald-300'
+                        : arenaStore.sessionNetBb < 0
+                          ? 'text-rose-300'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    ({formatSignedChips(arenaStore.sessionNetBb, chipDisplay, { compact: true })})
+                  </span>
+                )}{' '}
+                · <span className="hidden sm:inline">{t('table.currentBet')} </span>
                 {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
               </span>
             </div>
@@ -2120,6 +2133,7 @@ export function PlayTableView({
                   fourColor={prefs.fourColorDeck}
                   compact={theaterMode}
                   chipDisplay={chipDisplay}
+                  sessionNetBb={arenaStore.sessionNetBb}
                   onInspectSeat={setInspectedSeatIndex}
                 />
               </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Card, Position } from '../poker/types';
 import type { TableActionSpec } from '../poker/tableEngine';
-import { formatChips, type ChipDisplayConfig } from '../poker/currency';
+import { formatChips, formatSignedChips, type ChipDisplayConfig } from '../poker/currency';
 import { PlayingCard } from './PlayingCard';
 import { useLocale } from '../i18n/LocaleContext';
 import { formatArenaAction } from '../i18n/drillContentZh';
@@ -35,6 +35,7 @@ interface PokerTableOvalProps {
   compact?: boolean;
   mobileTight?: boolean;
   chipDisplay?: ChipDisplayConfig;
+  sessionNetBb?: number;
   onInspectSeat?: (seatIndex: number) => void;
 }
 
@@ -59,6 +60,7 @@ export function PokerTableOval({
   compact = false,
   mobileTight = false,
   chipDisplay,
+  sessionNetBb,
   onInspectSeat,
 }: PokerTableOvalProps) {
   const { locale, t } = useLocale();
@@ -518,8 +520,26 @@ export function PokerTableOval({
                   )}
                 </div>
               </div>
-              <div className="font-mono tabular-nums text-sm font-semibold text-slate-100 mt-0.5">
-                {fmtStack(heroSeat.stackBb)}
+              <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                  {fmtStack(heroSeat.stackBb)}
+                </span>
+                {typeof sessionNetBb === 'number' && (
+                  <span
+                    data-testid="hero-session-pnl"
+                    title={t('arena.sessionPnl')}
+                    aria-label={`${t('arena.sessionPnl')} ${formatSignedChips(sessionNetBb, chipDisplay, { compact: true })}`}
+                    className={`px-1.5 py-0.5 rounded border font-mono tabular-nums text-[11px] leading-none whitespace-nowrap shrink-0 ${
+                      sessionNetBb > 0
+                        ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
+                        : sessionNetBb < 0
+                          ? 'bg-rose-500/12 border-rose-500/35 text-rose-300'
+                          : 'bg-[#121D19] border-[#253832] text-slate-400'
+                    }`}
+                  >
+                    {formatSignedChips(sessionNetBb, chipDisplay, { compact: true })}
+                  </span>
+                )}
               </div>
               <div
                 className={`text-[11px] font-mono tabular-nums h-[16px] leading-[16px] mt-0.5 truncate ${

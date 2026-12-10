@@ -137,7 +137,7 @@ export function ArenaStageHeader({
               </span>
               {heroMiniCardsNode}
               {heroStrengthPillNode}
-              {sessionPnlNode}
+              <span className="hidden lg:inline-flex shrink-0">{sessionPnlNode}</span>
               <span className="hidden xl:inline text-xs font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
                 {t('table.heroStack')}{' '}
                 {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
@@ -425,7 +425,7 @@ export function ArenaStageHeader({
               {activeTable.config.tableSize}
             </button>
           )}
-          {sessionPnlNode}
+          <span className="hidden sm:inline-flex shrink-0">{sessionPnlNode}</span>
 
           {/* Consolidated 2D / 3D Switcher (single source of truth across mobile & desktop) */}
           <div
