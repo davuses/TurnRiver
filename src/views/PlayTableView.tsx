@@ -63,7 +63,11 @@ import { PokerTableOval, type TableSeatDisplay } from '../components/PokerTableO
 const Studio3DTable = lazy(() =>
   import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
 );
-import { ArenaSetupModal } from '../components/ArenaSetupModal';
+import {
+  ArenaMatchSetupSheet,
+  type MatchSetupTab,
+} from '../components/arena/ArenaMatchSetupSheet';
+import { ArenaPreferencesSheet } from '../components/arena/ArenaPreferencesSheet';
 import { type SessionChallengeItem } from '../components/arena/SessionGraphSvg';
 import { PlayerNotePopover } from '../components/arena/PlayerNotePopover';
 import { ReplayConsole } from '../components/arena/ReplayConsole';
@@ -263,7 +267,20 @@ export function PlayTableView({
   const [theaterHudOpen, setTheaterHudOpen] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [setupOpen, setSetupOpen] = useState<boolean>(false);
+  const [setupTab, setSetupTab] = useState<MatchSetupTab>('format');
+  const [prefsOpen, setPrefsOpen] = useState<boolean>(false);
   const [confirmFreeFoldOpen, setConfirmFreeFoldOpen] = useState<boolean>(false);
+
+  const openMatchSetup = useCallback((tab: MatchSetupTab = 'format') => {
+    setPrefsOpen(false);
+    setSetupTab(tab);
+    setSetupOpen(true);
+  }, []);
+
+  const openPreferences = useCallback(() => {
+    setSetupOpen(false);
+    setPrefsOpen(true);
+  }, []);
   const [isMobileTheaterViewport, setIsMobileTheaterViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
@@ -279,7 +296,6 @@ export function PlayTableView({
     return () => mq.removeEventListener('change', onChange);
   }, []);
   const [rightTab, setRightTab] = useState<ArenaRightTab>('hud');
-  const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [replayHistory, setReplayHistory] = useState<HandReplayRecord[]>(loadReplayHistory);
   const [replayRecord, setReplayRecord] = useState<HandReplayRecord | null>(null);
   const [replayStep, setReplayStep] = useState<number>(0);
@@ -409,7 +425,15 @@ export function PlayTableView({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
-      if (setupOpen || inspectedSeatIndex !== null || confirmFreeFoldOpen || optionsOpen) return;
+      if (
+        setupOpen ||
+        prefsOpen ||
+        inspectedSeatIndex !== null ||
+        confirmFreeFoldOpen ||
+        Boolean(document.querySelector('dialog[open]'))
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (
@@ -429,7 +453,7 @@ export function PlayTableView({
       document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [setupOpen, inspectedSeatIndex, confirmFreeFoldOpen, optionsOpen, handleToggleTheater]);
+  }, [setupOpen, prefsOpen, inspectedSeatIndex, confirmFreeFoldOpen, handleToggleTheater]);
 
   const handleToggleFullscreen = async () => {
     const openDockedHud = typeof window !== 'undefined' && window.innerWidth >= 1280;
@@ -943,6 +967,7 @@ export function PlayTableView({
   const hotkeyStateRef = useRef({
     replaying: replayRecord !== null,
     setupOpen,
+    prefsOpen,
     confirmFreeFoldOpen,
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
@@ -959,6 +984,7 @@ export function PlayTableView({
   hotkeyStateRef.current = {
     replaying: replayRecord !== null,
     setupOpen,
+    prefsOpen,
     confirmFreeFoldOpen,
     popoverOpen: inspectedSeatIndex !== null,
     awaitingRit: Boolean(activeTable.awaitingRunItTwiceChoice),
@@ -1002,7 +1028,7 @@ export function PlayTableView({
         return;
       }
 
-      if (st.setupOpen || st.replaying || st.popoverOpen || st.awaitingRit) return;
+      if (st.setupOpen || st.prefsOpen || st.replaying || st.popoverOpen || st.awaitingRit) return;
 
       const key = e.key.toLowerCase();
       if ((st.phase === 'SHOWDOWN' || st.heroFolded) && e.key === 'Enter') {
@@ -1108,6 +1134,13 @@ export function PlayTableView({
     updateActiveTable((curr) => ({
       ...curr,
       config: { ...curr.config, fastFold: !curr.config.fastFold },
+    }));
+  };
+
+  const handleChangeBotSpeed = (nextSpeed: 'normal' | 'fast' | 'instant') => {
+    updateActiveTable((curr) => ({
+      ...curr,
+      config: { ...curr.config, speed: nextSpeed },
     }));
   };
 
@@ -1569,7 +1602,7 @@ export function PlayTableView({
         data-testid="unit-bb"
         aria-pressed={chipDisplay.unit === 'bb'}
         onClick={() => handleChangeChipUnit('bb')}
-        className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[44px] sm:min-h-[30px] min-w-[36px] sm:min-w-0 px-2.5 sm:px-2 py-1 text-xs sm:text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
           chipDisplay.unit === 'bb'
             ? 'bg-emerald-500 text-slate-950'
             : 'text-slate-400 hover:text-slate-200'
@@ -1582,7 +1615,7 @@ export function PlayTableView({
         data-testid="unit-usd"
         aria-pressed={chipDisplay.unit === 'usd'}
         onClick={() => handleChangeChipUnit('usd')}
-        className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[44px] sm:min-h-[30px] min-w-[36px] sm:min-w-0 px-2.5 sm:px-2 py-1 text-xs sm:text-[11px] font-mono font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
           chipDisplay.unit === 'usd'
             ? 'bg-emerald-500 text-slate-950'
             : 'text-slate-400 hover:text-slate-200'
@@ -1667,7 +1700,7 @@ export function PlayTableView({
           data-testid="arena-mode-cash"
           aria-pressed={!isSngActive}
           onClick={() => handleQuickFormatSwitch('cash')}
-          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] sm:min-h-[30px] px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
             !isSngActive
               ? 'bg-emerald-500 text-slate-950'
               : 'text-slate-400 hover:text-slate-200'
@@ -1681,7 +1714,7 @@ export function PlayTableView({
           aria-pressed={isSngActive}
           onClick={() => handleQuickFormatSwitch('sng')}
           title={t('arena.formatSng3Sub')}
-          className={`px-2.5 py-1 text-[11px] font-semibold rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] sm:min-h-[30px] px-2.5 py-1.5 sm:py-1 text-xs sm:text-[11px] font-semibold rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
             isSngActive
               ? 'bg-amber-400 text-slate-950'
               : 'text-amber-300/85 hover:text-amber-200'
@@ -1707,9 +1740,9 @@ export function PlayTableView({
       <button
         type="button"
         data-testid="arena-difficulty-pill"
-        onClick={() => setSetupOpen(true)}
+        onClick={() => openMatchSetup('opponents')}
         title={t(`arena.diffDesc.${diff}` as TranslationKey)}
-        className={`min-h-[38px] min-w-[38px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${pillCls}`}
+        className={`min-h-[44px] sm:min-h-[34px] min-w-[44px] sm:min-w-[34px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${pillCls}`}
       >
         <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span>{t(`arena.diff.${diff}` as TranslationKey)}</span>
@@ -1863,6 +1896,7 @@ export function PlayTableView({
       onNavigateDrill={onNavigateDrill}
       onRetryAuditInFlashback={handleRetryAuditInFlashback}
       onLaunchChallenge={handleLaunchChallenge}
+      onOpenChallenges={() => openMatchSetup('challenges')}
       sessionChallenges={sessionChallenges}
       opponentNotes={arenaStore.opponentNotes}
       completedChallengeIds={arenaStore.completedChallengeIds}
@@ -1897,7 +1931,7 @@ export function PlayTableView({
           type="button"
           data-testid="commit-flashback-btn"
           onClick={handleCommitFlashbackToMainLine}
-          className="px-3 py-1 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 sm:py-1 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{t('arena.makeMainLine')}</span>
@@ -1906,7 +1940,7 @@ export function PlayTableView({
           type="button"
           data-testid="exit-flashback-btn"
           onClick={handleExitFlashback}
-          className="px-3 py-1 text-xs font-semibold rounded-md bg-[#141E1B] hover:bg-[#1E2E28] border border-amber-400/40 text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 sm:py-1 text-xs font-semibold rounded-md bg-[#141E1B] hover:bg-[#1E2E28] border border-amber-400/40 text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <X className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{t('arena.exitFlashback')}</span>
@@ -1921,11 +1955,11 @@ export function PlayTableView({
       data-testid={theaterMode ? 'arena-theater-container' : 'arena-standard-container'}
       className={
         theaterMode
-          ? 'fixed inset-0 z-40 bg-[#080B11] flex flex-col overflow-hidden'
-          : 'space-y-3 sm:space-y-5 pb-10'
+          ? 'fixed inset-0 z-40 h-[100dvh] bg-[#080B11] flex flex-col overflow-hidden'
+          : '-mt-3 sm:mt-0 space-y-2.5 sm:space-y-5 pb-10'
       }
     >
-      {/* Header Bar: Compact Single-Row Scrollable Cinema Bar in Theater Mode (<lg), Full Config Toolbar in Standard Mode */}
+      {/* Header Bar: Pinned-Exit Cinema Bar in Theater Mode, Compact 2-Row Mobile / Full Desktop Toolbar in Standard Mode */}
       <ArenaStageHeader
         theaterMode={theaterMode}
         theaterHudOpen={theaterHudOpen}
@@ -1933,8 +1967,6 @@ export function PlayTableView({
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         onToggleTheater={handleToggleTheater}
-        optionsOpen={optionsOpen}
-        onToggleOptions={() => setOptionsOpen((v) => !v)}
         activeTable={activeTable}
         heroSeat={heroSeat}
         sngStatus={sngStatus}
@@ -1944,7 +1976,10 @@ export function PlayTableView({
         isFlashback={isFlashback}
         onExitFlashback={handleExitFlashback}
         onCommitFlashback={handleCommitFlashbackToMainLine}
-        onOpenSetup={() => setSetupOpen(true)}
+        onOpenMatchSetup={openMatchSetup}
+        onOpenPreferences={openPreferences}
+        completedChallengeCount={arenaStore.completedChallengeIds.length}
+        totalChallengeCount={ARENA_CHALLENGES.length}
         onToggleBlindRead={toggleBlindRead}
         botSpeed={botSpeed}
         botSpeedLabel={botSpeedLabel}
@@ -1970,66 +2005,30 @@ export function PlayTableView({
         className={
           theaterMode
             ? 'flex-1 min-h-0 flex overflow-hidden'
-            : 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start'
+            : 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-4 sm:gap-5 items-start'
         }
       >
         <div
           className={
             theaterMode
               ? 'flex-1 min-w-0 h-full flex flex-col'
-              : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 sm:p-4 space-y-3'
+              : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3'
           }
         >
-          {/* Status Strip (standard mode; Theater shows status in its top bar) */}
+          {/* Compact Single-Line Status Strip (standard mode; Theater shows status in its top bar; 2D/3D toggle lives once in header) */}
           {!theaterMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="font-mono text-emerald-400 font-semibold">{statusText}</span>
+            <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden">
+                <span className="font-mono text-emerald-400 font-semibold truncate">{statusText}</span>
                 {heroMiniCardsNode}
                 {heroStrengthPillNode}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Mobile 1-tap 2D / 3D Switch directly above the stage */}
-                <div
-                  role="group"
-                  aria-label={t('table.ariaVisualMode')}
-                  data-testid="mobile-stage-view-toggle"
-                  className="sm:hidden flex items-center gap-0.5 p-0.5 bg-[#0A100E] border border-[#1F2D28] rounded-lg"
-                >
-                  <button
-                    type="button"
-                    data-testid="mobile-view-2d"
-                    aria-pressed={viewMode === '2d'}
-                    onClick={() => setViewMode('2d')}
-                    className={`min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      viewMode === '2d'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    2D
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="mobile-view-3d"
-                    aria-pressed={viewMode === '3d'}
-                    onClick={() => setViewMode('3d')}
-                    className={`min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      viewMode === '3d'
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    3D
-                  </button>
-                </div>
-                <span className="font-mono tabular-nums text-slate-400">
-                  {t('table.heroStack')}{' '}
-                  {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
-                  {t('table.currentBet')}{' '}
-                  {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
-                </span>
-              </div>
+              <span className="font-mono tabular-nums text-[11px] sm:text-xs text-slate-400 whitespace-nowrap shrink-0">
+                <span className="hidden sm:inline">{t('table.heroStack')} </span>
+                {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })} ·{' '}
+                <span className="hidden sm:inline">{t('table.currentBet')} </span>
+                {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
+              </span>
             </div>
           )}
 
@@ -2040,7 +2039,7 @@ export function PlayTableView({
           {!theaterMode && rookieBannerOpen && activeTable.handNumber <= 5 && (
             <div
               data-testid="rookie-guide-banner"
-              className="rounded-lg bg-amber-500/12 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-100"
+              className="rounded-lg bg-amber-500/12 border border-amber-400/40 px-3 py-2 flex items-center justify-between gap-2.5 text-xs text-amber-100"
             >
               <span className="leading-relaxed">
                 {
@@ -2055,15 +2054,23 @@ export function PlayTableView({
                   setRookieBannerOpen(false);
                   onDismissRookieGuide?.();
                 }}
-                className="px-2 py-1 text-[11px] font-medium rounded bg-[#0A100E]/80 border border-amber-400/35 text-amber-200 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[38px] sm:min-h-0 px-2.5 py-1 text-[11px] font-medium rounded bg-[#0A100E]/80 border border-amber-400/35 text-amber-200 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
               >
                 {t('learn.skipTips')}
               </button>
             </div>
           )}
 
-          {/* Primary 3D Table (or optional 2D Classic) */}
-          <div className={theaterMode ? 'flex-1 min-h-0' : ''}>
+          {/* Primary 3D Table (or mobile-default 2D Classic) */}
+          <div
+            className={
+              theaterMode
+                ? viewMode === '2d'
+                  ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-1.5 flex flex-col'
+                  : 'flex-1 min-h-0'
+                : ''
+            }
+          >
             {viewMode === '3d' ? (
               <Suspense
                 fallback={
@@ -2073,7 +2080,7 @@ export function PlayTableView({
                     className={`w-full flex items-center justify-center rounded-xl border border-[#1F2D28] bg-[#070B0A] text-xs text-slate-300 ${
                       theaterMode
                         ? 'h-full min-h-0'
-                        : 'h-[320px] sm:h-[clamp(440px,calc(100vh-385px),680px)]'
+                        : 'h-[260px] sm:h-[clamp(440px,calc(100dvh-385px),680px)]'
                     }`}
                   >
                     {locale === 'zh-CN' ? '正在加载 3D 牌桌…' : 'Loading 3D table…'}
@@ -2103,25 +2110,29 @@ export function PlayTableView({
                 />
               </Suspense>
             ) : (
-              <PokerTableOval
-                seats={displaySeats}
-                board={tableBoard}
-                potBb={viewPotBb}
-                streetLabel={translateStreetLabel(locale, viewPhase)}
-                sprLabel={liveSprLabel}
-                fourColor={prefs.fourColorDeck}
-                chipDisplay={chipDisplay}
-              />
+              <div className={theaterMode ? 'my-auto w-full' : ''}>
+                <PokerTableOval
+                  seats={displaySeats}
+                  board={tableBoard}
+                  potBb={viewPotBb}
+                  streetLabel={translateStreetLabel(locale, viewPhase)}
+                  sprLabel={liveSprLabel}
+                  fourColor={prefs.fourColorDeck}
+                  compact={theaterMode}
+                  chipDisplay={chipDisplay}
+                  onInspectSeat={setInspectedSeatIndex}
+                />
+              </div>
             )}
           </div>
 
-          {/* Showdown Banner or Live Action Console */}
+          {/* Showdown Banner or Live Action Console (in-flow on <sm so it NEVER occludes felt/board/Hero cards; sticky on sm+) */}
           <div
             data-testid="arena-action-console"
             className={
               theaterMode
-                ? 'px-2.5 py-2 sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[104px] lg:min-h-[108px] flex flex-col justify-center'
-                : 'sticky bottom-0 z-20 -mx-3 px-3 sm:-mx-4 sm:px-4 pt-2.5 pb-2 rounded-b-xl bg-[#0E1513]/95 backdrop-blur-sm border-t border-[#1F2D28] min-h-[112px] flex flex-col justify-center'
+                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] lg:min-h-[108px] flex flex-col justify-center'
+                : 'sm:sticky sm:bottom-0 sm:z-20 -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] rounded-b-xl bg-[#0E1513] sm:bg-[#0E1513]/95 sm:backdrop-blur-sm border-t border-[#1F2D28] sm:min-h-[112px] flex flex-col justify-center'
             }
           >
             {actionConsoleNode}
@@ -2140,8 +2151,8 @@ export function PlayTableView({
             tabIndex={isMobileTheaterDrawerOpen ? -1 : undefined}
             className={
               theaterMode
-                ? 'fixed inset-0 z-50 lg:static lg:inset-auto lg:z-auto lg:w-[370px] shrink-0 border-l border-[#1F2D28] bg-[#0B1210] p-4 overflow-y-auto flex flex-col focus:outline-none'
-                : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-4 sm:p-5'
+                ? 'fixed inset-0 z-50 h-[100dvh] lg:h-auto lg:static lg:inset-auto lg:z-auto lg:w-[370px] shrink-0 border-l border-[#1F2D28] bg-[#0B1210] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto flex flex-col focus:outline-none'
+                : 'min-w-0 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3.5 sm:p-5'
             }
           >
             {theaterMode && (
@@ -2155,7 +2166,7 @@ export function PlayTableView({
                   data-testid="close-theater-hud"
                   onClick={() => setTheaterHudOpen(false)}
                   aria-label={t('common.close')}
-                  className="p-1.5 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-slate-300 hover:text-white cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] p-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-slate-300 hover:text-white inline-flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -2174,20 +2185,41 @@ export function PlayTableView({
         onCheckInstead={() => handleHeroAction('check')}
       />
 
-      {/* Arena Configuration Modal */}
-      <ArenaSetupModal
+      {/* Decoupled Match Setup & SNG/Arena Challenges Sheet */}
+      <ArenaMatchSetupSheet
         open={setupOpen}
+        initialTab={setupTab}
         config={table.config}
         chipDisplay={chipDisplay}
-        autoTopUp={autoTopUp}
-        coachMode={coachMode}
-        rngEnabled={rngEnabled}
-        onChangeCoachMode={(m) => onUpdatePrefs({ coachMode: m })}
-        onChangeRngEnabled={(v) => onUpdatePrefs({ rngEnabled: v })}
+        sngWins={arenaStore.sngWins}
+        sngPlayed={arenaStore.sngPlayed}
         completedChallengeIds={arenaStore.completedChallengeIds}
+        sessionChallenges={sessionChallenges}
         onSelectChallenge={handleLaunchChallenge}
         onClose={() => setSetupOpen(false)}
         onApply={handleApplyArenaConfig}
+      />
+
+      {/* Decoupled Live Table & Coaching Preferences Sheet (instant-apply, no hand reset) */}
+      <ArenaPreferencesSheet
+        open={prefsOpen}
+        onClose={() => setPrefsOpen(false)}
+        prefs={prefs}
+        onUpdatePrefs={onUpdatePrefs}
+        activeTable={activeTable}
+        chipDisplay={chipDisplay}
+        onChangeChipUnit={handleChangeChipUnit}
+        viewMode={viewMode}
+        onChangeViewMode={setViewMode}
+        botSpeed={botSpeed}
+        onChangeBotSpeed={handleChangeBotSpeed}
+        onToggleBlindRead={toggleBlindRead}
+        onToggleFastFold={toggleFastFold}
+        mathTutorEnabled={mathTutorEnabled}
+        onToggleMathTutor={toggleMathTutor}
+        canManualTopUp={canManualTopUp}
+        topUpDisabledReason={topUpDisabledReason}
+        onRebuy={handleRebuy}
       />
 
       {/* Opponent Scouting & Blind-Read Popover */}

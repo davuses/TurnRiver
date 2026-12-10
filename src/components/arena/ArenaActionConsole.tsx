@@ -169,7 +169,7 @@ export function ArenaActionConsole({
             type="button"
             data-testid="coach-undo-retry-btn"
             onClick={onUndoRetry}
-            className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('arena.undoRetry')}</span>
@@ -180,7 +180,7 @@ export function ArenaActionConsole({
           data-testid="coach-alert-dismiss"
           onClick={onDismissCoachAlert}
           aria-label={t('common.close')}
-          className="p-1.5 rounded-lg bg-black/25 hover:bg-black/40 text-slate-300 hover:text-white cursor-pointer"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] p-1.5 rounded-lg bg-black/25 hover:bg-black/40 text-slate-300 hover:text-white inline-flex items-center justify-center cursor-pointer"
         >
           <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
@@ -208,7 +208,7 @@ export function ArenaActionConsole({
             type="button"
             data-testid="run-it-once-btn"
             onClick={() => onResolveRunItTwice(false)}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-[#16211D] hover:bg-[#20302A] border border-[#2B3E37] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-lg bg-[#16211D] hover:bg-[#20302A] border border-[#2B3E37] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
           >
             {t('arena.runOnce')}
           </button>
@@ -216,7 +216,7 @@ export function ArenaActionConsole({
             type="button"
             data-testid="run-it-twice-btn"
             onClick={() => onResolveRunItTwice(true)}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
           >
             {t('arena.runTwice')}
           </button>
@@ -248,7 +248,7 @@ export function ArenaActionConsole({
                   type="button"
                   data-testid="rabbit-hunt-btn"
                   onClick={onRevealRabbitHunt}
-                  className="min-h-[42px] px-3.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t('arena.rabbitHunt')}</span>
@@ -260,7 +260,7 @@ export function ArenaActionConsole({
                   data-testid="show-hand-btn"
                   disabled={Boolean(activeTable.heroShowedUncontested)}
                   onClick={onToggleHeroShowHand}
-                  className={`min-h-[42px] px-3.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     activeTable.heroShowedUncontested
                       ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300 cursor-default'
                       : 'bg-[#141E1B] hover:bg-[#1F2F29] border-[#283B34] text-slate-200 cursor-pointer'
@@ -280,7 +280,7 @@ export function ArenaActionConsole({
                     type="button"
                     data-testid="sng-switch-cash-btn"
                     onClick={() => onQuickFormatSwitch('cash')}
-                    className="min-h-[42px] px-4 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-4 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     {t('arena.sngBackToCash')}
                   </button>
@@ -288,7 +288,7 @@ export function ArenaActionConsole({
                     type="button"
                     data-testid="sng-play-again-btn"
                     onClick={onRestartSng}
-                    className="min-h-[42px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Trophy className="w-4 h-4" aria-hidden="true" />
                     <span>{t('arena.sngPlayNew')}</span>
@@ -298,7 +298,7 @@ export function ArenaActionConsole({
                 <button
                   type="button"
                   onClick={onDealNext}
-                  className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-4 h-4" aria-hidden="true" />
                   <span>{t('table.dealNext')}</span>
@@ -454,11 +454,21 @@ export function ArenaActionConsole({
   }
 
   if (isHeroTurn) {
+    const hasContextPills =
+      Boolean(livePotOdds) ||
+      (activeTable.phase !== 'PREFLOP' && Boolean(liveSprLabel)) ||
+      isHeroCallOnly ||
+      rngEnabled;
+
     return (
-      <div className={theaterMode ? 'space-y-1.5' : 'space-y-2.5'}>
+      <div className={theaterMode ? 'space-y-1.5' : 'space-y-2'}>
         {liveCoachAlertNode}
-        {/* Reserved 24px context strip so Fold/Check/Call/Raise buttons never shift vertically */}
-        <div className="min-h-[24px] flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+        {/* Context strip (always reserves 24px on sm+; compact on mobile when empty to save felt space) */}
+        <div
+          className={`${
+            hasContextPills ? 'flex min-h-[24px]' : 'hidden sm:flex sm:min-h-[24px]'
+          } flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] font-mono tabular-nums`}
+        >
           {livePotOdds && (
             <span
               data-testid="live-pot-odds-pill"
@@ -491,7 +501,7 @@ export function ArenaActionConsole({
               type="button"
               data-testid="rng-roll-chip"
               onClick={onRerollRng}
-              className={`px-2 py-0.5 rounded-md border inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${rngChipClass}`}
+              className={`min-h-[32px] sm:min-h-0 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${rngChipClass}`}
               title={t('arena.rngDesc')}
             >
               <Dices className="w-3 h-3" aria-hidden="true" />
@@ -502,9 +512,10 @@ export function ArenaActionConsole({
           )}
         </div>
 
-        <div className={theaterMode ? 'flex flex-wrap items-center gap-2 sm:gap-3' : 'space-y-3'}>
+        <div className={theaterMode ? 'flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3' : 'space-y-2 sm:space-y-2.5'}>
+          {/* Primary Action Row: single non-wrapping 3-col (or 2-col) grid on mobile, >=44px tap targets */}
           <div
-            className={`flex flex-wrap items-center gap-2 sm:gap-2.5 ${theaterMode ? 'flex-1 min-w-0 sm:min-w-[300px]' : ''}`}
+            className={`grid ${legal.canBetOrRaise ? 'grid-cols-3' : 'grid-cols-2'} sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 sm:gap-2.5 ${theaterMode ? 'sm:flex-1 sm:min-w-[300px]' : ''}`}
           >
             <button
               type="button"
@@ -517,13 +528,13 @@ export function ArenaActionConsole({
                 }
               }}
               title={!legal.canFold ? t('arena.freeFoldTitle') : undefined}
-              className={`flex-1 min-w-[96px] min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-w-0 sm:flex-1 sm:min-w-[96px] min-h-[44px] px-2 sm:px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap transition-colors ${
                 legal.canFold
                   ? 'bg-[#16211D] hover:bg-[#20302A] border-[#2B3E37] text-slate-200'
                   : 'bg-[#101715]/70 hover:bg-[#18221F] border-[#1F2C27] text-slate-400 hover:text-slate-200'
               }`}
             >
-              <span>{t('common.fold')}</span>
+              <span className="truncate">{t('common.fold')}</span>
               <kbd
                 className={`hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border ${
                   legal.canFold
@@ -538,9 +549,9 @@ export function ArenaActionConsole({
               <button
                 type="button"
                 onClick={() => onHeroAction('check')}
-                className="flex-1 min-w-[106px] min-h-[42px] px-4 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-sm font-semibold text-amber-200 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-w-0 sm:flex-1 sm:min-w-[106px] min-h-[44px] px-2 sm:px-4 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs sm:text-sm font-semibold text-amber-200 inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
               >
-                <span>{t('common.check')}</span>
+                <span className="truncate">{t('common.check')}</span>
                 <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-950/50 text-amber-300/80 border border-amber-400/25">
                   C
                 </kbd>
@@ -549,9 +560,9 @@ export function ArenaActionConsole({
               <button
                 type="button"
                 onClick={() => onHeroAction('call')}
-                className="flex-1 min-w-[118px] min-h-[42px] px-4 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sm font-semibold text-sky-200 font-mono tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-w-0 sm:flex-1 sm:min-w-[118px] min-h-[44px] px-2 sm:px-4 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-xs sm:text-sm font-semibold text-sky-200 font-mono tabular-nums inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
               >
-                <span>
+                <span className="truncate">
                   {t('common.call')} {formatChips(legal.callAmountBb, chipDisplay, { compact: true })}
                 </span>
                 <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-sky-950/60 text-sky-300/80 border border-sky-400/25">
@@ -564,9 +575,9 @@ export function ArenaActionConsole({
                 type="button"
                 data-testid="hero-raise-btn"
                 onClick={() => onHeroAction('raise', raiseAmount)}
-                className="flex-1 min-w-[144px] min-h-[42px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 font-mono tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-w-0 sm:flex-1 sm:min-w-[144px] min-h-[44px] px-2 sm:px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs sm:text-sm font-semibold text-slate-950 font-mono tabular-nums inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
               >
-                <span>
+                <span className="truncate">
                   {isRaiseAllIn
                     ? t('common.allIn')
                     : legal.isBet
@@ -583,11 +594,11 @@ export function ArenaActionConsole({
 
           {legal.canBetOrRaise && (
             <div
-              className={`flex flex-wrap items-center gap-2 sm:gap-3 bg-[#0A100E] border border-[#1B2823] rounded-lg px-3 py-1 sm:px-3.5 ${
-                theaterMode ? 'flex-1 min-w-0 sm:min-w-[320px]' : ''
+              className={`flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5 sm:gap-3 bg-[#0A100E] border border-[#1B2823] rounded-lg px-2.5 py-1.5 sm:px-3.5 sm:py-1 ${
+                theaterMode ? 'sm:flex-1 sm:min-w-[320px]' : ''
               }`}
             >
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="no-scrollbar flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto max-w-full">
                 {(activeTable.phase === 'PREFLOP'
                   ? (() => {
                       const preflopBase = Math.max(1, activeTable.currentBetBb);
@@ -637,7 +648,7 @@ export function ArenaActionConsole({
                           sharedCasinoSoundEngine.playUiTick();
                         }
                       }}
-                      className="min-h-[38px] px-2.5 py-1.5 text-xs font-mono rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-slate-200 inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] sm:min-h-[38px] min-w-[44px] px-2.5 py-1.5 text-xs font-mono rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-slate-200 inline-flex items-center justify-center cursor-pointer whitespace-nowrap shrink-0"
                     >
                       {preset.label}
                     </button>
@@ -645,7 +656,7 @@ export function ArenaActionConsole({
                 })}
               </div>
 
-              <div className="flex-1 min-w-[140px] flex items-center gap-3">
+              <div className="w-full sm:flex-1 sm:min-w-[140px] flex items-center gap-2.5">
                 <label htmlFor="table-raise-slider" className="sr-only">
                   {t('table.ariaRaiseSlider')}
                 </label>
@@ -666,9 +677,9 @@ export function ArenaActionConsole({
                       )
                     )
                   }
-                  className="w-full h-9 accent-emerald-500 cursor-pointer touch-pan-x [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:h-5"
+                  className="w-full min-h-[44px] h-11 sm:h-9 accent-emerald-500 cursor-pointer touch-pan-x [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:h-6 sm:[&::-webkit-slider-thumb]:w-5 sm:[&::-webkit-slider-thumb]:h-5 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:h-6 sm:[&::-moz-range-thumb]:w-5 sm:[&::-moz-range-thumb]:h-5"
                 />
-                <span className="font-mono tabular-nums text-xs text-emerald-300 min-w-[4.75rem] text-right shrink-0">
+                <span className="font-mono tabular-nums text-xs text-emerald-300 min-w-[4.5rem] text-right shrink-0">
                   {formatChips(raiseAmount, chipDisplay, { compact: true })}
                 </span>
               </div>
@@ -691,7 +702,7 @@ export function ArenaActionConsole({
                 type="button"
                 data-testid="jump-to-result-btn"
                 onClick={onJumpToResult}
-                className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#141E1B] hover:bg-[#1F2F29] border border-[#283B34] text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
               >
                 {t('table.jumpToResult')}
               </button>
@@ -699,7 +710,7 @@ export function ArenaActionConsole({
                 type="button"
                 data-testid="skip-next-hand-btn"
                 onClick={onDealNext}
-                className="min-h-[42px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-sm font-semibold text-slate-950 inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-4 h-4" aria-hidden="true" />
                 <span>{t('table.dealNext')}</span>
@@ -715,21 +726,21 @@ export function ArenaActionConsole({
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       {liveCoachAlertNode}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-400 py-1.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 py-0.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+          <span className="truncate">
             {`${t('table.waitingFor')} ${activeActorName ?? '...'}`}
           </span>
           {canShowPreActions && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group">
+            <div className="flex items-center gap-1.5 shrink-0" role="group">
               <button
                 type="button"
                 data-testid="pre-action-check-fold"
                 aria-pressed={preAction === 'check_fold'}
                 onClick={() => onTogglePreAction('check_fold')}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                   preAction === 'check_fold'
                     ? 'bg-rose-500/15 border-rose-400/50 text-rose-200 font-semibold'
                     : 'bg-[#121D19] hover:bg-[#1B2B25] border-[#253832] text-slate-300'
@@ -742,7 +753,7 @@ export function ArenaActionConsole({
                 data-testid="pre-action-auto-check"
                 aria-pressed={preAction === 'auto_check'}
                 onClick={() => onTogglePreAction('auto_check')}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 py-2 sm:py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                   preAction === 'auto_check'
                     ? 'bg-amber-400/15 border-amber-400/50 text-amber-200 font-semibold'
                     : 'bg-[#121D19] hover:bg-[#1B2B25] border-[#253832] text-slate-300'

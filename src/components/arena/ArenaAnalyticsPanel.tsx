@@ -1,4 +1,4 @@
-import { Calculator, Download, GitBranch, History, Play, Trophy } from 'lucide-react';
+import { Calculator, ChevronRight, Download, GitBranch, History, Trophy } from 'lucide-react';
 import type { Card, CoachMode } from '../../poker/types';
 import {
   computeHudDisplay,
@@ -58,6 +58,7 @@ export interface ArenaAnalyticsPanelProps {
   onNavigateDrill?: (module: 'preflop' | 'postflop' | 'math') => void;
   onRetryAuditInFlashback: (street: HeroStreetAudit['street']) => void;
   onLaunchChallenge: (spec: ArenaChallengeSpec) => void;
+  onOpenChallenges?: () => void;
   sessionChallenges: SessionChallengeItem[];
   opponentNotes: Record<string, OpponentScoutingNote>;
   completedChallengeIds: string[];
@@ -91,6 +92,7 @@ export function ArenaAnalyticsPanel({
   onNavigateDrill,
   onRetryAuditInFlashback,
   onLaunchChallenge,
+  onOpenChallenges,
   sessionChallenges,
   opponentNotes,
   completedChallengeIds,
@@ -128,7 +130,7 @@ export function ArenaAnalyticsPanel({
 
   return (
     <div className="space-y-4">
-      {/* Compact 4-Tab Switcher: HUD | Session | Log | Replay */}
+      {/* Compact 4-Tab Switcher: HUD | Session | Log | Replay (>=44px mobile targets + WCAG 1.4.1 underline cue) */}
       <div
         role="tablist"
         aria-label={t('table.ariaAnalyticsTabs')}
@@ -141,8 +143,10 @@ export function ArenaAnalyticsPanel({
           aria-selected={rightTab === 'hud'}
           aria-controls="arena-panel-hud"
           onClick={() => onChangeRightTab('hud')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'hud' ? 'bg-[#192823] text-white' : 'text-slate-400 hover:text-slate-200'
+          className={`relative min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
+            rightTab === 'hud'
+              ? "bg-[#192823] text-white after:content-[''] after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-emerald-400"
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           {t('arena.tabHud')}
@@ -155,9 +159,9 @@ export function ArenaAnalyticsPanel({
           aria-selected={rightTab === 'session'}
           aria-controls="arena-panel-session"
           onClick={() => onChangeRightTab('session')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
+          className={`relative min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
             rightTab === 'session'
-              ? 'bg-[#192823] text-white'
+              ? "bg-[#192823] text-white after:content-[''] after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-emerald-400"
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -170,8 +174,10 @@ export function ArenaAnalyticsPanel({
           aria-selected={rightTab === 'feed'}
           aria-controls="arena-panel-feed"
           onClick={() => onChangeRightTab('feed')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
-            rightTab === 'feed' ? 'bg-[#192823] text-white' : 'text-slate-400 hover:text-slate-200'
+          className={`relative min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
+            rightTab === 'feed'
+              ? "bg-[#192823] text-white after:content-[''] after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-emerald-400"
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           {t('arena.tabFeed')} ({displayedActionLog.length})
@@ -184,9 +190,9 @@ export function ArenaAnalyticsPanel({
           aria-selected={rightTab === 'replay'}
           aria-controls="arena-panel-replay"
           onClick={() => onChangeRightTab('replay')}
-          className={`py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
+          className={`relative min-h-[44px] sm:min-h-[34px] py-2 sm:py-1.5 px-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap truncate ${
             rightTab === 'replay'
-              ? 'bg-[#192823] text-white'
+              ? "bg-[#192823] text-white after:content-[''] after:absolute after:inset-x-2 after:bottom-0 after:border-b-2 after:border-emerald-400"
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -210,158 +216,184 @@ export function ArenaAnalyticsPanel({
               )}
             </div>
 
-            <div className="overflow-x-auto border border-[#1B2823] rounded-lg bg-[#0A100E]">
-              <table className="w-full text-left text-[11px] font-mono tabular-nums">
-                <thead>
-                  <tr className="border-b border-[#1B2823] text-slate-400">
-                    <th className="py-2 px-2 font-medium">{t('arena.hudColPlayer')}</th>
-                    <th className="py-2 px-1 text-right font-medium">
-                      {locale === 'zh-CN' ? '筹码' : 'Stack'}
-                    </th>
-                    <th className="py-2 px-1.5 font-medium">{t('arena.hudColStyle')}</th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={locale === 'zh-CN' ? '已观察的手牌数量' : 'Hands observed at this table'}
-                    >
-                      {t('arena.hudColHands')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '主动入池率（VPIP）：翻前主动跟注或加注的频率'
-                          : 'VPIP (Voluntarily Put Money In Pot): % of hands entered preflop'
-                      }
-                    >
-                      {t('arena.hudColVpip')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '翻前加注率（PFR）：翻前主动加注或再加注的频率'
-                          : 'PFR (Preflop Raise): % of hands raised preflop'
-                      }
-                    >
-                      {t('arena.hudColPfr')}
-                    </th>
-                    <th
-                      className="py-2 px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '3-Bet 率（3B）：面对开池时翻前再加注的频率'
-                          : '3B (3-Bet %): % of times player re-raises an open preflop'
-                      }
-                    >
-                      {t('arena.hudCol3b')}
-                    </th>
-                    <th
-                      className="py-2 px-1.5 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
-                      title={
-                        locale === 'zh-CN'
-                          ? '激进因子（AF）：翻后下注与加注次数 ÷ 跟注次数'
-                          : 'AF (Aggression Factor): postflop (bets + raises) ÷ calls'
-                      }
-                    >
-                      {t('arena.hudColAf')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-testid="opponent-hud-rows">
-                  {activeTable.seats
-                    .filter((s) => !s.isHero)
-                    .map((bot) => {
-                      const hud = computeHudDisplay(bot.stats);
-                      const note = opponentNotes[bot.name] ?? EMPTY_OPPONENT_NOTE;
-                      const isActing = activeTable.actingSeatIndex === bot.seatIndex;
-                      const styleLabel = activeTable.config.blindReadMode
-                        ? t('arena.hiddenTag')
-                        : translateArchetype(locale, bot.archetype);
-                      const compactStyleLabel = activeTable.config.blindReadMode
-                        ? t('arena.hiddenTag')
-                        : locale === 'zh-CN'
-                          ? (ARCHETYPE_SHORT_ZH[bot.archetype] ?? styleLabel)
-                          : (ARCHETYPE_SHORT[bot.archetype] ?? styleLabel);
-                      return (
-                        <tr
-                          key={bot.seatIndex}
-                          data-testid={`opponent-hud-row-${bot.seatIndex}`}
-                          onClick={() => onInspectSeat(bot.seatIndex)}
-                          className={`border-b border-[#141E1B] last:border-0 hover:bg-[#14201C] transition-colors cursor-pointer ${
-                            isActing ? 'bg-emerald-500/10' : bot.folded ? 'bg-[#080C0B]' : ''
-                          }`}
-                        >
-                          <td className="py-2 px-2 text-slate-200 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onInspectSeat(bot.seatIndex);
-                              }}
-                              className={`inline-flex items-center gap-1.5 text-left hover:text-emerald-300 cursor-pointer ${
-                                bot.folded ? 'text-slate-400' : ''
-                              }`}
-                            >
-                              <span
-                                className={`inline-block w-2 h-2 rounded-full shrink-0 ${COLOR_TAG_DOT[note.colorTag]}`}
-                                aria-hidden="true"
-                              />
-                              <span className={bot.folded ? 'text-slate-400' : 'text-emerald-400'}>
-                                {bot.position}
-                              </span>
-                              <span className={bot.folded ? 'line-through decoration-slate-500' : ''}>
-                                {bot.name.split(' ')[1] ?? bot.name}
-                              </span>
-                            </button>
-                          </td>
-                          <td
-                            data-testid={`hud-stack-${bot.seatIndex}`}
-                            className={`py-2 px-1 text-right whitespace-nowrap ${
-                              bot.folded ? 'text-slate-400' : 'text-slate-200 font-semibold'
+            <div className="relative border border-[#1B2823] rounded-lg bg-[#0A100E] overflow-hidden">
+              <div
+                role="region"
+                aria-label={t('arena.hudTitle')}
+                tabIndex={0}
+                className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                <table className="w-full text-left text-[11px] font-mono tabular-nums">
+                  <thead>
+                    <tr className="border-b border-[#1B2823] text-slate-400">
+                      <th className="sticky left-0 z-10 bg-[#0A100E] py-2 px-2 sm:px-1.5 font-medium shadow-[2px_0_4px_rgba(0,0,0,0.35)] sm:shadow-none">
+                        {t('arena.hudColPlayer')}
+                      </th>
+                      <th className="py-2 px-1.5 sm:px-1 text-right font-medium">
+                        {locale === 'zh-CN' ? '筹码' : 'Stack'}
+                      </th>
+                      <th className="py-2 px-1.5 sm:px-1 font-medium">{t('arena.hudColStyle')}</th>
+                      <th
+                        className="py-2 px-1.5 sm:px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
+                        title={locale === 'zh-CN' ? '已观察的手牌数量' : 'Hands observed at this table'}
+                      >
+                        {t('arena.hudColHands')}
+                      </th>
+                      <th
+                        className="py-2 px-1.5 sm:px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
+                        title={
+                          locale === 'zh-CN'
+                            ? '主动入池率（VPIP）：翻前主动跟注或加注的频率'
+                            : 'VPIP (Voluntarily Put Money In Pot): % of hands entered preflop'
+                        }
+                      >
+                        {t('arena.hudColVpip')}
+                      </th>
+                      <th
+                        className="py-2 px-1.5 sm:px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
+                        title={
+                          locale === 'zh-CN'
+                            ? '翻前加注率（PFR）：翻前主动加注或再加注的频率'
+                            : 'PFR (Preflop Raise): % of hands raised preflop'
+                        }
+                      >
+                        {t('arena.hudColPfr')}
+                      </th>
+                      <th
+                        className="py-2 px-1.5 sm:px-1 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
+                        title={
+                          locale === 'zh-CN'
+                            ? '3-Bet 率（3B）：面对开池时翻前再加注的频率'
+                            : '3B (3-Bet %): % of times player re-raises an open preflop'
+                        }
+                      >
+                        {t('arena.hudCol3b')}
+                      </th>
+                      <th
+                        className="py-2 pl-1.5 pr-4 sm:px-1.5 text-right font-medium cursor-help underline decoration-dotted decoration-slate-600 underline-offset-2"
+                        title={
+                          locale === 'zh-CN'
+                            ? '激进因子（AF）：翻后下注与加注次数 ÷ 跟注次数'
+                            : 'AF (Aggression Factor): postflop (bets + raises) ÷ calls'
+                        }
+                      >
+                        {t('arena.hudColAf')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody data-testid="opponent-hud-rows">
+                    {activeTable.seats
+                      .filter((s) => !s.isHero)
+                      .map((bot) => {
+                        const hud = computeHudDisplay(bot.stats);
+                        const note = opponentNotes[bot.name] ?? EMPTY_OPPONENT_NOTE;
+                        const isActing = activeTable.actingSeatIndex === bot.seatIndex;
+                        const styleLabel = activeTable.config.blindReadMode
+                          ? t('arena.hiddenTag')
+                          : translateArchetype(locale, bot.archetype);
+                        const compactStyleLabel = activeTable.config.blindReadMode
+                          ? t('arena.hiddenTag')
+                          : locale === 'zh-CN'
+                            ? (ARCHETYPE_SHORT_ZH[bot.archetype] ?? styleLabel)
+                            : (ARCHETYPE_SHORT[bot.archetype] ?? styleLabel);
+                        const stickyBg = isActing
+                          ? 'bg-[#0E1E18]'
+                          : bot.folded
+                            ? 'bg-[#080C0B]'
+                            : 'bg-[#0A100E]';
+                        return (
+                          <tr
+                            key={bot.seatIndex}
+                            data-testid={`opponent-hud-row-${bot.seatIndex}`}
+                            onClick={() => onInspectSeat(bot.seatIndex)}
+                            className={`border-b border-[#141E1B] last:border-0 hover:bg-[#14201C] transition-colors cursor-pointer ${
+                              isActing ? 'bg-emerald-500/10' : bot.folded ? 'bg-[#080C0B]' : ''
                             }`}
                           >
-                            {formatChips(bot.stackBb, chipDisplay, { compact: true })}
-                          </td>
-                          <td
-                            className="py-2 px-1.5 text-slate-300 whitespace-nowrap"
-                            title={styleLabel}
-                          >
-                            {activeTable.config.blindReadMode ? (
-                              <span className="text-amber-300">{compactStyleLabel}</span>
-                            ) : (
-                              compactStyleLabel
-                            )}
-                          </td>
-                          <td className="py-2 px-1 text-right text-slate-400">
-                            {bot.stats.handsDealt}
-                          </td>
-                          <td className="py-2 px-1 text-right text-slate-200">{hud.vpipPct}%</td>
-                          <td className="py-2 px-1 text-right text-slate-300">{hud.pfrPct}%</td>
-                          <td className="py-2 px-1 text-right text-sky-300">
-                            {hud.threeBetPct}%
-                          </td>
-                          <td className="py-2 px-1.5 text-right text-amber-300">{hud.af}</td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
+                            <td
+                              className={`sticky left-0 z-10 ${stickyBg} py-0.5 sm:py-1 px-2 sm:px-1.5 text-slate-200 whitespace-nowrap shadow-[2px_0_4px_rgba(0,0,0,0.35)] sm:shadow-none`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onInspectSeat(bot.seatIndex);
+                                }}
+                                className={`min-h-[44px] sm:min-h-[26px] inline-flex items-center gap-1 sm:gap-1.5 text-left hover:text-emerald-300 cursor-pointer ${
+                                  bot.folded ? 'text-slate-400' : ''
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block w-2 h-2 rounded-full shrink-0 ${COLOR_TAG_DOT[note.colorTag]}`}
+                                  aria-hidden="true"
+                                />
+                                <span className={bot.folded ? 'text-slate-400' : 'text-emerald-400'}>
+                                  {bot.position}
+                                </span>
+                                <span className={bot.folded ? 'line-through decoration-slate-500' : ''}>
+                                  {bot.name.split(' ')[1] ?? bot.name}
+                                </span>
+                              </button>
+                            </td>
+                            <td
+                              data-testid={`hud-stack-${bot.seatIndex}`}
+                              className={`py-2 sm:py-1.5 px-1.5 sm:px-1 text-right whitespace-nowrap ${
+                                bot.folded ? 'text-slate-400' : 'text-slate-200 font-semibold'
+                              }`}
+                            >
+                              {formatChips(bot.stackBb, chipDisplay, { compact: true })}
+                            </td>
+                            <td
+                              className="py-2 sm:py-1.5 px-1.5 sm:px-1 text-slate-300 whitespace-nowrap"
+                              title={styleLabel}
+                            >
+                              {activeTable.config.blindReadMode ? (
+                                <span className="text-amber-300">{compactStyleLabel}</span>
+                              ) : (
+                                compactStyleLabel
+                              )}
+                            </td>
+                            <td className="py-2 sm:py-1.5 px-1.5 sm:px-1 text-right text-slate-400">
+                              {bot.stats.handsDealt}
+                            </td>
+                            <td className="py-2 sm:py-1.5 px-1.5 sm:px-1 text-right text-slate-200">
+                              {hud.vpipPct}%
+                            </td>
+                            <td className="py-2 sm:py-1.5 px-1.5 sm:px-1 text-right text-slate-300">
+                              {hud.pfrPct}%
+                            </td>
+                            <td className="py-2 sm:py-1.5 px-1.5 sm:px-1 text-right text-sky-300">
+                              {hud.threeBetPct}%
+                            </td>
+                            <td className="py-2 sm:py-1.5 pl-1.5 pr-4 sm:px-1.5 text-right text-amber-300">
+                              {hud.af}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+              <div
+                aria-hidden="true"
+                className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[#0A100E] via-[#0A100E]/75 to-transparent"
+              />
             </div>
           </div>
 
           {/* Exploitative EV Audit (hidden when Coach Mode is Off) */}
           {coachMode !== 'off' && (
             <div className="border-t border-[#1C2A25] pt-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-white">{t('table.auditTitle')}</h2>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     data-testid="toggle-math-tutor"
                     onClick={onToggleMathTutor}
                     aria-pressed={mathTutorEnabled}
                     title={t('arena.mathTutorTitle')}
-                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] sm:min-h-[28px] px-2.5 sm:px-2 py-1 sm:py-0.5 text-[11px] font-medium rounded-md border inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       mathTutorEnabled
                         ? 'bg-sky-500/15 border-sky-400/50 text-sky-200'
                         : 'bg-[#0A100E] border-[#22332D] text-slate-400 hover:text-slate-200'
@@ -370,7 +402,7 @@ export function ArenaAnalyticsPanel({
                     <Calculator className="w-3 h-3" aria-hidden="true" />
                     <span>{t('arena.mathTutorToggle')}</span>
                   </button>
-                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                  <span className="text-xs font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
                     {activeTable.heroAudits.length}{' '}
                     {activeTable.heroAudits.length === 1
                       ? t('table.actionSingular')
@@ -523,7 +555,7 @@ export function ArenaAnalyticsPanel({
                                   type="button"
                                   data-testid={`audit-drill-cta-${drillTarget.module}`}
                                   onClick={() => onNavigateDrill(drillTarget.module)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 transition-colors cursor-pointer"
+                                  className="min-h-[44px] sm:min-h-[28px] px-2.5 sm:px-2 py-1 text-[11px] font-medium rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 transition-colors cursor-pointer"
                                 >
                                   {locale === 'zh-CN' ? drillTarget.labelZh : drillTarget.labelEn}
                                 </button>
@@ -533,7 +565,7 @@ export function ArenaAnalyticsPanel({
                                   type="button"
                                   data-testid="audit-retry-flashback-btn"
                                   onClick={() => onRetryAuditInFlashback(audit.street)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  className="min-h-[44px] sm:min-h-[28px] px-2.5 sm:px-2 py-1 text-[11px] font-medium rounded-md bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                   <GitBranch className="w-3 h-3" aria-hidden="true" />
                                   <span>
@@ -552,74 +584,32 @@ export function ArenaAnalyticsPanel({
             </div>
           )}
 
-          {/* Compact Arena Challenges Card directly visible in the default HUD rail */}
+          {/* Compact 1-Row Challenges Hub Entry (deduplicated from Match Setup Challenges tab) */}
           {!isFlashback && (
-            <div
-              data-testid="hud-arena-challenges"
-              className="space-y-2 pt-3 border-t border-[#1B2823]"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold text-white inline-flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                  <span>{t('arena.challengesHeading')}</span>
-                </h2>
-                <span className="text-[11px] font-mono tabular-nums text-amber-300/90">
-                  {completedChallengeIds.length} / {ARENA_CHALLENGES.length}
+            <div data-testid="hud-arena-challenges" className="pt-3 border-t border-[#1B2823]">
+              <button
+                type="button"
+                data-testid="hud-open-challenges-btn"
+                onClick={() => {
+                  if (onOpenChallenges) {
+                    onOpenChallenges();
+                  } else {
+                    onChangeRightTab('session');
+                  }
+                }}
+                className="w-full min-h-[44px] rounded-lg border border-[#1F2D28] bg-[#0A100E] hover:bg-[#121D19] hover:border-amber-400/45 px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-white inline-flex items-center gap-2 min-w-0">
+                  <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t('arena.challengesHeading')}</span>
                 </span>
-              </div>
-              <div className="space-y-1.5">
-                {sessionChallenges.map(({ spec, current, target, completed }) => {
-                  const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
-                  return (
-                    <div
-                      key={spec.id}
-                      data-testid={`hud-challenge-${spec.id}`}
-                      className={`rounded-lg border px-2.5 py-2 space-y-1.5 ${
-                        completed
-                          ? 'bg-emerald-500/10 border-emerald-400/40'
-                          : 'bg-[#0A100E] border-[#1B2823]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white leading-snug">
-                            {locale === 'zh-CN' ? spec.titleZh : spec.titleEn}
-                            {completed && (
-                              <span className="ml-1.5 text-[10px] font-mono text-emerald-300">
-                                ✓ {t('arena.challengeDone')}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                            {locale === 'zh-CN' ? spec.descZh : spec.descEn}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onLaunchChallenge(spec)}
-                          className="px-2 py-1 text-[10px] font-semibold rounded bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 inline-flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
-                        >
-                          <Play className="w-2.5 h-2.5" aria-hidden="true" />
-                          <span>{t('arena.challengeLaunch')}</span>
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1 rounded-full bg-[#16211D] overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-[width] duration-200 ${
-                              completed ? 'bg-emerald-400' : 'bg-amber-400'
-                            }`}
-                            style={{ width: `${completed ? 100 : pct}%` }}
-                          />
-                        </div>
-                        <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-                          {completed ? `${target}/${target}` : `${current}/${target}`}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono tabular-nums text-amber-300 shrink-0">
+                  <span>
+                    {completedChallengeIds.length} / {ARENA_CHALLENGES.length}
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                </span>
+              </button>
             </div>
           )}
         </div>
@@ -731,7 +721,7 @@ export function ArenaAnalyticsPanel({
                     const text = exportSessionHandsText(replayHistory, chipDisplay);
                     downloadTextFile('turnriver-session-hands.txt', text);
                   }}
-                  className="px-2 py-1 text-[11px] font-medium rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-emerald-300 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 text-[11px] font-medium rounded-md bg-[#141E1B] hover:bg-[#1F2F29] border border-[#273A33] text-emerald-300 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3 h-3" aria-hidden="true" />
                   <span>{t('arena.exportSession')}</span>
@@ -739,7 +729,7 @@ export function ArenaAnalyticsPanel({
                 <button
                   type="button"
                   onClick={onClearReplayHistory}
-                  className="text-[11px] text-slate-400 hover:text-white underline underline-offset-2 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[30px] px-2 text-[11px] text-slate-400 hover:text-white underline underline-offset-2 cursor-pointer"
                 >
                   {t('arena.replayClear')}
                 </button>
@@ -766,7 +756,7 @@ export function ArenaAnalyticsPanel({
                       type="button"
                       data-testid="replay-hand-item"
                       onClick={() => onStartReplay(rec)}
-                      className={`w-full text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
+                      className={`w-full min-h-[44px] text-left rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
                         selected
                           ? 'bg-emerald-500/10 border-emerald-400/50'
                           : 'bg-[#0A100E] border-[#1B2823] hover:border-emerald-500/40'
