@@ -116,16 +116,18 @@ export function PokerTableOval({
             .filter((s) => !s.folded || s.isVillain || s.actionText || s.isDealer)
             .slice(0, 4)
             .map((seat) => {
-              const cardCls = `flex-1 min-w-[136px] min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 text-left ${
-                seat.isVillain
-                  ? 'bg-[#121B18] border-sky-400/60'
-                  : 'bg-[#0E1513] border-[#23342E]'
+              const cardCls = `flex-1 min-w-[136px] min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 text-left transition-colors ${
+                seat.folded
+                  ? 'bg-[#070A09] border-[#1A2220]'
+                  : seat.isVillain
+                    ? 'bg-[#121B18] border-sky-400/60'
+                    : 'bg-[#0E1513] border-[#23342E]'
               }`;
               const inner = (
                 <>
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-slate-200 truncate">{seat.label}</span>
-                    <span className="font-mono font-bold text-emerald-400">{seat.position}</span>
+                    <span className={`font-semibold truncate ${seat.folded ? 'text-slate-400' : 'text-slate-200'}`}>{seat.label}</span>
+                    <span className={`font-mono font-bold ${seat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>{seat.position}</span>
                     {seat.isDealer && (
                       <span
                         data-testid={`mobile-dealer-btn-${seat.seatIndex}`}
@@ -135,12 +137,12 @@ export function PokerTableOval({
                         D
                       </span>
                     )}
-                    <span className="font-mono tabular-nums text-[11px] text-slate-300">
+                    <span className={`font-mono tabular-nums text-[11px] ${seat.folded ? 'text-slate-400' : 'text-slate-300'}`}>
                       {fmtStack(seat.stackBb, true)}
                     </span>
                   </div>
                   {(seat.actionSpec || seat.actionText) && (
-                    <span className="font-mono tabular-nums text-[11px] text-amber-300 shrink-0">
+                    <span className={`font-mono tabular-nums text-[11px] shrink-0 ${seat.folded ? 'text-slate-400' : 'text-amber-300'}`}>
                       {formatArenaAction(locale, seat.actionSpec, seat.actionText, chipDisplay)}
                     </span>
                   )}
@@ -168,22 +170,24 @@ export function PokerTableOval({
             .filter((s) => !s.folded || s.isVillain || s.actionText || s.isDealer)
             .slice(0, 6)
             .map((seat) => {
-              const cardCls = `w-full min-h-[44px] ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'} rounded-lg border text-[11px] text-left leading-tight ${
-                seat.isWinner
-                  ? 'bg-[#132620] border-emerald-400'
-                  : seat.isActiveTurn
-                    ? 'bg-[#17231F] border-amber-400'
-                    : seat.isVillain
-                      ? 'bg-[#121B18] border-sky-400/60'
-                      : 'bg-[#0E1513] border-[#23342E]'
-              } ${seat.folded ? 'border-[#1A2622] bg-[#080C0B]' : ''}`;
+              const cardCls = `w-full min-h-[44px] ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'} rounded-lg border text-[11px] text-left leading-tight transition-colors ${
+                seat.folded
+                  ? 'border-[#1A2220] bg-[#070A09]'
+                  : seat.isWinner
+                    ? 'bg-[#132620] border-emerald-400'
+                    : seat.isActiveTurn
+                      ? 'bg-[#17231F] border-amber-400'
+                      : seat.isVillain
+                        ? 'bg-[#121B18] border-sky-400/60'
+                        : 'bg-[#0E1513] border-[#23342E]'
+              }`;
               const inner = (
                 <>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-slate-200 truncate">{seat.label}</span>
-                    <span className="font-mono font-bold text-emerald-400 shrink-0">{seat.position}</span>
+                    <span className={`font-semibold truncate ${seat.folded ? 'text-slate-400' : 'text-slate-200'}`}>{seat.label}</span>
+                    <span className={`font-mono font-bold shrink-0 ${seat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>{seat.position}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] text-slate-300 mt-0.5 min-h-[18px]">
+                  <div className={`flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] mt-0.5 min-h-[18px] ${seat.folded ? 'text-slate-400' : 'text-slate-300'}`}>
                     <span>{fmtStack(seat.stackBb, true)}</span>
                     {seat.isDealer && (
                       <span
@@ -197,7 +201,11 @@ export function PokerTableOval({
                   </div>
                   <div
                     className={`font-mono tabular-nums text-[11px] h-[16px] leading-[16px] truncate mt-0.5 ${
-                      seat.actionSpec || seat.actionText ? 'text-amber-300' : 'text-transparent select-none'
+                      seat.actionSpec || seat.actionText
+                        ? seat.folded
+                          ? 'text-slate-400'
+                          : 'text-amber-300'
+                        : 'text-transparent select-none'
                     }`}
                     aria-hidden={!(seat.actionSpec || seat.actionText)}
                   >
@@ -331,27 +339,29 @@ export function PokerTableOval({
             const isWin = seat.isWinner;
 
             const plateCls = `min-w-[138px] sm:min-w-[156px] px-3 py-2 rounded-xl border shadow-md transition-colors text-left ${
-              isWin
-                ? 'bg-[#132620] border-emerald-400'
-                : isTurn
-                  ? 'bg-[#17231F] border-amber-400'
-                  : seat.isVillain
-                    ? 'bg-[#121B18] border-sky-400/60'
-                    : 'bg-[#0E1513]/95 border-[#23342E]'
-            } ${seat.folded ? 'border-[#1A2622] bg-[#080C0B]' : ''}`;
+              seat.folded
+                ? 'border-[#1A2220] bg-[#070A09]/95'
+                : isWin
+                  ? 'bg-[#132620] border-emerald-400'
+                  : isTurn
+                    ? 'bg-[#17231F] border-amber-400'
+                    : seat.isVillain
+                      ? 'bg-[#121B18] border-sky-400/60'
+                      : 'bg-[#0E1513]/95 border-[#23342E]'
+            }`;
 
             const plateInner = (
               <>
                 <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px]">
-                  <span className="font-semibold text-slate-100 truncate max-w-[92px]">
+                  <span className={`font-semibold truncate max-w-[92px] ${seat.folded ? 'text-slate-400' : 'text-slate-100'}`}>
                     {seat.label}
                   </span>
-                  <span className="font-mono font-bold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded text-xs shrink-0">
+                  <span className={`font-mono font-bold px-1.5 py-0.5 rounded text-xs shrink-0 ${seat.folded ? 'text-slate-400 bg-slate-800/60' : 'text-emerald-300 bg-emerald-500/15'}`}>
                     {seat.position}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px] font-mono tabular-nums mt-1">
-                  <span className="text-white font-bold">{fmtStack(seat.stackBb)}</span>
+                  <span className={seat.folded ? 'text-slate-400 font-semibold' : 'text-white font-bold'}>{fmtStack(seat.stackBb)}</span>
                   {seat.isDealer && (
                     <span
                       aria-label={t('common.dealerButton')}
@@ -362,7 +372,7 @@ export function PokerTableOval({
                   )}
                 </div>
                 {seat.sublabel && (
-                  <div className="text-[11px] text-slate-300/80 truncate mt-0.5">
+                  <div className={`text-[11px] truncate mt-0.5 ${seat.folded ? 'text-slate-400' : 'text-slate-300/80'}`}>
                     {seat.sublabel}
                   </div>
                 )}
@@ -408,7 +418,11 @@ export function PokerTableOval({
                 )}
 
                 {(seat.actionSpec || seat.actionText) && (
-                  <div className="text-xs font-mono font-semibold tabular-nums text-amber-200 bg-[#0A100E]/95 border border-[#2D3B52] px-2.5 py-0.5 rounded-md shadow whitespace-nowrap">
+                  <div className={`text-xs font-mono font-semibold tabular-nums px-2.5 py-0.5 rounded-md shadow whitespace-nowrap border ${
+                    seat.folded
+                      ? 'text-slate-400 bg-[#070A09]/95 border-[#1E2725]'
+                      : 'text-amber-200 bg-[#0A100E]/95 border-[#2D3B52]'
+                  }`}>
                     {formatArenaAction(locale, seat.actionSpec, seat.actionText, chipDisplay)}
                   </div>
                 )}
@@ -420,7 +434,7 @@ export function PokerTableOval({
           {heroSeat && (
             <div className="hidden sm:flex absolute -bottom-5 left-1/2 -translate-x-1/2 z-30 items-end gap-3">
               {heroSeat.cards && (
-                <div className="flex items-center gap-1.5">
+                <div className={`flex items-center gap-1.5 transition-all ${heroSeat.folded ? 'opacity-45 grayscale-[75%]' : ''}`}>
                   <PlayingCard
                     card={heroSeat.cards[0]}
                     fourColor={fourColor}
@@ -436,18 +450,20 @@ export function PokerTableOval({
                 </div>
               )}
               <div
-                className={`min-w-[136px] px-3 py-2 rounded-lg border ${
-                  heroSeat.isWinner
-                    ? 'bg-[#132620] border-emerald-400'
-                    : heroSeat.isActiveTurn
-                      ? 'bg-[#182436] border-emerald-400'
-                      : 'bg-[#0E1513] border-[#2C3B50]'
+                className={`min-w-[136px] px-3 py-2 rounded-lg border transition-colors ${
+                  heroSeat.folded
+                    ? 'bg-[#070A09] border-[#1A2220]'
+                    : heroSeat.isWinner
+                      ? 'bg-[#132620] border-emerald-400'
+                      : heroSeat.isActiveTurn
+                        ? 'bg-[#182436] border-emerald-400'
+                        : 'bg-[#0E1513] border-[#2C3B50]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-white">{t('common.hero')}</span>
+                  <span className={`font-semibold ${heroSeat.folded ? 'text-slate-400' : 'text-white'}`}>{t('common.hero')}</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono font-bold text-emerald-400">
+                    <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>
                       {heroSeat.position}
                     </span>
                     {heroSeat.isDealer && (
@@ -460,11 +476,11 @@ export function PokerTableOval({
                     )}
                   </div>
                 </div>
-                <div className="font-mono tabular-nums text-sm font-semibold text-slate-200 mt-0.5">
+                <div className={`font-mono tabular-nums text-sm font-semibold mt-0.5 ${heroSeat.folded ? 'text-slate-400' : 'text-slate-200'}`}>
                   {fmtStack(heroSeat.stackBb)}
                 </div>
                 {(heroSeat.actionSpec || heroSeat.actionText) && (
-                  <div className="text-[11px] font-mono tabular-nums text-amber-300 mt-0.5 whitespace-nowrap">
+                  <div className={`text-[11px] font-mono tabular-nums mt-0.5 whitespace-nowrap ${heroSeat.folded ? 'text-slate-400' : 'text-amber-300'}`}>
                     {formatArenaAction(locale, heroSeat.actionSpec, heroSeat.actionText, chipDisplay)}
                   </div>
                 )}
@@ -480,7 +496,7 @@ export function PokerTableOval({
             className="sm:hidden w-full flex items-center justify-center gap-2.5 pt-0.5"
           >
             {heroSeat.cards && (
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className={`flex items-center gap-1.5 shrink-0 transition-all ${heroSeat.folded ? 'opacity-45 grayscale-[75%]' : ''}`}>
                 <PlayingCard
                   card={heroSeat.cards[0]}
                   fourColor={fourColor}
@@ -496,18 +512,20 @@ export function PokerTableOval({
               </div>
             )}
             <div
-              className={`min-w-[118px] flex-1 max-w-[180px] px-2.5 py-2 rounded-lg border ${
-                heroSeat.isWinner
-                  ? 'bg-[#132620] border-emerald-400'
-                  : heroSeat.isActiveTurn
-                    ? 'bg-[#182436] border-emerald-400'
-                    : 'bg-[#0E1513] border-[#2C3B50]'
+              className={`min-w-[118px] flex-1 max-w-[180px] px-2.5 py-2 rounded-lg border transition-colors ${
+                heroSeat.folded
+                  ? 'bg-[#070A09] border-[#1A2220]'
+                  : heroSeat.isWinner
+                    ? 'bg-[#132620] border-emerald-400'
+                    : heroSeat.isActiveTurn
+                      ? 'bg-[#182436] border-emerald-400'
+                      : 'bg-[#0E1513] border-[#2C3B50]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs min-h-[18px]">
-                <span className="font-semibold text-white truncate">{t('common.hero')}</span>
+                <span className={`font-semibold truncate ${heroSeat.folded ? 'text-slate-400' : 'text-white'}`}>{t('common.hero')}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono font-bold text-emerald-400">
+                  <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>
                     {heroSeat.position}
                   </span>
                   {heroSeat.isDealer && (
@@ -521,7 +539,7 @@ export function PokerTableOval({
                 </div>
               </div>
               <div className="flex items-baseline justify-between gap-2 mt-0.5">
-                <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                <span className={`font-mono tabular-nums text-sm font-semibold ${heroSeat.folded ? 'text-slate-400' : 'text-slate-100'}`}>
                   {fmtStack(heroSeat.stackBb)}
                 </span>
                 {typeof sessionNetBb === 'number' && (
@@ -543,7 +561,11 @@ export function PokerTableOval({
               </div>
               <div
                 className={`text-[11px] font-mono tabular-nums h-[16px] leading-[16px] mt-0.5 truncate ${
-                  heroSeat.actionSpec || heroSeat.actionText ? 'text-amber-300' : 'text-transparent select-none'
+                  heroSeat.actionSpec || heroSeat.actionText
+                    ? heroSeat.folded
+                      ? 'text-slate-400'
+                      : 'text-amber-300'
+                    : 'text-transparent select-none'
                 }`}
                 aria-hidden={!(heroSeat.actionSpec || heroSeat.actionText)}
               >
