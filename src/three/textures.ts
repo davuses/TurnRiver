@@ -495,17 +495,17 @@ export function createCardFaceTexture(
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
   const isAce = card.rank === 'A';
 
-  // Helper: draw extra-bold, high-visibility top-left (or mirrored bottom-right) 3D corner index
+  // Helper: draw balanced bold, clear top-left (or mirrored bottom-right) 3D corner index
   const drawCornerIndex = (inverted: boolean) => {
     ctx.save();
     if (inverted) {
       ctx.translate(w, h);
       ctx.rotate(Math.PI);
     }
-    const cx = isCourt ? 54 : 60;
-    const rankY = 82;
-    const pipY = isCourt ? 176 : 178;
-    const pipSize = isCourt ? 28 : 31;
+    const cx = isCourt ? 51 : 57;
+    const rankY = 74;
+    const pipY = isCourt ? 156 : 160;
+    const pipSize = isCourt ? 24 : 27;
 
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
@@ -517,21 +517,21 @@ export function createCardFaceTexture(
     ctx.save();
     ctx.translate(cx, rankY);
     if (card.rank === 'T') {
-      ctx.scale(0.60, 1.14);
-      ctx.font = '900 134px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
-      ctx.lineWidth = 7.5;
+      ctx.scale(0.64, 1.06);
+      ctx.font = '700 116px "Space Grotesk", "Inter", system-ui, sans-serif';
+      ctx.lineWidth = 2.4;
       ctx.strokeText('10', 0, 0);
       ctx.fillText('10', 0, 0);
     } else if (isCourt) {
-      ctx.scale(0.78, 1.12);
-      ctx.font = '900 132px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
-      ctx.lineWidth = 7.5;
+      ctx.scale(0.84, 1.06);
+      ctx.font = '700 114px "Space Grotesk", "Inter", system-ui, sans-serif';
+      ctx.lineWidth = 2.2;
       ctx.strokeText(rankDisplay, 0, 0);
       ctx.fillText(rankDisplay, 0, 0);
     } else {
-      ctx.scale(0.86, 1.12);
-      ctx.font = '900 138px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
-      ctx.lineWidth = 7.5;
+      ctx.scale(0.90, 1.06);
+      ctx.font = '700 120px "Space Grotesk", "Inter", system-ui, sans-serif';
+      ctx.lineWidth = 2.2;
       ctx.strokeText(rankDisplay, 0, 0);
       ctx.fillText(rankDisplay, 0, 0);
     }
@@ -550,9 +550,9 @@ export function createCardFaceTexture(
         ? drawRecoloredCardToCanvas(img, card, true)
         : img;
 
-    // Inset court cards slightly more so extra-bold corner indices never touch the royal frame
-    const padX = isCourt ? 44 : 24;
-    const padY = isCourt ? 20 : 18;
+    // Inset court cards slightly so crisp corner indices never touch the royal frame
+    const padX = isCourt ? 38 : 20;
+    const padY = isCourt ? 18 : 16;
     ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
 
     // Mask out the original thin PNG corner indices in both corners, preserving center pips & court frame
@@ -564,17 +564,17 @@ export function createCardFaceTexture(
       }
       ctx.fillStyle = '#ffffff';
       if (isCourt) {
-        ctx.fillRect(0, 0, 97, 208);
-        ctx.fillRect(0, 0, 110, 78);
+        ctx.fillRect(0, 0, 93, 194);
+        ctx.fillRect(0, 0, 105, 76);
       } else {
-        ctx.fillRect(0, 0, 110, 212);
+        ctx.fillRect(0, 0, 108, 194);
       }
       ctx.restore();
     };
     maskCorner(false);
     maskCorner(true);
 
-    // Paint extra-bold, high-visibility 3D rank + vector suit indices over the clean corner margins
+    // Paint balanced bold 3D rank + vector suit indices over the clean corner margins
     drawCornerIndex(false);
     drawCornerIndex(true);
 

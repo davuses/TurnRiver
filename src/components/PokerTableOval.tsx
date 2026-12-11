@@ -100,6 +100,9 @@ export function PokerTableOval({
 
   const heroSeat = seats.find((s) => s.isHero) ?? seats[0];
   const otherSeats = seats.filter((s) => s.seatIndex !== heroSeat?.seatIndex);
+  const winBadgeLabel = locale === 'zh-CN' ? '赢' : 'WIN';
+  const winnerPlateCls =
+    'bg-[#241E0B] border-yellow-300 ring-2 ring-yellow-400/80 shadow-[0_0_20px_rgba(250,204,21,0.45)]';
   const fmtStack = (bb: number, compactUnit = false) =>
     chipDisplay
       ? formatChips(bb, chipDisplay, { compact: compactUnit })
@@ -116,12 +119,14 @@ export function PokerTableOval({
             .filter((s) => !s.folded || s.isVillain || s.actionText || s.isDealer)
             .slice(0, 4)
             .map((seat) => {
-              const cardCls = `flex-1 min-w-[136px] min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 text-left transition-colors ${
+              const cardCls = `flex-1 min-w-[136px] min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between gap-2 text-left transition-all ${
                 seat.folded
                   ? 'bg-[#070A09] border-[#1A2220]'
-                  : seat.isVillain
-                    ? 'bg-[#121B18] border-sky-400/60'
-                    : 'bg-[#0E1513] border-[#23342E]'
+                  : seat.isWinner
+                    ? winnerPlateCls
+                    : seat.isVillain
+                      ? 'bg-[#121B18] border-sky-400/60'
+                      : 'bg-[#0E1513] border-[#23342E]'
               }`;
               const inner = (
                 <>
@@ -170,11 +175,11 @@ export function PokerTableOval({
             .filter((s) => !s.folded || s.isVillain || s.actionText || s.isDealer)
             .slice(0, 6)
             .map((seat) => {
-              const cardCls = `w-full min-h-[44px] ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'} rounded-lg border text-[11px] text-left leading-tight transition-colors ${
+              const cardCls = `w-full min-h-[44px] ${compact ? 'px-1.5 py-1' : 'px-2 py-1.5'} rounded-lg border text-[11px] text-left leading-tight transition-all ${
                 seat.folded
                   ? 'border-[#1A2220] bg-[#070A09]'
                   : seat.isWinner
-                    ? 'bg-[#132620] border-emerald-400'
+                    ? winnerPlateCls
                     : seat.isActiveTurn
                       ? 'bg-[#17231F] border-amber-400'
                       : seat.isVillain
@@ -184,8 +189,14 @@ export function PokerTableOval({
               const inner = (
                 <>
                   <div className="flex items-center justify-between gap-1">
-                    <span className={`font-semibold truncate ${seat.folded ? 'text-slate-400' : 'text-slate-200'}`}>{seat.label}</span>
-                    <span className={`font-mono font-bold shrink-0 ${seat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>{seat.position}</span>
+                    <span className={`font-semibold truncate ${seat.folded ? 'text-slate-400' : seat.isWinner ? 'text-yellow-100' : 'text-slate-200'}`}>{seat.label}</span>
+                    {seat.isWinner ? (
+                      <span className="px-1 py-0.5 rounded bg-yellow-300 text-slate-950 font-mono font-extrabold text-[10px] leading-none shrink-0">
+                        {winBadgeLabel}
+                      </span>
+                    ) : (
+                      <span className={`font-mono font-bold shrink-0 ${seat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>{seat.position}</span>
+                    )}
                   </div>
                   <div className={`flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] mt-0.5 min-h-[18px] ${seat.folded ? 'text-slate-400' : 'text-slate-300'}`}>
                     <span>{fmtStack(seat.stackBb, true)}</span>
@@ -222,13 +233,13 @@ export function PokerTableOval({
                         card={seat.cards[0]}
                         fourColor={fourColor}
                         size="xs"
-                        highlighted={seat.isWinner}
+                        highlightState={seat.isWinner ? 'decider' : 'none'}
                       />
                       <PlayingCard
                         card={seat.cards[1]}
                         fourColor={fourColor}
                         size="xs"
-                        highlighted={seat.isWinner}
+                        highlightState={seat.isWinner ? 'decider' : 'none'}
                       />
                     </div>
                   )}
@@ -338,11 +349,11 @@ export function PokerTableOval({
             const isTurn = seat.isActiveTurn;
             const isWin = seat.isWinner;
 
-            const plateCls = `min-w-[138px] sm:min-w-[156px] px-3 py-2 rounded-xl border shadow-md transition-colors text-left ${
+            const plateCls = `min-w-[138px] sm:min-w-[156px] px-3 py-2 rounded-xl border shadow-md transition-all text-left ${
               seat.folded
                 ? 'border-[#1A2220] bg-[#070A09]/95'
                 : isWin
-                  ? 'bg-[#132620] border-emerald-400'
+                  ? winnerPlateCls
                   : isTurn
                     ? 'bg-[#17231F] border-amber-400'
                     : seat.isVillain
@@ -353,12 +364,19 @@ export function PokerTableOval({
             const plateInner = (
               <>
                 <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px]">
-                  <span className={`font-semibold truncate max-w-[92px] ${seat.folded ? 'text-slate-400' : 'text-slate-100'}`}>
+                  <span className={`font-semibold truncate max-w-[92px] ${seat.folded ? 'text-slate-400' : isWin ? 'text-yellow-100' : 'text-slate-100'}`}>
                     {seat.label}
                   </span>
-                  <span className={`font-mono font-bold px-1.5 py-0.5 rounded text-xs shrink-0 ${seat.folded ? 'text-slate-400 bg-slate-800/60' : 'text-emerald-300 bg-emerald-500/15'}`}>
-                    {seat.position}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isWin && (
+                      <span className="px-1.5 py-0.5 rounded bg-yellow-300 text-slate-950 font-mono font-extrabold text-[10px] leading-none">
+                        {winBadgeLabel}
+                      </span>
+                    )}
+                    <span className={`font-mono font-bold px-1.5 py-0.5 rounded text-xs shrink-0 ${seat.folded ? 'text-slate-400 bg-slate-800/60' : isWin ? 'text-yellow-200 bg-yellow-400/15' : 'text-emerald-300 bg-emerald-500/15'}`}>
+                      {seat.position}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs sm:text-[13px] font-mono tabular-nums mt-1">
                   <span className={seat.folded ? 'text-slate-400 font-semibold' : 'text-white font-bold'}>{fmtStack(seat.stackBb)}</span>
@@ -392,14 +410,14 @@ export function PokerTableOval({
                       faceDown={!seat.revealCards}
                       fourColor={fourColor}
                       size="sm"
-                      highlighted={isWin}
+                      highlightState={isWin ? 'decider' : 'none'}
                     />
                     <PlayingCard
                       card={seat.cards[1]}
                       faceDown={!seat.revealCards}
                       fourColor={fourColor}
                       size="sm"
-                      highlighted={isWin}
+                      highlightState={isWin ? 'decider' : 'none'}
                     />
                   </div>
                 )}
@@ -439,31 +457,38 @@ export function PokerTableOval({
                     card={heroSeat.cards[0]}
                     fourColor={fourColor}
                     size={heroCardSize}
-                    highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
+                    highlighted={!heroSeat.isWinner && heroSeat.isActiveTurn}
+                    highlightState={heroSeat.isWinner ? 'decider' : 'none'}
                   />
                   <PlayingCard
                     card={heroSeat.cards[1]}
                     fourColor={fourColor}
                     size={heroCardSize}
-                    highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
+                    highlighted={!heroSeat.isWinner && heroSeat.isActiveTurn}
+                    highlightState={heroSeat.isWinner ? 'decider' : 'none'}
                   />
                 </div>
               )}
               <div
-                className={`min-w-[136px] px-3 py-2 rounded-lg border transition-colors ${
+                className={`min-w-[136px] px-3 py-2 rounded-lg border transition-all ${
                   heroSeat.folded
                     ? 'bg-[#070A09] border-[#1A2220]'
                     : heroSeat.isWinner
-                      ? 'bg-[#132620] border-emerald-400'
+                      ? winnerPlateCls
                       : heroSeat.isActiveTurn
                         ? 'bg-[#182436] border-emerald-400'
                         : 'bg-[#0E1513] border-[#2C3B50]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className={`font-semibold ${heroSeat.folded ? 'text-slate-400' : 'text-white'}`}>{t('common.hero')}</span>
+                  <span className={`font-semibold ${heroSeat.folded ? 'text-slate-400' : heroSeat.isWinner ? 'text-yellow-100' : 'text-white'}`}>{t('common.hero')}</span>
                   <div className="flex items-center gap-1.5">
-                    <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>
+                    {heroSeat.isWinner && (
+                      <span className="px-1.5 py-0.5 rounded bg-yellow-300 text-slate-950 font-mono font-extrabold text-[10px] leading-none">
+                        {winBadgeLabel}
+                      </span>
+                    )}
+                    <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : heroSeat.isWinner ? 'text-yellow-200' : 'text-emerald-400'}`}>
                       {heroSeat.position}
                     </span>
                     {heroSeat.isDealer && (
@@ -501,31 +526,38 @@ export function PokerTableOval({
                   card={heroSeat.cards[0]}
                   fourColor={fourColor}
                   size={heroCardSize}
-                  highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
+                  highlighted={!heroSeat.isWinner && heroSeat.isActiveTurn}
+                  highlightState={heroSeat.isWinner ? 'decider' : 'none'}
                 />
                 <PlayingCard
                   card={heroSeat.cards[1]}
                   fourColor={fourColor}
                   size={heroCardSize}
-                  highlighted={heroSeat.isWinner || heroSeat.isActiveTurn}
+                  highlighted={!heroSeat.isWinner && heroSeat.isActiveTurn}
+                  highlightState={heroSeat.isWinner ? 'decider' : 'none'}
                 />
               </div>
             )}
             <div
-              className={`min-w-[118px] flex-1 max-w-[180px] px-2.5 py-2 rounded-lg border transition-colors ${
+              className={`min-w-[118px] flex-1 max-w-[180px] px-2.5 py-2 rounded-lg border transition-all ${
                 heroSeat.folded
                   ? 'bg-[#070A09] border-[#1A2220]'
                   : heroSeat.isWinner
-                    ? 'bg-[#132620] border-emerald-400'
+                    ? winnerPlateCls
                     : heroSeat.isActiveTurn
                       ? 'bg-[#182436] border-emerald-400'
                       : 'bg-[#0E1513] border-[#2C3B50]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs min-h-[18px]">
-                <span className={`font-semibold truncate ${heroSeat.folded ? 'text-slate-400' : 'text-white'}`}>{t('common.hero')}</span>
+                <span className={`font-semibold truncate ${heroSeat.folded ? 'text-slate-400' : heroSeat.isWinner ? 'text-yellow-100' : 'text-white'}`}>{t('common.hero')}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : 'text-emerald-400'}`}>
+                  {heroSeat.isWinner && (
+                    <span className="px-1 py-0.5 rounded bg-yellow-300 text-slate-950 font-mono font-extrabold text-[10px] leading-none">
+                      {winBadgeLabel}
+                    </span>
+                  )}
+                  <span className={`font-mono font-bold ${heroSeat.folded ? 'text-slate-400' : heroSeat.isWinner ? 'text-yellow-200' : 'text-emerald-400'}`}>
                     {heroSeat.position}
                   </span>
                   {heroSeat.isDealer && (
