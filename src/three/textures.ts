@@ -379,16 +379,16 @@ function suitHex(suit: Suit, fourColor: boolean): string {
   if (fourColor) {
     switch (suit) {
       case 's':
-        return '#111111';
+        return '#050505';
       case 'h':
-        return '#c4161c';
+        return '#b80a12';
       case 'd':
-        return '#1557b0';
+        return '#0d47a1';
       case 'c':
-        return '#117a37';
+        return '#0b6b2b';
     }
   }
-  return suit === 'h' || suit === 'd' ? '#c4161c' : '#111111';
+  return suit === 'h' || suit === 'd' ? '#b80a12' : '#050505';
 }
 
 function drawVectorSuitPip(
@@ -490,6 +490,57 @@ export function createCardFaceTexture(
     ctx.closePath();
   };
 
+  const color = suitHex(card.suit, fourColor);
+  const rankDisplay = card.rank === 'T' ? '10' : card.rank;
+  const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
+  const isAce = card.rank === 'A';
+
+  // Helper: draw extra-bold, high-visibility top-left (or mirrored bottom-right) 3D corner index
+  const drawCornerIndex = (inverted: boolean) => {
+    ctx.save();
+    if (inverted) {
+      ctx.translate(w, h);
+      ctx.rotate(Math.PI);
+    }
+    const cx = isCourt ? 54 : 60;
+    const rankY = 82;
+    const pipY = isCourt ? 176 : 178;
+    const pipSize = isCourt ? 28 : 31;
+
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.save();
+    ctx.translate(cx, rankY);
+    if (card.rank === 'T') {
+      ctx.scale(0.60, 1.14);
+      ctx.font = '900 134px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
+      ctx.lineWidth = 7.5;
+      ctx.strokeText('10', 0, 0);
+      ctx.fillText('10', 0, 0);
+    } else if (isCourt) {
+      ctx.scale(0.78, 1.12);
+      ctx.font = '900 132px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
+      ctx.lineWidth = 7.5;
+      ctx.strokeText(rankDisplay, 0, 0);
+      ctx.fillText(rankDisplay, 0, 0);
+    } else {
+      ctx.scale(0.86, 1.12);
+      ctx.font = '900 138px "Space Grotesk", "Inter", "Arial Black", system-ui, sans-serif';
+      ctx.lineWidth = 7.5;
+      ctx.strokeText(rankDisplay, 0, 0);
+      ctx.fillText(rankDisplay, 0, 0);
+    }
+    ctx.restore();
+
+    drawVectorSuitPip(ctx, card.suit, cx, pipY, pipSize, color);
+    ctx.restore();
+  };
+
   const paintAuthenticCardImage = (img: HTMLImageElement) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
@@ -499,9 +550,33 @@ export function createCardFaceTexture(
         ? drawRecoloredCardToCanvas(img, card, true)
         : img;
 
-    const padX = 16;
-    const padY = 14;
+    // Inset court cards slightly more so extra-bold corner indices never touch the royal frame
+    const padX = isCourt ? 44 : 24;
+    const padY = isCourt ? 20 : 18;
     ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
+
+    // Mask out the original thin PNG corner indices in both corners, preserving center pips & court frame
+    const maskCorner = (inverted: boolean) => {
+      ctx.save();
+      if (inverted) {
+        ctx.translate(w, h);
+        ctx.rotate(Math.PI);
+      }
+      ctx.fillStyle = '#ffffff';
+      if (isCourt) {
+        ctx.fillRect(0, 0, 97, 208);
+        ctx.fillRect(0, 0, 110, 78);
+      } else {
+        ctx.fillRect(0, 0, 110, 212);
+      }
+      ctx.restore();
+    };
+    maskCorner(false);
+    maskCorner(true);
+
+    // Paint extra-bold, high-visibility 3D rank + vector suit indices over the clean corner margins
+    drawCornerIndex(false);
+    drawCornerIndex(true);
 
     drawRoundedRect(6, 6, w - 12, h - 12, 20);
     ctx.strokeStyle = 'rgba(24, 24, 24, 0.14)';
@@ -532,50 +607,8 @@ export function createCardFaceTexture(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  const color = suitHex(card.suit, fourColor);
-  const rankDisplay = card.rank === 'T' ? '10' : card.rank;
-  const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
-  const isAce = card.rank === 'A';
   // Always render Classic multi-pip layout (Jumbo removed)
   const isJumbo = false;
-
-  // Helper: draw crisp top-left (or mirrored bottom-right) classic serif corner index
-  const drawCornerIndex = (inverted: boolean) => {
-    ctx.save();
-    if (inverted) {
-      ctx.translate(w, h);
-      ctx.rotate(Math.PI);
-    }
-    const cx = isJumbo ? 68 : 48;
-    const rankY = isJumbo ? 88 : 66;
-    const pipY = isJumbo ? 182 : 138;
-    const pipSize = isJumbo ? 32 : 24;
-
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.save();
-    ctx.translate(cx, rankY);
-    if (card.rank === 'T') {
-      // Classic condensed tall serif "10" matching printed playing cards
-      ctx.scale(isJumbo ? 0.62 : 0.62, 1.06);
-      ctx.font = isJumbo
-        ? '800 128px "JetBrains Mono", ui-monospace, sans-serif'
-        : '700 92px Georgia, "Times New Roman", Times, serif';
-      ctx.fillText('10', 0, 0);
-    } else {
-      ctx.scale(isJumbo ? 1 : 0.88, isJumbo ? 1 : 1.06);
-      ctx.font = isJumbo
-        ? '800 126px "JetBrains Mono", ui-monospace, sans-serif'
-        : '700 90px Georgia, "Times New Roman", Times, serif';
-      ctx.fillText(rankDisplay, 0, 0);
-    }
-    ctx.restore();
-
-    drawVectorSuitPip(ctx, card.suit, cx, pipY, pipSize, color);
-    ctx.restore();
-  };
 
   // Helper: compact royal crest for Jumbo face cards
   const drawCompactCrest = (cx: number, cy: number) => {
