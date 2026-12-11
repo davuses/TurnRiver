@@ -374,11 +374,10 @@ export function ArenaStageHeader({
             type="button"
             data-testid="open-arena-challenges"
             onClick={() => onOpenMatchSetup('challenges')}
-            aria-label={`${t('arena.tabChallenges')} (${completedChallengeCount}/${totalChallengeCount})`}
             className="min-h-[44px] min-w-[44px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/40 text-amber-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Trophy className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{t('arena.tabChallenges')}</span>
+            <span className="sr-only sm:not-sr-only">{t('arena.tabChallenges')} </span>
             <span className="font-mono text-[11px] tabular-nums">
               {completedChallengeCount}/{totalChallengeCount}
             </span>
@@ -408,9 +407,8 @@ export function ArenaStageHeader({
         </div>
       </div>
 
-      {/* Row 2: Single-Row Scrollable Quick Strip (<sm) | Clean Desktop Quick-Action Toolbar (sm+) */}
-      <div className="relative">
-        <div className="no-scrollbar flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible pr-6 sm:pr-0">
+      {/* Row 2: Fitted Single-Row Quick Strip (<sm) | Clean Desktop Quick-Action Toolbar (sm+) */}
+      <div className="flex items-center sm:flex-wrap gap-1.5 sm:gap-2 min-w-0">
           {formatSwitcherNode}
           {difficultyPillNode}
           {sngLevel && (
@@ -564,13 +562,6 @@ export function ArenaStageHeader({
               )}
             </button>
           </div>
-        </div>
-
-        {/* Right-edge scroll cue on narrow mobile */}
-        <div
-          aria-hidden="true"
-          className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[#070B0A] to-transparent"
-        />
       </div>
     </div>
   );

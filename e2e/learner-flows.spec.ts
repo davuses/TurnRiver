@@ -198,4 +198,63 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
 
     expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
   });
+
+  test('mobile arena: Row 2 2D/3D toggle never clips, decoupled sheets & Theater mode work cleanly', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?view=table');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.getByTestId('arena-standard-container')).toBeVisible();
+
+    // 1. Open Match Setup sheet, switch to Opponents & AI tab, select Pro Adaptive, and apply
+    await page.getByTestId('open-arena-setup').click();
+    const matchDialog = page.locator('dialog[open]').first();
+    await expect(matchDialog).toBeVisible();
+    await matchDialog.getByRole('tab', { name: /Opponents/i }).click();
+    await matchDialog.getByRole('button', { name: /Pro Adaptive/i }).click();
+    await matchDialog.getByRole('button', { name: /Apply/i }).click();
+    await expect(matchDialog).toHaveCount(0);
+
+    // 2. Verify 2D / 3D toggle stays completely inside the 390px viewport even with Pro Adaptive active
+    const btn3d = page.getByTestId('play-view-3d');
+    await expect(btn3d).toBeVisible();
+    const box3d = await btn3d.boundingBox();
+    expect(box3d).not.toBeNull();
+    expect(box3d!.x + box3d!.width).toBeLessThanOrEqual(390);
+
+    // Also verify 320px narrow phone keeps 3D toggle inside viewport
+    await page.setViewportSize({ width: 320, height: 640 });
+    const box3dNarrow = await btn3d.boundingBox();
+    expect(box3dNarrow).not.toBeNull();
+    expect(box3dNarrow!.x + box3dNarrow!.width).toBeLessThanOrEqual(320);
+
+    // 3. Open Preferences sheet (live toggles) and close cleanly
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('open-arena-prefs').click();
+    const prefsDialog = page.locator('dialog[open]').first();
+    await expect(prefsDialog).toBeVisible();
+    await prefsDialog.getByRole('button', { name: /Close|Done/i }).first().click();
+    await expect(prefsDialog).toHaveCount(0);
+
+    // 4. Enter and exit Theater mode on mobile; Exit button must stay pinned inside viewport
+    await page.getByTestId('enter-theater-btn').click();
+    await expect(page.getByTestId('arena-theater-container')).toBeVisible();
+    const exitTheaterBtn = page.getByTestId('exit-theater-btn');
+    await expect(exitTheaterBtn).toBeVisible();
+    const exitBox = await exitTheaterBtn.boundingBox();
+    expect(exitBox).not.toBeNull();
+    expect(exitBox!.x + exitBox!.width).toBeLessThanOrEqual(390);
+    await exitTheaterBtn.click();
+    await expect(page.getByTestId('arena-standard-container')).toBeVisible();
+
+    expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
+  });
 });

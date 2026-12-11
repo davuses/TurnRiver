@@ -1741,15 +1741,19 @@ export function PlayTableView({
         type="button"
         data-testid="arena-difficulty-pill"
         onClick={() => openMatchSetup('opponents')}
-        title={t(`arena.diffDesc.${diff}` as TranslationKey)}
-        className={`min-h-[44px] sm:min-h-[34px] min-w-[44px] sm:min-w-[34px] px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${pillCls}`}
+        title={
+          heroRead
+            ? `${t(`arena.diffDesc.${diff}` as TranslationKey)} · ${t(`arena.proRead.${heroRead.tag}` as TranslationKey)}`
+            : t(`arena.diffDesc.${diff}` as TranslationKey)
+        }
+        className={`min-h-[44px] sm:min-h-[34px] min-w-0 flex-1 sm:flex-initial sm:min-w-[34px] px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap sm:shrink-0 ${pillCls}`}
       >
         <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{t(`arena.diff.${diff}` as TranslationKey)}</span>
+        <span className="truncate">{t(`arena.diff.${diff}` as TranslationKey)}</span>
         {heroRead && (
           <span
             data-testid="arena-pro-read-tag"
-            className="inline text-[11px] opacity-90 border-l border-purple-400/35 pl-1.5"
+            className="hidden min-[460px]:inline text-[11px] opacity-90 border-l border-purple-400/35 pl-1.5 truncate"
           >
             {t(`arena.proRead.${heroRead.tag}` as TranslationKey)}
           </span>

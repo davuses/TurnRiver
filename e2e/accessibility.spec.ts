@@ -176,4 +176,64 @@ test.describe('TST-15: Automated WCAG 2.2 AA Accessibility Audit', () => {
       )}`
     ).toEqual([]);
   });
+
+  test('all 7 remaining app views pass WCAG 2.2 AA axe-core scan and have zero 320px overflow', async ({
+    page,
+  }) => {
+    const views = [
+      { name: 'overview', url: '/' },
+      { name: 'preflop', url: '/?view=preflop' },
+      { name: 'postflop', url: '/?view=postflop' },
+      { name: 'math', url: '/?view=math' },
+      { name: 'reading', url: '/?view=reading' },
+      { name: 'table', url: '/?view=table' },
+      { name: 'leaks', url: '/?view=leaks' },
+    ];
+
+    // 1. Desktop 1280x800 WCAG 2.2 AA audit across all views
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+
+    for (const v of views) {
+      await page.goto(v.url);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(page.locator('main')).toBeVisible();
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+      const severe = results.violations.filter(
+        (item) => item.impact === 'critical' || item.impact === 'serious'
+      );
+      expect(
+        severe,
+        `axe-core critical/serious violations on ${v.name} (${v.url}):\n${JSON.stringify(
+          severe.map((item) => ({
+            id: item.id,
+            impact: item.impact,
+            help: item.help,
+            nodes: item.nodes.slice(0, 3).map((n) => ({
+              target: n.target,
+              failureSummary: n.failureSummary,
+            })),
+          })),
+          null,
+          2
+        )}`
+      ).toEqual([]);
+    }
+
+    // 2. Mobile 320x640 zero horizontal overflow across all views
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const v of views) {
+      await page.goto(v.url);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(
+        overflow.scrollWidth,
+        `Horizontal overflow on 320px viewport for ${v.name} (${v.url}): scrollWidth=${overflow.scrollWidth} > clientWidth=${overflow.clientWidth}`
+      ).toBeLessThanOrEqual(overflow.clientWidth + 1);
+    }
+  });
 });
