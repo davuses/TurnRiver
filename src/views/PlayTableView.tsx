@@ -2115,7 +2115,7 @@ export function PlayTableView({
                   seats={seats3D}
                   fourColorDeck={prefs.fourColorDeck}
                   onToggleFourColor={() => onUpdatePrefs({ fourColorDeck: !prefs.fourColorDeck })}
-                  cardStyle="jumbo"
+                  cardStyle="classic"
                   soundEnabled={prefs.soundEnabled}
                   onToggleSound={() => onUpdatePrefs({ soundEnabled: !prefs.soundEnabled })}
                   fillParent={theaterMode}

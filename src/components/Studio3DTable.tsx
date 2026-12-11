@@ -51,7 +51,7 @@ export function Studio3DTable({
   seats,
   fourColorDeck,
   onToggleFourColor,
-  cardStyle = 'jumbo',
+  cardStyle = 'classic',
   onToggleCardStyle,
   soundEnabled: soundEnabledProp,
   onToggleSound,

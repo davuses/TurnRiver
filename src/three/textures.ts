@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import type { Card, Position, Suit } from '../poker/types';
+import {
+  drawRecoloredCardToCanvas,
+  getLoadedCardImage,
+  loadCardImage,
+} from '../utils/cardImageCache';
 
 export type FeltThemeId = 'emerald' | 'navy' | 'crimson';
 
@@ -465,21 +470,12 @@ function drawVectorSuitPip(
 export function createCardFaceTexture(
   card: Card,
   fourColor: boolean,
-  style: CardStyle = 'jumbo'
+  _style: CardStyle = 'classic'
 ): THREE.CanvasTexture {
   const w = 512;
   const h = 720;
   const [canvas, ctx] = makeCanvas(w, h);
 
-  // Warm-bright classic printed playing-card stock (matching real matte paper finish)
-  const paperGrad = ctx.createRadialGradient(w * 0.48, h * 0.42, 40, w / 2, h / 2, w * 0.95);
-  paperGrad.addColorStop(0, '#ffffff');
-  paperGrad.addColorStop(0.75, '#fcfbf8');
-  paperGrad.addColorStop(1, '#f4f2ec');
-  ctx.fillStyle = paperGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Crisp rounded card-edge hairline (subtle real paper edge rather than heavy dark border)
   const drawRoundedRect = (x: number, y: number, rw: number, rh: number, r: number) => {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -494,6 +490,43 @@ export function createCardFaceTexture(
     ctx.closePath();
   };
 
+  const paintAuthenticCardImage = (img: HTMLImageElement) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    const source: CanvasImageSource =
+      fourColor && (card.suit === 'd' || card.suit === 'c')
+        ? drawRecoloredCardToCanvas(img, card, true)
+        : img;
+
+    const padX = 16;
+    const padY = 14;
+    ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
+
+    drawRoundedRect(6, 6, w - 12, h - 12, 20);
+    ctx.strokeStyle = 'rgba(24, 24, 24, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+
+  // Fast path: if the classic PNG is already preloaded, draw it synchronously on frame 0 (zero flash)
+  const preloaded = getLoadedCardImage(card);
+  if (preloaded) {
+    paintAuthenticCardImage(preloaded);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+
+  // Warm-bright classic printed playing-card stock (matching real matte paper finish)
+  const paperGrad = ctx.createRadialGradient(w * 0.48, h * 0.42, 40, w / 2, h / 2, w * 0.95);
+  paperGrad.addColorStop(0, '#ffffff');
+  paperGrad.addColorStop(0.75, '#fcfbf8');
+  paperGrad.addColorStop(1, '#f4f2ec');
+  ctx.fillStyle = paperGrad;
+  ctx.fillRect(0, 0, w, h);
+
   drawRoundedRect(8, 8, w - 16, h - 16, 22);
   ctx.strokeStyle = 'rgba(24, 24, 24, 0.16)';
   ctx.lineWidth = 2;
@@ -503,8 +536,8 @@ export function createCardFaceTexture(
   const rankDisplay = card.rank === 'T' ? '10' : card.rank;
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
   const isAce = card.rank === 'A';
-  // Always render crisp Jumbo layout (classic multi-pip pattern removed)
-  const isJumbo = style === 'jumbo' || true;
+  // Always render Classic multi-pip layout (Jumbo removed)
+  const isJumbo = false;
 
   // Helper: draw crisp top-left (or mirrored bottom-right) classic serif corner index
   const drawCornerIndex = (inverted: boolean) => {
@@ -1074,6 +1107,15 @@ export function createCardFaceTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+
+  loadCardImage(card)
+    .then((img) => {
+      paintAuthenticCardImage(img);
+      tex.needsUpdate = true;
+    })
+    .catch(() => {
+      // Keep synchronous procedural classic fallback texture if image load fails
+    });
 
   return tex;
 }

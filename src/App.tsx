@@ -8,6 +8,7 @@ import type { TranslationKey } from './i18n/translations';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PwaStatusBar } from './components/PwaStatusBar';
 import { usePwaStatus } from './pwa/usePwaStatus';
+import { preloadCardDeck } from './utils/cardImageCache';
 import { OverviewView } from './views/OverviewView';
 import {
   buildRouteUrl,
@@ -94,6 +95,10 @@ function TurnRiverShell() {
   const { locale, toggleLocale, t } = useLocale();
 
   const activeView = route.view;
+
+  useEffect(() => {
+    preloadCardDeck(store.prefs.fourColorDeck);
+  }, [store.prefs.fourColorDeck]);
 
   const navigateTo = useCallback(
     (next: Partial<AppRouteState> & { view: AppView }, options?: { replace?: boolean }) => {
