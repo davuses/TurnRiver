@@ -137,4 +137,65 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
 
     expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
   });
+
+  test('mobile arena standard mode: status strip and table height stay locked when hand-strength pill toggles', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?view=table');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+
+    // Wait for Hero's hand-strength pill to be visible on an active hand
+    const statusStrip = page.getByTestId('arena-status-strip');
+    const strengthPill = page.getByTestId('hero-hand-strength');
+    const heroDock = page.getByTestId('mobile-hero-dock');
+    await expect(statusStrip).toBeVisible();
+    await expect(strengthPill).toBeVisible();
+    await expect(heroDock).toBeVisible();
+
+    // Dismiss rookie guide banner if present so both measurements share identical above-table chrome
+    const skipTipsBtn = page.getByRole('button', { name: 'Skip tips' });
+    if (await skipTipsBtn.isVisible()) {
+      await skipTipsBtn.click();
+    }
+
+    const withPill = await Promise.all([
+      statusStrip.boundingBox(),
+      heroDock.boundingBox(),
+    ]);
+    expect(withPill[0]).not.toBeNull();
+    expect(withPill[1]).not.toBeNull();
+
+    // Wait for Hero's turn and fold so hero-hand-strength unmounts
+    const foldBtn = page.getByTestId('hero-fold-btn');
+    await expect(foldBtn).toBeVisible({ timeout: 15000 });
+    await foldBtn.click();
+    const confirmFreeFold = page.getByTestId('confirm-free-fold-btn');
+    if (await confirmFreeFold.isVisible({ timeout: 300 }).catch(() => false)) {
+      await confirmFreeFold.click();
+    }
+    await expect(strengthPill).toHaveCount(0);
+
+    const withoutPill = await Promise.all([
+      statusStrip.boundingBox(),
+      heroDock.boundingBox(),
+    ]);
+    expect(withoutPill[0]).not.toBeNull();
+    expect(withoutPill[1]).not.toBeNull();
+
+    // Status strip height and relative vertical offset from status strip to Hero dock must not drift
+    const deltaWithPill = withPill[1]!.y - withPill[0]!.y;
+    const deltaWithoutPill = withoutPill[1]!.y - withoutPill[0]!.y;
+    expect(Math.abs(withPill[0]!.height - withoutPill[0]!.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(deltaWithPill - deltaWithoutPill)).toBeLessThanOrEqual(0.5);
+
+    expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([]);
+  });
 });

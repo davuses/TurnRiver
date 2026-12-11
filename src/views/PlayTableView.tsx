@@ -1645,7 +1645,7 @@ export function PlayTableView({
   const heroStrengthPillNode = heroHandDescription ? (
     <span
       data-testid="hero-hand-strength"
-      className="px-2 py-0.5 rounded-md bg-amber-400/10 border border-amber-400/35 text-amber-200 font-mono text-[11px] truncate max-w-[220px] sm:max-w-[260px]"
+      className="px-2 py-0.5 rounded-md bg-amber-400/10 border border-amber-400/35 text-amber-200 font-mono text-[11px] leading-4 truncate max-w-[220px] sm:max-w-[260px]"
       title={heroHandDescription}
     >
       {heroHandDescription}
@@ -2017,7 +2017,10 @@ export function PlayTableView({
         >
           {/* Compact Single-Line Status Strip (standard mode; Theater shows status in its top bar; 2D/3D toggle lives once in header) */}
           {!theaterMode && (
-            <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+            <div
+              data-testid="arena-status-strip"
+              className="flex items-center justify-between gap-2 h-6 text-xs min-w-0"
+            >
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-hidden">
                 <span className="font-mono text-emerald-400 font-semibold truncate">{statusText}</span>
                 {heroMiniCardsNode}
