@@ -125,7 +125,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for same-origin static assets (hashed chunks, icons, cards, manifest)
+  // Cache-first for same-origin static assets (hashed chunks, icons, manifest)
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(request);
