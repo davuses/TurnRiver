@@ -11,7 +11,6 @@ import {
   Palette,
   RefreshCw,
   Settings2,
-  Spade,
   Volume2,
   VolumeX,
   X,
@@ -203,7 +202,6 @@ export function ArenaPreferencesSheet({
   const rngEnabled = Boolean(prefs.rngEnabled);
   const autoTopUp = Boolean(prefs.autoTopUp);
   const isSng = isSngFormat(activeTable.config.arenaFormat);
-  const cardStyle = prefs.cardStyle ?? 'classic';
 
   return (
     <dialog
@@ -441,37 +439,6 @@ export function ArenaPreferencesSheet({
               })}
             </div>
           </fieldset>
-
-          {/* 3D Card Style (only when 3D view is active) */}
-          {viewMode === '3d' && (
-            <fieldset className="border-0 p-3 m-0 rounded-xl bg-[#0A100E] border border-[#1F2D28]">
-              <legend className="text-xs font-semibold text-slate-200 mb-2 inline-flex items-center gap-1.5">
-                <Spade className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                {t('arena.cardFaceStyle')}
-              </legend>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['classic', 'jumbo'] as const).map((styleId) => {
-                  const active = cardStyle === styleId;
-                  return (
-                    <button
-                      key={styleId}
-                      type="button"
-                      data-testid={`pref-card-style-${styleId}`}
-                      aria-pressed={active}
-                      onClick={() => onUpdatePrefs({ cardStyle: styleId })}
-                      className={`min-h-[44px] px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-amber-400/20 border-amber-400 text-amber-200 font-semibold'
-                          : 'bg-[#111917] border-[#22332D] text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {styleId === 'jumbo' ? t('studio3d.cardJumbo') : t('studio3d.cardClassic')}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
 
           {/* Fast-Fold */}
           <PreferenceSwitchRow

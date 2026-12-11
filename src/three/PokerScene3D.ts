@@ -850,7 +850,7 @@ export class PokerScene3D {
   private getCardFaceTexture(
     card: Card,
     fourColor: boolean,
-    cardStyle: CardStyle = 'classic'
+    cardStyle: CardStyle = 'jumbo'
   ): THREE.CanvasTexture {
     const key = `${card.rank}${card.suit}_${fourColor ? '4' : '2'}_${cardStyle}`;
     let tex = this.cardFaceTexCache.get(key);
@@ -1099,7 +1099,7 @@ export class PokerScene3D {
   private rebuildHandLayer(
     data: Pick<Scene3DHandData, 'board' | 'potBb' | 'potText' | 'seats' | 'fourColorDeck' | 'cardStyle'>
   ) {
-    const cardStyle: CardStyle = data.cardStyle ?? 'classic';
+    const cardStyle: CardStyle = data.cardStyle ?? 'jumbo';
     // Keep FX tweens and persistent card tweens running; only drop tweens of meshes about to be disposed
     this.activeTweens = this.activeTweens.filter(
       (tw) => tw.disposeOnEnd || tw.obj.parent === this.cardsGroup

@@ -8,7 +8,6 @@ import {
   Move3d,
   Palette,
   RefreshCw,
-  Spade,
   Sun,
   Volume2,
   VolumeX,
@@ -52,7 +51,7 @@ export function Studio3DTable({
   seats,
   fourColorDeck,
   onToggleFourColor,
-  cardStyle = 'classic',
+  cardStyle = 'jumbo',
   onToggleCardStyle,
   soundEnabled: soundEnabledProp,
   onToggleSound,
@@ -539,23 +538,6 @@ export function Studio3DTable({
               >
                 <Palette className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{fourColorDeck ? t('common.fourColorShort') : t('common.twoColorShort')}</span>
-              </button>
-            )}
-
-            {onToggleCardStyle && (
-              <button
-                type="button"
-                data-testid="toggle-card-style"
-                aria-pressed={cardStyle === 'jumbo'}
-                onClick={onToggleCardStyle}
-                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                  cardStyle === 'jumbo'
-                    ? 'bg-amber-500/15 border-amber-400/45 text-amber-200'
-                    : 'bg-[#131C19] border-[#23342E] text-slate-300 hover:text-white'
-                }`}
-              >
-                <Spade className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{cardStyle === 'jumbo' ? t('studio3d.cardJumbo') : t('studio3d.cardClassic')}</span>
               </button>
             )}
 

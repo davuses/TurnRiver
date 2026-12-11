@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Card, Position, Suit } from '../poker/types';
-import { drawRecoloredCardToCanvas, loadCardImage } from '../utils/cardImageCache';
 
 export type FeltThemeId = 'emerald' | 'navy' | 'crimson';
 
@@ -466,7 +465,7 @@ function drawVectorSuitPip(
 export function createCardFaceTexture(
   card: Card,
   fourColor: boolean,
-  style: CardStyle = 'classic'
+  style: CardStyle = 'jumbo'
 ): THREE.CanvasTexture {
   const w = 512;
   const h = 720;
@@ -504,7 +503,8 @@ export function createCardFaceTexture(
   const rankDisplay = card.rank === 'T' ? '10' : card.rank;
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
   const isAce = card.rank === 'A';
-  const isJumbo = style === 'jumbo';
+  // Always render crisp Jumbo layout (classic multi-pip pattern removed)
+  const isJumbo = style === 'jumbo' || true;
 
   // Helper: draw crisp top-left (or mirrored bottom-right) classic serif corner index
   const drawCornerIndex = (inverted: boolean) => {
@@ -1074,38 +1074,6 @@ export function createCardFaceTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-
-  // In 'classic' mode, overlay the authentic standard playing-card asset once decoded
-  // so 3D cards have 100% realistic standard fonts, court artwork, and pip patterns.
-  if (!isJumbo) {
-    loadCardImage(card)
-      .then((img) => {
-        // Pure crisp white printed card stock
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, w, h);
-
-        const source: CanvasImageSource =
-          fourColor && (card.suit === 'd' || card.suit === 'c')
-            ? drawRecoloredCardToCanvas(img, card, true)
-            : img;
-
-        // Preserve exact real-card aspect ratio with clean printed margin
-        const padX = 16;
-        const padY = 14;
-        ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
-
-        // Subtle physical paper-edge hairline
-        drawRoundedRect(6, 6, w - 12, h - 12, 20);
-        ctx.strokeStyle = 'rgba(24, 24, 24, 0.14)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        tex.needsUpdate = true;
-      })
-      .catch(() => {
-        // Keep synchronous procedural fallback texture if image load fails
-      });
-  }
 
   return tex;
 }

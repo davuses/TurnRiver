@@ -19,7 +19,7 @@ const DEFAULT_SUMMARY: MasterySummary = {
 
 const DEFAULT_PREFS: UserPreferences = {
   fourColorDeck: true,
-  cardStyle: 'classic',
+  cardStyle: 'jumbo',
   soundEnabled: true,
   chipDisplayUnit: 'bb',
   cashStakesId: 'nl200',

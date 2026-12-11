@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import type { Card } from '../poker/types';
 import { useLocale } from '../i18n/LocaleContext';
-import { getCardAssetUrl, getResolvedCardSrc } from '../utils/cardImageCache';
 
 export type CardHighlightState = 'none' | 'used' | 'dimmed' | 'decider';
 
@@ -17,31 +15,41 @@ interface PlayingCardProps {
 
 const SIZE_STYLES: Record<
   NonNullable<PlayingCardProps['size']>,
-  { box: string; pad: string; fallbackRank: string; fallbackSuit: string }
+  {
+    box: string;
+    corner: string;
+    cornerRank: string;
+    cornerSuit: string;
+    centerSuit: string;
+  }
 > = {
   xs: {
     box: 'w-10 h-14 sm:w-12 sm:h-[68px] rounded-[5px]',
-    pad: 'p-[2px]',
-    fallbackRank: 'text-xs sm:text-sm',
-    fallbackSuit: 'text-sm sm:text-base',
+    corner: 'top-[2px] left-[3px]',
+    cornerRank: 'text-[13px] sm:text-[15px]',
+    cornerSuit: 'text-[10px] sm:text-[11px]',
+    centerSuit: 'text-[22px] sm:text-[26px] translate-y-[7px] sm:translate-y-[8px]',
   },
   sm: {
     box: 'w-12 h-[68px] sm:w-[60px] sm:h-[84px] rounded-[6px]',
-    pad: 'p-[2px]',
-    fallbackRank: 'text-sm sm:text-base',
-    fallbackSuit: 'text-base sm:text-lg',
+    corner: 'top-[3px] left-[4px]',
+    cornerRank: 'text-[15px] sm:text-[18px]',
+    cornerSuit: 'text-[11px] sm:text-[13px]',
+    centerSuit: 'text-[26px] sm:text-[32px] translate-y-[8px] sm:translate-y-[10px]',
   },
   md: {
     box: 'w-14 h-20 sm:w-[72px] sm:h-[100px] rounded-[7px]',
-    pad: 'p-[2.5px]',
-    fallbackRank: 'text-base sm:text-lg',
-    fallbackSuit: 'text-lg sm:text-xl',
+    corner: 'top-[3px] left-[5px] sm:top-[4px] sm:left-[6px]',
+    cornerRank: 'text-[18px] sm:text-[22px]',
+    cornerSuit: 'text-[13px] sm:text-[15px]',
+    centerSuit: 'text-[30px] sm:text-[38px] translate-y-[9px] sm:translate-y-[12px]',
   },
   lg: {
     box: 'w-[64px] h-[90px] sm:w-[84px] sm:h-[118px] rounded-[8px]',
-    pad: 'p-[3px]',
-    fallbackRank: 'text-lg sm:text-xl',
-    fallbackSuit: 'text-xl sm:text-2xl',
+    corner: 'top-[4px] left-[5px] sm:top-[5px] sm:left-[7px]',
+    cornerRank: 'text-[20px] sm:text-[26px]',
+    cornerSuit: 'text-[14px] sm:text-[17px]',
+    centerSuit: 'text-[34px] sm:text-[44px] translate-y-[11px] sm:translate-y-[14px]',
   },
 };
 
@@ -52,11 +60,11 @@ const SUIT_SYMBOL: Record<Card['suit'], string> = {
   c: '♣',
 };
 
-function getFallbackSuitColor(suit: Card['suit'], fourColor: boolean): string {
-  if (suit === 'h') return 'text-red-600';
-  if (suit === 'd') return fourColor ? 'text-blue-600' : 'text-red-600';
-  if (suit === 'c') return fourColor ? 'text-emerald-700' : 'text-slate-900';
-  return 'text-slate-900';
+function getSuitColor(suit: Card['suit'], fourColor: boolean): string {
+  if (suit === 'h') return 'text-[#C81E2B]';
+  if (suit === 'd') return fourColor ? 'text-[#1557B0]' : 'text-[#C81E2B]';
+  if (suit === 'c') return fourColor ? 'text-[#117A37]' : 'text-[#111827]';
+  return 'text-[#111827]';
 }
 
 export function PlayingCard({
@@ -70,44 +78,6 @@ export function PlayingCard({
 }: PlayingCardProps) {
   const { locale, t } = useLocale();
   const s = SIZE_STYLES[size];
-  const needsRecolor = Boolean(card && !faceDown && fourColor && (card.suit === 'd' || card.suit === 'c'));
-  const rawUrl = card ? getCardAssetUrl(card) : '';
-  const [resolvedSrc, setResolvedSrc] = useState<string>(rawUrl);
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-
-  useEffect(() => {
-    if (!card || faceDown) return;
-    if (!needsRecolor) {
-      setResolvedSrc(rawUrl);
-      return;
-    }
-    let cancelled = false;
-    setResolvedSrc(rawUrl);
-    getResolvedCardSrc(card, true)
-      .then((dataUrl) => {
-        if (!cancelled) setResolvedSrc(dataUrl);
-      })
-      .catch(() => {
-        if (!cancelled) setResolvedSrc(rawUrl);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [card, faceDown, needsRecolor, rawUrl]);
-
-  const activeSrc = resolvedSrc || rawUrl;
-
-  useEffect(() => {
-    setImgFailed(false);
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      setImgLoaded(true);
-    } else {
-      setImgLoaded(false);
-    }
-  }, [activeSrc]);
 
   if (faceDown || !card) {
     return (
@@ -129,7 +99,7 @@ export function PlayingCard({
 
   const rankDisplay = card.rank === 'T' ? '10' : card.rank;
   const suitSymbol = SUIT_SYMBOL[card.suit];
-  const suitColorClass = getFallbackSuitColor(card.suit, fourColor);
+  const suitColorClass = getSuitColor(card.suit, fourColor);
   const suitLabel =
     card.suit === 's'
       ? t('common.suit.s')
@@ -150,71 +120,39 @@ export function PlayingCard({
           ? 'border-emerald-400 ring-2 ring-emerald-400/50'
           : 'border-stone-300/95';
 
-  const baseClass = `${s.box} ${s.pad} playing-card-shadow relative bg-white border ${stateClass} select-none shrink-0 overflow-hidden flex items-center justify-center transition-all duration-150 ${
+  const baseClass = `${s.box} playing-card-shadow relative bg-[#FCFBF8] border ${stateClass} select-none shrink-0 overflow-hidden flex items-center justify-center transition-all duration-150 ${
     onClick ? 'cursor-pointer hover:-translate-y-1 hover:ring-2 hover:ring-amber-300/80' : ''
   }`;
 
-  const fallbackFace = (
-    <span
-      aria-hidden="true"
-      data-testid="card-typographic-fallback"
-      className={`absolute inset-0 flex flex-col items-center justify-center leading-none font-bold font-mono pointer-events-none select-none ${suitColorClass} ${
-        imgLoaded && !imgFailed ? 'opacity-0' : 'opacity-100'
-      }`}
-    >
-      <span className={s.fallbackRank}>{rankDisplay}</span>
-      <span className={s.fallbackSuit}>{suitSymbol}</span>
-    </span>
+  const jumboFace = (
+    <>
+      <span
+        aria-hidden="true"
+        className={`absolute ${s.corner} flex flex-col items-center leading-none font-extrabold tracking-tighter pointer-events-none select-none ${suitColorClass}`}
+      >
+        <span className={s.cornerRank}>{rankDisplay}</span>
+        <span className={`${s.cornerSuit} -mt-[1px]`}>{suitSymbol}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={`leading-none pointer-events-none select-none ${s.centerSuit} ${suitColorClass}`}
+      >
+        {suitSymbol}
+      </span>
+    </>
   );
 
   if (onClick) {
     return (
       <button type="button" aria-label={cardAriaLabel} onClick={onClick} className={baseClass}>
-        {fallbackFace}
-        {!imgFailed && (
-          <img
-            ref={imgRef}
-            src={activeSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            onLoad={() => setImgLoaded(true)}
-            onError={() => {
-              setImgFailed(true);
-              setImgLoaded(false);
-            }}
-            className={`relative z-10 w-full h-full object-contain block pointer-events-none select-none transition-opacity duration-100 ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        )}
+        {jumboFace}
       </button>
     );
   }
 
   return (
-    <div
-      className={baseClass}
-      role={imgFailed ? 'img' : undefined}
-      aria-label={imgFailed ? cardAriaLabel : undefined}
-    >
-      {fallbackFace}
-      {!imgFailed && (
-        <img
-          ref={imgRef}
-          src={activeSrc}
-          alt={cardAriaLabel}
-          draggable={false}
-          onLoad={() => setImgLoaded(true)}
-          onError={() => {
-            setImgFailed(true);
-            setImgLoaded(false);
-          }}
-          className={`relative z-10 w-full h-full object-contain block pointer-events-none select-none transition-opacity duration-100 ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      )}
+    <div role="img" aria-label={cardAriaLabel} className={baseClass}>
+      {jumboFace}
     </div>
   );
 }
