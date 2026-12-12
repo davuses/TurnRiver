@@ -33,6 +33,7 @@ import { formatArenaAuditNote, formatWinnerSummary } from '../../i18n/drillConte
 
 export interface ArenaActionConsoleProps {
   activeTable: PokerTableState;
+  unassisted: boolean;
   heroSeat: TableSeat;
   legal: ReturnType<typeof getLegalActions>;
   sngStatus: ReturnType<typeof getSngTournamentStatus>;
@@ -71,6 +72,7 @@ export interface ArenaActionConsoleProps {
 
 export function ArenaActionConsole({
   activeTable,
+  unassisted,
   heroSeat,
   legal,
   sngStatus,
@@ -243,7 +245,7 @@ export function ArenaActionConsole({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {canRabbitHunt && (
+              {!unassisted && canRabbitHunt && (
                 <button
                   type="button"
                   data-testid="rabbit-hunt-btn"
@@ -344,7 +346,7 @@ export function ArenaActionConsole({
           )}
 
           {/* Visual Best-5 Showdown Comparison with Gold Decider Highlight */}
-          {activeTable.board.length === 5 &&
+          {!unassisted && activeTable.board.length === 5 &&
             activeTable.seats[0]?.cards &&
             !activeTable.seats[0].folded &&
             (() => {
@@ -466,7 +468,7 @@ export function ArenaActionConsole({
         {/* Context strip (always reserves 24px on sm+; compact on mobile when empty to save felt space) */}
         <div
           className={`${
-            hasContextPills ? 'flex min-h-[24px]' : 'hidden sm:flex sm:min-h-[24px]'
+            hasContextPills ? 'flex min-h-[24px]' : 'hidden'
           } flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] font-mono tabular-nums`}
         >
           {livePotOdds && (
@@ -559,6 +561,7 @@ export function ArenaActionConsole({
             ) : (
               <button
                 type="button"
+                data-testid="hero-call-btn"
                 onClick={() => onHeroAction('call')}
                 className="min-w-0 sm:flex-1 sm:min-w-[118px] min-h-[44px] px-2 sm:px-4 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-xs sm:text-sm font-semibold text-sky-200 font-mono tabular-nums inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
               >
@@ -598,7 +601,7 @@ export function ArenaActionConsole({
                 theaterMode ? 'sm:flex-1 sm:min-w-[320px]' : ''
               }`}
             >
-              <div className="no-scrollbar flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto max-w-full">
+              {!unassisted && <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                 {(activeTable.phase === 'PREFLOP'
                   ? (() => {
                       const preflopBase = Math.max(1, activeTable.currentBetBb);
@@ -654,7 +657,7 @@ export function ArenaActionConsole({
                     </button>
                   );
                 })}
-              </div>
+              </div>}
 
               <div className="w-full sm:flex-1 sm:min-w-[140px] flex items-center gap-2.5">
                 <label htmlFor="table-raise-slider" className="sr-only">

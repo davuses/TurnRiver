@@ -1,3 +1,7 @@
+import { requiredEquityToCall, pureBluffBreakevenAlpha, terminalPureBluffEV } from '../domain/math';
+const price = (100 * requiredEquityToCall(500, 200)).toFixed(2);
+const alpha = (100 * pureBluffBreakevenAlpha(15, 20)).toFixed(1);
+const bluffEV = terminalPureBluffEV(0.60 * 0.55, 20, 15).toFixed(2);
 import type { RubricAssessmentItem, ShippedModuleContent } from './types';
 
 function rubric(item: Omit<RubricAssessmentItem, 'kind' | 'reviewStatus'>): RubricAssessmentItem {
@@ -104,12 +108,12 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         scenarioId: 's11-vs-nit-raise',
         counterfactualVariantId: 'S11-RUB-1B',
         prompt: {
-          en: 'Variant A (vs. Tight-Passive Nit, 250 hands: VPIP 13%, PFR 9%, AF 0.8): You bet river with A♠ K♦ on K♣ 9♦ 6♠ 2♥ 4♣, and the Nit check-raises 3× pot. Choose your action.',
-          'zh-CN': '变体 A（对抗 250 手紧弱型：VPIP 13%、PFR 9%、AF 0.8）：你在 K♣ 9♦ 6♠ 2♥ 4♣ 河牌持 A♠ K♦ 价值下注，该紧弱玩家突然 3 倍底池过牌加注。选择动作。',
+          en: 'A. A♠ K♦ on K♣ 9♦ 6♠ 2♥ 4♣. You bet 10 into 20 BB. A tight opponent check-raises to 30 BB. Call or fold?',
+          'zh-CN': 'A. 你持 A♠ K♦，河牌 K♣ 9♦ 6♠ 2♥ 4♣。底池 20 BB，你下注 10 BB，紧手过牌加注到 30 BB。跟注还是弃牌？',
         },
         cards: { hero: ['As', 'Kd'], board: ['Kc', '9d', '6s', '2h', '4c'] },
         assumptions: [
-          { en: '250-hand reliable sample showing ultra-passive postflop AF 0.8; river check-raises are overwhelmingly sets/two pair.', 'zh-CN': '250 手可靠样本显示翻后极度被动（AF 0.8），河牌过牌加注几乎全为暗三或两对。' },
+          { en: 'In a training sample of 40 comparable opportunities, four raises included no bluffs. Model 10% bluffs and 90% better hands. The small sample leaves uncertainty.', 'zh-CN': '40 次相似机会中加注 4 次，均未见诈唬。本题假设诈唬占 10%，更强牌占 90%。小样本仍有不确定性。' },
         ],
         actionOptions: [
           { id: 'fold_nit', label: { en: 'Exploitative fold (respect the Nit’s heavily value-weighted river raise)', 'zh-CN': '剥削性弃牌（尊重紧弱玩家高度偏价值的河牌加注）' } },
@@ -117,17 +121,17 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         ],
         acceptedAlternatives: ['fold_nit'],
         reasoningOptions: [
-          { id: 'nit_underbluffs_xr', label: { en: 'A 250-hand AF 0.8 player almost never check-raise bluffs a dry river; folding saves chips vs. sets and two pair', 'zh-CN': '250 手 AF 0.8 的玩家在干燥河牌几乎不会过牌加注诈唬，弃牌可避开暗三与两对' }, isCoreCriterion: true },
+          { id: 'nit_underbluffs_xr', label: { en: 'The modeled 10% bluff share falls short of the 25% price.', 'zh-CN': '假设的诈唬占比 10% 低于跟注门槛 25%。' }, isCoreCriterion: true },
           { id: 'never_fold_ak', label: { en: 'Never fold AK top pair to any river raise', 'zh-CN': '顶对顶踢脚 AK 面对任何河牌加注都不能弃' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
         ],
         requiredReasoningIds: ['nit_underbluffs_xr'],
         disqualifyingMisconceptionIds: ['never_fold_ak'],
-        hint: { en: 'What hands does an AF 0.8 Nit check-raise 3× on a dry K9624 river?', 'zh-CN': 'AF 0.8 的紧弱玩家在干燥 K9624 河牌 3 倍过牌加注会拿什么牌？' },
+        hint: { en: 'Compare the bluff share with the cost of calling 20 BB.', 'zh-CN': '将诈唬占比与跟注 20 BB 的价格作比较。' },
         feedbackByAction: {
-          fold_nit: { en: 'Correct—respecting rare river aggression from a confirmed passive profile is a high-EV exploit.', 'zh-CN': '正确——尊重已证实被动玩家的罕见河牌重加注是极高 EV 的剥削。' },
-          call_station: { en: 'Paying off a 3× river check-raise from an AF 0.8 Nit with one pair donates stacks to sets/two pair.', 'zh-CN': '用单对给 AF 0.8 紧弱玩家的河牌 3 倍过牌加注买单，长期大概率撞上暗三与两对。' },
+          fold_nit: { en: 'Folding saves 12 BB in expectation under this model.', 'zh-CN': '按该模型，弃牌平均可节省 12 BB。' },
+          call_station: { en: 'Call EV = 10% × 80 − 20 = −12 BB.', 'zh-CN': '跟注 EV = 10% × 80 − 20 = −12 BB。' },
         },
-        reasoningFeedback: { en: 'Reliable passive evidence justifies tight exploitative folds on the river.', 'zh-CN': '可靠的被动样本证据支持河牌果断的剥削性弃牌。' },
+        reasoningFeedback: { en: 'A global aggression statistic alone cannot establish river bluff frequency.', 'zh-CN': '整体激进度无法单独确定河牌诈唬频率。' },
       }),
       rubric({
         itemId: 'S11-RUB-1B',
@@ -136,12 +140,12 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         scenarioId: 's11-vs-lag-raise',
         counterfactualVariantId: 'S11-RUB-1A',
         prompt: {
-          en: 'Variant B (vs. Hyper-Aggressive LAG, 250 hands: VPIP 38%, PFR 30%, AF 4.5): Same river K♣ 9♦ 6♠ 2♥ 4♣ and same A♠ K♦, facing a 2× river check-raise from a player repeatedly caught bluffing missed draws (QJ, JT, 87). Choose action.',
-          'zh-CN': '变体 B（对抗 250 手超激进松凶：VPIP 38%、PFR 30%、AF 4.5）：同一河牌 K♣ 9♦ 6♠ 2♥ 4♣ 与 A♠ K♦，面对多次被抓到用错失听牌（QJ、JT、87）河牌过牌加注的松凶对手 2 倍加注。选择动作。',
+          en: 'B. A♠ K♦ on K♣ 9♦ 6♠ 2♥ 4♣. You bet 10 into 20 BB. A loose opponent check-raises to 30 BB. Call or fold?',
+          'zh-CN': 'B. 你持 A♠ K♦，河牌 K♣ 9♦ 6♠ 2♥ 4♣。底池 20 BB，你下注 10 BB，松手过牌加注到 30 BB。跟注还是弃牌？',
         },
         cards: { hero: ['As', 'Kd'], board: ['Kc', '9d', '6s', '2h', '4c'] },
         assumptions: [
-          { en: '250-hand sample + showdown history confirming frequent missed-draw river bluffs.', 'zh-CN': '250 手样本加摊牌记录证实其高频用错失听牌河牌诈唬。' },
+          { en: 'In 40 comparable opportunities there were 12 raises, five shown bluffs. Model 40% bluffs and 60% better hands.', 'zh-CN': '40 次相似机会中加注 12 次，亮出 5 次诈唬。本题假设诈唬占 40%，更强牌占 60%。' },
         ],
         actionOptions: [
           { id: 'call_lag', label: { en: 'Call to catch frequent missed-draw bluffs', 'zh-CN': '跟注抓其高频错失听牌诈唬' } },
@@ -149,17 +153,17 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         ],
         acceptedAlternatives: ['call_lag'],
         reasoningOptions: [
-          { id: 'lag_overbluffs', label: { en: 'Against a confirmed over-bluffing LAG (AF 4.5 + showdown evidence), TPTK beats enough bluffs to call profitably', 'zh-CN': '面对已证实过度诈唬的松凶对手（AF 4.5 + 摊牌证据），顶对顶踢脚足以盈利跟注抓诈唬' }, isCoreCriterion: true },
+          { id: 'lag_overbluffs', label: { en: 'The modeled 40% bluff share covers the 25% price.', 'zh-CN': '假设的诈唬占比 40% 超过跟注门槛 25%。' }, isCoreCriterion: true },
           { id: 'ignore_opponent', label: { en: 'Always take the exact same action against a Nit and a LAG', 'zh-CN': '对紧弱玩家与超激进玩家应永远采取完全相同的动作' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
         ],
         requiredReasoningIds: ['lag_overbluffs'],
         disqualifyingMisconceptionIds: ['ignore_opponent'],
-        hint: { en: 'Contrast AF 0.8 (almost never bluffs) vs. AF 4.5 (frequently bluffs missed draws).', 'zh-CN': '对比 AF 0.8（几乎不诈唬）与 AF 4.5（高频用错失听牌诈唬）。' },
+        hint: { en: 'How much of the 80 BB final pot must you win?', 'zh-CN': '最终底池 80 BB，你需要赢得多少份额？' },
         feedbackByAction: {
           call_lag: { en: 'Correct—calling down wider with strong bluff-catchers punishes over-bluffing LAGs.', 'zh-CN': '正确——用强抓诈唬牌放宽跟注可精准惩罚过度诈唬的松凶对手。' },
           fold_lag: { en: 'Folding TPTK here lets a hyper-aggressive player run over you with missed draws.', 'zh-CN': '在这里弃掉顶对顶踢脚会让松凶对手用错失听牌肆意收割。' },
         },
-        reasoningFeedback: { en: 'Counterfactual takeaway: identical cards and river, yet 250-hand opponent evidence flips AK from fold vs. Nit to call vs. LAG.', 'zh-CN': '对照结论：同牌同河牌，250 手可靠对手画像使 AK 从对紧弱弃牌反转为对松凶跟注。' },
+        reasoningFeedback: { en: 'The price stays at 20/80. Changing the assumed bluff share to 40% gives call EV +12 BB.', 'zh-CN': '价格仍为 20/80。将诈唬占比假设改成 40% 后，跟注 EV 为 +12 BB。' },
       }),
       rubric({
         itemId: 'S11-RUB-2',
@@ -321,16 +325,16 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         scenarioId: 's12-cap-draw-multiway-short',
         counterfactualVariantId: 'S12-CAP-1A',
         prompt: {
-          en: 'Capstone Spot 1B (4-Way Pot + Short All-In Facing Huge Price): Same 9♠ 8♠ on J♠ 7♠ 2♦, but 4-way: UTG shoves 2× pot (ReqEq = 40%) and CO calls all-in ahead of you (P_elig = 500, C = 200 → ReqEq = 28.6%), with 9 outs to a flush possibly facing a higher spade flush draw. Evaluate calling vs. folding.',
-          'zh-CN': '结业场景 1B（四人池全下价格与被压制听牌）：同样 9♠ 8♠ 在 J♠ 7♠ 2♦，但为四人底池：UTG 全下，CO 跟注全下，轮到你只需跟注 C = 200 争夺 P_elig = 500（需 28.6% 胜率），不过多人全下存在更高同花听牌与暗三风险。评估跟注与弃牌。',
+          en: 'Capstone 1B. You hold 9♠ 8♠ on J♠ 7♠ 2♦. UTG shoves 200 into 100, CO calls all-in, and you close the action for 200. Compare two possible ranges.',
+          'zh-CN': '结业场景 1B。你持 9♠ 8♠，翻牌 J♠ 7♠ 2♦。底池 100，UTG 全下 200，CO 全下跟注。你最后行动，需跟 200。比较两种范围。',
         },
         cards: { hero: ['9s', '8s'], board: ['Js', '7s', '2d'] },
         assumptions: [
           { en: 'Terminal 3-way all-in: ReqEq = 200 / (500 + 200) = 28.57%; 2 cards to come (no further betting); must weigh dirty outs vs. higher spade draws/sets.', 'zh-CN': '三人终局全下：需 200 / 700 = 28.57% 胜率；直达河牌无后续下注，但须警惕更高黑桃听牌与暗三造成的脏补牌。' },
         ],
         actionOptions: [
-          { id: 'call_odds', label: { en: 'Call if opponents’ ranges are mostly Jx/sets (3-way equity ~35% > 28.6%)', 'zh-CN': '若对手多为 Jx/暗三，可跟注（三人胜率约 35% > 28.6%）' } },
-          { id: 'fold_dominated', label: { en: 'Fold if CO’s cold-call all-in is heavily weighted toward nut spade draws (AsXs/KsXs) that dominate your 9-high flush', 'zh-CN': '若 CO 跟注全下高度偏向坚果同花听牌压制你的 9 高同花，可弃牌' } },
+          { id: 'call_odds', label: { en: 'Call if the range model gives 35% three-way pot share', 'zh-CN': '若假设三人底池中有 35% 权益则跟注' } },
+          { id: 'fold_dominated', label: { en: 'Fold if CO’s cold-call all-in is heavily weighted toward higher spade draws that dominate your flush draw', 'zh-CN': '若 CO 跟注全下高度偏向坚果同花听牌压制你的同花听牌，可弃牌' } },
           { id: 'sunk_cost_call', label: { en: 'Call only because you already put 3 BB in preflop', 'zh-CN': '因为翻前已经投了 3 BB，套池必须跟' } },
         ],
         acceptedAlternatives: ['call_odds', 'fold_dominated'],
@@ -342,11 +346,11 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         disqualifyingMisconceptionIds: ['rule4_always_win'],
         hint: { en: 'Both calling and folding can be right depending on whether Villain’s range includes dominating higher spades—just avoid sunk-cost or naive Rule-of-4 errors.', 'zh-CN': '跟注或弃牌取决于对手范围里是否充满更高黑桃压制——关键是正确权衡 28.6% 赔率与脏补牌。' },
         feedbackByAction: {
-          call_odds: { en: 'Full credit—against Jx/overpairs/sets without a higher flush draw, 9♠ 8♠ clears 28.6% comfortably.', 'zh-CN': '满分——面对 Jx/超对/暗三且无更高同花听牌时，9♠ 8♠ 胜率高于 28.6%。' },
-          fold_dominated: { en: 'Full credit—against a confirmed higher flush draw + set range, dirty outs can drop equity below 28.6%.', 'zh-CN': '满分——若对手范围高度包含更高同花听牌与暗三，脏补牌会使胜率跌破 28.6%。' },
+          call_odds: { en: 'At an assumed 35%, EV is +45 chips. Against J♣ J♥ and 7♥ 7♦ specifically, equity is 342/903 (37.87%).', 'zh-CN': '假设胜率 35%，EV 为 +45。特定对局 J♣ J♥ 与 7♥ 7♦ 下，权益为 342/903（37.87%）。' },
+          fold_dominated: { en: 'Against J♣ J♥ and A♠ K♠ specifically, equity drops to 123/903 (13.62%).', 'zh-CN': '特定对局 J♣ J♥ 与 A♠ K♠ 下，权益降为 123/903（13.62%）。' },
           sunk_cost_call: { en: 'Prior preflop chips are sunk cost—never base a 200-chip call on 3 BB already in the pot.', 'zh-CN': '翻前投入的 3 BB 是沉没成本，绝不可作为跟注依据。' },
         },
-        reasoningFeedback: { en: 'Capstone transfer: integrate exact P_elig/(P_elig+C), dirty-out discounting, and range hypotheses.', 'zh-CN': '结业迁移：综合运用精确底池赔率、脏补牌折损与对手范围假设。' },
+        reasoningFeedback: { en: `Terminal price C / (P_elig + C) = 200 / 700 = ${price}%. Recheck the range if bigger draws are likely.`, 'zh-CN': `终局跟注门槛 C / (P_elig + C) = 200 / 700 = ${price}%。若可能有更高听牌，重新评估范围。` },
       }),
       rubric({
         itemId: 'S12-CAP-2',
@@ -359,25 +363,25 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         },
         cards: { hero: ['Ah', '6c'], board: ['Qh', '9h', '5c', '2h', '8d'] },
         assumptions: [
-          { en: 'Opponent folds one-pair hands at high frequency (~55%+) to a 75% pot river bet (α = 42.9%); A♥ removes all nut flushes from Villain’s range.', 'zh-CN': '对手面对 75% 底池河牌下注会弃掉 55%+ 的单对牌（平衡点 α = 42.9%）；A♥ 移除对手全部坚果同花。' },
+          { en: 'After blockers, 60% of the checking range is one pair and 40% stronger. Against 15 BB, 55% of pairs fold. All stronger hands call. Checking loses at showdown (EV 0).', 'zh-CN': '扣除阻断牌后，过牌范围含 60% 单对和 40% 更强牌。面对 15 BB，单对中的 55% 弃牌，更强牌全跟。过牌摊牌必输（EV 为 0）。' },
         ],
         actionOptions: [
-          { id: 'polar_bluff', label: { en: 'Polarized river bluff (~66%–75% pot) using A♥ blocker vs. over-folding profile', 'zh-CN': '极化河牌诈唬（约 66%–75% 底池），结合 A♥ 阻断牌与对手高频弃牌倾向' } },
+          { id: 'polar_bluff', label: { en: 'Bluff 15 BB with the nut-heart blocker', 'zh-CN': '凭坚果红桃阻断牌诈唬 15 BB' } },
           { id: 'check_lose', label: { en: 'Check back A-high and accept losing to any pair', 'zh-CN': '过牌摊牌，接受输给对手任意对子' } },
         ],
-        acceptedAlternatives: ['polar_bluff'],
+        acceptedAlternatives: ['check_lose'],
         reasoningOptions: [
-          { id: 'blocker_plus_alpha', label: { en: 'A♥ blocks nut flushes, Hero has zero showdown value, and Villain’s ~55% fold rate exceeds the 42.9% α threshold', 'zh-CN': 'A♥ 阻断坚果同花、Hero 无摊牌价值，且对手约 55% 弃牌率超过 42.9% 平衡点 α' }, isCoreCriterion: true },
-          { id: 'bluff_for_protection', label: { en: 'Bet to protect Ace-high from getting outdrawn on the next card', 'zh-CN': '下注以保护 A 高不被下一张牌反超' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
+          { id: 'blocker_plus_alpha', label: { en: 'Weight the one-pair folds across the entire checking range before comparing with the price.', 'zh-CN': '先计算单对弃牌在整个过牌范围中的占比，再与门槛比较。' }, isCoreCriterion: true },
+          { id: 'bluff_for_protection', label: { en: 'Use the 55% fold rate for pairs directly because the blocker removes nut flushes.', 'zh-CN': '阻断坚果同花后，可直接使用单对的 55% 弃牌率。' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
         ],
         requiredReasoningIds: ['blocker_plus_alpha'],
         disqualifyingMisconceptionIds: ['bluff_for_protection'],
-        hint: { en: 'Combine three M3 tools: A♥ nut-flush blocker, α = 42.9%, and Villain’s high fold frequency.', 'zh-CN': '综合运用三项 M3 工具：A♥ 坚果花阻断牌、α = 42.9% 与对手高频弃牌倾向。' },
+        hint: { en: 'Out of 100 checks, how many hands fold?', 'zh-CN': '每 100 次过牌中，有多少手会弃牌？' },
         feedbackByAction: {
-          polar_bluff: { en: 'Excellent capstone synthesis—blockers, fold-equity α, and opponent modeling all align.', 'zh-CN': '出色的结业综合决策——阻断牌、弃牌率 α 与对手画像完美契合。' },
-          check_lose: { en: 'Checking back forfeits a textbook +EV river bluff spot.', 'zh-CN': '过牌放弃会错失一道教科书级的正 EV 河牌诈唬机会。' },
+          polar_bluff: { en: '55% applies only to pairs. Just 33 of 100 hands fold.', 'zh-CN': '55% 只适用于单对，每 100 手中仅有 33 手弃牌。' },
+          check_lose: { en: 'Checking earns 0 BB from this decision and beats a losing bluff.', 'zh-CN': '从当前决策算起，过牌 EV 为 0 BB，优于亏损诈唬。' },
         },
-        reasoningFeedback: { en: 'Strong river bluffs align zero showdown value + key calling-range blockers + fold equity > α.', 'zh-CN': '优质河牌诈唬同时满足：无摊牌价值 + 阻断对手跟注范围 + 弃牌率大于 α。' },
+        reasoningFeedback: { en: `60% × 55% = 33% folds, below ${alpha}%. Bluff EV = 0.33 × 20 − 0.67 × 15 = ${bluffEV} BB. At 55% overall folds, betting wins instead.`, 'zh-CN': `60% × 55% = 33%，低于 ${alpha}%。诈唬 EV = 0.33 × 20 − 0.67 × 15 = ${bluffEV} BB。若整体弃牌率为 55%，下注才更好。` },
       }),
     ],
   },

@@ -1,3 +1,5 @@
+import { computeEffectiveTargetW } from '../domain/betting';
+import { buildPots, settlePots } from '../domain/pots';
 import type { Card, DecisionGrade, Position, Street } from './types';
 import { accuracyFromGrade, gradeFromFrequency } from './types';
 import {
@@ -270,6 +272,7 @@ export interface PotSlice {
   potIndex: number; // 0 = Main pot, 1+ = Side pot
   amountBb: number;
   eligibleSeatIndices: number[];
+  isUncalledReturn?: boolean;
 }
 
 export interface PotPayoutBreakdown {
@@ -342,7 +345,7 @@ export interface HeroAuditMathBreakdown {
   requiredEquityPct: number;
   /** Reward-to-risk ratio = effectivePotBeforeCallBb / effectiveCallBb */
   oddsRatio: number;
-  /** Clean deduplicated flush/straight draw outs on flop or turn (0 on preflop/river or made hand) */
+  /** Nominal flush/straight completers, not necessarily winning cards, on flop or turn (0 on preflop/river or made hand) */
   cleanDrawOuts: number;
   drawKind?: AuditDrawKind;
   /** Unknown deck cards remaining from Hero's perspective (47 on flop, 46 on turn) */
@@ -899,7 +902,7 @@ function finalizeDealtHand(
     firstPreflopIndex === null ||
     (ableToAct.length === 1 && ableToAct[0].streetBetBb >= maxLiveBet)
   ) {
-    return resolveShowdown(dealtState);
+    return advanceStreet(dealtState);
   }
 
   return dealtState;
@@ -1059,10 +1062,20 @@ export interface LegalActions {
   maxTotalBetBb: number;
 }
 
+function wagerContext(state: PokerTableState, seatIndex: number) {
+  return computeEffectiveTargetW(state.seats.map(s => ({
+    seatIndex: s.seatIndex,
+    stack: Math.round(s.stackBb * 100),
+    streetCommitted: Math.round(s.streetBetBb * 100),
+    status: s.folded ? 'FOLDED' : s.allIn ? 'ALL_IN' : 'ACTIVE',
+  })), seatIndex, Math.round(state.currentBetBb * 100));
+}
+
 export function getLegalActions(state: PokerTableState, seatIndex: number): LegalActions {
   const seat = state.seats[seatIndex];
   const minBetUnit = getActiveBlindUnitBb(state);
-  const toCall = Math.max(0, roundBb(state.currentBetBb - seat.streetBetBb));
+  const { effectiveTargetW, otherActiveWithChipsCount } = wagerContext(state, seatIndex);
+  const toCall = Math.max(0, roundBb(effectiveTargetW / 100 - seat.streetBetBb));
   const callAmountBb = Math.min(seat.stackBb, toCall);
   const canCheck = toCall === 0;
   const maxTotalBetBb = roundBb(seat.streetBetBb + seat.stackBb);
@@ -1072,7 +1085,7 @@ export function getLegalActions(state: PokerTableState, seatIndex: number): Lega
     : Math.min(maxTotalBetBb, roundBb(Math.max(state.currentBetBb + minBetUnit, state.minRaiseBb)));
   const isCallOnly = (state.callOnlySeatIndices ?? []).includes(seatIndex);
   const canBetOrRaise =
-    !isCallOnly && seat.stackBb > callAmountBb && maxTotalBetBb > state.currentBetBb;
+    otherActiveWithChipsCount > 0 && !isCallOnly && seat.stackBb > callAmountBb && maxTotalBetBb > state.currentBetBb;
 
   return {
     canFold: toCall > 0,
@@ -1098,8 +1111,7 @@ export function computeEffectivePotOdds(
   reqEqPct: number;
   reqEq: number;
 } {
-  const rawToCall = Math.max(0, roundBb(state.currentBetBb - seat.streetBetBb));
-  const effectiveToCall = Math.min(rawToCall, seat.stackBb);
+  const effectiveToCall = getLegalActions(state, seat.seatIndex).callAmountBb;
   if (effectiveToCall <= 0) {
     return {
       effectiveToCall: 0,
@@ -1115,9 +1127,7 @@ export function computeEffectivePotOdds(
       return sum + Math.max(0, roundBb(other.streetBetBb - maxCommitThisStreet));
     }, 0)
   );
-  const minBettorExcess = Math.max(0, roundBb(state.currentBetBb - maxCommitThisStreet));
-  const uncallableExcessBb = Math.max(seatExcess, minBettorExcess);
-  const effectivePotBb = Math.max(effectiveToCall, roundBb(state.potBb - uncallableExcessBb));
+  const effectivePotBb = Math.max(0, roundBb(state.potBb - seatExcess));
   const reqEqPct = requiredEquityPct(effectivePotBb, effectiveToCall);
   return {
     effectiveToCall,
@@ -1190,11 +1200,6 @@ export function computeHeroAuditMathBreakdown(
     return undefined;
   }
 
-  const directOddsFavorable =
-    effectiveCallBb > 0 && exactDrawHitPct !== undefined
-      ? exactDrawHitPct >= requiredEquityPct
-      : undefined;
-
   return {
     street,
     effectiveCallBb,
@@ -1207,7 +1212,7 @@ export function computeHeroAuditMathBreakdown(
     unknownCards,
     exactDrawHitPct,
     ruleOf42Pct,
-    directOddsFavorable,
+    // Hit rates are not equity. Leave the legacy comparison unset.
   };
 }
 
@@ -1320,6 +1325,24 @@ function downgradeGrade(grade: DecisionGrade, steps = 1): DecisionGrade {
   return order[Math.min(order.length - 1, Math.max(0, idx + steps))];
 }
 
+/** Certifies an unbeatable river using only public cards and this player's hand.
+ * A single beating combination suffices to disprove the guarantee. */
+function riverGuarantee(cards: [Card, Card], board: Card[]) {
+  if (board.length !== 5) return;
+  const score = evaluateHand([...cards, ...board]).score;
+  const playsBoard = score === evaluateHand(board).score;
+  const seen = new Set([...cards, ...board].map(cardKey));
+  const unseen = createDeck().filter(c => !seen.has(cardKey(c)));
+  for (let i = 0; i < unseen.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if (evaluateHand([...board, unseen[i], unseen[j]]).score > score) {
+        return playsBoard ? 'vulnerable' : undefined;
+      }
+    }
+  }
+  return playsBoard ? 'board_split' : 'unbeatable';
+}
+
 function evaluateHeroActionForAudit(
   state: PokerTableState,
   seat: TableSeat,
@@ -1348,8 +1371,39 @@ function evaluateHeroActionForAudit(
   let reason: AuditBaseReason = 'pot_control';
   let grade: DecisionGrade = 'Optimal';
   let strengthForTip = handStrengthScore(cards, state.board);
+  let context: AuditNoteSpec['context'];
+  const guarantee = riverGuarantee(cards, state.board);
+  const passive = legal.canCheck ? 'check' : 'call';
+  const referenceAction = (freqs: Record<typeof actionType, number>) => {
+    if (!legal.canBetOrRaise) {
+      freqs[passive] += freqs.raise;
+      freqs.raise = 0;
+    }
+    const actions: (typeof actionType)[] = [passive];
+    if (legal.canFold) actions.push('fold');
+    if (legal.canBetOrRaise) actions.push('raise');
+    return actions.reduce((a, b) => freqs[a] >= freqs[b] ? a : b);
 
-  if (street === 'preflop') {
+  };
+
+  if (guarantee === 'board_split' || guarantee === 'unbeatable') {
+    context = guarantee;
+    recommended = passive;
+    grade = actionType === 'fold' ? 'Blunder' : 'Optimal';
+    note = guarantee === 'board_split'
+      ? 'No possible holding beats this board. Calling secures a share of every eligible pot. Folding gives it up.'
+      : 'No possible holding beats yours. Avoid folding and consider which weaker hands could call a raise.';
+  } else if (!legal.canBetOrRaise && handKey === 'AA' && street === 'preflop') {
+    context = 'aa_call';
+    recommended = passive;
+    grade = actionType === 'fold' ? 'Blunder' : 'Optimal';
+    note = 'Raising is unavailable. The reference continues with AA, the strongest starting hand. A win is still uncertain.';
+  } else if (guarantee === 'vulnerable' || !legal.canBetOrRaise ||
+    (effectiveToCall > 0 && ['flop', 'turn'].includes(street) &&
+      (analyzeHeroDraws(cards, state.board).flushDraw || analyzeHeroDraws(cards, state.board).straightDraw))) {
+    context = 'uncertain';
+    note = 'Ungraded. Compare the call cost with the eligible pot. A draw hit rate is not equity. Consider stronger hands, redraws and the opposing range.';
+  } else if (street === 'preflop') {
     // 100% aligned with TurnRiver's PREFLOP_TEMPLATES via shared GTO preflop solver
     const preCtx = extractPreflopContext(state, seat.seatIndex, legal);
     const freqs = getGtoPreflopFreqs(preCtx);
@@ -1358,12 +1412,9 @@ function evaluateHeroActionForAudit(
       ? { fold: 0, check: freqs.call + freqs.fold, call: 0, raise: freqs.raise }
       : { fold: freqs.fold, check: 0, call: freqs.call, raise: freqs.raise };
 
-    const entries = (Object.entries(actionFreqs) as [('fold' | 'check' | 'call' | 'raise'), number][])
-      .sort((a, b) => b[1] - a[1]);
-    recommended = entries[0][0];
-    const bestFreq = entries[0][1];
     const chosenFreq = actionFreqs[actionType];
-    grade = gradeFromFrequency(chosenFreq, bestFreq);
+    recommended = referenceAction(actionFreqs);
+    grade = gradeFromFrequency(chosenFreq, actionFreqs[recommended]);
 
     // Preflop sizing sanity check (catches absurd 100bb open-shoves / massive over-raises)
     if (actionType === 'raise') {
@@ -1388,9 +1439,10 @@ function evaluateHeroActionForAudit(
       note = `Medium strength hand (${handKey}) checks cleanly to realize equity from ${seat.position}.`;
     } else {
       reason = 'pot_odds_fold';
+      if (state.preflopRaiseCount === 0) context = 'open_fold';
       note =
         state.preflopRaiseCount === 0
-          ? `Marginal off-range hand (${handKey}) prefers folding from ${seat.position} rather than open-limping.`
+          ? `Marginal off-range hand (${handKey}) prefers folding from ${seat.position} before investing more chips. Consider how many players can still respond.`
           : `Facing ${effectiveToCall}bb requires ${reqEqPct}% equity; folding ${handKey} preserves stack.`;
     }
   } else {
@@ -1429,12 +1481,9 @@ function evaluateHeroActionForAudit(
       call,
       raise,
     };
-    const entries = (Object.entries(actionFreqs) as [('fold' | 'check' | 'call' | 'raise'), number][])
-      .sort((a, b) => b[1] - a[1]);
-    recommended = entries[0][0];
-    const bestFreq = entries[0][1];
     const chosenFreq = actionFreqs[actionType];
-    grade = gradeFromFrequency(chosenFreq, bestFreq);
+    recommended = referenceAction(actionFreqs);
+    grade = gradeFromFrequency(chosenFreq, actionFreqs[recommended]);
 
     // Postflop sizing sanity check (penalize absurd 3x+ pot overbets with non-nuts at deep SPR)
     if (
@@ -1446,7 +1495,9 @@ function evaluateHeroActionForAudit(
       grade = downgradeGrade(grade, 1);
     }
 
-    reason = pf.primaryReason;
+    reason = recommended === 'call' ? 'pot_odds_call'
+      : recommended === 'fold' ? 'pot_odds_fold'
+      : recommended === 'check' ? 'pot_control' : pf.primaryReason;
     if (effectiveToCall === 0) {
       if (recommended === 'raise') {
         note =
@@ -1461,14 +1512,14 @@ function evaluateHeroActionForAudit(
     } else if (recommended === 'raise') {
       note = `High equity (~${pf.estEquityPct}%) vs current bet supports raising for value and protection.`;
     } else if (recommended === 'call') {
-      note = `Facing ${effectiveToCall}bb requires ${reqEqPct}% equity (~${pf.estEquityPct}% est.); calling is profitable.`;
+      note = `Facing ${effectiveToCall}bb requires ${reqEqPct}% equity (~${pf.estEquityPct}% est.); the reference prefers calling. Actual EV depends on the opposing range and future bets.`;
     } else {
       note = `Facing ${effectiveToCall}bb requires ${reqEqPct}% equity (~${pf.estEquityPct}% est.); folding preserves stack.`;
     }
   }
 
   let exploitTipKind: AuditExploitTipKind | undefined;
-  if (!state.config.blindReadMode) {
+  if (!context && !state.config.blindReadMode) {
     const tip = buildExploitativeTip(villain, recommended, strengthForTip);
     note += tip.text;
     exploitTipKind = tip.kind;
@@ -1512,19 +1563,21 @@ function evaluateHeroActionForAudit(
           ? { kind: 'call', amountBb: effectiveToCall }
           : { kind: state.currentBetBb === 0 ? 'bet' : 'raise' };
 
-  const villainArchetype = villain && villain.archetype !== 'Hero' ? villain.archetype : undefined;
+  const villainArchetype = !state.config.blindReadMode && villain && villain.archetype !== 'Hero' ? villain.archetype : undefined;
   const mathBreakdown = computeHeroAuditMathBreakdown(state, seat, street);
   return {
     street,
     position: seat.position,
     chosenAction: chosenLabel,
-    recommendedAction: recLabel,
+    ungraded: context === 'uncertain',
+    recommendedAction: context === 'uncertain' ? '' : recLabel,
     chosenActionSpec,
-    recommendedActionSpec,
+    recommendedActionSpec: context === 'uncertain' ? undefined : recommendedActionSpec,
     grade,
     accuracyScore: accuracyFromGrade(grade),
     note,
     noteSpec: {
+      context,
       reason,
       street,
       handKey,
@@ -1567,63 +1620,34 @@ function nextSeatToAct(seats: TableSeat[], fromIndex: number): number | null {
  * eligible contenders are merged into a single pot.
  */
 export function buildSidePots(seats: TableSeat[]): PotSlice[] {
-  const levels = Array.from(
-    new Set(seats.map((s) => roundBb(s.totalInvestedBb)).filter((v) => v > 0))
-  ).sort((a, b) => a - b);
-
-  if (levels.length === 0) return [];
-
-  const merged: { amountBb: number; eligibleSeatIndices: number[] }[] = [];
-  let prevLevel = 0;
-
-  for (const level of levels) {
-    const band = roundBb(level - prevLevel);
-    if (band <= 0) continue;
-
-    const contributors = seats.filter((s) => roundBb(s.totalInvestedBb) >= level);
-    const sliceAmount = roundBb(band * contributors.length);
-    const eligibleSeatIndices = contributors
-      .filter((s) => !s.folded)
-      .map((s) => s.seatIndex)
-      .sort((a, b) => a - b);
-
-    if (eligibleSeatIndices.length === 0) {
-      // Dead money above all remaining contenders folds back into the previous eligible slice
-      if (merged.length > 0) {
-        merged[merged.length - 1].amountBb = roundBb(
-          merged[merged.length - 1].amountBb + sliceAmount
-        );
-      } else {
-        const activeFallback = seats
-          .filter((s) => !s.folded)
-          .map((s) => s.seatIndex)
-          .sort((a, b) => a - b);
-        if (activeFallback.length > 0) {
-          merged.push({ amountBb: sliceAmount, eligibleSeatIndices: activeFallback });
-        }
-      }
-    } else {
-      const prev = merged[merged.length - 1];
-      const sameEligible =
-        prev &&
-        prev.eligibleSeatIndices.length === eligibleSeatIndices.length &&
-        prev.eligibleSeatIndices.every((idx, i) => idx === eligibleSeatIndices[i]);
-
-      if (sameEligible) {
-        prev.amountBb = roundBb(prev.amountBb + sliceAmount);
-      } else {
-        merged.push({ amountBb: sliceAmount, eligibleSeatIndices });
-      }
-    }
-
-    prevLevel = level;
-  }
-
-  return merged.map((slice, idx) => ({
-    potIndex: idx,
-    amountBb: roundBb(slice.amountBb),
-    eligibleSeatIndices: slice.eligibleSeatIndices,
+  const ledger = buildPots(seats.map(s => ({
+    seatIndex: s.seatIndex,
+    totalCommitted: Math.round(s.totalInvestedBb * 100),
+    status: s.folded ? 'FOLDED' : s.allIn ? 'ALL_IN' : 'ACTIVE',
+  })));
+  const slices: PotSlice[] = ledger.pots.map((pot, potIndex) => ({
+    potIndex,
+    amountBb: pot.amount / 100,
+    eligibleSeatIndices: [...pot.eligibleSeatIndices],
   }));
+  if (ledger.refundSeatIndex !== null) {
+    slices.push({
+      potIndex: slices.length,
+      amountBb: ledger.refundAmount / 100,
+      eligibleSeatIndices: [ledger.refundSeatIndex],
+      isUncalledReturn: true,
+    });
+  }
+  return slices;
+}
+
+function settleSlice(
+  state: PokerTableState, amountBb: number, eligibleSeatIndices: number[],
+  scores: Map<number, ReturnType<typeof evaluateHand>>
+) {
+  const ranks = Object.fromEntries(eligibleSeatIndices.map(i => [i, scores.get(i)!.score]));
+  return settlePots([{amount: Math.round(amountBb * 100), eligibleSeatIndices}],
+    ranks, state.buttonSeatIndex, state.seats.length).payouts[0];
 }
 
 export function resolveShowdown(state: PokerTableState): PokerTableState {
@@ -1636,6 +1660,9 @@ export function resolveShowdown(state: PokerTableState): PokerTableState {
     const winner = seats[contenders[0].seatIndex];
     winner.stackBb = roundBb(winner.stackBb + state.potBb);
     winner.stats.handsWon += 1;
+    const matched = Math.max(0, ...seats.filter(s => s !== winner).map(s => s.totalInvestedBb));
+    const returned = Math.max(0, roundBb(winner.totalInvestedBb - matched));
+    const awarded = roundBb(state.potBb - returned);
     return {
       ...state,
       phase: 'SHOWDOWN',
@@ -1645,11 +1672,11 @@ export function resolveShowdown(state: PokerTableState): PokerTableState {
       deck,
       seats,
       winnerSeatIndices: [winner.seatIndex],
-      winnerSummary: `${winner.name} (${winner.position}) wins ${state.potBb}bb uncontested.`,
+      winnerSummary: `${winner.name} (${winner.position}) wins ${awarded}bb uncontested.`,
       winnerSpec: {
         type: 'uncontested',
         winners: [{ name: winner.name, isHero: winner.isHero, position: winner.position }],
-        potBb: state.potBb,
+        potBb: awarded,
         isSplit: false,
       },
     };
@@ -1697,7 +1724,7 @@ export function resolveShowdown(state: PokerTableState): PokerTableState {
     if (slice.amountBb <= 0 || slice.eligibleSeatIndices.length === 0) continue;
 
     // Uncalled excess bet: return directly to the sole contributor without showdown
-    if (slice.eligibleSeatIndices.length === 1) {
+    if (slice.isUncalledReturn) {
       const onlyIdx = slice.eligibleSeatIndices[0];
       seats[onlyIdx].stackBb = roundBb(seats[onlyIdx].stackBb + slice.amountBb);
       potBreakdowns.push({
@@ -1718,26 +1745,17 @@ export function resolveShowdown(state: PokerTableState): PokerTableState {
       continue;
     }
 
-    const sliceEvaluated = slice.eligibleSeatIndices.map((seatIndex) => ({
-      seatIndex,
-      eval: evalBySeat.get(seatIndex)!,
-    }));
-    const bestScore = Math.max(...sliceEvaluated.map((e) => e.eval.score));
-    const sliceWinners = sliceEvaluated.filter((e) => e.eval.score === bestScore);
-    const splitShare = roundBb(slice.amountBb / sliceWinners.length);
-    let distributed = 0;
-
-    const winnerPayouts = sliceWinners.map((w, i) => {
-      const payoutBb =
-        i === sliceWinners.length - 1 ? roundBb(slice.amountBb - distributed) : splitShare;
-      distributed = roundBb(distributed + payoutBb);
-      seats[w.seatIndex].stackBb = roundBb(seats[w.seatIndex].stackBb + payoutBb);
-      contestedWinnerSet.add(w.seatIndex);
+    const payout = settleSlice(state, slice.amountBb, slice.eligibleSeatIndices, evalBySeat);
+    const sliceWinners = payout.winnerSeatIndices;
+    const winnerPayouts = sliceWinners.map(seatIndex => {
+      const payoutBb = payout.shares[seatIndex] / 100;
+      seats[seatIndex].stackBb = roundBb(seats[seatIndex].stackBb + payoutBb);
+      contestedWinnerSet.add(seatIndex);
       return {
-        seatIndex: w.seatIndex,
-        name: seats[w.seatIndex].name,
-        isHero: seats[w.seatIndex].isHero,
-        position: seats[w.seatIndex].position,
+        seatIndex,
+        name: seats[seatIndex].name,
+        isHero: seats[seatIndex].isHero,
+        position: seats[seatIndex].position,
         payoutBb,
       };
     });
@@ -1746,7 +1764,7 @@ export function resolveShowdown(state: PokerTableState): PokerTableState {
       potIndex: slice.potIndex,
       amountBb: slice.amountBb,
       winners: winnerPayouts,
-      handLabel: sliceWinners[0].eval.label,
+      handLabel: evalBySeat.get(sliceWinners[0])!.label,
       isSplit: sliceWinners.length > 1,
     });
   }
@@ -1989,26 +2007,17 @@ export function resolveRunItTwice(state: PokerTableState, runTwice: boolean): Po
     runBoard: 1 | 2
   ) => {
     if (halfAmount <= 0) return;
-    const evaluated = eligibleSeatIndices.map((seatIndex) => ({
-      seatIndex,
-      eval: evalMap.get(seatIndex)!,
-    }));
-    const bestScore = Math.max(...evaluated.map((e) => e.eval.score));
-    const boardWinners = evaluated.filter((e) => e.eval.score === bestScore);
-    const splitShare = roundBb(halfAmount / boardWinners.length);
-    let distributed = 0;
-
-    const winnerPayouts = boardWinners.map((w, i) => {
-      const payoutBb =
-        i === boardWinners.length - 1 ? roundBb(halfAmount - distributed) : splitShare;
-      distributed = roundBb(distributed + payoutBb);
-      seats[w.seatIndex].stackBb = roundBb(seats[w.seatIndex].stackBb + payoutBb);
-      contestedWinnerSet.add(w.seatIndex);
+    const payout = settleSlice(state, halfAmount, eligibleSeatIndices, evalMap);
+    const boardWinners = payout.winnerSeatIndices;
+    const winnerPayouts = boardWinners.map(seatIndex => {
+      const payoutBb = payout.shares[seatIndex] / 100;
+      seats[seatIndex].stackBb = roundBb(seats[seatIndex].stackBb + payoutBb);
+      contestedWinnerSet.add(seatIndex);
       return {
-        seatIndex: w.seatIndex,
-        name: seats[w.seatIndex].name,
-        isHero: seats[w.seatIndex].isHero,
-        position: seats[w.seatIndex].position,
+        seatIndex,
+        name: seats[seatIndex].name,
+        isHero: seats[seatIndex].isHero,
+        position: seats[seatIndex].position,
         payoutBb,
       };
     });
@@ -2017,7 +2026,7 @@ export function resolveRunItTwice(state: PokerTableState, runTwice: boolean): Po
       potIndex: nextPotIndex++,
       amountBb: halfAmount,
       winners: winnerPayouts,
-      handLabel: boardWinners[0].eval.label,
+      handLabel: evalMap.get(boardWinners[0])!.label,
       isSplit: boardWinners.length > 1,
       runBoard,
     });
@@ -2027,7 +2036,7 @@ export function resolveRunItTwice(state: PokerTableState, runTwice: boolean): Po
     if (slice.amountBb <= 0 || slice.eligibleSeatIndices.length === 0) continue;
 
     // Uncalled excess bet returns intact without splitting across runouts
-    if (slice.eligibleSeatIndices.length === 1) {
+    if (slice.isUncalledReturn) {
       const onlyIdx = slice.eligibleSeatIndices[0];
       seats[onlyIdx].stackBb = roundBb(seats[onlyIdx].stackBb + slice.amountBb);
       potBreakdowns.push({
@@ -2049,13 +2058,14 @@ export function resolveRunItTwice(state: PokerTableState, runTwice: boolean): Po
     }
 
     // Split contested slice 50/50 across Board 1 and Board 2, assigning any odd remainder cleanly to Board 1
-    const isTenthMultiple =
-      Math.abs(slice.amountBb * 10 - Math.round(slice.amountBb * 10)) < 1e-6;
-    const board2Amount = isTenthMultiple
-      ? Math.floor(Math.round(slice.amountBb * 10) / 2) / 10
-      : Math.floor(Math.round(slice.amountBb * 100) / 2) / 100;
+    const board2Amount = Math.floor(Math.round(slice.amountBb * 100) / 2) / 100;
     const board1Amount = roundBb(slice.amountBb - board2Amount);
 
+    if (slice.eligibleSeatIndices.length === 1) {
+      // Folded money can leave an uncontested side pot. Award once.
+      awardHalf(slice.amountBb, slice.eligibleSeatIndices, evalBoard1, 1);
+      continue;
+    }
     awardHalf(board1Amount, slice.eligibleSeatIndices, evalBoard1, 1);
     awardHalf(board2Amount, slice.eligibleSeatIndices, evalBoard2, 2);
   }
@@ -2240,7 +2250,10 @@ export function applyPlayerAction(
   // Enforce call-only restriction after an incomplete short all-in, and normalize 0bb calls to check
   let effectiveActionType: 'fold' | 'check' | 'call' | 'raise' = actionType;
   if (effectiveActionType === 'raise' && !legal.canBetOrRaise) {
-    effectiveActionType = legal.canCheck ? 'check' : 'call';
+    // A short stack can explicitly move all in for a call. A rejected
+    // raise must never silently commit chips for a covering player.
+    if (raiseToBb !== legal.maxTotalBetBb || legal.callAmountBb !== actor.stackBb) return state;
+    effectiveActionType = 'call';
   }
   if (effectiveActionType === 'call' && legal.callAmountBb === 0) {
     effectiveActionType = 'check';
@@ -2505,7 +2518,7 @@ export function applyPlayerAction(
   }
 
   const nextActor = nextSeatToAct(seats, seatIndex);
-  if (nextActor === null) {
+  if (nextActor === null || (canActSeats(seats).length === 1 && getLegalActions(nextState, nextActor).canCheck)) {
     return advanceStreet(nextState);
   }
 
@@ -2527,6 +2540,12 @@ export function chooseBotAction(
   const seat = state.seats[seatIndex];
   const legal = getLegalActions(state, seatIndex);
   const effPotOdds = computeEffectivePotOdds(state, seat);
+  if (seat.cards && state.board.length === 5) {
+    const result = riverGuarantee(seat.cards, state.board);
+    if (result === 'board_split' || (result === 'unbeatable' && !legal.canBetOrRaise)) {
+      return { type: legal.canCheck ? 'check' : 'call' };
+    }
+  }
   return decideBotAction(state, seatIndex, legal, effPotOdds, rng);
 }
 

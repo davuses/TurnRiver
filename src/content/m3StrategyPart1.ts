@@ -1009,7 +1009,7 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
         },
         cards: { hero: ['As', 'Kd'], board: ['Ks', '8c', '3d'] },
         assumptions: [
-          { en: '3-bet pot, dry K83r, SPR = 2.5 (low SPR zone).', 'zh-CN': '3-Bet 底池，干燥 K83r，SPR = 2.5（低 SPR 区间）。' },
+          { en: 'Weaker Kx calls small bets, but rarely commits 18 pots.', 'zh-CN': '较弱 Kx 会跟小注，但很少投入 18 倍底池。' },
         ],
         actionOptions: [
           { id: 'small_to_commit', label: { en: 'Bet ~33%–50% pot planning a clean 2- or 3-street value commitment', 'zh-CN': '下注约 33%–50% 底池，规划 2–3 街平滑拿满价值' } },
@@ -1036,28 +1036,28 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
         scenarioId: 's06-deep-spr-caution',
         counterfactualVariantId: 'S06-RUB-1A',
         prompt: {
-          en: 'Variant B (Deep SPR = 18): Same A♠ K♦ on K♠ 8♣ 3♦, but single-raised pot (pot 6 BB, effective stack 108 BB, SPR = 18) and a tight opponent check-raises big on the turn and shoves river. Should you auto-stack-off with one pair?',
-          'zh-CN': '变体 B（深筹码 SPR = 18）：同样 A♠ K♦ 在 K♠ 8♣ 3♦，但为单次加注池（底池 6 BB，有效后手 108 BB，SPR = 18），紧手在转牌大额过牌加注并河牌全下。应无脑用单对打光吗？',
+          en: 'Variant B. Same three-bet pot of 24 BB, same opponent and ranges. A♠ K♦ on K♠ 8♣ 3♦. Only effective stacks change to 432 BB (SPR 18). Plan your commitment.',
+          'zh-CN': '变体 B。同一 3-Bet 池 24 BB，对手及双方范围不变。A♠ K♦ 在 K♠ 8♣ 3♦。仅将有效后手改为 432 BB（SPR 18）。如何规划投入？',
         },
         cards: { hero: ['As', 'Kd'], board: ['Ks', '8c', '3d'] },
         assumptions: [
-          { en: 'Deep SPR = 18; tight opponent shows heavy multi-street aggression.', 'zh-CN': '深筹码 SPR = 18；紧手展示强烈的多街激进动作。' },
+          { en: 'Weaker Kx calls small bets, but rarely commits 18 pots.', 'zh-CN': '较弱 Kx 会跟小注，但很少投入 18 倍底池。' },
         ],
         actionOptions: [
-          { id: 'pot_control_caution', label: { en: 'Exercise caution / be willing to fold one pair against deep-stack heavy pressure', 'zh-CN': '保持谨慎，深筹码面对紧手重压时愿意弃掉单对' } },
-          { id: 'auto_stackoff', label: { en: 'Always stack off 108 BB with top pair top kicker', 'zh-CN': '拿到顶对顶踢脚永远打光 108 BB' } },
+          { id: 'pot_control_caution', label: { en: 'Bet for value and reassess before committing', 'zh-CN': '价值下注，在打光前重新评估' } },
+          { id: 'auto_stackoff', label: { en: 'Size three bets to put all 432 BB in', 'zh-CN': '规划三街下注打光 432 BB' } },
         ],
         acceptedAlternatives: ['pot_control_caution'],
         reasoningOptions: [
-          { id: 'deep_spr_onepair', label: { en: 'At SPR 18, playing for 100+ BB usually puts one pair against sets and two pairs; SPR heuristics are not auto-stack-off laws', 'zh-CN': '在 SPR 18 打光 100+ BB 时单对常撞上暗三与两对，应重视深筹码风险' }, isCoreCriterion: true },
-          { id: 'tptk_always_nuts', label: { en: 'Top pair top kicker is worth 108 BB regardless of SPR', 'zh-CN': '无论 SPR 多高，顶对顶踢脚都值得打光 108 BB' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
+          { id: 'deep_spr_onepair', label: { en: 'A line risking 18 pots tends to lose calls from weaker kings', 'zh-CN': '投入 18 倍底池通常会赶走较弱的 K' }, isCoreCriterion: true },
+          { id: 'tptk_always_nuts', label: { en: 'Top kicker keeps weaker kings calling at any depth', 'zh-CN': '顶踢脚能让较弱的 K 在任何深度都跟注' }, isCoreCriterion: false, isDisqualifyingMisconception: true },
         ],
         requiredReasoningIds: ['deep_spr_onepair'],
         disqualifyingMisconceptionIds: ['tptk_always_nuts'],
-        hint: { en: 'Compare risking 60 BB into 24 BB (SPR 2.5) vs. risking 108 BB into 6 BB (SPR 18).', 'zh-CN': '对比向 24 BB 底池冒 60 BB 风险（SPR 2.5）与向 6 BB 底池冒 108 BB 风险（SPR 18）。' },
+        hint: { en: 'Compare 60 BB and 432 BB behind in a 24 BB pot.', 'zh-CN': '对比 24 BB 底池下 60 BB 与 432 BB 后手。' },
         feedbackByAction: {
-          pot_control_caution: { en: 'Correct—at SPR 18, one pair is a medium-pot hand rather than an automatic 100+ BB stack-off.', 'zh-CN': '正确——SPR 18 时单对适合打中等底池，而非自动打光 100+ BB。' },
-          auto_stackoff: { en: 'Stacking off 18× pot with one pair against a tight check-raise/shove line is a major deep-stack leak.', 'zh-CN': '在 18 倍底池深度面对紧手重压用单对打光是典型的深筹码漏洞。' },
+          pot_control_caution: { en: 'Value still exists against weaker kings. Watch which hands continue.', 'zh-CN': '面对较弱的 K 仍有价值。注意哪些牌会继续。' },
+          auto_stackoff: { en: 'Large repeated bets concentrate calls among hands beating one pair.', 'zh-CN': '连续大注容易让跟注集中在击败一对的牌上。' },
         },
         reasoningFeedback: { en: 'Counterfactual takeaway: identical hand and flop, yet SPR 2.5 vs. SPR 18 completely changes commitment thresholds.', 'zh-CN': '对照结论：同牌同面，SPR 从 2.5 升至 18 会彻底改变底池承诺门槛。' },
       }),

@@ -1,3 +1,4 @@
+import { ordered, formSeed } from '../learning/options';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -118,7 +119,7 @@ interface FundamentalsViewProps {
 function masteryBadgeLabel(band: MasteryBand, isZh: boolean): string {
   switch (band) {
     case 'demonstrated':
-      return isZh ? '已掌握' : 'Demonstrated';
+      return isZh ? '已练习' : 'Practiced';
     case 'in_progress':
       return isZh ? '学习中' : 'In Progress';
     case 'placement_suggested_skip':
@@ -152,6 +153,7 @@ export function FundamentalsView({
   const isZh = locale === 'zh-CN';
   const store = useCurriculumStore();
 
+  const [seed, setSeed] = useState(formSeed);
   const [placementOpen, setPlacementOpen] = useState(false);
   const [predictionChoice, setPredictionChoice] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
@@ -207,6 +209,7 @@ export function FundamentalsView({
   const handleSelectModule = (id: CanonicalModuleId) => {
     if (!(id in REGISTRY_BY_ID)) return;
     store.setActiveModule(id);
+    setSeed(formSeed());
     setPredictionChoice(null);
     setRevealedHints({});
     setLastGrades({});
@@ -219,7 +222,7 @@ export function FundamentalsView({
 
   const handleAnswerExactItem = (item: ExactAssessmentItem, optionId: string) => {
     if (!moduleContent) return;
-    const hinted = Boolean(revealedHints[item.itemId]);
+    const hinted = Boolean(revealedHints[item.itemId] || moduleRecord.hints?.[item.itemId] && !moduleRecord.itemAttempts[item.itemId]);
     const grade = store.submitExactAnswer(activeId, item, optionId, hinted, moduleContent);
     playPokerSound(grade.correct ? 'optimal' : 'mistake', prefs.soundEnabled);
     setLastGrades((prev) => ({ ...prev, [item.itemId]: grade }));
@@ -264,14 +267,14 @@ export function FundamentalsView({
             <BookOpen className="w-5 h-5 text-emerald-400" aria-hidden="true" />
             <h1 className="text-xl sm:text-2xl font-semibold text-white">
               {isZh
-                ? '德州扑克完整课程体系 (核心 M1–M3 + 选修 M4)'
-                : 'Complete NLHE Learning Platform (Core M1–M3 + Optional M4 Electives)'}
+                ? '学习德州扑克'
+                : 'Learn Texas Hold’em'}
             </h1>
           </div>
           <p className="text-xs text-slate-400">
             {isZh
-              ? '纯教学虚拟筹码 · 6 人现金桌 100 BB 默认基线 · 确定性规则引擎校验'
-              : 'Educational play chips only · 6-max 100 BB cash baseline · Deterministic engine verified'}
+              ? '虚拟筹码 · 六人桌 · 初始筹码 100 个大盲'
+              : 'Play chips · Six seats · Start with 100 big blinds'}
           </p>
         </div>
 
@@ -279,7 +282,7 @@ export function FundamentalsView({
           <div className="text-left sm:text-right space-y-1">
             <div className="text-xs font-medium text-slate-300 tabular-nums">
               {store.demonstratedCoreCount} / {store.totalCoreCount}{' '}
-              {isZh ? '核心已掌握' : 'Core Demonstrated'}
+              {isZh ? '核心已练习' : 'Core practiced'}
               {store.demonstratedM4Count > 0 && (
                 <span className="text-violet-300 ml-1.5">
                   (+{store.demonstratedM4Count}/{store.totalM4Count} {isZh ? '选修' : 'Electives'})
@@ -327,8 +330,8 @@ export function FundamentalsView({
               <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 {isZh
-                  ? '欢迎来到 TurnRiver 阶段一课程：请选择起点'
-                  : 'Welcome to TurnRiver Milestone 1: Choose Your Starting Path'}
+                  ? '选择学习起点'
+                  : 'Where would you like to start?'}
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -402,7 +405,7 @@ export function FundamentalsView({
         <aside className="hidden lg:block lg:col-span-4 space-y-4">
           <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
             <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {isZh ? '阶段一：已发布模块 (7)' : 'Milestone 1: Shipped Modules (7)'}
+              {isZh ? '第一手牌' : 'Your first hand'}
             </div>
             {M1_MODULE_IDS.map((id) => {
               const entry = REGISTRY_BY_ID[id];
@@ -451,7 +454,7 @@ export function FundamentalsView({
 
           <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
             <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
-              {isZh ? '阶段二：边池、数学与位置 (7)' : 'Milestone 2: Side Pots, Math & Position (7)'}
+              {isZh ? '阶段二：边池、数学与位置 (7)' : ' Side Pots, Math & Position (7)'}
             </div>
             {M2_MODULE_IDS.map((id) => {
               const entry = REGISTRY_BY_ID[id];
@@ -505,7 +508,7 @@ export function FundamentalsView({
 
           <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
             <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              {isZh ? '阶段三：完整策略、结业与风险 (15)' : 'Milestone 3: Full Strategy, Capstone & Risk (15)'}
+              {isZh ? '阶段三：完整策略、结业与风险 (15)' : 'Full Strategy, Capstone & Risk (15)'}
             </div>
             <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
               {M3_MODULE_IDS.map((id) => {
@@ -559,7 +562,7 @@ export function FundamentalsView({
           {/* Milestone 4 Optional Electives (A01-A03, strictly separate from M1-M3 core path) */}
           <div className="bg-[#0E1513] border border-violet-500/30 rounded-xl p-3 space-y-1.5">
             <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
-              {isZh ? '阶段四：选修进阶桥梁 (3)' : 'Milestone 4: Optional Electives (3)'}
+              {isZh ? '阶段四：选修进阶桥梁 (3)' : 'Optional Electives (3)'}
             </div>
             {M4_MODULE_IDS.map((id) => {
               const entry = REGISTRY_BY_ID[id];
@@ -881,13 +884,14 @@ export function FundamentalsView({
               <div>
                 <h3 className="text-sm font-semibold text-white">
                   {isZh
-                    ? '独立掌握度检验（无提示新题）'
-                    : 'Independent Mastery Check (Unhinted Novel Items)'}
+                    ? '课程练习'
+                    : 'Lesson practice'}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isZh
-                    ? '达到“已掌握”条件：覆盖全部学习目标 + 无提示正确率 ≥85%（至少 6 题）+ 无未解决的关键规则错误。使用提示的作答不计入独立掌握。'
-                    : 'Demonstrated requires 100% objective coverage + ≥85% unhinted accuracy across ≥6 novel items + 0 unresolved critical errors. Hinted attempts do not count toward mastery.'}
+                  {isZh ? '练习达标需覆盖所有目标、无遗留关键错误。无提示答对' : 'Practice requires all objectives, no open critical errors and unassisted answers'}
+                  {' · '}{isZh ? '规则题' : 'Exact'} {Math.ceil(moduleContent.assessmentItems.length * 0.85)}/{moduleContent.assessmentItems.length}
+                  {!!moduleContent.rubricItems?.length && <> · {isZh ? '策略题（含反事实题）' : 'Decisions including a changed scenario'} {Math.min(moduleContent.assessmentItems.length ? 2 : 3, moduleContent.rubricItems.length)}/{moduleContent.rubricItems.length}</>}
+                  {' · '}{isZh ? '重试只记录练习。' : 'Retries count as practice only.'}
                 </p>
               </div>
               <div className="text-xs text-slate-300 tabular-nums">
@@ -908,6 +912,9 @@ export function FundamentalsView({
               {(moduleContent.rubricItems ?? []).map((rItem, idx) => (
                 <RubricAssessmentCard
                   key={rItem.itemId}
+                  seed={seed}
+                  onHint={() => store.revealHint(activeId, rItem.itemId)}
+                  previouslyHinted={Boolean(moduleRecord.hints?.[rItem.itemId] && !moduleRecord.itemAttempts[rItem.itemId])}
                   index={idx}
                   item={rItem}
                   fourColor={prefs.fourColorDeck}
@@ -919,7 +926,7 @@ export function FundamentalsView({
               {moduleContent.assessmentItems.map((item, idx) => {
                 const rec = moduleRecord.itemAttempts[item.itemId];
                 const grade = lastGrades[item.itemId];
-                const hintVisible = Boolean(revealedHints[item.itemId]);
+                const hintVisible = Boolean(revealedHints[item.itemId] || moduleRecord.hints?.[item.itemId] && !moduleRecord.itemAttempts[item.itemId]);
 
                 return (
                   <div
@@ -935,15 +942,16 @@ export function FundamentalsView({
                         {rec?.unhintedPassed && (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{isZh ? '已独立通过' : 'Passed'}</span>
+                            <span>{isZh ? '练习正确' : 'Practice correct'}</span>
                           </span>
                         )}
                         {!hintVisible && !rec?.unhintedPassed && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setRevealedHints((prev) => ({ ...prev, [item.itemId]: true }))
-                            }
+                            onClick={() => {
+                              store.revealHint(activeId, item.itemId);
+                              setRevealedHints((prev) => ({ ...prev, [item.itemId]: true }));
+                            }}
                             className="min-h-[32px] px-2.5 py-1 rounded-md bg-[#131E1A] border border-[#243630] text-[11px] text-amber-200 hover:text-white inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Lightbulb className="w-3 h-3" aria-hidden="true" />
@@ -1008,7 +1016,7 @@ export function FundamentalsView({
                     )}
 
                     <div className="space-y-2">
-                      {item.options.map((opt) => {
+                      {ordered(item.options, o => o.id === item.expectedOptionId, seed, idx).map((opt) => {
                         const selectedNow = grade?.selectedOptionId === opt.id;
                         const isCorrectNow = selectedNow && grade?.correct;
                         const isWrongNow = selectedNow && !grade?.correct;
@@ -1067,7 +1075,7 @@ export function FundamentalsView({
                       : 'Critical Rule Remediation (Pass a Fresh Equivalent Item Unhinted)'}
                   </span>
                 </div>
-                {neededRemediationItems.map((rem) => {
+                {neededRemediationItems.map((rem, idx) => {
                   const grade = lastGrades[rem.itemId];
                   return (
                     <div
@@ -1076,7 +1084,7 @@ export function FundamentalsView({
                     >
                       <p className="text-sm text-white font-medium">{rem.prompt[locale]}</p>
                       <div className="space-y-2">
-                        {rem.options.map((opt) => (
+                        {ordered(rem.options, o => o.id === rem.expectedOptionId, seed, idx).map((opt) => (
                           <button
                             key={opt.id}
                             type="button"

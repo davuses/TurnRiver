@@ -48,6 +48,15 @@ export function useCurriculumStore() {
     saveCurriculumState(state);
   }, [state]);
 
+  const revealHint = useCallback((moduleId: CanonicalModuleId, itemId: string) => {
+    setState(prev => {
+      const rec = prev.modules[moduleId] ?? createEmptyModuleRecord(moduleId);
+      return { ...prev, modules: { ...prev.modules, [moduleId]: {
+        ...rec, hints: { ...rec.hints, [itemId]: new Date().toISOString() }
+      } } };
+    });
+  }, []);
+
   const setSchedulerMode = useCallback((mode: SchedulerMode) => {
     setState((prev) => ({
       ...prev,
@@ -141,17 +150,12 @@ export function useCurriculumStore() {
         const updatedRecord = recordExactAttempt(existing, content, grade, nowIso);
         const nextReviewQueue = { ...prev.reviewQueue };
 
-        if (!hinted) {
-          const prevReview = nextReviewQueue[moduleId] ?? null;
-          const scheduler =
-            prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
-          nextReviewQueue[moduleId] = scheduler.schedule(
-            prevReview,
-            moduleId,
-            'recall',
-            grade.correct
-          );
-        }
+        const key = moduleId + ':recall';
+        const prior = nextReviewQueue[key] ?? null;
+        const time = Date.parse(nowIso);
+        const scheduler = prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
+        // A revealed answer cannot advance a due review. Early practice is inert.
+        nextReviewQueue[key] = scheduler.schedule(prior, moduleId, 'recall', grade.correct && !hinted, time);
 
         return {
           ...prev,
@@ -188,17 +192,12 @@ export function useCurriculumStore() {
         const updatedRecord = recordRubricAttempt(existing, content, grade, nowIso);
         const nextReviewQueue = { ...prev.reviewQueue };
 
-        if (!hinted) {
-          const prevReview = nextReviewQueue[moduleId] ?? null;
-          const scheduler =
-            prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
-          nextReviewQueue[moduleId] = scheduler.schedule(
-            prevReview,
-            moduleId,
-            'transfer',
-            grade.passed
-          );
-        }
+        const key = moduleId + ':transfer';
+        const prior = nextReviewQueue[key] ?? null;
+        const time = Date.parse(nowIso);
+        const scheduler = prev.schedulerMode === 'fsrs_recall' ? FSRS_RECALL_SCHEDULER : DEFAULT_REVIEW_SCHEDULER;
+        // A revealed answer cannot advance a due review. Early practice is inert.
+        nextReviewQueue[key] = scheduler.schedule(prior, moduleId, 'transfer', grade.passed && !hinted, time);
 
         return {
           ...prev,
@@ -296,6 +295,7 @@ export function useCurriculumStore() {
     demonstratedShippedCount,
     totalShippedCount: SHIPPED_MODULE_IDS.length,
     schedulerMode: state.schedulerMode ?? 'expanding',
+    revealHint,
     setSchedulerMode,
     setActiveModule,
     chooseStartFromZero,

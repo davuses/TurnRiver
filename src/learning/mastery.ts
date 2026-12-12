@@ -25,6 +25,9 @@ export type MasteryBand = 'not_started' | 'in_progress' | 'placement_suggested_s
 
 export interface ItemAttemptRecord {
   itemId: string;
+  firstResponse?: string[];
+  actionAccepted?: boolean;
+  reasoningPassed?: boolean;
   firstAttemptCorrect: boolean;
   lastCorrect: boolean;
   unhintedPassed: boolean;
@@ -38,6 +41,7 @@ export interface ModuleMasteryRecord {
   moduleId: CanonicalModuleId;
   placementStatus: PlacementStatus;
   predictionCompleted: boolean;
+  hints?: Record<string, string>;
   itemAttempts: Record<string, ItemAttemptRecord>;
   objectiveUnhintedPasses: Record<string, number>;
   misconceptionCounts: Record<string, number>;
@@ -82,13 +86,14 @@ export function recordExactAttempt(
     ? {
         ...existing,
         lastCorrect: result.correct,
-        unhintedPassed: existing.unhintedPassed || (result.correct && !result.hinted),
+        unhintedPassed: (result.correct && !result.hinted),
         attempts: existing.attempts + 1,
         hintedAttempts: existing.hintedAttempts + (result.hinted ? 1 : 0),
         updatedAt: nowIso,
       }
     : {
         itemId: result.itemId,
+        firstResponse: [result.selectedOptionId],
         firstAttemptCorrect: result.correct && !result.hinted,
         lastCorrect: result.correct,
         unhintedPassed: result.correct && !result.hinted,
@@ -99,6 +104,9 @@ export function recordExactAttempt(
       };
 
   const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
+  if (existing?.unhintedPassed && !nextItem.unhintedPassed) {
+    for (const id of item.objectiveIds) nextObjectivePasses[id] = Math.max(0, (nextObjectivePasses[id] ?? 0) - 1);
+  }
   const nextMisconceptions = { ...prev.misconceptionCounts };
   const unresolvedSet = new Set(prev.unresolvedCriticalTags);
 
@@ -110,10 +118,10 @@ export function recordExactAttempt(
       }
     }
     // Fresh remediation pass clears matching critical tags (UD-06)
-    if (item.isRemediationPool) {
-      for (const tag of item.criticalTags) {
-        unresolvedSet.delete(tag);
-      }
+    if (item.isRemediationPool && !existing) {
+      // A board-play question does not establish kicker or counterfeit repair.
+      const [target] = item.criticalTags;
+      if (target) unresolvedSet.delete(target);
     }
   } else if (!result.correct) {
     for (const tag of result.triggeredCriticalTags) {
@@ -153,13 +161,14 @@ export function recordRubricAttempt(
     ? {
         ...existing,
         lastCorrect: result.passed,
-        unhintedPassed: existing.unhintedPassed || (result.passed && !result.hinted),
+        unhintedPassed: (result.passed && !result.hinted),
         attempts: existing.attempts + 1,
         hintedAttempts: existing.hintedAttempts + (result.hinted ? 1 : 0),
         updatedAt: nowIso,
       }
     : {
         itemId: result.itemId,
+        firstResponse: [result.selectedActionId, ...result.selectedReasoningIds],
         firstAttemptCorrect: result.passed && !result.hinted,
         lastCorrect: result.passed,
         unhintedPassed: result.passed && !result.hinted,
@@ -169,7 +178,12 @@ export function recordRubricAttempt(
         updatedAt: nowIso,
       };
 
+  nextItem.actionAccepted = result.actionAccepted;
+  nextItem.reasoningPassed = result.reasoningPassed;
   const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
+  if (existing?.unhintedPassed && !nextItem.unhintedPassed) {
+    for (const id of item.objectiveIds) nextObjectivePasses[id] = Math.max(0, (nextObjectivePasses[id] ?? 0) - 1);
+  }
   const nextMisconceptions = { ...prev.misconceptionCounts };
 
   if (result.passed && !result.hinted && !existing?.unhintedPassed) {
@@ -269,7 +283,7 @@ export function evaluateModuleMastery(
   let isDemonstrated: boolean;
   if (isRubricOnly) {
     const meetsRubricPasses = unhintedNovelPassed >= Math.min(desc.rubricItemIds.length, 3);
-    isDemonstrated = meetsObjectives && meetsRubricPasses && passedCounterfactual;
+    isDemonstrated = meetsCritical && meetsObjectives && meetsRubricPasses && passedCounterfactual;
   } else if (isMixed) {
     const exactPassed = desc.exactItemIds.filter((id) =>
       Boolean(record.itemAttempts[id]?.unhintedPassed)

@@ -1,3 +1,4 @@
+import { ordered } from '../../learning/options';
 import { useState } from 'react';
 import { CheckCircle2, Lightbulb, ShieldCheck } from 'lucide-react';
 import type { RubricAssessmentItem } from '../../content';
@@ -7,6 +8,9 @@ import { PlayingCard } from '../PlayingCard';
 import { useLocale } from '../../i18n/LocaleContext';
 
 interface RubricAssessmentCardProps {
+  seed: number;
+  onHint: () => void;
+  previouslyHinted: boolean;
   index: number;
   item: RubricAssessmentItem;
   fourColor: boolean;
@@ -21,7 +25,7 @@ interface RubricAssessmentCardProps {
 }
 
 export function RubricAssessmentCard({
-  index,
+  seed, onHint, previouslyHinted, index,
   item,
   fourColor,
   attemptRecord,
@@ -33,7 +37,7 @@ export function RubricAssessmentCard({
 
   const [selectedAction, setSelectedAction] = useState<string>('');
   const [selectedReasoning, setSelectedReasoning] = useState<string[]>([]);
-  const [hintVisible, setHintVisible] = useState(false);
+  const [hintVisible, setHintVisible] = useState(previouslyHinted);
 
   const toggleReasoning = (id: string) => {
     setSelectedReasoning((prev) =>
@@ -73,13 +77,13 @@ export function RubricAssessmentCard({
           {attemptRecord?.unhintedPassed && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isZh ? '已独立通过' : 'Passed'}</span>
+              <span>{isZh ? '练习正确' : 'Practice correct'}</span>
             </span>
           )}
           {!hintVisible && !attemptRecord?.unhintedPassed && (
             <button
               type="button"
-              onClick={() => setHintVisible(true)}
+              onClick={() => { onHint(); setHintVisible(true); }}
               className="min-h-[32px] px-2.5 py-1 rounded-md bg-[#131E1A] border border-[#243630] text-[11px] text-amber-200 hover:text-white inline-flex items-center gap-1 cursor-pointer"
             >
               <Lightbulb className="w-3 h-3" aria-hidden="true" />
@@ -133,7 +137,7 @@ export function RubricAssessmentCard({
           {isZh ? '第 1 步：选择路线（多条合理路线均可满分）' : 'Step 1: Choose Action (equally supported lines earn full credit)'}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {item.actionOptions.map((opt) => (
+          {ordered(item.actionOptions, o => item.acceptedAlternatives.includes(o.id), seed, index).map((opt) => (
             <button
               key={opt.id}
               type="button"
@@ -156,7 +160,7 @@ export function RubricAssessmentCard({
           {isZh ? '第 2 步：勾选核心推理依据（可多选，避开误区）' : 'Step 2: Select Core Reasoning (avoid misconceptions)'}
         </div>
         <div className="space-y-1.5">
-          {item.reasoningOptions.map((rOpt) => {
+          {ordered(item.reasoningOptions, o => item.requiredReasoningIds.includes(o.id), seed >>> 5, index).map((rOpt) => {
             const checked = selectedReasoning.includes(rOpt.id);
             return (
               <label

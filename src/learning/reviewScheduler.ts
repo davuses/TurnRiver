@@ -61,6 +61,7 @@ export class ExpandingIntervalScheduler implements ReviewScheduler {
     passed: boolean,
     nowMs: number = Date.now()
   ): ReviewScheduleItem {
+    if (prev && !this.isDue(prev, nowMs)) return prev;
     let nextStep: number;
     let lapses = prev?.lapses ?? 0;
 

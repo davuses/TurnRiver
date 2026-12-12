@@ -1568,7 +1568,7 @@ test('Antes (0.1bb & 0.25bb) and UTG Straddle (2bb) preserve exact chip conserva
   );
 });
 
-test('Run It Twice pauses on all-in, deals disjoint boards, splits 50/50 with odd 0.1bb to board 1, and conserves chips', () => {
+test('Run It Twice pauses on all-in, deals disjoint boards, splits 50/50 in hundredths, and conserves chips', () => {
   const base = startNewHand(
     createTableFromConfig({
       ...DEFAULT_ARENA_CONFIG,
@@ -1689,7 +1689,7 @@ test('Run It Twice pauses on all-in, deals disjoint boards, splits 50/50 with od
     startingChips
   );
 
-  // Branch B: Run It Twice -> 20.1bb splits 10.1bb (Board 1 -> Hero) and 10.0bb (Board 2 -> Bot 1)
+  // Branch B: Run It Twice -> 20.1bb splits into 1,005 chips per board at the 0.01bb chip unit
   const runTwice = resolveRunItTwice(paused, true);
   assert.equal(runTwice.phase, 'SHOWDOWN');
   assert.equal(runTwice.awaitingRunItTwiceChoice, false);
@@ -1710,8 +1710,8 @@ test('Run It Twice pauses on all-in, deals disjoint boards, splits 50/50 with od
   ].map((c) => `${c.rank}${c.suit}`);
   assert.equal(new Set(allDealtCards).size, allDealtCards.length, 'Run It Twice must deal zero duplicate cards');
 
-  assert.equal(runTwice.seats[0].stackBb, 10.1, 'Board 1 winner (Hero) must receive 10.1bb including 0.1bb odd remainder');
-  assert.equal(runTwice.seats[1].stackBb, 10.0, 'Board 2 winner (Bot) must receive 10.0bb');
+  assert.equal(runTwice.seats[0].stackBb, 10.05, 'Board 1 winner must receive exactly half of 2010 chips');
+  assert.equal(runTwice.seats[1].stackBb, 10.05, 'Board 2 winner must receive exactly half of 2010 chips');
   assert.equal(
     roundBb(runTwice.seats.reduce((sum, s) => sum + s.stackBb, 0)),
     startingChips,
@@ -2496,7 +2496,7 @@ test('computeHeroAuditMathBreakdown snapshots exact pot odds, capped short-stack
   assert.equal(flopMb.unknownCards, 47);
   assert.equal(flopMb.exactDrawHitPct, 35.0);
   assert.equal(flopMb.ruleOf42Pct, 36);
-  assert.equal(flopMb.directOddsFavorable, true);
+  assert.equal(flopMb.directOddsFavorable, undefined);
 
   // 2. Turn OESD + Flush combo draw (15 deduplicated clean outs, 46 unknown cards => 32.6% exact, 30% Rule of 2)
   const turnComboState: PokerTableState = {
@@ -2518,7 +2518,7 @@ test('computeHeroAuditMathBreakdown snapshots exact pot odds, capped short-stack
   assert.equal(turnMb.exactDrawHitPct, 32.6);
   assert.equal(turnMb.ruleOf42Pct, 30);
   assert.equal(turnMb.requiredEquityPct, 33.3);
-  assert.equal(turnMb.directOddsFavorable, false);
+  assert.equal(turnMb.directOddsFavorable, undefined);
 
   // 3. Short-stack capped all-in: Villain bets 100bb into 10bb pot (potBb=110), Hero has only 20bb left
   const cappedState: PokerTableState = {
@@ -3002,3 +3002,71 @@ test('Proposal 3: replayHandFromEvents achieves 100% state parity across multi-s
     assert.deepEqual(replayHandFromEvents(deal, events), finalLive);
   }
 });
+
+import * as instructional from '../domain/index';
+
+test('Cross-engine parity over 600 matched deals, rotated buttons, unequal stacks and antes', () => {
+  let seed = 6021;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const chips = (bb: number) => Math.round(bb * 100);
+  for (let k = 0; k < 600; k++) {
+    const size = ([2, 3, 4, 6] as const)[k % 4];
+    const buttonSeat = Math.floor(k / 4) % size;
+    const anteAmount = k % 3 === 0 ? 25 : 0;
+    const seatConfigs = Array.from({ length: size }, (_, seatIndex) => ({
+      seatIndex, playerId: 'P' + seatIndex,
+      stack: [40, 75, 131, 235, 2000, 5000, 10000][Math.floor(random() * 7)],
+    }));
+    let d = instructional.createHand({
+      handId: String(k), deckSeed: 'parity-' + k, buttonSeat, seatConfigs,
+      ruleset: { ...instructional.DIGITAL_NLHE_CASH_V1, antePolicy: 'CLASSIC_ANTE', anteAmount },
+    });
+    let a = dealHandFromInitialDeal({
+      config: { ...DEFAULT_ARENA_CONFIG, tableSize: size, anteBb: anteAmount / 100 },
+      handNumber: 1, buttonSeatIndex: buttonSeat,
+      seats: seatConfigs.map(({ seatIndex, playerId, stack }) => {
+        const [x, y] = d.holeCardsBySeat[seatIndex];
+        return {
+          seatIndex, name: playerId, isHero: seatIndex === 0,
+          archetype: seatIndex === 0 ? 'Hero' : 'Balanced Reg',
+          startingStackBb: stack / 100,
+          cards: [instructional.cardCodeToCard(x), instructional.cardCodeToCard(y)],
+        };
+      }),
+      deck: d.deck.slice(2 * size).map(instructional.cardCodeToCard),
+    });
+    for (let n = 0; !d.terminal && n < 100; n++) {
+      const seatIndex = d.actorSeatIndex!;
+      const label = JSON.stringify({ k, n, seatConfigs, commands: d.commands });
+      assert.equal(a.actingSeatIndex, seatIndex, label);
+      const l = getLegalActions(a, seatIndex);
+      const ref = instructional.getLegalActions(d, seatIndex);
+      assert.equal(l.canCheck, ref.canCheck, label);
+      assert.equal(chips(l.callAmountBb), ref.callAmount ?? 0, label);
+      assert.equal(l.canBetOrRaise, ref.canRaise || ref.canBet, label);
+      if (l.canBetOrRaise) {
+        assert.equal(chips(l.minTotalBetBb), ref.minWagerTo, label);
+        assert.equal(chips(l.maxTotalBetBb), ref.maxWagerTo, label);
+      }
+      const r = random();
+      const choice = l.canBetOrRaise && r < .35 ? 'raise' : l.canCheck ? 'check' : r > .82 ? 'fold' : 'call';
+      const total = r < .12 ? l.maxTotalBetBb : l.minTotalBetBb;
+      const moved = instructional.applyAction(d, choice === 'raise'
+        ? { seatIndex, kind: l.isBet ? 'BET' : 'RAISE', targetStreetCommitment: chips(total) }
+        : { seatIndex, kind: choice === 'check' ? 'CHECK' : choice === 'fold' ? 'FOLD' : 'CALL' });
+      assert.ok(moved.ok, label);
+      d = moved.value.nextState;
+      a = applyPlayerAction(a, seatIndex, choice, total);
+      if (seatIndex === 0) {
+        const action = a.heroAudits.at(-1)?.recommendedActionSpec?.kind;
+        if (action) assert.ok((action === 'check' && l.canCheck) ||
+          ((action === 'call' || action === 'fold') && !l.canCheck) ||
+          ((action === 'bet' || action === 'raise') && l.canBetOrRaise), label);
+      }
+    }
+    assert.equal(a.phase, 'SHOWDOWN');
+    assert.deepEqual(a.seats.map(s => chips(s.stackBb)), d.seats.map(s => s.stack), String(k));
+  }
+});
+
+

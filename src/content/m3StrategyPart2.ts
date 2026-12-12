@@ -185,7 +185,7 @@ export const M3_STRATEGY_PART2_MODULES: readonly ShippedModuleContent[] = [
         feedbackByAction: {
           check_raise_val: { en: 'Full credit—check-raising 65s for value on 765r is a classic high-EV play.', 'zh-CN': '满分——在 765r 用 65s 过牌加注拿价值是经典高 EV 打法。' },
           call_mix: { en: 'Full credit—mixing in a call is acceptable, though check-raising is usually primary.', 'zh-CN': '满分——偶尔混入跟注亦可接受，不过过牌加注通常是主力路线。' },
-          fold: { en: 'Never fold two pair to a 33% pot flop c-bet.', 'zh-CN': '面对 33% 底池 C-Bet 绝不能弃掉两对。' },
+          fold: { en: 'Folding gives up too much against a wide small-bet range that includes worse pairs and draws. Reconsider against a range dominated by straights and sets.', 'zh-CN': '面对含弱对和听牌的宽范围小注，弃掉两对损失太大。若对手主要持顺子和暗三，应重新判断。' },
         },
         reasoningFeedback: { en: 'Vulnerable strong hands on dynamic boards benefit from fast-playing via check-raise.', 'zh-CN': '动态牌面上偏脆弱的强牌适合通过过牌加注快打。' },
       }),

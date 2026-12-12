@@ -1220,8 +1220,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
         },
       ],
       takeaway: {
-        en: 'Above 8 outs, subtract (k - 8) from 4k% so you never over-estimate big combo draws.',
-        'zh-CN': '超过 8 张补牌时从 4k% 中减去 (k - 8)，避免严重高估大听牌命中率。',
+        en: 'With 47 unseen and 9–21 fixed outs, subtract (k − 8) percentage points from 4k%. The estimate can err either way. For 20 outs it gives 68% vs. 67.53% exact.',
+        'zh-CN': '47 张未知牌、有 9–21 张固定补牌时，从 4k% 减去 (k − 8) 个百分点。估计值可能偏高或偏低，例如 20 张时为 68%，精确值 67.53%。',
       },
     },
     predictionPrompt: {

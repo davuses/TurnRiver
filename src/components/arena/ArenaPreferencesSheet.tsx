@@ -24,10 +24,13 @@ import {
   type ChipDisplayUnit,
 } from '../../poker/currency';
 import { useLocale } from '../../i18n/LocaleContext';
+import { modeLabels, type PlayMode } from './playMode';
 import type { TranslationKey } from '../../i18n/translations';
 
 export interface ArenaPreferencesSheetProps {
   open: boolean;
+  playMode: PlayMode;
+  onChangeMode: (mode: PlayMode) => void;
   onClose: () => void;
   prefs: UserPreferences;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
@@ -126,6 +129,8 @@ function PreferenceSwitchRow({
 
 export function ArenaPreferencesSheet({
   open,
+  playMode,
+  onChangeMode,
   onClose,
   prefs,
   onUpdatePrefs,
@@ -144,7 +149,7 @@ export function ArenaPreferencesSheet({
   topUpDisabledReason,
   onRebuy,
 }: ArenaPreferencesSheetProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
@@ -246,6 +251,20 @@ export function ArenaPreferencesSheet({
             {t('arena.prefGroupCoach')}
           </h2>
 
+          <label className="block space-y-1 text-sm">
+            <span>{locale === 'zh-CN' ? '练习方式' : 'Play mode'}</span>
+            <select data-testid="play-mode" className="w-full min-h-11 rounded-lg bg-[#15241f] px-3"
+              value={playMode} onChange={(e) => onChangeMode(e.target.value as PlayMode)}>
+              {Object.entries(modeLabels).map(([mode, labels]) =>
+                <option value={mode} key={mode}>{labels[locale === 'zh-CN' ? 1 : 0]}</option>)}
+            </select>
+          </label>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {locale === 'zh-CN'
+              ? '引导模式在前五手提供提示。练习模式可选辅助。独立对局隐藏辅助，结算后可复盘。自测关闭所有指导，不提供认证。'
+              : 'Guided adds tips for five hands. Practice offers optional support. Independent hides assistance until review. Self-test suppresses all coaching and offers no certification.'}
+          </p>
+          {playMode !== 'assessment' && <>
           {/* Coach Mode Segmented Control */}
           <fieldset className="border-0 p-3 m-0 rounded-xl bg-[#0A100E] border border-[#1F2D28]">
             <legend className="text-xs font-semibold text-slate-200 mb-2 inline-flex items-center gap-1.5">
@@ -253,8 +272,8 @@ export function ArenaPreferencesSheet({
               {t('arena.coachMode')}
             </legend>
             <div className="grid grid-cols-3 gap-1.5">
-              {COACH_MODES.map((mode) => {
-                const active = coachMode === mode;
+              {COACH_MODES.filter(mode => playMode !== 'independent' || mode !== 'live').map((mode) => {
+                const active = (playMode === 'independent' && coachMode === 'live' ? 'after_hand' : coachMode) === mode;
                 const labelKey: TranslationKey =
                   mode === 'off'
                     ? 'arena.coachOff'
@@ -281,6 +300,7 @@ export function ArenaPreferencesSheet({
             </div>
           </fieldset>
 
+          {playMode !== 'independent' && <>
           <PreferenceSwitchRow
             testId="pref-blind-read"
             checked={activeTable.config.blindReadMode}
@@ -326,6 +346,8 @@ export function ArenaPreferencesSheet({
             title={t('arena.mathTutorToggle')}
             description={t('arena.mathTutorTitle')}
           />
+          </>}
+          </>}
         </section>
 
         {/* Group B: Table Display & Pace */}

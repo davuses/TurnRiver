@@ -93,6 +93,7 @@ export class FsrsRecallScheduler implements ReviewScheduler {
     passed: boolean,
     nowMs: number = Date.now()
   ): ReviewScheduleItem {
+    if (prev && !this.isDue(prev, nowMs)) return prev;
     // Transfer items MUST NOT be forced into FSRS flashcard decay (REQ-PED-03 / R12)
     if (reviewType === 'transfer') {
       const scheduled = this.transferFallback.schedule(prev, conceptId, 'transfer', passed, nowMs);
@@ -118,7 +119,7 @@ export class FsrsRecallScheduler implements ReviewScheduler {
       reviewType: 'recall',
       stepIndex: Math.min(3, Math.max(0, nextCard.reps - 1)),
       intervalDays: computedDays,
-      dueAt: nextCard.due.toISOString(),
+      dueAt: new Date(Math.max(nextCard.due.getTime(), nowMs + MS_PER_DAY)).toISOString(),
       lastReviewedAt: nowDate.toISOString(),
       lapses: nextCard.lapses,
       schedulerId: this.schedulerId,

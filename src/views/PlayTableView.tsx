@@ -67,6 +67,7 @@ import {
   ArenaMatchSetupSheet,
   type MatchSetupTab,
 } from '../components/arena/ArenaMatchSetupSheet';
+import { loadPlayMode, MODE_KEY, modeLabels, type PlayMode } from '../components/arena/playMode';
 import { ArenaPreferencesSheet } from '../components/arena/ArenaPreferencesSheet';
 import { type SessionChallengeItem } from '../components/arena/SessionGraphSvg';
 import { PlayerNotePopover } from '../components/arena/PlayerNotePopover';
@@ -240,16 +241,22 @@ export function PlayTableView({
     }
   }, [startArenaFormat, onConsumeStartFormat]);
 
-  useEffect(() => {
-    if (startRookieGuide) {
-      setRookieBannerOpen(true);
-      if ((prefs.coachMode ?? 'after_hand') === 'off') {
-        onUpdatePrefs({ coachMode: 'live' });
-      }
-    }
-  }, [startRookieGuide, prefs.coachMode, onUpdatePrefs]);
+  const [playMode, setPlayMode] = useState<PlayMode>(() => loadPlayMode(startRookieGuide));
+  const changeMode = (mode: PlayMode) => {
+    setPlayMode(mode);
+    setPreAction('none');
+    setLiveCoachAlert(null);
+    setInspectedSeatIndex(null);
+    setTheaterHudOpen(false);
+    try { window.localStorage.setItem(MODE_KEY, mode); } catch { /* Session only */ }
+  };
+  const unassisted = playMode === 'independent' || playMode === 'assessment';
   const arenaStore = useArenaSessionStore();
-  const coachMode: CoachMode = prefs.coachMode ?? 'after_hand';
+  const coachMode: CoachMode = playMode === 'assessment' ? 'off'
+    : unassisted && prefs.coachMode !== 'off' ? 'after_hand' : prefs.coachMode ?? 'after_hand';
+  useEffect(() => {
+    if (coachMode !== 'live') setLiveCoachAlert(null);
+  }, [coachMode]);
   const rngEnabled = Boolean(prefs.rngEnabled);
 
   const [flashbackTable, setFlashbackTable] = useState<PokerTableState | null>(null);
@@ -311,6 +318,9 @@ export function PlayTableView({
 
   const isFlashback = flashbackTable !== null;
   const activeTable = flashbackTable ?? table;
+  const isolated = unassisted || Boolean(replayRecord) || isFlashback;
+  const showMath = !isolated && coachMode === 'live';
+  const modeLabel = modeLabels[playMode][locale === 'zh-CN' ? 1 : 0];
 
   const captureRef = useRef<{
     hand: number;
@@ -394,11 +404,12 @@ export function PlayTableView({
           arenaStore.recordSngResult(true);
         }
       }
-      if (curr.heroAudits.length > 0) {
-        const addedSum = curr.heroAudits.reduce((s, a) => s + a.accuracyScore, 0);
+      const graded = curr.heroAudits.filter((audit) => !audit.ungraded);
+      if (graded.length > 0) {
+        const addedSum = graded.reduce((s, a) => s + a.accuracyScore, 0);
         setSessionAuditStats((prev) => ({
           sum: prev.sum + addedSum,
-          count: prev.count + curr.heroAudits.length,
+          count: prev.count + graded.length,
         }));
       }
     },
@@ -635,7 +646,7 @@ export function PlayTableView({
   // Sync default raise sizing whenever it becomes Hero's turn
   useEffect(() => {
     if (isHeroTurn && legal.canBetOrRaise) {
-      const defaultTarget =
+      const defaultTarget = unassisted ? legal.minTotalBetBb :
         activeTable.phase === 'PREFLOP' && activeTable.currentBetBb <= 1.0
           ? activeTable.config.tableSize === 2
             ? 2.2
@@ -649,6 +660,7 @@ export function PlayTableView({
     }
   }, [
     isHeroTurn,
+    unassisted,
     activeTable.phase,
     activeTable.currentBetBb,
     activeTable.potBb,
@@ -732,6 +744,15 @@ export function PlayTableView({
     updateActiveTable,
   ]);
 
+  // Keep assessment-only hands out of the reference-match tracker, even if settings change.
+  const assessmentHand = useRef(false);
+  useEffect(() => {
+    assessmentHand.current = playMode === 'assessment';
+  }, [table.handNumber]);
+  useEffect(() => {
+    if (playMode === 'assessment') assessmentHand.current = true;
+  }, [playMode]);
+
   // Record Hero's street decisions into Leak Tracker once per completed live hand (never during Flashback)
   useEffect(() => {
     if (isFlashback) return;
@@ -745,6 +766,7 @@ export function PlayTableView({
     if (shouldLog) {
       loggedHandRef.current = table.handNumber;
       for (const audit of table.heroAudits) {
+        if (audit.ungraded || assessmentHand.current) continue;
         const hasBet = Boolean(audit.noteSpec?.toCallBb && audit.noteSpec.toCallBb > 0);
         onRecordAttempt({
           module: 'table',
@@ -879,8 +901,8 @@ export function PlayTableView({
         ? next.heroAudits[next.heroAudits.length - 1]
         : null;
     if (
-      coachMode === 'live' &&
-      newAudit &&
+      showMath &&
+      newAudit && !newAudit.ungraded &&
       (newAudit.grade === 'Mistake' || newAudit.grade === 'Blunder')
     ) {
       setLiveCoachAlert(newAudit);
@@ -953,6 +975,7 @@ export function PlayTableView({
   };
 
   const handleDealNext = () => {
+    if (sngStatus.isFinished && isFlashback) return handleExitFlashback();
     if (sngStatus.isFinished) {
       handleRestartSng();
       return;
@@ -1169,10 +1192,10 @@ export function PlayTableView({
     : null;
   const viewSeats: TableSeat[] = useMemo(() => {
     if (!replayFrame) return activeTable.seats;
-    const fallbackStats = activeTable.seats[0].stats;
+
     return replayFrame.seats.map((rs) => ({
       ...rs,
-      stats: activeTable.seats.find((x) => x.seatIndex === rs.seatIndex)?.stats ?? fallbackStats,
+      stats: createEmptyHudStats(),
     }));
   }, [replayFrame, activeTable.seats]);
   const viewBoard = replayFrame ? replayFrame.board : activeTable.board;
@@ -1182,11 +1205,13 @@ export function PlayTableView({
   const viewPotBb = replayFrame ? replayFrame.potBb : activeTable.potBb;
   const viewPhase: TablePhase = replayFrame ? replayFrame.phase : activeTable.phase;
   const viewButtonSeat = replayFrame ? replayFrame.buttonSeatIndex : activeTable.buttonSeatIndex;
-  const viewActingSeat = replayFrame ? null : activeTable.actingSeatIndex;
+  const viewActingSeat = replayFrame ? replayFrame.actingSeatIndex ?? null : activeTable.actingSeatIndex;
   const viewWinners = replayFrame ? replayFrame.winnerSeatIndices : activeTable.winnerSeatIndices;
 
   const startReplay = (record: HandReplayRecord) => {
     setReplayRecord(record);
+    setTheaterHudOpen(false);
+    setInspectedSeatIndex(null);
     setReplayStep(0);
     setLiveCoachAlert(null);
     setPreAction('none');
@@ -1218,28 +1243,13 @@ export function PlayTableView({
         usedKeys.add(cardKey(s.cards[1]));
       }
     }
-    // Lock in the original hand's runout cards (remaining community cards from the deepest frame)
-    const longestOriginalBoard = sourceRecord.frames.reduce(
-      (best, frame) => (frame.board.length > best.length ? frame.board : best),
-      targetFrame.board
-    );
-    const lockedRunoutCards = longestOriginalBoard
-      .slice(targetFrame.board.length)
-      .filter((c) => !usedKeys.has(cardKey(c)))
-      .map((c) => {
-        usedKeys.add(cardKey(c));
-        return { ...c };
-      });
-    const remainingShuffled = shuffleDeck(createDeck().filter((c) => !usedKeys.has(cardKey(c))));
-    const deck = [...lockedRunoutCards, ...remainingShuffled];
+    // Preserve the dealt hands but sample fresh unseen streets in this practice branch.
+    const deck = shuffleDeck(createDeck().filter((c) => !usedKeys.has(cardKey(c))));
     const clonedSeats: TableSeat[] = targetFrame.seats.map((rs) => {
-      const liveMatch = table.seats.find(
-        (s) => s.seatIndex === rs.seatIndex && s.name === rs.name
-      );
       return {
         ...rs,
         cards: rs.cards ? [{ ...rs.cards[0] }, { ...rs.cards[1] }] : null,
-        stats: liveMatch ? { ...liveMatch.stats } : createEmptyHudStats(),
+        stats: createEmptyHudStats(),
       };
     });
 
@@ -1361,41 +1371,6 @@ export function PlayTableView({
     setPreHeroState(null);
   };
 
-  const handleCommitFlashbackToMainLine = () => {
-    const branch = flashbackTableRef.current;
-    if (!branch) return;
-    const nextHandNum = Math.max(tableRef.current.handNumber, branch.handNumber);
-    const promoted: PokerTableState = {
-      ...branch,
-      handNumber: nextHandNum,
-    };
-    const heroStartBb = roundBb(
-      (promoted.seats[0]?.stackBb ?? promoted.config.startingStackBb) +
-        (promoted.seats[0]?.totalInvestedBb ?? 0)
-    );
-    const isSettled = promoted.phase === 'SHOWDOWN';
-    captureRef.current = {
-      hand: nextHandNum,
-      frames: [],
-      startStackBb: heroStartBb,
-      saved: isSettled,
-    };
-    handAccountingRef.current = {
-      handNumber: nextHandNum,
-      startStackBb: heroStartBb,
-      startHeroStats: promoted.seats[0]?.stats
-        ? { ...promoted.seats[0].stats }
-        : createEmptyHudStats(),
-      settledHandNumber: isSettled ? nextHandNum : Math.max(0, nextHandNum - 1),
-    };
-    loggedHandRef.current = isSettled ? nextHandNum : Math.max(0, nextHandNum - 1);
-    setTable(promoted);
-    setFlashbackTable(null);
-    setPreAction('none');
-    setLiveCoachAlert(null);
-    setPreHeroState(null);
-  };
-
   const displaySeats: TableSeatDisplay[] = useMemo(() => {
     const activeCount = viewSeats.filter((x) => !x.folded).length;
     return viewSeats.map((s) => {
@@ -1408,7 +1383,7 @@ export function PlayTableView({
         seatIndex: s.seatIndex,
         position: s.position,
         label: s.isHero ? t('common.hero') : s.name,
-        sublabel: s.isHero ? undefined : botStyleLabel,
+        sublabel: s.isHero || isolated ? undefined : botStyleLabel,
         stackBb: s.stackBb,
         isHero: s.isHero,
         isDealer: s.seatIndex === viewButtonSeat,
@@ -1425,6 +1400,7 @@ export function PlayTableView({
     });
   }, [
     viewSeats,
+    isolated,
     activeTable.config.blindReadMode,
     viewButtonSeat,
     viewActingSeat,
@@ -1443,7 +1419,7 @@ export function PlayTableView({
         locale === 'zh-CN'
           ? (ARCHETYPE_SHORT_ZH[s.archetype] ?? translateArchetype(locale, s.archetype))
           : (ARCHETYPE_SHORT[s.archetype] ?? s.archetype);
-      const styleTag = s.isHero
+      const styleTag = s.isHero || isolated
         ? undefined
         : activeTable.config.blindReadMode
           ? `${locale === 'zh-CN' ? '未知' : '???'} ${hud.vpipPct}/${hud.pfrPct}`
@@ -1482,6 +1458,7 @@ export function PlayTableView({
     });
   }, [
     viewSeats,
+    isolated,
     activeTable.config.blindReadMode,
     viewButtonSeat,
     viewActingSeat,
@@ -1513,7 +1490,7 @@ export function PlayTableView({
   }, [viewPhase, viewPotBb, viewHeroSeat, viewSeats]);
 
   const liveSprLabel =
-    liveSprVal !== null ? `${t('arena.spr')} ${liveSprVal.toFixed(1)}` : undefined;
+    showMath && liveSprVal !== null ? `${t('arena.spr')} ${liveSprVal.toFixed(1)}` : undefined;
 
   const livePotOdds = useMemo(() => {
     if (replayRecord || !isHeroTurn || legal.canCheck) return null;
@@ -1642,7 +1619,7 @@ export function PlayTableView({
     </span>
   );
 
-  const heroStrengthPillNode = heroHandDescription ? (
+  const heroStrengthPillNode = !isolated && coachMode !== 'off' && heroHandDescription ? (
     <span
       data-testid="hero-hand-strength"
       className="px-2 py-0.5 rounded-md bg-amber-400/10 border border-amber-400/35 text-amber-200 font-mono text-[11px] leading-4 truncate max-w-[220px] sm:max-w-[260px]"
@@ -1800,12 +1777,13 @@ export function PlayTableView({
       activeActorName={activeActorName}
       raiseAmount={raiseAmount}
       onChangeRaiseAmount={setRaiseAmount}
-      rngEnabled={rngEnabled}
+      rngEnabled={!unassisted && rngEnabled}
+      unassisted={unassisted}
       rngRoll={rngRoll}
       onRerollRng={() => setRngRoll(Math.floor(Math.random() * 100) + 1)}
-      livePotOdds={livePotOdds}
+      livePotOdds={showMath ? livePotOdds : null}
       liveSprLabel={liveSprLabel ?? null}
-      liveCoachAlert={liveCoachAlert}
+      liveCoachAlert={showMath ? liveCoachAlert : null}
       hasPreHeroState={preHeroState !== null}
       onUndoRetry={handleUndoRetry}
       onDismissCoachAlert={() => setLiveCoachAlert(null)}
@@ -1818,8 +1796,8 @@ export function PlayTableView({
       }
       onRevealRabbitHunt={() => updateActiveTable((curr) => revealRabbitHunt(curr))}
       onToggleHeroShowHand={() => updateActiveTable((curr) => toggleHeroShowHand(curr))}
-      onQuickFormatSwitch={handleQuickFormatSwitch}
-      onRestartSng={handleRestartSng}
+      onQuickFormatSwitch={isFlashback ? handleExitFlashback : handleQuickFormatSwitch}
+      onRestartSng={isFlashback ? handleExitFlashback : handleRestartSng}
       onDealNext={handleDealNext}
       onJumpToResult={handleJumpToResult}
     />
@@ -1917,7 +1895,7 @@ export function PlayTableView({
   );
 
   const inspectedSeat =
-    inspectedSeatIndex !== null
+    !isolated && inspectedSeatIndex !== null
       ? activeTable.seats.find((s) => s.seatIndex === inspectedSeatIndex && !s.isHero) ?? null
       : null;
 
@@ -1931,15 +1909,6 @@ export function PlayTableView({
         <span>{t('arena.flashbackBanner')}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          data-testid="commit-flashback-btn"
-          onClick={handleCommitFlashbackToMainLine}
-          className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 sm:py-1 text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{t('arena.makeMainLine')}</span>
-        </button>
         <button
           type="button"
           data-testid="exit-flashback-btn"
@@ -1964,7 +1933,16 @@ export function PlayTableView({
       }
     >
       {/* Header Bar: Pinned-Exit Cinema Bar in Theater Mode, Compact 2-Row Mobile / Full Desktop Toolbar in Standard Mode */}
-      <ArenaStageHeader
+      {isolated ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 text-sm text-emerald-200">
+          <span>{replayRecord ? t('arena.replayMode') : isFlashback ? t('arena.flashbackBanner') : modeLabel} · {handLabelText(replayRecord?.handNumber ?? activeTable.handNumber)}</span>
+          <div className="flex gap-2 flex-wrap">
+            {isFlashback && <button className="min-h-11 underline" onClick={handleExitFlashback}>{t('arena.exitFlashback')}</button>}
+            {!replayRecord && !isFlashback && <button className="min-h-11 underline" data-testid="open-arena-prefs" onClick={openPreferences}>{t('arena.prefGroupCoach')}</button>}
+            {theaterMode && <button className="min-h-11 underline" onClick={handleToggleTheater}>{locale === 'zh-CN' ? '退出影院' : 'Exit theater'}</button>}
+          </div>
+        </div>
+      ) : <ArenaStageHeader
         theaterMode={theaterMode}
         theaterHudOpen={theaterHudOpen}
         onToggleTheaterHud={() => setTheaterHudOpen((v) => !v)}
@@ -1979,7 +1957,6 @@ export function PlayTableView({
         chipDisplay={chipDisplay}
         isFlashback={isFlashback}
         onExitFlashback={handleExitFlashback}
-        onCommitFlashback={handleCommitFlashbackToMainLine}
         onOpenMatchSetup={openMatchSetup}
         onOpenPreferences={openPreferences}
         completedChallengeCount={arenaStore.completedChallengeIds.length}
@@ -2002,7 +1979,7 @@ export function PlayTableView({
         sessionPnlNode={sessionPnlNode}
         heroMiniCardsNode={heroMiniCardsNode}
         heroStrengthPillNode={heroStrengthPillNode}
-      />
+      />}
 
       {/* Unified Stage Layout: preserves a single WebGL canvas seamlessly across Standard & Theater modes */}
       <div
@@ -2020,8 +1997,9 @@ export function PlayTableView({
           }
         >
           {/* Compact Single-Line Status Strip (standard mode; Theater shows status in its top bar; 2D/3D toggle lives once in header) */}
-          {!theaterMode && (
+          {(!theaterMode || isolated) && (
             <div
+              role="status"
               data-testid="arena-status-strip"
               className="flex items-center justify-between gap-2 h-6 text-xs min-w-0"
             >
@@ -2032,8 +2010,8 @@ export function PlayTableView({
               </div>
               <span className="font-mono tabular-nums text-[11px] sm:text-xs text-slate-400 whitespace-nowrap shrink-0">
                 <span className="hidden sm:inline">{t('table.heroStack')} </span>
-                {formatChips(heroSeat.stackBb, chipDisplay, { compact: true })}
-                {viewMode === '3d' && (
+                {formatChips(viewHeroSeat.stackBb, chipDisplay, { compact: true })}
+                {!isolated && viewMode === '3d' && (
                   <span
                     className={`sm:hidden ml-1 font-semibold ${
                       arenaStore.sessionNetBb > 0
@@ -2047,7 +2025,7 @@ export function PlayTableView({
                   </span>
                 )}{' '}
                 · <span className="hidden sm:inline">{t('table.currentBet')} </span>
-                {formatChips(activeTable.currentBetBb, chipDisplay, { compact: true })}
+                {formatChips(replayFrame ? replayFrame.currentBetBb ?? Math.max(0, ...viewSeats.map(s => s.streetBetBb)) : activeTable.currentBetBb, chipDisplay, { compact: true })}
               </span>
             </div>
           )}
@@ -2056,7 +2034,7 @@ export function PlayTableView({
           {!theaterMode && flashbackBannerNode}
 
           {/* 5-Hand Guided Rookie Welcome Strip */}
-          {!theaterMode && rookieBannerOpen && activeTable.handNumber <= 5 && (
+          {!theaterMode && !isolated && coachMode !== 'off' && playMode === 'guided' && (rookieBannerOpen || !startRookieGuide) && activeTable.handNumber <= 5 && (
             <div
               data-testid="rookie-guide-banner"
               className="rounded-lg bg-amber-500/12 border border-amber-400/40 px-3 py-2 flex items-center justify-between gap-2.5 text-xs text-amber-100"
@@ -2072,6 +2050,7 @@ export function PlayTableView({
                 type="button"
                 onClick={() => {
                   setRookieBannerOpen(false);
+                  changeMode('practice');
                   onDismissRookieGuide?.();
                 }}
                 className="min-h-[38px] sm:min-h-0 px-2.5 py-1 text-[11px] font-medium rounded bg-[#0A100E]/80 border border-amber-400/35 text-amber-200 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
@@ -2135,20 +2114,20 @@ export function PlayTableView({
                   fourColor={prefs.fourColorDeck}
                   compact={theaterMode}
                   chipDisplay={chipDisplay}
-                  sessionNetBb={arenaStore.sessionNetBb}
-                  onInspectSeat={setInspectedSeatIndex}
+                  sessionNetBb={isolated ? undefined : arenaStore.sessionNetBb}
+                  onInspectSeat={isolated ? undefined : setInspectedSeatIndex}
                 />
               </div>
             )}
           </div>
 
-          {/* Showdown Banner or Live Action Console (in-flow on <sm so it NEVER occludes felt/board/Hero cards; sticky on sm+) */}
+          {/* Keep the console in flow. Sticky positioning can put hit targets under the cards. */}
           <div
             data-testid="arena-action-console"
             className={
               theaterMode
-                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 min-h-[88px] [@media(min-height:700px)]:min-h-[220px] lg:min-h-[108px] flex flex-col justify-end sm:justify-center'
-                : 'sm:sticky sm:bottom-0 sm:z-20 -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] rounded-b-xl bg-[#0E1513] sm:bg-[#0E1513]/95 sm:backdrop-blur-sm border-t border-[#1F2D28] sm:min-h-[112px] flex flex-col justify-center'
+                ? 'px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-2.5 border-t border-[#1B2823] bg-[#0A100E] shrink-0 max-h-[48dvh] overflow-y-auto'
+                : 'relative -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] rounded-b-xl bg-[#0E1513] sm:bg-[#0E1513]/95 sm:backdrop-blur-sm border-t border-[#1F2D28] sm:min-h-[112px] flex flex-col justify-center'
             }
           >
             {actionConsoleNode}
@@ -2156,7 +2135,7 @@ export function PlayTableView({
         </div>
 
         {/* Analytics Column (Always visible in Standard Mode; Full-screen overlay on <lg, side drawer on lg+ in Theater Mode) */}
-        {(!theaterMode || theaterHudOpen) && (
+        {!isolated && (!theaterMode || theaterHudOpen) && (
           <aside
             ref={theaterHudDrawerRef}
             id={theaterMode ? 'theater-hud-drawer' : undefined}
@@ -2219,6 +2198,8 @@ export function PlayTableView({
       {/* Decoupled Live Table & Coaching Preferences Sheet (instant-apply, no hand reset) */}
       <ArenaPreferencesSheet
         open={prefsOpen}
+        playMode={playMode}
+        onChangeMode={changeMode}
         onClose={() => setPrefsOpen(false)}
         prefs={prefs}
         onUpdatePrefs={onUpdatePrefs}

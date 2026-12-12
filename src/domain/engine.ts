@@ -1,3 +1,4 @@
+import { computeEffectiveTargetW } from './betting';
 import { type CardCode, assertValidUniqueCards, formatCardCode } from './cards';
 import { evaluateBestFromOracle } from './evaluatorOracle';
 import { type PotLayer, buildPots, settlePots } from './pots';
@@ -281,31 +282,7 @@ export function advanceButtonSeat(
   return previousButtonSeat;
 }
 
-function computeEffectiveTargetW(
-  seats: readonly Pick<PublicSeatState, 'seatIndex' | 'stack' | 'streetCommitted' | 'status'>[],
-  seatIndex: number,
-  currentWagerW: Chips
-): { effectiveTargetW: Chips; otherActiveWithChipsCount: number } {
-  let otherActiveWithChipsCount = 0;
-  let maxOtherLiveCommitted = 0;
 
-  for (const s of seats) {
-    if (s.seatIndex === seatIndex) continue;
-    if (s.status === 'ACTIVE' && s.stack > 0) {
-      otherActiveWithChipsCount++;
-    }
-    if (isLive(s.status) && s.streetCommitted > maxOtherLiveCommitted) {
-      maxOtherLiveCommitted = s.streetCommitted;
-    }
-  }
-
-  const effectiveTargetW =
-    otherActiveWithChipsCount > 0
-      ? currentWagerW
-      : Math.min(currentWagerW, maxOtherLiveCommitted);
-
-  return { effectiveTargetW, otherActiveWithChipsCount };
-}
 
 function computeLegalActionsInternal(
   street: Street,
@@ -860,7 +837,7 @@ export function createHand(setup: HandInitialSetup): EngineHandState {
     const s = seats[seatIdx];
     const amt = Math.min(nominal, s.stack);
     s.stack -= amt;
-    s.streetCommitted += amt;
+    if (kind !== 'ANTE') s.streetCommitted += amt;
     s.totalCommitted += amt;
     if (s.stack === 0) {
       s.status = 'ALL_IN';

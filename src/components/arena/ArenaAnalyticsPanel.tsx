@@ -8,7 +8,7 @@ import {
 } from '../../poker/tableEngine';
 import { ARENA_CHALLENGES, type ArenaChallengeSpec } from '../../poker/arenaChallenges';
 import { exportSessionHandsText } from '../../poker/handHistoryExport';
-import { formatChips, formatSignedChips, type ChipDisplayConfig } from '../../poker/currency';
+import { formatChips, type ChipDisplayConfig } from '../../poker/currency';
 import {
   ALL_SHOWDOWN_STAMPS,
   COLOR_TAG_DOT,
@@ -382,7 +382,7 @@ export function ArenaAnalyticsPanel({
           </div>
 
           {/* Exploitative EV Audit (hidden when Coach Mode is Off) */}
-          {coachMode !== 'off' && (
+          {(coachMode === 'live' || (coachMode === 'after_hand' && activeTable.phase === 'SHOWDOWN')) && (
             <div className="border-t border-[#1C2A25] pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-white">{t('table.auditTitle')}</h2>
@@ -446,7 +446,9 @@ export function ArenaAnalyticsPanel({
                               chipDisplay
                             )}
                           </span>
-                          <GradeBadge
+                          {audit.ungraded ? <span className="text-xs text-amber-200">
+                            {locale === 'zh-CN' ? '证据不足，未评分' : 'Insufficient evidence · ungraded'}
+                          </span> : <GradeBadge
                             grade={audit.grade}
                             metricLabel={
                               audit.noteSpec?.toCallBb && audit.noteSpec.toCallBb > 0
@@ -454,7 +456,7 @@ export function ArenaAnalyticsPanel({
                                 : undefined
                             }
                             size="sm"
-                          />
+                          />}
                         </div>
                         <p className="text-slate-400 leading-relaxed">
                           {formatArenaAuditNote(locale, audit.noteSpec, audit.note, chipDisplay)}
@@ -507,15 +509,11 @@ export function ArenaAnalyticsPanel({
                                   </span>
                                 </div>
                               )}
-                            {mb.directOddsFavorable !== undefined ? (
-                              <p
-                                className={`font-sans text-[11px] ${
-                                  mb.directOddsFavorable ? 'text-emerald-300' : 'text-amber-300'
-                                }`}
-                              >
-                                {mb.directOddsFavorable
-                                  ? t('arena.mathOddsGood')
-                                  : t('arena.mathOddsNeedImplied')}
+                            {mb.cleanDrawOuts > 0 ? (
+                              <p className="font-sans text-xs text-slate-300">
+                                {locale === 'zh-CN'
+                                  ? '成牌率不等于底池权益。对手可能成更大的牌，或在河牌反超。翻牌两张牌的概率假设能看到河牌。'
+                                  : 'Draw completion differs from pot equity. A higher draw can dominate yours and a river redraw can beat you. Two-card odds assume you see the river.'}
                               </p>
                             ) : (
                               mb.street === 'river' &&
@@ -525,7 +523,7 @@ export function ArenaAnalyticsPanel({
                                 </p>
                               )
                             )}
-                            {onOpenMathLab &&
+                            {!audit.ungraded && onOpenMathLab &&
                               (audit.grade === 'Mistake' || audit.grade === 'Blunder') &&
                               mb.effectiveCallBb > 0 && (
                                 <button
@@ -539,7 +537,7 @@ export function ArenaAnalyticsPanel({
                           </div>
                         )}
                         {(() => {
-                          const drillTarget = mapAuditToDrillTarget(audit);
+                          const drillTarget = audit.ungraded ? null : mapAuditToDrillTarget(audit);
                           const canRetryFlashback =
                             !isFlashback &&
                             activeTable.phase === 'SHOWDOWN' &&
@@ -744,12 +742,6 @@ export function ArenaAnalyticsPanel({
             <ol className="space-y-1.5 max-h-[480px] overflow-y-auto pr-1">
               {replayHistory.map((rec) => {
                 const selected = replayRecord?.id === rec.id;
-                const netLabel =
-                  rec.netBb > 0
-                    ? t('arena.replayWon')
-                    : rec.netBb < 0
-                      ? t('arena.replayLost')
-                      : t('arena.replayEven');
                 return (
                   <li key={rec.id}>
                     <button
@@ -767,23 +759,6 @@ export function ArenaAnalyticsPanel({
                           {handLabelText(rec.handNumber)}
                         </span>
                         {renderCardsText(rec.heroCards)}
-                        <span
-                          className={`font-mono tabular-nums ${
-                            rec.netBb > 0
-                              ? 'text-emerald-300'
-                              : rec.netBb < 0
-                                ? 'text-rose-300'
-                                : 'text-slate-300'
-                          }`}
-                        >
-                          {netLabel} {formatSignedChips(rec.netBb, chipDisplay, { compact: true })}
-                        </span>
-                      </span>
-                      <span className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                        <span className="font-mono tabular-nums">
-                          {t('common.pot')}{' '}
-                          {formatChips(rec.totalPotBb, chipDisplay, { compact: true })}
-                        </span>
                         <span className="inline-flex items-center gap-1 text-emerald-300">
                           <History className="w-3 h-3" aria-hidden="true" />
                           {t('arena.replayWatch')}

@@ -18,9 +18,9 @@ export const PLACEMENT_QUESTIONS: readonly PlacementQuestion[] = [
       'zh-CN': '在无限注德州扑克中，赢得底池的两种方式是什么？',
     },
     options: [
-      { id: 'a', label: { en: 'Having the best 5-card hand at showdown, or being the last remaining player after everyone else folds', 'zh-CN': '摊牌时拥有最强 5 张牌，或让其他所有对手弃牌成为唯一留存玩家' } },
-      { id: 'b', label: { en: 'Only by reaching the river and showing a pair or better', 'zh-CN': '只能打到河牌并亮出至少一对' } },
-      { id: 'c', label: { en: 'By holding the highest-ranking suit (Spades beat Hearts)', 'zh-CN': '拿到最大花色（黑桃大于红桃）' } },
+      { id: 'a', label: { en: 'Best five at showdown or everyone else folds', 'zh-CN': '摊牌时五张最强或对手全部弃牌' } },
+      { id: 'b', label: { en: 'Best two hole cards or the highest single card', 'zh-CN': '两张底牌最强或单张牌最大' } },
+      { id: 'c', label: { en: 'Winning the last betting round or showing a pair', 'zh-CN': '最后一轮下注最多或亮出一对' } },
     ],
     expectedOptionId: 'a',
     explanation: {
@@ -283,9 +283,9 @@ export function evaluatePlacementDiagnostic(
     }
   }
 
-  // R01-intro is always recommended first if not completed, otherwise first routed module or F01
+  // R01-intro is always recommended first if not completed, otherwise first routed module or the first lesson after F06
   const firstRecommendedModule: CanonicalModuleId =
-    routedModules.length > 0 ? routedModules[0] : 'F01';
+    routedModules.length > 0 ? routedModules[0] : 'F07';
 
   return {
     suggestedSkipModules,

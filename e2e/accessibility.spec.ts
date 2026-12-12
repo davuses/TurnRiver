@@ -154,7 +154,7 @@ test.describe('TST-15: Automated WCAG 2.2 AA Accessibility Audit', () => {
 
     // Switch locale to zh-CN via the header language toggle button
     await page.getByTestId('locale-toggle').click();
-    await expect(page.locator('h1')).toContainText('德州扑克完整课程体系');
+    await expect(page.locator('h1')).toContainText('学习德州扑克');
 
     await openModule(page, 'S02', true);
     const overflow = await page.evaluate(() => ({

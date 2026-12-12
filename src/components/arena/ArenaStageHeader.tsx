@@ -47,7 +47,6 @@ export interface ArenaStageHeaderProps {
   chipDisplay: ChipDisplayConfig;
   isFlashback: boolean;
   onExitFlashback: () => void;
-  onCommitFlashback: () => void;
   onOpenMatchSetup: (tab?: MatchSetupTab) => void;
   onOpenPreferences: () => void;
   completedChallengeCount: number;
@@ -87,7 +86,6 @@ export function ArenaStageHeader({
   chipDisplay,
   isFlashback,
   onExitFlashback,
-  onCommitFlashback,
   onOpenMatchSetup,
   onOpenPreferences,
   completedChallengeCount,
@@ -234,15 +232,6 @@ export function ArenaStageHeader({
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {isFlashback && (
               <>
-                <button
-                  type="button"
-                  data-testid="theater-commit-flashback-btn"
-                  onClick={onCommitFlashback}
-                  className="min-h-[44px] lg:min-h-[38px] px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t('arena.makeMainLine')}</span>
-                </button>
                 <button
                   type="button"
                   data-testid="theater-exit-flashback-btn"

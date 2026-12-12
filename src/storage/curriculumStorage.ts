@@ -56,7 +56,7 @@ export function createDefaultCurriculumState(
 }
 
 function isValidModuleId(id: unknown): id is CanonicalModuleId {
-  return typeof id === 'string' && id in REGISTRY_BY_ID;
+  return typeof id === 'string' && Object.hasOwn(REGISTRY_BY_ID, id);
 }
 
 function sanitizeModuleRecord(
@@ -71,6 +71,7 @@ function sanitizeModuleRecord(
       raw.placementStatus === 'suggested_skip' || raw.placementStatus === 'routed'
         ? raw.placementStatus
         : 'none',
+    hints: raw.hints && typeof raw.hints === "object" ? raw.hints : {},
     predictionCompleted: Boolean(raw.predictionCompleted),
     itemAttempts:
       raw.itemAttempts && typeof raw.itemAttempts === 'object' ? { ...raw.itemAttempts } : {},
@@ -123,7 +124,17 @@ export function migrateToV2(
     if (obj.reviewQueue && typeof obj.reviewQueue === 'object') {
       for (const [k, v] of Object.entries(obj.reviewQueue as Record<string, ReviewScheduleItem>)) {
         if (v && typeof v === 'object' && typeof v.conceptId === 'string' && typeof v.dueAt === 'string') {
-          reviewQueue[k] = v;
+          if (!isValidModuleId(v.conceptId) || !Number.isFinite(Date.parse(v.dueAt))) continue;
+          const kind = v.reviewType === 'transfer' ? 'transfer' : 'recall';
+          const key = v.conceptId + ':' + kind;
+          // v2 originally advanced once per answer. Preserve the history but
+          // ask for one real retrieval before expanding a legacy interval.
+          const last = Date.parse(v.lastReviewedAt);
+          if (!Number.isFinite(last)) continue;
+          reviewQueue[key] = k === key ? v : {
+            ...v, reviewType: kind, stepIndex: 0, intervalDays: 1, fsrsCard: undefined,
+            dueAt: new Date(last + 86400000).toISOString(),
+          };
         }
       }
     }

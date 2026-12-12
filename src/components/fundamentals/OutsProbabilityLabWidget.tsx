@@ -36,8 +36,8 @@ const PRESETS: readonly OutsLabPreset[] = [
     hero: ['9d', '8d'],
     villain: ['As', '7s'],
     board: ['7c', '6s', '2s'],
-    noteEn: '5♠ and T♠ complete Hero’s straight but give Villain the Ace-high flush!',
-    noteZh: '5♠ 和 T♠ 虽然让 Hero 成顺子，却同时帮对手做成 A 高同花！',
+    noteEn: 'Select cards that put Hero ahead on the turn. A lead can still disappear on the river.',
+    noteZh: '选出让你在转牌领先的牌。河牌仍可能反超。',
   },
   {
     id: 'flush_draw_flop',
@@ -45,18 +45,18 @@ const PRESETS: readonly OutsLabPreset[] = [
     titleZh: '同花听牌（未知对手，U=47）',
     hero: ['Ah', 'Kh'],
     board: ['9h', '4h', '2c'],
-    noteEn: 'Hero+Flop only → U = 47 unseen cards. Compare 1-card vs. 2-card all-in odds.',
-    noteZh: '仅知己方手牌+翻牌 → 未知牌 U = 47。对比单张与双张全下概率。',
+    noteEn: 'Select only cards that complete the heart flush. Compare the turn alone with seeing both cards.',
+    noteZh: '只选能完成红桃同花的牌。比较只看转牌和看完两张的命中率。',
   },
   {
     id: 'ak_vs_qq_turn',
-    titleEn: '15 Clean Outs on Turn: A♥K♥ vs Q♠Q♦',
-    titleZh: '转牌 15 张干净补牌：A♥K♥ 对 Q♠Q♦',
+    titleEn: 'River wins from the turn: A♥K♥ vs Q♠Q♦',
+    titleZh: '转牌后能取胜的河牌：A♥K♥ 对 Q♠Q♦',
     hero: ['Ah', 'Kh'],
     villain: ['Qs', 'Qd'],
     board: ['9h', '4h', '2c', '6d'],
-    noteEn: 'Known Villain on Turn → U = 44 unseen cards. Exact equity = 15/44 = 34.09%.',
-    noteZh: '转牌已知对手手牌 → U = 44 张未知牌，精确胜率 15/44 = 34.09%。',
+    noteEn: 'Select river cards that beat the exposed queens.',
+    noteZh: '选出能够击败口袋 Q 的河牌。',
   },
 ];
 
@@ -140,11 +140,12 @@ export function OutsProbabilityLabWidget({
         ac.signal
       )
       .then((res) => {
+        if (ac.signal.aborted) return;
         setEquityResult(res);
         setEquityLoading(false);
       })
       .catch((err) => {
-        if (!(err instanceof StaleJobError)) {
+        if (!ac.signal.aborted && !(err instanceof StaleJobError)) {
           setEquityLoading(false);
         }
       });
@@ -157,6 +158,7 @@ export function OutsProbabilityLabWidget({
   useEffect(() => {
     return () => {
       workerClientRef.current?.dispose();
+      workerClientRef.current = null;
     };
   }, []);
 
@@ -170,6 +172,7 @@ export function OutsProbabilityLabWidget({
 
   const selectPreset = (id: string) => {
     setPresetId(id);
+    setEquityResult(null);
     setTappedCards([]);
     setRevealed(false);
   };
@@ -201,8 +204,8 @@ export function OutsProbabilityLabWidget({
               ? '隐藏 X 光答案'
               : 'Hide X-Ray'
             : isZh
-            ? '揭示干净/脏补牌 X 光'
-            : 'Reveal Clean/Dirty X-Ray'}
+            ? '揭示补牌'
+            : 'Reveal cards'}
         </button>
       </div>
 
@@ -264,15 +267,15 @@ export function OutsProbabilityLabWidget({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <span>
             {isZh
-              ? '点击下方牌面标记你认为的干净补牌，再点击“揭示 X 光”核对：'
-              : 'Tap cards you believe are clean outs, then reveal X-Ray to check:'}
+              ? '选好牌后，点击揭示核对。'
+              : 'Select your cards, then reveal to check.'}
           </span>
           <span className="font-mono text-slate-200 tabular-nums">
             {isZh ? '已选' : 'Selected'}: {tappedCards.length}
             {revealed && (
               <>
                 {' '}
-                · <span className="text-emerald-300">{tappedCleanCount}/{analysis.cleanOuts.length} {isZh ? '干净' : 'clean'}</span>
+                · <span className="text-emerald-300">{tappedCleanCount}/{analysis.cleanOuts.length} {isZh ? '命中' : 'hits'}</span>
                 {tappedDirtyCount > 0 && (
                   <span className="text-rose-300"> · {tappedDirtyCount} {isZh ? '误选脏牌' : 'dirty'}</span>
                 )}
@@ -320,7 +323,7 @@ export function OutsProbabilityLabWidget({
                     onClick={() => toggleTap(code)}
                     title={revealed ? (isZh ? info.reasonZh : info.reasonEn) : cardAccessibleName(code, locale)}
                     aria-label={`${cardAccessibleName(code, locale)}${
-                      revealed ? ` (${info.classification})` : ''
+                      revealed ? ` (${isZh ? info.reasonZh : info.reasonEn})` : ''
                     }`}
                     aria-pressed={isTapped}
                     className={`min-h-[34px] rounded border flex flex-col items-center justify-center px-1 py-0.5 text-[11px] font-mono font-semibold transition-colors ${style}`}
@@ -338,7 +341,16 @@ export function OutsProbabilityLabWidget({
         </div>
       </div>
 
-      {/* Exact Probability & Shortcut Comparison + Live Web Worker Equity */}
+      {revealed && <>
+      <p className="text-sm leading-relaxed text-slate-200" role="status">
+        {preset.id === 'dirty_oesd'
+          ? isZh
+            ? '六张非黑桃的 5 和 T 能成顺并领先，另有四张非黑桃 8 和 9 能领先。5♠ 和 T♠ 会让对手成花。转牌 5♥ 后河牌 K♠ 仍会输。两张牌中碰到这十张之一的概率不同于最终底池份额。'
+            : 'Six non-spade fives and tens make a leading straight. Four non-spade eights and nines also take the lead. 5♠ and T♠ give Villain a flush. Even after 5♥, a K♠ river loses. Hitting one of the ten cards across two streets differs from final pot share.'
+          : !villainCodes
+            ? isZh ? '只计剩余红桃。六张非红桃 A 或 K 可能让你领先，公共牌配对也不会自动获胜。' : 'Count remaining hearts only. Six non-heart aces or kings may put you ahead. Pairing the board does not guarantee a win.'
+            : isZh ? '只剩一张牌，九张红桃与六张非红桃 A 或 K 都能净胜。' : 'With one card left, nine hearts and six non-heart aces or kings win outright.'}
+      </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3" aria-live="polite">
         <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -370,12 +382,11 @@ export function OutsProbabilityLabWidget({
             </div>
             <div className="rounded bg-[#0A100E] p-2">
               <div className="text-[11px] text-slate-400">
-                {isZh ? '干净 / 脏补牌' : 'Clean / Dirty Outs'}
+                {villainCodes ? (isZh ? '下一张领先 / 改善仍落后' : 'Next-card leads / improves but loses') : (isZh ? '完成同花' : 'Flush completions')}
               </div>
               <div className="font-mono font-bold tabular-nums">
                 <span className="text-emerald-300">{analysis.cleanOuts.length}</span>
-                {' / '}
-                <span className="text-rose-300">{analysis.dirtyOuts.length}</span>
+                {villainCodes && <span className="text-rose-300"> / {analysis.dirtyOuts.length}</span>}
               </div>
             </div>
           </div>
@@ -473,6 +484,7 @@ export function OutsProbabilityLabWidget({
           )}
         </div>
       </div>
+      </>}
     </section>
   );
 }

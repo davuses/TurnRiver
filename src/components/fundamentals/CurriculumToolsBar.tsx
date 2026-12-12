@@ -105,8 +105,8 @@ export function CurriculumToolsBar({
           <Clock className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
           <span>
             {isZh
-              ? `间隔复习队列 (${dueCount > 0 ? `${dueCount} 待复习` : reviewItems.length})`
-              : `Review Queue (${dueCount > 0 ? `${dueCount} due` : reviewItems.length})`}
+              ? `待复习 (${dueCount})`
+              : `Reviews due (${dueCount})`}
           </span>
         </button>
 
@@ -205,7 +205,7 @@ export function CurriculumToolsBar({
                 const due = DEFAULT_REVIEW_SCHEDULER.isDue(item);
                 return (
                   <div
-                    key={item.conceptId}
+                    key={item.conceptId + item.reviewType}
                     className="bg-[#0E1714] border border-[#1E2E28] rounded-lg p-3 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 space-y-0.5">

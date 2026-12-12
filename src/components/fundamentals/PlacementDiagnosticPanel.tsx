@@ -1,3 +1,4 @@
+import { ordered, formSeed } from '../../learning/options';
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, ClipboardCheck, Compass, X } from 'lucide-react';
 import { PLACEMENT_QUESTIONS, type PlacementEvaluation } from '../../content/placementDiagnostic';
@@ -23,6 +24,7 @@ export function PlacementDiagnosticPanel({
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
 
+  const [seed] = useState(formSeed);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [evaluation, setEvaluation] = useState<PlacementEvaluation | null>(null);
 
@@ -114,7 +116,7 @@ export function PlacementDiagnosticPanel({
                   )}
 
                   <div className="space-y-2">
-                    {q.options.map((opt) => {
+                    {ordered(q.options, o => o.id === q.expectedOptionId, seed, idx).map((opt) => {
                       const active = selected === opt.id;
                       return (
                         <button

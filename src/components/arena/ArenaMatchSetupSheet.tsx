@@ -839,6 +839,11 @@ export function ArenaMatchSetupSheet({
             </div>
           </div>
 
+          <p className="text-sm text-slate-300">
+            {locale === 'zh-CN'
+              ? '挑战仅供娱乐。盈利、猜中风格和匹配参考打法都不能证明掌握了策略。'
+              : 'Game goals only. Profit, profile guesses and reference matches do not establish strategic skill.'}
+          </p>
           {/* Structured Arena Challenges */}
           {onSelectChallenge && challengeRows.length > 0 && (
             <div data-testid="setup-arena-challenges" className="space-y-2">

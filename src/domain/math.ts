@@ -2,7 +2,6 @@ import {
   type CardCode,
   RANK_CHARS,
   assertValidUniqueCards,
-  cardRankIndex,
   cardRankValue,
   cardSuitIndex,
   createOrderedDeck,
@@ -449,8 +448,8 @@ export interface OutsAnalysisResult {
  * - A card is a 'tie_out' if Hero was behind and now ties Villain.
  *
  * When villain is omitted (unknown-villain structural outs mode):
- * - Classifies cards that strictly improve Hero's hand category above current board+hero category
- *   (or pair an overcard above the highest board card).
+ * - Only a named completion event has a well-defined probability. For an unknown
+ *   opponent we count flush completions, with no claim about winning the pot.
  */
 export function analyzeNextCardOuts(
   hero: readonly [CardCode, CardCode],
@@ -466,7 +465,12 @@ export function analyzeNextCardOuts(
 
   const heroNow = evaluateBestFromOracle([...hero, ...board]);
   const villainNow = villain ? evaluateBestFromOracle([...villain, ...board]) : null;
-  const highestBoardRank = Math.max(...board.map(cardRankValue));
+  const flushSuit = [0, 1, 2, 3].find(suit =>
+    [...hero, ...board].filter(card => cardSuitIndex(card) === suit).length === 4
+  );
+  if (!villain && flushSuit === undefined) {
+    throw new Error('Unknown-opponent lab requires a four-card flush draw');
+  }
   const heroRanks = new Set(hero.map(cardRankValue));
 
   const cleanOuts: CardCode[] = [];
@@ -492,7 +496,9 @@ export function analyzeNextCardOuts(
 
     if (villain && villainNow) {
       const villainAfter = evaluateBestFromOracle([...villain, ...nextBoard]);
-      const heroImprovedCategory = heroAfter.category > heroNow.category;
+      const heroImprovedCategory = heroAfter.category > heroNow.category &&
+        (heroRanks.has(cardRankValue(c)) || !board.some(b => cardRankValue(b) === cardRankValue(c)) ||
+          heroAfter.category >= OracleHandCategory.Straight);
       const heroMadeHigherPair =
         heroAfter.category === OracleHandCategory.OnePair &&
         heroAfter.score > heroNow.score &&
@@ -536,7 +542,7 @@ export function analyzeNextCardOuts(
           classification: 'dirty_out',
           heroCategoryAfter: heroAfter.category,
           villainCategoryAfter: villainAfter.category,
-          reasonEn: `Dirty out! Hero improves to ${heroAfter.labelEn}, but Villain upgrades to ${villainAfter.labelEn}.`,
+          reasonEn: `Dirty out! Hero improves to ${heroAfter.labelEn}, but Villain wins with ${villainAfter.labelEn}.`,
           reasonZh: `脏补牌！Hero 虽然提升为${heroAfter.labelZh}，但对手反超/仍以${villainAfter.labelZh}获胜。`,
         });
       } else {
@@ -550,61 +556,17 @@ export function analyzeNextCardOuts(
         });
       }
     } else {
-      // Structural outs without known villain hand
-      const improvedCategory = heroAfter.category > heroNow.category;
-      const pairedOvercard =
-        heroNow.category === OracleHandCategory.HighCard &&
-        heroAfter.category === OracleHandCategory.OnePair &&
-        heroRanks.has(cardRankValue(c)) &&
-        cardRankValue(c) > highestBoardRank;
-
-      if (improvedCategory || pairedOvercard) {
-        // Flag board-pairing or 3-flush board cards as caution if Hero didn't make Flush+
-        const boardSuits = [0, 0, 0, 0];
-        for (const bc of nextBoard) boardSuits[cardSuitIndex(bc)]++;
-        const boardHasThreeFlush = boardSuits.some((cnt) => cnt >= 3);
-        const boardRankCounts = new Map<number, number>();
-        for (const bc of nextBoard) {
-          const r = cardRankIndex(bc);
-          boardRankCounts.set(r, (boardRankCounts.get(r) ?? 0) + 1);
-        }
-        const boardPairedByThisCard = (boardRankCounts.get(cardRankIndex(c)) ?? 0) >= 2;
-        const heroIsStraightOrLess = heroAfter.category <= OracleHandCategory.Straight;
-        const potentiallyDirty =
-          (heroAfter.category === OracleHandCategory.Straight && boardHasThreeFlush) ||
-          (heroIsStraightOrLess && boardPairedByThisCard && heroAfter.category >= OracleHandCategory.TwoPair);
-
-        if (potentiallyDirty) {
-          dirtyOuts.push(c);
-          cards.push({
-            card: c,
-            classification: 'dirty_out',
-            heroCategoryAfter: heroAfter.category,
-            villainCategoryAfter: null,
-            reasonEn: `Potentially dirty out: makes ${heroAfter.labelEn}, but also creates a flush/paired-board threat.`,
-            reasonZh: `潜在脏补牌：虽然凑成${heroAfter.labelZh}，但也同时让公共牌出现同花或对子威胁。`,
-          });
-        } else {
-          cleanOuts.push(c);
-          cards.push({
-            card: c,
-            classification: 'clean_out',
-            heroCategoryAfter: heroAfter.category,
-            villainCategoryAfter: null,
-            reasonEn: `Improves Hero to ${heroAfter.labelEn}.`,
-            reasonZh: `使 Hero 提升为${heroAfter.labelZh}。`,
-          });
-        }
-      } else {
-        cards.push({
-          card: c,
-          classification: 'miss',
-          heroCategoryAfter: heroAfter.category,
-          villainCategoryAfter: null,
-          reasonEn: `Does not improve Hero's draw (${heroAfter.labelEn}).`,
-          reasonZh: `未完成听牌（仍为${heroAfter.labelZh}）。`,
-        });
-      }
+      // With no range, count the named event even on a paired board.
+      const completes = cardSuitIndex(c) === flushSuit;
+      if (completes) cleanOuts.push(c);
+      cards.push({
+        card: c,
+        classification: completes ? 'clean_out' : 'miss',
+        heroCategoryAfter: heroAfter.category,
+        villainCategoryAfter: null,
+        reasonEn: completes ? 'Completes the flush. Winning depends on other hands and redraws.' : 'Does not complete the flush.',
+        reasonZh: completes ? '完成同花，能否获胜取决于对手手牌与后续发牌。' : '未完成同花。',
+      });
     }
   }
 

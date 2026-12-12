@@ -269,15 +269,15 @@ export function PokerTableOval({
             ? 'sm:min-h-[420px] px-0 pt-0.5 pb-0 sm:px-5 sm:py-6'
             : compact
               ? 'sm:min-h-[480px] px-0 py-0 sm:px-6 sm:py-7'
-              : 'sm:min-h-[540px] px-0 py-0 sm:px-6 sm:py-8'
+              : 'px-0 py-0 sm:px-2 sm:py-6'
         } flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-0`}
       >
         {/* Outer matte graphite rail */}
         <div
-          className={`felt-rail relative w-full max-w-[860px] sm:aspect-[16/10] ${
+          className={`felt-rail relative w-full max-w-[860px] sm:h-[clamp(326px,calc(100dvh-415px),520px)] ${
             mobileTight || compact
               ? 'min-h-[118px] sm:min-h-[340px] rounded-[30px]'
-              : 'min-h-[154px] sm:min-h-[390px] rounded-[42px]'
+              : 'min-h-[154px] sm:min-h-[326px] rounded-[42px]'
           } sm:rounded-[170px] p-1.5 sm:p-4 flex items-center justify-center border border-[#273932]`}
         >
           {/* Inner high-stakes dark emerald felt */}
@@ -294,7 +294,7 @@ export function PokerTableOval({
             {/* Center Pot & Board Stage */}
             <div
               className={`relative z-10 flex flex-col items-center ${
-                mobileTight ? 'gap-1.5 sm:gap-2.5 mt-0 sm:mt-8' : 'gap-2 sm:gap-3 mt-0 sm:mt-8'
+                mobileTight ? 'gap-1.5 sm:gap-2.5 mt-0 sm:mt-2' : 'gap-2 sm:gap-3 mt-0 sm:mt-2'
               }`}
             >
               <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 text-xs font-mono tabular-nums text-emerald-200/85">

@@ -91,16 +91,19 @@ describe('Learning Engine: Exact Grader, Mastery (UD-06) & Spaced Review (UD-07)
     assert.equal(scheduler.isDue(s1, t0), false);
     assert.equal(scheduler.isDue(s1, t0 + 24 * 60 * 60 * 1000), true);
 
-    const s2 = scheduler.schedule(s1, 'F02', 'recall', true, t0);
+    for (let n = 1; n <= 6; n++) {
+      assert.deepEqual(scheduler.schedule(s1, 'F02', 'recall', n !== 3, t0 + n * 10000), s1);
+    }
+    const s2 = scheduler.schedule(s1, 'F02', 'recall', true, Date.parse(s1.dueAt));
     assert.equal(s2.intervalDays, 3);
 
-    const s3 = scheduler.schedule(s2, 'F02', 'recall', true, t0);
+    const s3 = scheduler.schedule(s2, 'F02', 'recall', true, Date.parse(s2.dueAt));
     assert.equal(s3.intervalDays, 7);
 
-    const s4 = scheduler.schedule(s3, 'F02', 'recall', true, t0);
+    const s4 = scheduler.schedule(s3, 'F02', 'recall', true, Date.parse(s3.dueAt));
     assert.equal(s4.intervalDays, 21);
 
-    const lapsed = scheduler.schedule(s4, 'F02', 'recall', false, t0);
+    const lapsed = scheduler.schedule(s4, 'F02', 'recall', false, Date.parse(s4.dueAt));
     assert.equal(lapsed.intervalDays, 1);
     assert.equal(lapsed.lapses, 1);
   });
