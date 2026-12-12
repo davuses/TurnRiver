@@ -160,7 +160,7 @@ function TurnRiverShell() {
 
   const handleLaunchDailySlot = (slot: DailySlotKind) => {
     if (slot === 'preflop') {
-      navigateTo({ view: 'preflop' });
+      navigateTo({ view: 'preflop', spot: daily.plan.preflopTemplateId });
     } else if (slot === 'postflop') {
       navigateTo({ view: 'postflop', spot: daily.plan.postflopSpotId });
     } else {
@@ -425,9 +425,14 @@ function TurnRiverShell() {
             {activeView === 'preflop' && (
               <PreflopLabView
                 prefs={store.prefs}
+                initialTemplateId={route.spot}
                 onUpdatePrefs={store.updatePrefs}
                 onRecordAttempt={store.recordAttempt}
-                onPreflopAnswered={() => daily.markDailyDone('preflop')}
+                onPreflopAnswered={(templateId) => {
+                  if (templateId === daily.plan.preflopTemplateId) {
+                    daily.markDailyDone('preflop');
+                  }
+                }}
               />
             )}
 

@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { ArrowRight, BookOpen, CalendarCheck2, CheckCircle2, Play, Trophy } from 'lucide-react';
 import type { DrillAttemptRecord, DrillModule, MasterySummary } from '../poker/types';
-import { FUNDAMENTALS_LESSONS } from '../poker/fundamentalsLessons';
 import {
   getLocalizedDailyTitles,
   type DailySlotKind,
   type DailyThreePlan,
 } from '../poker/dailyChallenge';
-import { useFundamentalsStore } from '../store/useFundamentalsStore';
+import { useCurriculumStore } from '../store/useCurriculumStore';
 import { useLocale } from '../i18n/LocaleContext';
 import type { TranslationKey } from '../i18n/translations';
 import heroStudioImg from '../assets/images/hero_studio_table.webp';
@@ -72,7 +71,7 @@ export function OverviewView({
 }: OverviewViewProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const { locale, t } = useLocale();
-  const fundamentals = useFundamentalsStore();
+  const curriculum = useCurriculumStore();
   const dailyTitles = getLocalizedDailyTitles(locale, dailyPlan);
 
   const optimalRate =
@@ -296,8 +295,13 @@ export function OverviewView({
                 <h2 className="text-base font-semibold text-[#F2F4F1]">
                   {t('overview.learnTitle')}
                 </h2>
-                <span className="text-xs tabular-nums text-emerald-300">
-                  {fundamentals.completedCount} / {FUNDAMENTALS_LESSONS.length} {t('learn.progress')}
+                <span
+                  data-testid="overview-curriculum-progress"
+                  className="text-xs tabular-nums text-emerald-300"
+                >
+                  {curriculum.demonstratedCoreCount} / {curriculum.totalCoreCount}{' '}
+                  {locale === 'zh-CN' ? '核心模块已掌握' : 'core modules demonstrated'} ·{' '}
+                  {locale === 'zh-CN' ? `继续 ${curriculum.activeModuleId}` : `Resume ${curriculum.activeModuleId}`}
                 </span>
               </div>
               <p className="text-sm text-[#99A8A1] leading-relaxed">
@@ -365,7 +369,11 @@ export function OverviewView({
                 {
                   slot: 'showdown' as const,
                   label: t('daily.slotShowdown'),
-                  detail: dailyTitles.showdownTitle,
+                  detail: dailyCompleted.includes('showdown')
+                    ? dailyTitles.showdownTitle
+                    : locale === 'zh-CN'
+                      ? '每日摊牌谜题（作答后揭晓考点）'
+                      : 'Daily Showdown Puzzle (topic revealed after answer)',
                 },
               ]
             ).map((item) => {

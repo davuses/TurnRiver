@@ -127,6 +127,7 @@ export function HandReadingView({
       metricKind: 'overlap_pct',
       grade: evaluated.grade,
       accuracyScore: evaluated.overlapPct,
+      subjectRole: 'villain',
     });
   };
 

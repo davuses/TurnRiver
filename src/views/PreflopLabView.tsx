@@ -28,9 +28,10 @@ import { localizePreflopTemplate } from '../i18n/drillContentZh';
 
 interface PreflopLabViewProps {
   prefs: UserPreferences;
+  initialTemplateId?: string;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onRecordAttempt: (attempt: Omit<DrillAttemptRecord, 'id' | 'timestamp'>) => void;
-  onPreflopAnswered?: () => void;
+  onPreflopAnswered?: (templateId: string) => void;
 }
 
 interface BlitzRoundEntry {
@@ -56,6 +57,7 @@ const SEAT_ORDER: Position[] = ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'];
 
 export function PreflopLabView({
   prefs,
+  initialTemplateId,
   onUpdatePrefs,
   onRecordAttempt,
   onPreflopAnswered,
@@ -69,10 +71,17 @@ export function PreflopLabView({
   const [scenarioFilter, setScenarioFilter] = useState<PreflopScenarioType | 'ALL'>('ALL');
   const [positionFilter, setPositionFilter] = useState<Position | 'ALL'>('ALL');
   const [spot, setSpot] = useState<PreflopDrillSpot>(() =>
-    generatePreflopSpot('ALL', 'ALL')
+    generatePreflopSpot('ALL', 'ALL', Math.random, initialTemplateId)
   );
   const [evaluation, setEvaluation] = useState<DecisionEvaluation | null>(null);
   const [inspectedHand, setInspectedHand] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialTemplateId) return;
+    setSpot(generatePreflopSpot('ALL', 'ALL', Math.random, initialTemplateId));
+    setEvaluation(null);
+    setInspectedHand(null);
+  }, [initialTemplateId]);
 
   // 10-Hand Speed Blitz (Hot-or-Fold inspired 6s shot-clock mode)
   const [blitzActive, setBlitzActive] = useState(false);
@@ -139,8 +148,9 @@ export function PreflopLabView({
         metricKind: 'freq_pct',
         grade: result.grade,
         accuracyScore: result.accuracyScore,
+        subjectRole: 'hero',
       });
-      onPreflopAnswered?.();
+      onPreflopAnswered?.(spot.template.id);
 
       if (blitzActive) {
         const reactionMs = Math.max(100, Date.now() - blitzSpotStartRef.current);

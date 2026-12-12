@@ -111,7 +111,10 @@ export function LeakTrackerView({
 
   const positionBreakdown = useMemo(() => {
     return POSITIONS.map((pos) => {
-      const rows = attempts.filter((a) => a.position === pos);
+      // Exclude Villain range-reading estimates so Hero's seat accuracy only reflects Hero's own decisions (P3)
+      const rows = attempts.filter(
+        (a) => a.position === pos && a.subjectRole !== 'villain' && a.module !== 'reading'
+      );
       const count = rows.length;
       const good = rows.filter((r) => r.grade === 'Optimal' || r.grade === 'Acceptable').length;
       const scoreSum = rows.reduce((acc, r) => acc + r.accuracyScore, 0);
@@ -392,7 +395,14 @@ export function LeakTrackerView({
         </section>
 
         <section className="lg:col-span-6 bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5 sm:p-6 space-y-4">
-          <h2 className="text-base font-semibold text-white">{t('leaks.heatmapTitle')}</h2>
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-white">{t('leaks.heatmapTitle')}</h2>
+            <p className="text-xs text-slate-400">
+              {locale === 'zh-CN'
+                ? `仅统计 Hero 自身位置决策（不含“读牌训练”的对手位置估计）· 统计窗口：最近 ${attempts.length} 条（上限 200 条）`
+                : `Hero seat decisions only (excludes Villain range estimates from Hand Reading) · Window: latest ${attempts.length} records (max 200)`}
+            </p>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {positionBreakdown.map((seat) => {
               const tone =
@@ -430,7 +440,14 @@ export function LeakTrackerView({
       {/* Filterable Decision Log */}
       <section className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-white">{t('leaks.recentTitle')}</h2>
+          <div>
+            <h2 className="text-base font-semibold text-white">{t('leaks.recentTitle')}</h2>
+            <p className="text-xs text-slate-400 tabular-nums">
+              {locale === 'zh-CN'
+                ? `当前展示最近 ${attempts.length} 条（最多保留 200 条）· 历史总计 ${summary.totalDecisions} 次决策`
+                : `Showing latest ${attempts.length} of up to 200 stored records · Lifetime total: ${summary.totalDecisions}`}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"

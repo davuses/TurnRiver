@@ -668,15 +668,21 @@ export const PREFLOP_TEMPLATES: PreflopSpotTemplate[] = [
 export function generatePreflopSpot(
   scenarioFilter: PreflopScenarioType | 'ALL',
   positionFilter: Position | 'ALL',
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  forcedTemplateId?: string
 ): PreflopDrillSpot {
   let pool = PREFLOP_TEMPLATES;
-  if (scenarioFilter !== 'ALL') {
-    pool = pool.filter((t) => t.scenarioType === scenarioFilter);
-  }
-  if (positionFilter !== 'ALL') {
-    const posPool = pool.filter((t) => t.heroPos === positionFilter);
-    if (posPool.length > 0) pool = posPool;
+  if (forcedTemplateId) {
+    const exact = PREFLOP_TEMPLATES.find((t) => t.id === forcedTemplateId);
+    if (exact) pool = [exact];
+  } else {
+    if (scenarioFilter !== 'ALL') {
+      pool = pool.filter((t) => t.scenarioType === scenarioFilter);
+    }
+    if (positionFilter !== 'ALL') {
+      const posPool = pool.filter((t) => t.heroPos === positionFilter);
+      if (posPool.length > 0) pool = posPool;
+    }
   }
   if (pool.length === 0) pool = PREFLOP_TEMPLATES;
 

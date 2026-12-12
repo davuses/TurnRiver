@@ -11,7 +11,7 @@
 TurnRiver is organized into **5 primary modules** plus a persistent **Leak Tracker** (with the interactive 3D WebGL Poker Table unified directly inside the Multi-Bot Arena):
 
 - **Preflop Range & Position Lab** — 6-max 100bb RFI, 3-bet, and 4-bet defense drills with an interactive 169-hand mixed-strategy reference matrix and frequency-based grading.
-- **Postflop Live-Table Trainer** — 16 curated spots: Flop, turn, and river single-raised and 3-bet pot spots with spoiler-free prompts, a decisive-detail step, a paired river bet-size comparison drill (33% vs 125% pot), and hand-number breakdowns.
+- **Postflop Live-Table Trainer** — 18 curated spots: Flop, turn, and river single-raised and 3-bet pot spots with spoiler-free prompts, a decisive-detail step, a paired river bet-size comparison drill (33% vs 125% pot), and hand-number breakdowns.
 - **Pot Odds, Equity & EV Math Lab** — Pot odds (graded in percentage points), exact flop & turn equity enumeration, Call EV in big blinds, bluff break-even %, and Minimum Defense Frequency (MDF) drills.
 - **Hand Reading & Range Narrowing** — 6 multi-street spots: Paint Villain's surviving range onto a 13×13 matrix street-by-street and score range overlap (%), precision, and recall.
 - **3D Multi-Bot Practice Arena** — Play complete cash hands against up to 6 distinct bot archetypes (*Balanced Reg, TAG, LAG, Calling Station, Nit, Maniac*) on a custom Three.js PBR WebGL casino table (5 camera presets, spatial WebAudio SFX, BB/$ stakes, Theater & Fullscreen modes, optional 2D Classic view):
