@@ -414,7 +414,11 @@ export function LeakTrackerView({
                       ? 'border-amber-400/40 bg-[#1B1910]'
                       : 'border-rose-500/40 bg-[#1D1216]';
               return (
-                <div key={seat.pos} className={`rounded-lg border p-3.5 space-y-1 ${tone}`}>
+                <div
+                  key={seat.pos}
+                  data-testid={`seat-card-${seat.pos}`}
+                  className={`rounded-lg border p-3.5 space-y-1 ${tone}`}
+                >
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-bold text-sm text-white">{seat.pos}</span>
                     <span className="text-[11px] font-mono tabular-nums text-slate-400">

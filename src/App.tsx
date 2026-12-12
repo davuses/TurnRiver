@@ -105,7 +105,10 @@ function TurnRiverShell() {
       const nextRoute: AppRouteState = {
         view: next.view,
         puzzle: next.view === 'learn' ? next.puzzle : undefined,
-        spot: next.view === 'postflop' || next.view === 'reading' ? next.spot : undefined,
+        spot:
+          next.view === 'preflop' || next.view === 'postflop' || next.view === 'reading'
+            ? next.spot
+            : undefined,
         rookie: next.view === 'table' ? Boolean(next.rookie) : false,
         arenaFormat: next.view === 'table' ? next.arenaFormat : undefined,
       };

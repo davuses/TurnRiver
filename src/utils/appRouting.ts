@@ -71,7 +71,7 @@ export function buildRouteUrl(
     if (next.view === 'learn' && next.puzzle) {
       nextParams.set('puzzle', next.puzzle);
     }
-    if ((next.view === 'postflop' || next.view === 'reading') && next.spot) {
+    if ((next.view === 'preflop' || next.view === 'postflop' || next.view === 'reading') && next.spot) {
       nextParams.set('spot', next.spot);
     }
     if (next.view === 'table' && next.rookie) {
