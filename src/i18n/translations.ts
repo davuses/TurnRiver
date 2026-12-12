@@ -554,7 +554,7 @@ const en = {
   // Fundamentals Track
   'overview.learnTitle': 'New to 6-Max? Start the Fundamentals Track',
   'overview.learnDesc':
-    'Nine 2-minute interactive lessons from Day-1 rules (streets, 5 actions, 10 hand rankings) up to kickers, position power, 13×13 matrices, pot odds, and opponent HUDs.',
+    '29 structured modules from Day-1 rules (best-five hands, action order, side pots) up to pot odds, expected value, ranges, and independent table judgment.',
   'overview.learnCta': 'Start Fundamentals',
   'learn.title': '6-Max Fundamentals Track',
   'learn.subtitle': 'Interactive 2-minute lessons that bridge straight into live drills and the Bot Arena',
@@ -1232,7 +1232,7 @@ const zhCN: Record<TranslationKey, string> = {
   // Fundamentals Track
   'overview.learnTitle': '刚接触 6 人桌？从入门课堂开始',
   'overview.learnDesc':
-    '9 节 2 分钟互动微课，从零基础规则（四条街、五个动作、十种牌型）循序进阶至踢脚陷阱、位置优势、13×13 范围矩阵、底池赔率与 HUD 读人。',
+    '29 节体系化互动课程，从零基础规则（五张最佳牌、行动顺序、主边池）循序进阶至底池赔率、期望值、范围构建与独立牌桌决策。',
   'overview.learnCta': '进入入门课堂',
   'learn.title': '6 人桌互动入门课堂',
   'learn.subtitle': '每节 2 分钟动手演示 + 随堂测验，学完一键进入对应实战训练',
