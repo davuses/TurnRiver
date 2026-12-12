@@ -104,15 +104,17 @@ export function recordExactAttempt(
       };
 
   const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
-  if (existing?.unhintedPassed && !nextItem.unhintedPassed) {
+  const wasIndependent = Boolean(existing?.firstAttemptCorrect && existing?.unhintedPassed);
+  const nowIndependent = Boolean(nextItem.firstAttemptCorrect && nextItem.unhintedPassed);
+  if (wasIndependent && !nowIndependent) {
     for (const id of item.objectiveIds) nextObjectivePasses[id] = Math.max(0, (nextObjectivePasses[id] ?? 0) - 1);
   }
   const nextMisconceptions = { ...prev.misconceptionCounts };
   const unresolvedSet = new Set(prev.unresolvedCriticalTags);
 
   if (result.correct && !result.hinted) {
-    // Only credit first unhinted pass per item toward objective coverage
-    if (!existing?.unhintedPassed) {
+    // Only credit first-attempt unhinted pass per item toward independent objective coverage
+    if (!existing) {
       for (const objId of item.objectiveIds) {
         nextObjectivePasses[objId] = (nextObjectivePasses[objId] ?? 0) + 1;
       }
@@ -181,12 +183,14 @@ export function recordRubricAttempt(
   nextItem.actionAccepted = result.actionAccepted;
   nextItem.reasoningPassed = result.reasoningPassed;
   const nextObjectivePasses = { ...prev.objectiveUnhintedPasses };
-  if (existing?.unhintedPassed && !nextItem.unhintedPassed) {
+  const wasIndependent = Boolean(existing?.firstAttemptCorrect && existing?.unhintedPassed);
+  const nowIndependent = Boolean(nextItem.firstAttemptCorrect && nextItem.unhintedPassed);
+  if (wasIndependent && !nowIndependent) {
     for (const id of item.objectiveIds) nextObjectivePasses[id] = Math.max(0, (nextObjectivePasses[id] ?? 0) - 1);
   }
   const nextMisconceptions = { ...prev.misconceptionCounts };
 
-  if (result.passed && !result.hinted && !existing?.unhintedPassed) {
+  if (result.passed && !result.hinted && !existing) {
     for (const objId of item.objectiveIds) {
       nextObjectivePasses[objId] = (nextObjectivePasses[objId] ?? 0) + 1;
     }
@@ -252,6 +256,8 @@ export function evaluateModuleMastery(
 
   let unhintedNovelAttempted = 0;
   let unhintedNovelPassed = 0;
+  const isIndependentPass = (rec?: ItemAttemptRecord) =>
+    Boolean(rec && rec.firstAttemptCorrect && rec.unhintedPassed);
 
   for (const itemId of novelIds) {
     const rec = record.itemAttempts[itemId];
@@ -259,7 +265,7 @@ export function evaluateModuleMastery(
     // Count items that have at least one unhinted attempt
     if (rec.attempts > rec.hintedAttempts) {
       unhintedNovelAttempted += 1;
-      if (rec.unhintedPassed) {
+      if (isIndependentPass(rec)) {
         unhintedNovelPassed += 1;
       }
     }
@@ -277,7 +283,7 @@ export function evaluateModuleMastery(
   const meetsCritical =
     !config.requireZeroUnresolvedCriticalTags || record.unresolvedCriticalTags.length === 0;
   const passedCounterfactual = desc.counterfactualRubricItemIds.some((id) =>
-    Boolean(record.itemAttempts[id]?.unhintedPassed)
+    isIndependentPass(record.itemAttempts[id])
   );
 
   let isDemonstrated: boolean;
@@ -286,10 +292,10 @@ export function evaluateModuleMastery(
     isDemonstrated = meetsCritical && meetsObjectives && meetsRubricPasses && passedCounterfactual;
   } else if (isMixed) {
     const exactPassed = desc.exactItemIds.filter((id) =>
-      Boolean(record.itemAttempts[id]?.unhintedPassed)
+      isIndependentPass(record.itemAttempts[id])
     ).length;
     const rubricPassed = desc.rubricItemIds.filter((id) =>
-      Boolean(record.itemAttempts[id]?.unhintedPassed)
+      isIndependentPass(record.itemAttempts[id])
     ).length;
     const exactRatio = exactPassed / desc.exactItemIds.length;
     isDemonstrated =

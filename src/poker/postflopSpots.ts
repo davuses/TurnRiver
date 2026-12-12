@@ -818,15 +818,37 @@ export function generatePostflopSpot(
 
 export function evaluatePostflopDecision(
   spot: PostflopDrillSpot,
-  chosenActionKey: string
+  chosenActionKey: string,
+  selectedDetail?: DecisiveDetailKey
 ): DecisionEvaluation {
   const bestObj = [...spot.actions].sort((a, b) => b.frequency - a.frequency)[0];
   const chosenObj =
     spot.actions.find((a) => a.action === chosenActionKey) ?? spot.actions[0];
 
-  const grade = gradeFromFrequency(chosenObj.frequency, bestObj.frequency);
+  let grade = gradeFromFrequency(chosenObj.frequency, bestObj.frequency);
   const freqGap = Math.max(0, (bestObj.frequency - chosenObj.frequency) / 100);
-  const accuracyScore = accuracyFromGrade(grade, freqGap);
+  let accuracyScore = accuracyFromGrade(grade, freqGap);
+
+  let reasoningPassed: boolean | undefined;
+  let reasoningContradiction: boolean | undefined;
+
+  if (selectedDetail !== undefined) {
+    reasoningContradiction =
+      spot.street === 'river' && selectedDetail === 'draws_implied_odds';
+    reasoningPassed = !reasoningContradiction && selectedDetail === spot.decisiveDetail;
+
+    if (reasoningContradiction) {
+      if (grade === 'Optimal' || grade === 'Acceptable' || grade === 'Inaccuracy') {
+        grade = 'Mistake';
+      }
+      accuracyScore = Math.min(accuracyScore, 40);
+    } else if (!reasoningPassed) {
+      if (grade === 'Optimal') {
+        grade = 'Inaccuracy';
+      }
+      accuracyScore = Math.min(accuracyScore, 65);
+    }
+  }
 
   return {
     chosenAction: chosenObj.label,
@@ -835,5 +857,7 @@ export function evaluatePostflopDecision(
     grade,
     accuracyScore,
     actions: spot.actions,
+    reasoningPassed,
+    reasoningContradiction,
   };
 }

@@ -59,27 +59,27 @@ describe('Learning Engine: Exact Grader, Mastery (UD-06) & Spaced Review (UD-07)
     rec = recordExactAttempt(rec, r01, wrongGrade);
     assert.ok(rec.unresolvedCriticalTags.includes('OUTCOME_BIAS'));
 
-    // Now pass all 6 novel items unhinted
+    // Now pass all 6 novel items unhinted (item 0 is a retry after hint+miss, so only items 1..5 are first-attempt independent passes)
     for (const item of r01.assessmentItems) {
       const pass = gradeExactChoiceItem(item, item.expectedOptionId, { hinted: false });
       rec = recordExactAttempt(rec, r01, pass);
     }
 
-    // Still NOT Demonstrated because OUTCOME_BIAS critical tag has not been cleared by a fresh remediation item!
+    // Immediate retry of revealed/hinted item 0 does NOT grant independent mastery credit (5/6 < 85%)
     summary = evaluateModuleMastery(rec, r01);
-    assert.equal(summary.unhintedNovelPassed, 6);
+    assert.equal(summary.unhintedNovelPassed, 5);
     assert.equal(summary.isDemonstrated, false);
     assert.ok(summary.unresolvedCriticalTags.includes('OUTCOME_BIAS'));
 
-    // Pass fresh remediation item unhinted -> clears OUTCOME_BIAS -> Demonstrated!
+    // Pass fresh remediation item unhinted -> clears OUTCOME_BIAS, while spoiled item 0 remains practice-only
     const remItem = r01.remediationItems.find((r) => r.criticalTags.includes('OUTCOME_BIAS'))!;
     const remPass = gradeExactChoiceItem(remItem, remItem.expectedOptionId, { hinted: false });
     rec = recordExactAttempt(rec, r01, remPass);
 
     summary = evaluateModuleMastery(rec, r01);
     assert.equal(summary.unresolvedCriticalTags.length, 0);
-    assert.equal(summary.isDemonstrated, true);
-    assert.equal(summary.band, 'demonstrated');
+    assert.equal(summary.isDemonstrated, false);
+    assert.equal(summary.band, 'in_progress');
   });
 
   it('schedules expanding intervals [1, 3, 7, 21] and resets on lapse', () => {

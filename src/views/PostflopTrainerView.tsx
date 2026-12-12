@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formSeed, ordered } from '../learning/options';
 import {
   ArrowRight,
   Check,
@@ -82,6 +83,8 @@ export function PostflopTrainerView({
   const [detailNote, setDetailNote] = useState<string>('');
   const [detailError, setDetailError] = useState<boolean>(false);
   const [showMobileFilters, setShowMobileFilters] = useState<boolean>(false);
+  const [actionSeed] = useState<number>(() => formSeed());
+  const [spotTurn, setSpotTurn] = useState(0);
 
   const resetDecisionInputs = useCallback(() => {
     setEvaluation(null);
@@ -89,6 +92,7 @@ export function PostflopTrainerView({
     setDetailNote('');
     setDetailError(false);
     setCopiedLink(false);
+    setSpotTurn((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -141,7 +145,7 @@ export function PostflopTrainerView({
       return;
     }
     setDetailError(false);
-    const res = evaluatePostflopDecision(spot, actionKey);
+    const res = evaluatePostflopDecision(spot, actionKey, selectedDetail);
     setEvaluation(res);
     playPokerSound(
       res.grade === 'Optimal' || res.grade === 'Acceptable' ? 'optimal' : 'mistake',
@@ -159,6 +163,8 @@ export function PostflopTrainerView({
       metricKind: 'freq_pct',
       grade: res.grade,
       accuracyScore: res.accuracyScore,
+      reasoningPassed: res.reasoningPassed,
+      subjectRole: 'hero',
     });
     onSpotEvaluated?.(spot.id);
   };
@@ -203,6 +209,11 @@ export function PostflopTrainerView({
     displaySpot.actionLog[displaySpot.actionLog.length - 1] ?? '';
   const isPairedSpot = Boolean(spot.pairedSpotId);
   const detailMatched = selectedDetail === spot.decisiveDetail;
+
+  const orderedActions = useMemo(() => {
+    const bestActionKey = [...spot.actions].sort((a, b) => b.frequency - a.frequency)[0]?.action;
+    return ordered(spot.actions, (a) => a.action === bestActionKey, actionSeed, spotTurn);
+  }, [spot.actions, actionSeed, spotTurn]);
 
   const detailLabel = (key: DecisiveDetailKey) =>
     t(`postflop.detail.${key}` as TranslationKey);
@@ -492,7 +503,7 @@ export function PostflopTrainerView({
 
                 {/* Step 2: Choose Action */}
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  {spot.actions.map((act) => {
+                  {orderedActions.map((act) => {
                     const style =
                       act.kind === 'bet' || act.kind === 'raise'
                         ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
@@ -517,10 +528,34 @@ export function PostflopTrainerView({
               </>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <GradeBadge
-                  grade={evaluation.grade}
-                  metricLabel={`${t('metric.freqPrefix')} ${evaluation.chosenFreq}%`}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <GradeBadge
+                    grade={evaluation.grade}
+                    metricLabel={`${t('metric.freqPrefix')} ${evaluation.chosenFreq}%`}
+                  />
+                  {evaluation.reasoningPassed !== undefined && (
+                    <span
+                      data-testid="postflop-reasoning-badge"
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-md border ${
+                        evaluation.reasoningPassed
+                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                          : 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+                      }`}
+                    >
+                      {evaluation.reasoningPassed
+                        ? locale === 'zh-CN'
+                          ? '理由匹配'
+                          : 'Reasoning aligned'
+                        : evaluation.reasoningContradiction
+                          ? locale === 'zh-CN'
+                            ? '理由矛盾（河牌无后续补牌）'
+                            : 'Reasoning contradiction (no cards left on river)'
+                          : locale === 'zh-CN'
+                            ? '理由未对准关键因素'
+                            : 'Reasoning driver mismatch'}
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {spot.pairedSpotId && (
                     <button

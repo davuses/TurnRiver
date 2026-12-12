@@ -60,6 +60,9 @@ export interface DecisionEvaluation {
   grade: DecisionGrade;
   accuracyScore: number; // 0-100
   actions: SolverActionFreq[];
+  /** Independent reasoning check when a rationale driver is required (e.g., Postflop Trainer). */
+  reasoningPassed?: boolean;
+  reasoningContradiction?: boolean;
 }
 
 export interface DrillAttemptRecord {
@@ -78,6 +81,10 @@ export interface DrillAttemptRecord {
   metricKind?: DecisionMetricKind;
   grade: DecisionGrade;
   accuracyScore: number;
+  /** Independent reasoning outcome when a drill grades rationale separately from action. */
+  reasoningPassed?: boolean;
+  /** Distinguishes Hero's own seat decisions from Villain range estimates (e.g., Hand Reading). */
+  subjectRole?: 'hero' | 'villain';
   timestamp: number;
 }
 

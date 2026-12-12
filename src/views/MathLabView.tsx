@@ -36,7 +36,7 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
   const [question, setQuestion] = useState<MathDrillQuestion>(() =>
     generateMathQuestion('ALL')
   );
-  const [answerInput, setAnswerInput] = useState<string>(String(question.defaultVal));
+  const [answerInput, setAnswerInput] = useState<string>('');
   const [result, setResult] = useState<MathDrillResult | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [villainAssumption, setVillainAssumption] = useState<'top_pair' | 'two_pair' | 'set'>('top_pair');
@@ -94,7 +94,7 @@ export function MathLabView({ prefs, onRecordAttempt }: MathLabViewProps) {
   const loadNext = (nextCat = category) => {
     const nextQ = generateMathQuestion(nextCat);
     setQuestion(nextQ);
-    setAnswerInput(String(nextQ.defaultVal));
+    setAnswerInput('');
     setResult(null);
     setInputError(null);
     playPokerSound('card', prefs.soundEnabled);
