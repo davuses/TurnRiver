@@ -25,6 +25,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 
 export type GuidedTablePresetId =
   | 'f04_positions'
+  | 'f04_reopen_orbit'
   | 'f04_headsup'
   | 'f05_lifecycle'
   | 'f06_sizing';
@@ -59,6 +60,25 @@ const SCENARIOS: readonly GuidedScenarioDef[] = [
       playerId: label,
       stack: 10_000, // 100 BB
     })),
+  },
+  {
+    id: 'f04_reopen_orbit',
+    labelEn: 'Raised Orbit (Action Reopens)',
+    labelZh: '加注后重开行动轮',
+    descriptionEn: 'UTG limps and HJ raises to 3 BB — observe how a raise reopens action so the orbit no longer closes at BB.',
+    descriptionZh: 'UTG 溜入后 HJ 加注至 3 BB —— 观察加注如何重开行动，行动轮不再止步于大盲位。',
+    seatCount: 6,
+    buttonSeat: 0,
+    seed: 1049,
+    seatConfigs: SIX_MAX_LABELS.map((label, idx) => ({
+      seatIndex: idx,
+      playerId: label,
+      stack: 10_000,
+    })),
+    initialCommands: [
+      { seatIndex: 3, kind: 'CALL' },
+      { seatIndex: 4, kind: 'RAISE', targetStreetCommitment: 300 },
+    ],
   },
   {
     id: 'f04_headsup',

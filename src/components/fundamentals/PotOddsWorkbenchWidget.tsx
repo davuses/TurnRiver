@@ -190,29 +190,37 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
             {isZh ? '终局底池分母构成（拒绝漏加 C）' : 'Final Pot Denominator (Include Your Call C!)'}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
-            <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2">
-              <div className="text-[10px] text-slate-400">P_elig</div>
-              <div className="font-mono font-bold text-white">{pElig}</div>
-              <div className="text-[10px] text-slate-400">
-                {pPrior} + {matchedVillainBet}
+          {scaffold !== 'unhinted' || guessChecked ? (
+            <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
+              <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2">
+                <div className="text-[10px] text-slate-400">P_elig</div>
+                <div className="font-mono font-bold text-white">{pElig}</div>
+                <div className="text-[10px] text-slate-400">
+                  {pPrior} + {matchedVillainBet}
+                </div>
+              </div>
+              <div className="rounded bg-emerald-950/30 border border-emerald-500/40 p-2">
+                <div className="text-[10px] text-emerald-300">
+                  + {isZh ? '你的跟注 C' : 'Your Call C'}
+                </div>
+                <div className="font-mono font-bold text-emerald-300">+{callC}</div>
+                <div className="text-[10px] text-emerald-300">
+                  {isZh ? '并入终局底池' : 'enters P_final'}
+                </div>
+              </div>
+              <div className="rounded bg-sky-950/30 border border-sky-500/40 p-2">
+                <div className="text-[10px] text-sky-300">P_final</div>
+                <div className="font-mono font-bold text-sky-200">{pFinal}</div>
+                <div className="text-[10px] text-sky-300">P_elig + C</div>
               </div>
             </div>
-            <div className="rounded bg-emerald-950/30 border border-emerald-500/40 p-2">
-              <div className="text-[10px] text-emerald-300">
-                + {isZh ? '你的跟注 C' : 'Your Call C'}
-              </div>
-              <div className="font-mono font-bold text-emerald-300">+{callC}</div>
-              <div className="text-[10px] text-emerald-300">
-                {isZh ? '并入终局底池' : 'enters P_final'}
-              </div>
+          ) : (
+            <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2.5 text-xs text-slate-300">
+              {isZh
+                ? '无提示模式：请自行根据左侧底池、对手下注与封顶筹码计算 P_elig 与 P_final，提交后核对分母拆解。'
+                : 'Unhinted mode: construct P_elig and P_final from the left controls (including any stack cap), then check your estimate to reveal the breakdown.'}
             </div>
-            <div className="rounded bg-sky-950/30 border border-sky-500/40 p-2">
-              <div className="text-[10px] text-sky-300">P_final</div>
-              <div className="font-mono font-bold text-sky-200">{pFinal}</div>
-              <div className="text-[10px] text-sky-300">P_elig + C</div>
-            </div>
-          </div>
+          )}
 
           {scaffold === 'worked' ? (
             <div className="space-y-1.5 text-xs tabular-nums">
@@ -245,7 +253,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
                     setGuessInput(e.target.value);
                     setGuessChecked(false);
                   }}
-                  placeholder="25.0"
+                  placeholder="?"
                   className="w-24 min-h-[36px] rounded border border-[#2A3F38] bg-[#0A100E] px-2 text-xs font-mono text-white"
                 />
                 <button

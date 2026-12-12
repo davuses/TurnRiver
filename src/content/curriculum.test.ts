@@ -19,6 +19,7 @@ import {
 } from './index';
 import { MODULE_MASTERY_META } from './moduleMasteryMeta';
 import { loadModuleContent } from './moduleLoader';
+import { getCuratedM2ReplayHands } from '../opponents/scriptedOpponents';
 import { assertValidUniqueCards, compareTwoHoldemHands, parseCardCodes } from '../domain';
 import { gradeRubricItem } from '../learning/grader';
 
@@ -324,6 +325,39 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
 
       const loaded = await loadModuleContent(mod.moduleId);
       assert.equal(loaded.moduleId, mod.moduleId);
+    }
+  });
+
+  it('C7: validates that every module widgetPresetId resolves to a real registered preset (zero silent fallbacks)', () => {
+    const validReplayIds = new Set(getCuratedM2ReplayHands().map((h) => h.id));
+    const validContrastIds = new Set([
+      's04_texture_contrast',
+      's05_bet_vs_check',
+      's06_spr_geometry',
+      's07_flop_contrast',
+      's08_turn_scare_card',
+      's09_river_terminal',
+      's10_hu_vs_multiway',
+      's11_opponent_exploit',
+      's12_capstone_transfer',
+      'r01_variance_tilt',
+      'a01_icm_bubble_pressure',
+    ]);
+
+    for (const mod of ALL_SHIPPED_MODULES) {
+      if (!mod.widgetPresetId) continue;
+      if (mod.widgetKind === 'hand_replayer') {
+        assert.ok(
+          validReplayIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown hand_replayer preset "${mod.widgetPresetId}"`
+        );
+      }
+      if (mod.widgetKind === 'contrast_trainer') {
+        assert.ok(
+          validContrastIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown contrast_trainer preset "${mod.widgetPresetId}"`
+        );
+      }
     }
   });
 });

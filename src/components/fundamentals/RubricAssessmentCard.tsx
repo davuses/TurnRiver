@@ -37,6 +37,7 @@ export function RubricAssessmentCard({
 
   const [selectedAction, setSelectedAction] = useState<string>('');
   const [selectedReasoning, setSelectedReasoning] = useState<string[]>([]);
+  const [confidence, setConfidence] = useState<'low' | 'medium' | 'high'>('medium');
   const [hintVisible, setHintVisible] = useState(previouslyHinted);
 
   const toggleReasoning = (id: string) => {
@@ -184,7 +185,32 @@ export function RubricAssessmentCard({
         </div>
       </div>
 
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isZh ? '提交前信心评估' : 'Pre-commit confidence'}>
+          <span className="text-[11px] text-slate-400 mr-1">
+            {isZh ? '信心：' : 'Confidence:'}
+          </span>
+          {(['low', 'medium', 'high'] as const).map((level) => (
+            <button
+              key={level}
+              type="button"
+              aria-pressed={confidence === level}
+              onClick={() => setConfidence(level)}
+              className={`min-h-[32px] px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                confidence === level
+                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                  : 'bg-[#0E1614] border-[#1F2F29] text-slate-300 hover:border-slate-500'
+              }`}
+            >
+              {level === 'low'
+                ? isZh ? '低' : 'Low'
+                : level === 'medium'
+                  ? isZh ? '中' : 'Medium'
+                  : isZh ? '高' : 'High'}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
           disabled={!canSubmit}
@@ -223,6 +249,13 @@ export function RubricAssessmentCard({
               {isZh
                 ? '提示：你勾选了一项典型概念误区，取消该选项后可重新提交。'
                 : 'Note: You selected a disqualifying misconception—uncheck it and resubmit.'}
+            </div>
+          )}
+          {!lastGrade.passed && confidence === 'high' && (
+            <div className="text-amber-200 font-medium">
+              {isZh
+                ? '高信心纠偏提醒：你在本题选择了“高信心”但未通过，请重点复核前提假设与决定性变量。'
+                : 'Calibration alert: High confidence on a missed check—re-examine the explicit assumptions and decisive variable.'}
             </div>
           )}
         </div>

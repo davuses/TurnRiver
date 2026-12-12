@@ -337,7 +337,40 @@ const CONTRAST_PRESETS: readonly ContrastPreset[] = [
       explanationZh: '每手洗牌独立；守护决策过程远胜于追逐短期结果。',
     },
   },
+  {
+    id: 'a01_icm_bubble_pressure',
+    titleEn: 'Same Marginal Shove/Call: Chip-EV Cash vs. 3-Player ICM Bubble',
+    titleZh: '同一边缘全下/跟注：现金桌筹码 EV vs. 三人 ICM 泡沫圈',
+    sharedSetupEn: 'Three players remain (stacks 6,000 / 2,000 / 2,000). Facing an all-in from the big stack with a marginal bluff-catcher.',
+    sharedSetupZh: '仅剩三人（筹码 6,000 / 2,000 / 2,000），面对大筹码全下，你持边缘抓诈唬牌。',
+    heroCards: ['Ah', 'Td'],
+    boardCards: ['Ks', '9c', '4d'],
+    variantA: {
+      id: 'A',
+      badgeEn: 'Variant A: Cash Game (Linear Chip Value)',
+      badgeZh: '变体 A：现金桌（筹码价值线性）',
+      changedAssumptionEn: 'Every chip won equals every chip lost. Calling needs only chip-EV break-even equity.',
+      changedAssumptionZh: '赢 1 筹码与输 1 筹码价值相等，只需满足筹码底池赔率即可跟注。',
+      recommendedLineEn: 'Call whenever equity exceeds C / (P_elig + C).',
+      recommendedLineZh: '只要胜率超过 C / (P_elig + C) 即可跟注。',
+      explanationEn: 'With no payout jumps, chip EV and dollar EV are identical.',
+      explanationZh: '没有名次奖金跳跃时，筹码 EV 与实际货币 EV 完全一致。',
+    },
+    variantB: {
+      id: 'B',
+      badgeEn: 'Variant B: 60/40/0 Bubble (ICM Risk Premium)',
+      badgeZh: '变体 B：60/40/0 泡沫圈（ICM 风险溢价）',
+      changedAssumptionEn: 'Top 2 paid (60/40/0): leader holds 48% prize equity, each short stack 26%. Busting loses 26% equity; doubling gains less.',
+      changedAssumptionZh: '前两名有奖（60/40/0）：领跑者占 48% 奖金权益，两位短码各占 26%。出局损失 26%，翻倍收益更小。',
+      recommendedLineEn: 'Tighten calls significantly — require extra equity above chip-EV price.',
+      recommendedLineZh: '显著收紧跟注范围 —— 需要高于筹码赔率的额外风险溢价。',
+      explanationEn: 'Because chips lost hurt more than equal chips gained on a payout bubble, surviving carries real prize equity.',
+      explanationZh: '在泡沫圈输掉筹码的奖金损失大于赢得等量筹码的收益，因此存活本身具有可观的奖金权益。',
+    },
+  },
 ];
+
+export const CONTRAST_PRESET_IDS: readonly string[] = CONTRAST_PRESETS.map((p) => p.id);
 
 interface ContrastScenarioTrainerWidgetProps {
   fourColor: boolean;

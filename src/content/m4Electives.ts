@@ -116,7 +116,7 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
       },
     },
     widgetKind: 'contrast_trainer',
-    widgetPresetId: 'm3_s10_hu_vs_mw',
+    widgetPresetId: 'a01_icm_bubble_pressure',
     assessmentItems: [
       {
         kind: 'exact',
@@ -797,7 +797,7 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
       },
     },
     widgetKind: 'hand_replayer',
-    widgetPresetId: 'm2-curated-value-call',
+    widgetPresetId: 'm2-replay-potodds-02',
     assessmentItems: [],
     remediationItems: [],
     rubricItems: [
