@@ -215,6 +215,13 @@ export function ArenaAnalyticsPanel({
                 <span className="text-[11px] font-mono text-amber-300">{t('arena.hudHidden')}</span>
               )}
             </div>
+            {activeTable.config.blindReadMode && (
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {locale === 'zh-CN'
+                  ? '样本量提示：少于 15 手的牌局样本通常不足以可靠判断对手牌风，切忌过早贴标签。'
+                  : 'Sample caveat: fewer than 15 hands rarely provide enough showdown or raise opportunities to classify a style reliably.'}
+              </p>
+            )}
 
             <div className="relative border border-[#1B2823] rounded-lg bg-[#0A100E] overflow-hidden">
               <div
@@ -600,6 +607,9 @@ export function ArenaAnalyticsPanel({
                 <span className="text-xs font-semibold text-white inline-flex items-center gap-2 min-w-0">
                   <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
                   <span className="truncate">{t('arena.challengesHeading')}</span>
+                  <span className="text-[10px] font-normal px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                    {locale === 'zh-CN' ? '趣味目标' : 'Game goals'}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-xs font-mono tabular-nums text-amber-300 shrink-0">
                   <span>

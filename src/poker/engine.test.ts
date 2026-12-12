@@ -3069,4 +3069,83 @@ test('Cross-engine parity over 600 matched deals, rotated buttons, unequal stack
   }
 });
 
+test('Phase 4 (B1): all-street hidden-card perturbation invariance and calibrated Nit BB defense', () => {
+  let seed = 8821;
+  const rng = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+
+  // 1. All-street hidden-card perturbation: swapping Hero's hidden hole cards and reversing undealt deck
+  // must NEVER alter any bot's decision on preflop, flop, turn, or river.
+  let checkedDecisions = 0;
+  let flips = 0;
+  for (let h = 0; h < 40; h++) {
+    let s = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 6,
+        botDifficulty: (['casual', 'standard', 'pro'] as const)[h % 3],
+      }),
+      rng
+    );
+    for (let step = 0; step < 30 && s.phase !== 'SHOWDOWN' && s.actingSeatIndex !== null; step++) {
+      if (s.awaitingRunItTwiceChoice) {
+        s = resolveRunItTwice(s, false);
+        continue;
+      }
+      const actor = s.actingSeatIndex;
+      const legal = getLegalActions(s, actor);
+      if (!s.seats[actor].isHero) {
+        const snapSeed = seed;
+        const baseAction = chooseBotAction(s, actor, rng);
+        const afterSeed = seed;
+
+        // Perturb Hero's hidden hole cards & reverse remaining undealt deck
+        const perturbed: PokerTableState = {
+          ...s,
+          seats: s.seats.map((seat) =>
+            seat.isHero && seat.cards && s.deck.length >= 2
+              ? { ...seat, cards: [s.deck[0], s.deck[1]] as [any, any] }
+              : seat
+          ),
+          deck: [...s.deck].reverse(),
+        };
+        seed = snapSeed;
+        const pertAction = chooseBotAction(perturbed, actor, rng);
+        seed = afterSeed;
+
+        checkedDecisions += 1;
+        if (JSON.stringify(baseAction) !== JSON.stringify(pertAction)) flips += 1;
+        s = applyPlayerAction(s, actor, baseAction.type, baseAction.raiseToBb);
+      } else {
+        s = applyPlayerAction(s, actor, legal.canCheck ? 'check' : 'call');
+      }
+    }
+  }
+  assert.ok(checkedDecisions >= 100, `Expected >=100 multi-street bot decisions, got ${checkedDecisions}`);
+  assert.equal(flips, 0, `Bot decision leaked hidden cards ${flips} times across ${checkedDecisions} checks`);
+
+  // 2. Tight Nit BB defense vs 2.5bb BTN open is still tight, but no longer an extreme >80% auto-fold
+  let nitFolds = 0;
+  const nitTrials = 600;
+  for (let k = 0; k < nitTrials; k++) {
+    let s = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 2,
+        botArchetypes: ['Tight Nit'],
+        botDifficulty: 'standard',
+        heroPositionLock: 'BTN',
+      }),
+      rng
+    );
+    s = applyPlayerAction(s, 0, 'raise', 2.5);
+    const act = chooseBotAction(s, 1, rng);
+    if (act.type === 'fold') nitFolds += 1;
+  }
+  const nitFoldPct = (nitFolds / nitTrials) * 100;
+  assert.ok(
+    nitFoldPct >= 48 && nitFoldPct <= 78,
+    `Expected Tight Nit HU BB fold vs 2.5bb open in [48%, 78%], got ${nitFoldPct.toFixed(1)}%`
+  );
+});
+
 

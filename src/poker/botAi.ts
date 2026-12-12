@@ -1054,7 +1054,12 @@ function adjustPreflopFreqsForArchetype(
         // 3-bet only premiums (~3.5-5%), flat very tightly
         if (rawStr >= 0.82) return { raise: 95, call: 5, fold: 0 };
         if (rawStr >= 0.76) return { raise: 45, call: 55, fold: 0 };
-        const flatCut = heroPos === 'BB' ? 0.58 : 0.65;
+        const flatCut =
+          heroPos === 'BB' && (ctx.villainPos === 'BTN' || ctx.villainPos === 'SB')
+            ? 0.46
+            : heroPos === 'BB'
+              ? 0.55
+              : 0.65;
         if (rawStr >= flatCut && (gto.call > 0 || gto.raise > 0)) {
           return { raise: 0, call: 75, fold: 25 };
         }
@@ -1142,9 +1147,9 @@ function pickPreflopRaiseSize(
     } else if (state.config.tableSize === 2) {
       target = 2.2;
     } else if (seat.position === 'BTN') {
-      target = archetype === 'Maniac' ? 2.8 : 2.3;
+      target = (archetype === 'Maniac' ? 2.6 : 2.3) + jitter * 2;
     } else {
-      target = archetype === 'Maniac' ? 3.0 : 2.5;
+      target = (archetype === 'Maniac' ? 2.8 : 2.5) + jitter * 2;
     }
   } else if (state.preflopRaiseCount === 1) {
     // 3-Bet sizing: IP ~3.0x, OOP ~4.0x, +1.0x per cold caller (squeeze)
@@ -1831,9 +1836,13 @@ export function getProBotGear(
   archetype: BotArchetype
 ): ProBotGear {
   if (!ADAPTIVE_ARCHETYPES.has(archetype)) return 'balanced';
-  const cycle = Math.floor((Math.max(1, handNumber) + seatIndex * 7) / 18) % 4;
-  if (cycle === 1) return 'pressure';
-  if (cycle === 3) return 'trap';
+  // Pseudo-random non-periodic block hash (avoids predictable fixed 18-hand cycles)
+  const block = Math.floor((Math.max(1, handNumber) + seatIndex * 5) / 11);
+  let h = (Math.imul(block + 1, 2654435761) ^ Math.imul(seatIndex + 3, 2246822519)) >>> 0;
+  h = (Math.imul(h ^ (h >>> 13), 3266489917)) >>> 0;
+  const bucket = h % 10;
+  if (bucket < 3) return 'pressure';
+  if (bucket < 5) return 'trap';
   return 'balanced';
 }
 
