@@ -16,6 +16,8 @@ export interface HandReadingSpot {
   }[];
   promptQuestion: string;
   targetHands: string[]; // Canonical 169 keys in Villain's surviving range
+  /** Optional suit restriction per hand class (e.g. only heart flushes for AKs on a 3-heart board) */
+  suitRestrictedTargetHands?: Record<string, readonly ('s' | 'h' | 'd' | 'c')[]>;
   explanation: string;
   keyCombosNote: string;
 }
@@ -73,7 +75,7 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       {
         street: 'Preflop',
         detail: 'UTG opens 2.5bb, BB calls.',
-        narrowingHint: 'UTG starts tight (~17%): 66+, A9s+, KTs+, QTs+, JTs, T9s, AJo+, KQo.',
+        narrowingHint: 'UTG starts tight (11.3%, 150/1,326 combos): 66+, A9s+, KTs+, QTs+, JTs, T9s, AJo+, KQo.',
       },
       {
         street: 'Flop K♠ 8♦ 3♣',
@@ -324,8 +326,14 @@ export const HAND_READING_SPOTS: HandReadingSpot[] = [
       '75s',
       'T8s',
     ]),
+    suitRestrictedTargetHands: {
+      AKs: ['h'],
+      AQs: ['h'],
+      AJs: ['h'],
+      KQs: ['h'],
+    },
     explanation:
-      'On an already-paired board where the 2♥ completes the flush, SB’s out-of-position check-raise is built from full houses (66, 44, 22), trips (A9s), and heart flushes (A♥K♥, A♥Q♥, A♥J♥, K♥Q♥), balanced by non-heart missed straight draws (87s, 75s, T8s — whose heart combos also complete flushes). Overpairs like KK or AA prefer calling.',
+      'On an already-paired board where the 2♥ completes the flush, SB’s out-of-position check-raise is built from full houses (66, 44, 22), trips (A9s), and specifically the heart flushes (A♥K♥, A♥Q♥, A♥J♥, K♥Q♥ — 1 combo each, not off-suit-flush spades/clubs/diamonds), balanced by non-heart missed straight draws (87s, 75s, T8s — whose heart combos also complete flushes). Overpairs like KK or AA prefer calling.',
     keyCombosNote: 'Notice how the middle of the range (overpairs, weak Ax, one pair) is empty: a river check-raise is a polar line, so BB should fold weak one-pair hands and continue with strong trips or better.',
   },
 ];
@@ -355,8 +363,15 @@ export function evaluateHandReading(
   const missedHands: string[] = [];
   const extraHands: string[] = [];
 
+  const comboCountForTarget = (h: string): number => {
+    const combos = expandHandCombos(h, spot.board);
+    const allowedSuits = spot.suitRestrictedTargetHands?.[h];
+    if (!allowedSuits) return combos.length;
+    return combos.filter(([c1, c2]) => c1.suit === c2.suit && allowedSuits.includes(c1.suit)).length;
+  };
+
   for (const h of targetSet) {
-    const c = expandHandCombos(h, spot.board).length;
+    const c = comboCountForTarget(h);
     targetCombos += c;
     if (selectedHands.has(h)) {
       matchedCombos += c;
@@ -366,7 +381,7 @@ export function evaluateHandReading(
   }
 
   for (const h of selectedHands) {
-    const c = expandHandCombos(h, spot.board).length;
+    const c = targetSet.has(h) ? comboCountForTarget(h) : expandHandCombos(h, spot.board).length;
     selectedCombos += c;
     if (!targetSet.has(h)) {
       extraHands.push(h);

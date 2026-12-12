@@ -729,7 +729,7 @@ test('Hand Reading counts exact board-blocked combos across all 4 spots', () => 
     'hr-btn-3bet-double-barrel': 67,
     'hr-co-river-overbet': 63,
     'hr-3bp-btn-turn-delayed-cbet': 43,
-    'hr-sb-bb-river-xr-value-polar': 39,
+    'hr-sb-bb-river-xr-value-polar': 27, // Suit-restricted: only heart combos for AKs/AQs/AJs/KQs (1 each, not 4)
   };
   for (const spot of HAND_READING_SPOTS) {
     const res = evaluateHandReading(spot, new Set(spot.targetHands));

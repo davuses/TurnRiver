@@ -161,13 +161,13 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     ],
     decisiveDetail: 'draws_implied_odds',
     numbersBreakdown:
-      'Calling 1.8bb into 7.3bb requires only 1.8 ÷ (7.3 + 1.8) = 19.8% equity, so folding is never right. With 8 clean straight outs (any Q or 7), two overcards, and a backdoor flush draw, raising to 6.5bb builds the pot and folds out BTN’s wide 33% air.',
+      'Calling 1.8bb into 7.3bb requires only 1.8 ÷ (7.3 + 1.8) = 19.8% equity, so folding gives up too much against a wide 33% c-bet range. With 8 nominal straight completers (any Q or 7 — discounting if facing a set or higher straight), two overcards, and a backdoor flush draw, raising to 6.5bb builds the pot and pressures BTN’s wide air.',
     takeaways: {
       boardTexture: 'Dynamic 9-high rainbow board where BTN’s wide 33% c-bet range is vulnerable to pressure.',
       rangeAdvantage:
         'BB holds 98s, 94s, 84s, 88, and 44 at high weight, supporting a polarized check-raise range.',
       blockerNote:
-        'Suited JT has 8 clean open-ended straight outs, two overcards, and a backdoor flush draw—an ideal semi-bluff.',
+        'Suited JT has 8 nominal open-ended straight completers (still vulnerable to sets or higher straight redraws), two overcards, and a backdoor flush draw—a strong semi-bluff candidate.',
       coreRule:
         'Check-raise high-equity open-ended straight draws with overcards to apply pressure and build pots when you hit.',
     },
@@ -566,7 +566,7 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     ],
     decisiveDetail: 'board_range_advantage',
     numbersBreakdown:
-      'Pot is 20.5bb with 90.0bb behind (SPR 4.4). A 6.8bb bet needs BB to fold 6.8 ÷ (20.5 + 6.8) = 24.9% just to break even, yet BB’s 3-bet range is full of overpairs (AA–88) that never fold and would happily raise, leaving AK with only overcards and a backdoor flush draw.',
+      'Pot is 20.5bb with 90.0bb behind (SPR 4.4). A 6.8bb bet needs BB to fold 6.8 ÷ (20.5 + 6.8) = 24.9% just to break even, yet BB’s 3-bet range is full of overpairs (AA–88) that rarely fold to a single small flop bet and would happily raise, leaving AK with only overcards and a backdoor flush draw.',
     takeaways: {
       boardTexture:
         'Low connected rainbow flop where overpairs, straights, and combo draws dominate the strong end of both ranges.',
@@ -724,14 +724,14 @@ export const POSTFLOP_BLUEPRINTS: PostflopSpotBlueprint[] = [
     decisiveDetail: 'bet_size_pot_odds',
     pairedSpotId: PAIRED_RIVER_SMALL_ID,
     numbersBreakdown:
-      'Exact same hand and 20.0bb pot—only SB’s bet size changed from 6.6bb to 25.0bb (125% pot). Required equity jumps from 19.9% to 25.0 ÷ 70.0 = 35.7%, and MDF drops from 75.2% to 20.0 ÷ 45.0 = 44.4%. Worse Qx checks back instead of overbetting, pushing QT into a fold.',
+      'Exact same hand and 20.0bb pot—only SB’s bet size changed from 6.6bb to 25.0bb (125% pot). Required equity jumps from 19.9% to 25.0 ÷ 70.0 = 35.7%, and MDF drops from 75.2% to 20.0 ÷ 45.0 = 44.4%. Worse Qx checks instead of overbetting, pushing QT into a fold.',
     takeaways: {
       boardTexture:
         'Same Q-8-5-2-3 board, but the 125% overbet completely changes the price and SB’s range shape.',
       rangeAdvantage:
         'An overbet polarizes SB to strong value (AQ, KQ, two pair, sets) plus bluffs. With the river toy-game MDF baseline down to 44.4%, BB prefers defending stronger hands (AQ, KQ, Q8, sets) instead of QT.',
       blockerNote:
-        'Your Ten also blocks missed JT and T9 gutshot straight-draw bluffs while losing to almost every hand SB overbets for value.',
+        'Your Ten does not block the genuine missed straight draws on Q-8-5-2-3 (such as 76, 97, or 64), while losing to almost every hand SB overbets for value.',
       coreRule:
         'When bet size jumps from 33% to 125% pot, required equity climbs from 19.9% to 35.7% and defense shrinks from 75.2% to 44.4%—let medium kickers go.',
     },

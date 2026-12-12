@@ -452,3 +452,31 @@ describe('TST-09: Worker Cancellation & Monotonic Job-ID Rejection', () => {
     assert.equal(res.samples, 44);
   });
 });
+
+describe('Audit Phase 1 Regressions: S12 Price/Bluff (C1) & M03 Unknown-Villain Flush Outs (C2)', () => {
+  it('C1: S12 terminal call price is 200/700 = 28.57% with exact EV sign boundary and subset bluff EV -3.45 BB', () => {
+    const req = requiredEquityToCall(500, 200);
+    assert.ok(Math.abs(req - 200 / 700) < 1e-12);
+    assert.equal((req * 100).toFixed(2), '28.57');
+    assert.ok(terminalCallEV(0.28, 500, 200) < 0);
+    assert.ok(Math.abs(terminalCallEV(2 / 7, 500, 200)) < 1e-9);
+    assert.ok(terminalCallEV(0.29, 500, 200) > 0);
+
+    // 15 into 20 bluff needs 42.9% whole-range folds; 55% of 60% = 33% loses 3.45 BB
+    const alpha = pureBluffBreakevenAlpha(15, 20);
+    assert.equal((alpha * 100).toFixed(1), '42.9');
+    const ev = terminalPureBluffEV(0.6 * 0.55, 20, 15);
+    assert.ok(Math.abs(ev - -3.45) < 1e-9, `Expected -3.45, got ${ev}`);
+  });
+
+  it('C2: M03 unknown-villain flush draw Ah Kh on 9h 4h 2c counts exact 9 hearts (19.15% / 34.97%), excluding board pairs', () => {
+    const hero = parseCardCodes(['Ah', 'Kh']) as [number, number];
+    const board = parseCardCodes(['9h', '4h', '2c']);
+    const result = analyzeNextCardOuts(hero, board);
+    assert.equal(result.unseenCount, 47);
+    assert.equal(result.cleanOuts.length, 9);
+    assert.equal(result.dirtyOuts.length, 0);
+    assert.equal((exactHitNextCard(result.cleanOuts.length, 47) * 100).toFixed(2), '19.15');
+    assert.equal((exactHitTwoCards(result.cleanOuts.length, 47) * 100).toFixed(2), '34.97');
+  });
+});

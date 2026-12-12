@@ -78,13 +78,13 @@ const RANGE_PRESETS: readonly RangePreset[] = [
   },
   {
     id: 's03_preflop_open',
-    labelEn: 'Illustrative 6-Max UTG Open (~15%)',
-    labelZh: '示例 6 人桌 UTG 开池范围（约 15%）',
+    labelEn: 'Illustrative 6-Max UTG Open (10.6%, 141/1,326)',
+    labelZh: '示例 6 人桌 UTG 开池范围（10.6%，141/1,326）',
     notation:
       'AA, KK, QQ, JJ, TT, 99, 88, 77, 66:50, AKs, AQs, AJs, ATs, A5s, KQs, KJs, KTs, QJs, QTs, JTs, T9s, AKo, AQo, AJo:50, KQo',
     deadCards: [],
-    noteEn: 'Illustrative 100 BB 6-max cash UTG baseline (author-verified, not universal solver law).',
-    noteZh: '100 BB 6 人现金桌 UTG 开池教学示例（作者校验，非普适求解器铁律）。',
+    noteEn: 'Tight illustrative 100 BB 6-max UTG subset (141/1,326 weighted combos = 10.63%; narrower than the 13.46% Preflop Lab baseline, not universal solver law).',
+    noteZh: '较紧的 100 BB 6 人现金桌 UTG 开池示例（141/1,326 加权组合 = 10.63%，窄于翻前实验室 13.46% 基准，非普适求解器铁律）。',
   },
   {
     id: 's02_board_removal',
