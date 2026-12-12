@@ -1051,7 +1051,7 @@ export function formatArenaAuditNote(
         baseEn = 'High equity vs current bet supports raising for value and protection.';
         break;
       case 'pot_odds_call':
-        baseEn = `Facing ${toCallText} requires ${spec.reqEqPct ?? 0}% equity—calling is +EV.`;
+        baseEn = `Facing ${toCallText} requires ${spec.reqEqPct ?? 0}% equity under a terminal call model. Compare with plausible ranges.`;
         break;
       case 'pot_odds_fold':
         baseEn = `Facing ${toCallText} requires ${spec.reqEqPct ?? 0}% equity; folding preserves stack.`;
@@ -1089,6 +1089,13 @@ export function formatArenaAuditNote(
   }
   if (!spec) return localizeArenaNote(locale, fallbackNote);
 
+  switch (spec.context) {
+    case 'board_split': return '公共牌已是无法超越的最佳五张牌。跟注至少能分得有资格争夺的底池，弃牌会放弃这部分筹码。';
+    case 'unbeatable': return '根据你的手牌与公共牌，对手最多只能与你平分。不要弃牌，考虑哪些更弱的牌愿意跟注。';
+    case 'uncertain': return '缺少足够的对手范围信息，本次不评分。比较跟注成本与可争夺的底池，成牌概率不等于胜率。';
+    case 'aa_call': return '目前不能再加注。AA 是最强的起手牌，参考策略选择跟注，但仍有可能输牌。';
+    case 'open_fold': return '参考范围在此位置倾向弃牌。主动投入筹码之前，先考虑身后还有多少人会继续。';
+  }
   const stZh = translateStreetLabel(locale, spec.street);
   let base = '';
   switch (spec.reason) {
@@ -1108,7 +1115,7 @@ export function formatArenaAuditNote(
       base = '对抗当前下注具备明显权益优势，支持加注获取价值并保护手牌权益。';
       break;
     case 'pot_odds_call':
-      base = `面对 ${toCallText} 下注至少需要 ${spec.reqEqPct ?? 0}% 权益，这手牌的牌力足以继续跟注。`;
+      base = `面对 ${toCallText} 下注至少需要 ${spec.reqEqPct ?? 0}% 权益，这是直接摊牌时的门槛，跟注是否有利取决于对手范围。`;
       break;
     case 'pot_odds_fold':
       base = `面对 ${toCallText} 下注至少需要 ${spec.reqEqPct ?? 0}% 权益，此时弃牌有助于控制损失。`;

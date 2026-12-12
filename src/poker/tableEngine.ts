@@ -255,6 +255,7 @@ export type AuditExploitTipKind =
   | 'reg_mix';
 
 export interface AuditNoteSpec {
+  context?: 'board_split' | 'unbeatable' | 'uncertain' | 'aa_call' | 'open_fold';
   reason: AuditBaseReason;
   street: Street;
   handKey?: string;
@@ -355,6 +356,8 @@ export interface HeroAuditMathBreakdown {
 }
 
 export interface HeroStreetAudit {
+  /** Exclude from alerts, scores and practice metrics. */
+  ungraded?: boolean;
   street: Street;
   position: Position;
   chosenAction: string;
