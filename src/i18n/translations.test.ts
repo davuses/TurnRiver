@@ -780,49 +780,47 @@ describe('TurnRiver i18n EN / zh-CN locale support', () => {
 
   it('parses and builds clean URLs for browser history Back/Forward navigation while preserving ?lang', () => {
     assert.deepEqual(parseRouteFromSearch(''), {
-      view: 'overview',
-      puzzle: undefined,
-      spot: undefined,
-      rookie: false,
-      arenaFormat: undefined,
+      view: 'home',
+      preset: undefined,
+      venue: undefined,
+      guided: false,
+      puzzleId: undefined,
     });
     assert.deepEqual(parseRouteFromSearch('?view=table&format=sng_turbo_3&lang=zh-CN'), {
-      view: 'table',
-      puzzle: undefined,
-      spot: undefined,
-      rookie: false,
-      arenaFormat: 'sng_turbo_3',
+      view: 'play',
+      preset: 'cup_sprint_3',
+      venue: undefined,
+      guided: false,
+      puzzleId: undefined,
     });
-    assert.deepEqual(parseRouteFromSearch('?view=learn&puzzle=kicker-trap'), {
-      view: 'learn',
-      puzzle: 'kicker-trap',
-      spot: undefined,
-      rookie: false,
-      arenaFormat: undefined,
-    });
-    assert.equal(parseRouteFromSearch('?autostart=1').view, 'preflop');
-    assert.equal(parseRouteFromSearch('?view=studio3d').view, 'table');
+    assert.equal(parseRouteFromSearch('?view=learn').view, 'learn');
+    assert.equal(parseRouteFromSearch('?view=studio3d').view, 'play');
+    assert.equal(parseRouteFromSearch('?room=TR-4K9M').view, 'friends');
+    assert.equal(parseRouteFromSearch('?room=TR-4K9M').roomCode, 'TR-4K9M');
 
     assert.equal(
-      buildRouteUrl('https://davuses.github.io/TurnRiver/', { view: 'preflop' }),
-      '/TurnRiver/?view=preflop'
+      buildRouteUrl('https://davuses.github.io/TurnRiver/', { view: 'play' }),
+      '/TurnRiver/?view=play'
     );
     assert.equal(
-      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=preflop', {
-        view: 'table',
-        arenaFormat: 'sng_turbo_3',
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=puzzles', {
+        view: 'play',
+        preset: 'cup_sprint_3',
       }),
-      '/TurnRiver/?lang=zh-CN&view=table&format=sng_turbo_3'
+      '/TurnRiver/?lang=zh-CN&view=play&preset=cup_sprint_3'
     );
     assert.equal(
-      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=table&format=sng_turbo_3', {
-        view: 'overview',
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?lang=zh-CN&view=play', {
+        view: 'home',
       }),
       '/TurnRiver/?lang=zh-CN'
     );
     assert.equal(
-      buildRouteUrl('https://davuses.github.io/TurnRiver/?view=leaks', { view: 'overview' }),
-      '/TurnRiver/'
+      buildRouteUrl('https://davuses.github.io/TurnRiver/?view=friends', {
+        view: 'friends',
+        roomCode: 'TR-8K2M',
+      }),
+      '/TurnRiver/?room=TR-8K2M'
     );
 
     assert.equal(

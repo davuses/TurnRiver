@@ -1,0 +1,201 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CLUB_PUZZLES, getDailyThreePuzzles } from './data/puzzlesCatalog';
+import { ESSENTIAL_TERM_IDS, POKER_TERMS } from './data/pokerTerms';
+import { evaluateHand, HandCategory } from './poker/evaluator';
+import {
+  buildPublicRoomSnapshot,
+  createHostTableForSeats,
+  generateRoomCode,
+  normalizeRoomCode,
+  validateAndApplyPeerAction,
+  type FriendRoomSettings,
+  type RoomSeatMeta,
+} from './multiplayer/friendsEngine';
+
+const BANNED_SOLVER_JARGON = [
+  'reference frequencies',
+  'decision trees',
+  'transparent math',
+  'honest math',
+  'combo overlap',
+  '13×13',
+  'MDF',
+  'RFI',
+  'VPIP',
+  '3-bet IP',
+  'EV loss',
+  'Call EV',
+];
+
+const REBUILT_SURFACE_FILES = [
+  'index.html',
+  'src/App.tsx',
+  'src/views/HomeView.tsx',
+  'src/views/PlayClubView.tsx',
+  'src/views/FriendsView.tsx',
+  'src/views/PuzzlesView.tsx',
+  'src/views/LearnView.tsx',
+  'src/components/table/Table2DStage.tsx',
+  'src/components/table/TableActionDock.tsx',
+  'src/components/table/GuidedHandsStrip.tsx',
+  'src/components/table/BotBioDialog.tsx',
+  'src/data/botsAndVenues.ts',
+  'src/data/guidedHands.ts',
+  'src/data/puzzlesCatalog.ts',
+  'src/data/pokerTerms.ts',
+  'src/utils/plainCoach.ts',
+];
+
+describe('TurnRiver Eval Gate 1: Explained-Terms & Zero Solver Jargon', () => {
+  it('contains zero banned academic/solver jargon across all rebuilt user-facing files', () => {
+    for (const relPath of REBUILT_SURFACE_FILES) {
+      const content = readFileSync(resolve(process.cwd(), relPath), 'utf8');
+      for (const banned of BANNED_SOLVER_JARGON) {
+        const idx = content.toLowerCase().indexOf(banned.toLowerCase());
+        assert.equal(
+          idx,
+          -1,
+          `Banned jargon "${banned}" leaked into ${relPath}`
+        );
+      }
+    }
+  });
+
+  it('couples every essential poker term with plain EN and zh-CN explanations + examples', () => {
+    assert.ok(ESSENTIAL_TERM_IDS.length >= 12);
+    for (const id of ESSENTIAL_TERM_IDS) {
+      const term = POKER_TERMS[id];
+      assert.ok(term.labelEn.trim().length > 0, `${id} missing labelEn`);
+      assert.ok(term.labelZh.trim().length > 0, `${id} missing labelZh`);
+      assert.ok(term.shortEn.trim().length >= 20, `${id} shortEn too terse`);
+      assert.ok(term.shortZh.trim().length >= 10, `${id} shortZh too terse`);
+      assert.ok(term.exampleEn.trim().length >= 15, `${id} missing exampleEn`);
+      assert.ok(term.exampleZh.trim().length >= 8, `${id} missing exampleZh`);
+    }
+  });
+});
+
+describe('TurnRiver Eval Gate 2: Puzzle Poker Math Correctness', () => {
+  it('verifies every Who Wins puzzle matches exact 5-card hand evaluation', () => {
+    const whoWins = CLUB_PUZZLES.filter((p) => p.category === 'who_wins');
+    assert.ok(whoWins.length >= 4);
+
+    for (const p of whoWins) {
+      assert.ok(p.villainCards, `${p.id} must have villainCards`);
+      const heroEval = evaluateHand([...p.heroCards, ...p.board]);
+      const villEval = evaluateHand([...p.villainCards, ...p.board]);
+      const expectedId =
+        heroEval.score > villEval.score
+          ? 'hero'
+          : villEval.score > heroEval.score
+          ? 'villain'
+          : 'split';
+      const best = p.options.find((o) => o.grade === 'best');
+      assert.equal(
+        best?.id,
+        expectedId,
+        `${p.id}: expected winner "${expectedId}" (hero=${heroEval.label}, vill=${villEval.label})`
+      );
+    }
+  });
+
+  it('verifies every Read the Board puzzle matches exact evaluated HandCategory', () => {
+    const catByOptId: Record<string, HandCategory> = {
+      one_pair: HandCategory.OnePair,
+      two_pair: HandCategory.TwoPair,
+      trips: HandCategory.ThreeOfAKind,
+      straight: HandCategory.Straight,
+      flush: HandCategory.Flush,
+      full_house: HandCategory.FullHouse,
+      high_card: HandCategory.HighCard,
+    };
+
+    const readBoard = CLUB_PUZZLES.filter((p) => p.category === 'read_board');
+    assert.ok(readBoard.length >= 4);
+
+    for (const p of readBoard) {
+      const heroEval = evaluateHand([...p.heroCards, ...p.board]);
+      const best = p.options.find((o) => o.grade === 'best');
+      assert.ok(best && best.id in catByOptId, `${p.id} best option missing category mapping`);
+      assert.equal(
+        heroEval.category,
+        catByOptId[best.id],
+        `${p.id}: evaluated ${heroEval.label} does not match option ${best.id}`
+      );
+    }
+  });
+
+  it('produces 3 distinct daily puzzles for any UTC date key', () => {
+    const daily = getDailyThreePuzzles('2026-12-14');
+    assert.equal(daily.length, 3);
+    assert.equal(new Set(daily.map((p) => p.category)).size, 3);
+  });
+});
+
+describe('TurnRiver Eval Gate 3: Play with Friends Privacy & Turn Authority', () => {
+  it('generates and normalizes friendly room codes', () => {
+    const code = generateRoomCode();
+    assert.match(code, /^TR-[A-Z0-9]{4}$/);
+    assert.equal(normalizeRoomCode('4k9m'), 'TR-4K9M');
+    assert.equal(normalizeRoomCode(' tr-8a2b '), 'TR-8A2B');
+  });
+
+  it('never leaks private hole cards in public room snapshots before showdown', () => {
+    const settings: FriendRoomSettings = {
+      roomCode: 'TR-TEST',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      fillWithBots: true,
+    };
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'host-1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'peer-2', name: 'Alex', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, humans);
+    assert.equal(table.phase, 'PREFLOP');
+
+    const snapshot = buildPublicRoomSnapshot(settings, 'playing', table, finalMeta);
+    for (const seat of snapshot.seats) {
+      assert.equal(
+        seat.revealedCards,
+        null,
+        `Seat ${seat.seatIndex} leaked private hole cards during ${table.phase}`
+      );
+    }
+  });
+
+  it('rejects out-of-turn or spoofed peer actions', () => {
+    const settings: FriendRoomSettings = {
+      roomCode: 'TR-AUTH',
+      venueId: 'brooklyn',
+      maxSeats: 2,
+      bigBlindChips: 20,
+      fillWithBots: false,
+    };
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'host-1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'peer-2', name: 'Alex', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, humans);
+    const acting = table.actingSeatIndex;
+    assert.ok(acting !== null);
+
+    // Spoofed wrong peerId must always be rejected
+    const spoofed = validateAndApplyPeerAction(table, finalMeta, 'evil-peer', {
+      handNumber: table.handNumber,
+      action: 'fold',
+    });
+    assert.equal(spoofed, null);
+
+    // Wrong hand number must always be rejected
+    const stale = validateAndApplyPeerAction(table, finalMeta, 'peer-2', {
+      handNumber: table.handNumber + 99,
+      action: 'fold',
+    });
+    assert.equal(stale, null);
+  });
+});

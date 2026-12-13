@@ -1,0 +1,454 @@
+import { useMemo } from 'react';
+import { Award, HelpCircle } from 'lucide-react';
+import type { Card } from '../../poker/types';
+import { cardKey, evaluateHand } from '../../poker/evaluator';
+import type { BotId, VenueSpec } from '../../data/botsAndVenues';
+import { useLocale } from '../../i18n/LocaleContext';
+import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../../utils/plainCoach';
+import { PokerCard } from '../ui/PokerCard';
+import { BotAvatar } from '../ui/BotAvatar';
+
+export interface Table2DSeatView {
+  seatIndex: number;
+  name: string;
+  avatarId: BotId | 'hero' | 'friend';
+  accentColor?: string;
+  isHero: boolean;
+  isDealer: boolean;
+  isActiveTurn: boolean;
+  isWinner: boolean;
+  folded: boolean;
+  allIn: boolean;
+  stackChips: number;
+  streetBetChips: number;
+  cards: [Card, Card] | null;
+  revealCards: boolean;
+  statusTag?: string; // e.g., "Check", "Call 40", "Raise 120", "Folded"
+  subtitleTag?: string; // e.g., "Small Blind", "Big Blind"
+}
+
+export interface Table2DStageProps {
+  venue: VenueSpec;
+  seats: Table2DSeatView[];
+  board: Card[];
+  potChips: number;
+  phase: 'IDLE' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
+  fourColorDeck: boolean;
+  winnerBanner?: string | null;
+  handNumber: number;
+  onSelectBotSeat?: (seatIndex: number) => void;
+  onOpenTerms?: () => void;
+}
+
+/**
+ * Clean perimeter slot positions for opponent seats (never colliding with center pot/board).
+ * Coordinates are percentages inside the table stage container.
+ */
+function getOpponentSlotPositions(opponentCount: number): { left: string; top: string; betPos: 'below' | 'right' | 'left' }[] {
+  if (opponentCount <= 1) {
+    return [{ left: '50%', top: '3%', betPos: 'below' }];
+  }
+  if (opponentCount === 2) {
+    return [
+      { left: '22%', top: '8%', betPos: 'below' },
+      { left: '78%', top: '8%', betPos: 'below' },
+    ];
+  }
+  if (opponentCount === 3) {
+    return [
+      { left: '12%', top: '42%', betPos: 'right' },
+      { left: '50%', top: '3%', betPos: 'below' },
+      { left: '88%', top: '42%', betPos: 'left' },
+    ];
+  }
+  if (opponentCount === 4) {
+    return [
+      { left: '13%', top: '54%', betPos: 'right' },
+      { left: '24%', top: '7%', betPos: 'below' },
+      { left: '76%', top: '7%', betPos: 'below' },
+      { left: '87%', top: '54%', betPos: 'left' },
+    ];
+  }
+  // 5 opponents (6-max classic ring) — strictly clear of center pot + board on both 390px and 1280px
+  return [
+    { left: '15%', top: '67%', betPos: 'right' },
+    { left: '14%', top: '0%', betPos: 'below' },
+    { left: '50%', top: '0%', betPos: 'below' },
+    { left: '86%', top: '0%', betPos: 'below' },
+    { left: '85%', top: '67%', betPos: 'left' },
+  ];
+}
+
+export function Table2DStage({
+  venue,
+  seats,
+  board,
+  potChips,
+  phase,
+  fourColorDeck,
+  winnerBanner,
+  handNumber,
+  onSelectBotSeat,
+  onOpenTerms,
+}: Table2DStageProps) {
+  const { locale } = useLocale();
+  const isZh = locale === 'zh-CN';
+
+  const heroSeat = seats.find((s) => s.isHero) ?? seats[0];
+  const heroIdx = heroSeat ? seats.indexOf(heroSeat) : 0;
+
+  // Arrange opponents clockwise starting after hero
+  const opponents = useMemo(() => {
+    const ordered: Table2DSeatView[] = [];
+    for (let offset = 1; offset < seats.length; offset++) {
+      ordered.push(seats[(heroIdx + offset) % seats.length]);
+    }
+    return ordered;
+  }, [seats, heroIdx]);
+
+  const slots = getOpponentSlotPositions(opponents.length);
+
+  // Highlight exact winning 5 cards at showdown
+  const winningCardKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (phase !== 'SHOWDOWN' || board.length < 3) return keys;
+    const winners = seats.filter((s) => s.isWinner && s.cards && s.revealCards);
+    for (const w of winners) {
+      if (!w.cards) continue;
+      const evaluated = evaluateHand([...w.cards, ...board]);
+      for (const c of evaluated.bestFive) {
+        keys.add(cardKey(c));
+      }
+    }
+    return keys;
+  }, [phase, board, seats]);
+
+  const winningHandRankLabel = useMemo(() => {
+    if (phase !== 'SHOWDOWN' || board.length < 3) return null;
+    const firstWinner = seats.find((s) => s.isWinner && s.cards && s.revealCards);
+    if (!firstWinner?.cards) return null;
+    const evaluated = evaluateHand([...firstWinner.cards, ...board]);
+    return formatHandCategoryPlain(evaluated.category, locale);
+  }, [phase, board, seats, locale]);
+
+  const heroHandLabel = useMemo(
+    () => (heroSeat ? getLiveHandStrengthLabel(heroSeat.cards, board, locale) : null),
+    [heroSeat, board, locale]
+  );
+
+  const emptyBoardSlots = Math.max(0, 5 - board.length);
+
+  return (
+    <div
+      data-testid="table-2d-stage"
+      className="relative w-full rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] shadow-2xl select-none"
+    >
+      {/* Atmospheric Venue Backdrop */}
+      {venue.backdropUrl ? (
+        <img
+          src={venue.backdropUrl}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-50 scale-[1.02] pointer-events-none"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 15%, rgba(168, 42, 74, 0.35) 0%, rgba(28, 12, 22, 0.92) 55%, #0D0810 100%)',
+          }}
+        />
+      )}
+
+      {/* Overhead warm lounge spotlight vignette */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 75% 60% at 50% 44%, transparent 25%, rgba(7, 12, 20, 0.72) 100%)',
+        }}
+      />
+
+      {/* Responsive Poker Table Arena */}
+      <div className="relative z-10 w-full min-h-[440px] sm:min-h-[445px] lg:min-h-[465px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5">
+        {/* Oval Rail + Felt Canvas (strictly inset so perimeter seats never clip) */}
+        <div className="relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[348px] sm:min-h-[345px]">
+          {/* Outer Wood / Neon / Velvet Rail */}
+          <div
+            className={`absolute inset-x-[4%] sm:inset-x-[10%] inset-y-[14%] sm:inset-y-[15%] rounded-[999px] p-[8px] sm:p-[13px] ${venue.railClass}`}
+          >
+            {/* Inner Felt Surface */}
+            <div
+              className={`w-full h-full rounded-[999px] relative overflow-hidden ${venue.feltClass}`}
+            >
+              {/* Subtle inner gold/accent felt racetrack line */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[8px] sm:inset-[14px] rounded-[999px] border border-white/12"
+              />
+            </div>
+          </div>
+
+          {/* CENTER ZONE: Pot Pill + 5 Community Cards + Winner Callout (strictly unobstructed) */}
+          <div
+            data-testid="table-center-zone"
+            className="absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5 sm:gap-2 w-[76%] max-w-[440px]"
+          >
+            {/* Pot Display */}
+            <div
+              data-testid="table-pot-pill"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#09121F]/88 border border-amber-300/35 shadow-lg backdrop-blur-sm"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#F2C45A]" aria-hidden="true" />
+              <span className="text-[12px] font-semibold text-[#C8D6EA]">
+                {isZh ? '底池' : 'Pot'}
+              </span>
+              <span className="text-[14px] sm:text-[15px] font-extrabold text-amber-200 tabular-nums">
+                {potChips.toLocaleString()}
+              </span>
+              {onOpenTerms && (
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  aria-label={isZh ? '查看牌桌术语解释' : 'Quick poker words guide'}
+                  className="ml-0.5 text-slate-400 hover:text-amber-200 cursor-pointer"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {/* 5 Community Cards (with dashed placeholders for upcoming Turn/River) */}
+            <div
+              data-testid="table-board-cards"
+              className="flex items-center justify-center gap-1 sm:gap-2"
+            >
+              {board.map((card, i) => (
+                <PokerCard
+                  key={`${handNumber}-board-${cardKey(card)}`}
+                  card={card}
+                  fourColor={fourColorDeck}
+                  size="sm"
+                  winner={winningCardKeys.has(cardKey(card))}
+                  animateDeal
+                  dealDelayMs={i < 3 ? i * 55 : 0}
+                />
+              ))}
+              {Array.from({ length: emptyBoardSlots }).map((_, idx) => (
+                <PokerCard key={`empty-${idx}`} emptySlot size="sm" />
+              ))}
+            </div>
+
+            {/* Winner / Showdown Callout */}
+            {phase === 'SHOWDOWN' && winnerBanner && (
+              <div
+                data-testid="table-winner-banner"
+                className="animate-winner-pop inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400/95 to-amber-300/95 text-[#101622] text-xs sm:text-sm font-extrabold shadow-[0_8px_24px_rgba(242,196,90,0.4)] max-w-full"
+              >
+                <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {winningHandRankLabel ? `${winningHandRankLabel} · ${winnerBanner}` : winnerBanner}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* OPPONENT SEATS around the perimeter */}
+          {opponents.map((seat, idx) => {
+            const slot = slots[idx] ?? slots[0];
+            const clickable = Boolean(onSelectBotSeat && seat.avatarId !== 'friend');
+
+            return (
+              <div
+                key={seat.seatIndex}
+                data-testid={`opponent-seat-${seat.seatIndex}`}
+                style={{ left: slot.left, top: slot.top }}
+                className="absolute -translate-x-1/2 z-30 flex flex-col items-center"
+              >
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
+                  className={`group flex flex-col items-center gap-1 rounded-xl p-1 transition-opacity duration-200 ${
+                    clickable ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
+                  } ${seat.folded ? 'opacity-55' : ''}`}
+                >
+                  <div className="relative flex items-center">
+                    <BotAvatar
+                      id={seat.avatarId}
+                      name={seat.name}
+                      size="sm"
+                      active={seat.isActiveTurn}
+                      folded={seat.folded}
+                      accentColor={seat.accentColor}
+                    />
+                    {seat.isDealer && (
+                      <span
+                        title={isZh ? '庄家位 (D)：翻牌后最后行动' : 'Dealer Button (D): acts last after the flop'}
+                        className="absolute -right-1.5 -bottom-1 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B] shadow"
+                      >
+                        D
+                      </span>
+                    )}
+                    {/* Opponent Hole Cards */}
+                    {seat.cards && !seat.folded && (
+                      <div className="flex items-center -ml-2 z-10">
+                        <PokerCard
+                          card={seat.cards[0]}
+                          faceDown={!seat.revealCards}
+                          fourColor={fourColorDeck}
+                          size="xs"
+                          winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[0]))}
+                          className="-rotate-6"
+                        />
+                        <PokerCard
+                          card={seat.cards[1]}
+                          faceDown={!seat.revealCards}
+                          fourColor={fourColorDeck}
+                          size="xs"
+                          winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[1]))}
+                          className="-ml-3 rotate-6"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Name & Stack Plate */}
+                  <div
+                    className={`min-w-[82px] sm:min-w-[100px] px-2 py-1 rounded-lg border text-center backdrop-blur-md shadow-md ${
+                      seat.isWinner
+                        ? 'bg-amber-400/25 border-amber-300 text-amber-100'
+                        : seat.isActiveTurn
+                        ? 'bg-[#172840]/95 border-amber-300/80 text-white'
+                        : 'bg-[#0C1524]/92 border-white/15 text-[#E4EDF9]'
+                    }`}
+                  >
+                    <p className="text-[11px] sm:text-xs font-bold leading-tight truncate max-w-[92px] mx-auto">
+                      {seat.name}
+                    </p>
+                    <p className="text-[11px] sm:text-xs font-semibold text-amber-200/95 tabular-nums leading-tight">
+                      {seat.stackChips.toLocaleString()}
+                    </p>
+                  </div>
+                </button>
+
+                {/* Status / Current Street Bet Pill */}
+                {(seat.streetBetChips > 0 || seat.statusTag) && (
+                  <div
+                    className={`animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow ${
+                      seat.folded
+                        ? 'bg-slate-900/85 text-slate-400 border border-white/10'
+                        : seat.allIn
+                        ? 'bg-[#E63E56] text-white'
+                        : seat.streetBetChips > 0
+                        ? 'bg-[#12263F]/95 text-amber-200 border border-amber-300/40 tabular-nums'
+                        : 'bg-[#12263F]/90 text-sky-200 border border-sky-300/30'
+                    }`}
+                  >
+                    {seat.statusTag
+                      ? seat.statusTag
+                      : seat.streetBetChips > 0
+                      ? seat.streetBetChips.toLocaleString()
+                      : ''}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* HERO ZONE (Bottom-Center, cleanly anchored below the oval so zero overlap occurs) */}
+        {heroSeat && (
+          <div
+            data-testid="hero-seat-zone"
+            className="relative z-30 flex items-end justify-center gap-3 sm:gap-5 pt-4 sm:pt-2"
+          >
+            {/* Hero Hole Cards */}
+            <div className="flex items-center">
+              {heroSeat.cards ? (
+                <>
+                  <PokerCard
+                    key={`${handNumber}-hero-0-${cardKey(heroSeat.cards[0])}`}
+                    card={heroSeat.cards[0]}
+                    fourColor={fourColorDeck}
+                    size="md"
+                    dimmed={heroSeat.folded}
+                    winner={winningCardKeys.has(cardKey(heroSeat.cards[0]))}
+                    animateDeal
+                    className="-rotate-3"
+                  />
+                  <PokerCard
+                    key={`${handNumber}-hero-1-${cardKey(heroSeat.cards[1])}`}
+                    card={heroSeat.cards[1]}
+                    fourColor={fourColorDeck}
+                    size="md"
+                    dimmed={heroSeat.folded}
+                    winner={winningCardKeys.has(cardKey(heroSeat.cards[1]))}
+                    animateDeal
+                    dealDelayMs={70}
+                    className="-ml-2 rotate-3"
+                  />
+                </>
+              ) : (
+                <>
+                  <PokerCard faceDown size="md" className="-rotate-3" />
+                  <PokerCard faceDown size="md" className="-ml-2 rotate-3" />
+                </>
+              )}
+            </div>
+
+            {/* Hero Stack, Avatar & Live Hand Strength */}
+            <div className="flex items-center gap-2.5 club-panel rounded-2xl px-3.5 py-2 border border-white/15">
+              <div className="relative">
+                <BotAvatar
+                  id="hero"
+                  name={heroSeat.name}
+                  size="sm"
+                  active={heroSeat.isActiveTurn}
+                  folded={heroSeat.folded}
+                />
+                {heroSeat.isDealer && (
+                  <span
+                    title={isZh ? '庄家位 (D)' : 'Dealer Button (D)'}
+                    className="absolute -right-1 -bottom-1 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B]"
+                  >
+                    D
+                  </span>
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[110px]">
+                    {heroSeat.name}
+                  </span>
+                  {heroSeat.subtitleTag && (
+                    <span className="text-[11px] font-semibold text-amber-300">
+                      {heroSeat.subtitleTag}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm sm:text-base font-extrabold text-amber-200 tabular-nums leading-tight">
+                  {heroSeat.stackChips.toLocaleString()}
+                  {heroSeat.streetBetChips > 0 && (
+                    <span className="ml-2 text-xs font-semibold text-emerald-300">
+                      {isZh ? `已投 ${heroSeat.streetBetChips}` : `In pot ${heroSeat.streetBetChips}`}
+                    </span>
+                  )}
+                </p>
+                {heroHandLabel && !heroSeat.folded && (
+                  <p className="text-xs font-semibold text-emerald-300 mt-0.5">
+                    {heroHandLabel}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

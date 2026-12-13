@@ -76,9 +76,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       document.documentElement.lang = locale;
       const isZh = locale === 'zh-CN';
       const desc = isZh
-        ? '6 人桌 100bb 无限注德州扑克训练与复盘：翻前范围、翻后决策、底池赔率与跟注 EV、多街读牌及 AI 牌桌对练。'
-        : "6-max 100bb Texas Hold'em training studio with preflop ranges, postflop decision drills, pot odds & call EV math, hand reading, and live table play.";
-      const ogTitle = translateKey(locale, 'meta.pageTitle');
+        ? '免费浏览器德州扑克俱乐部：单人畅打电脑牌友、一键开私局约好友、5 手引导牌局与趣味残局谜题。'
+        : "Play free Texas Hold'em right in your browser: instant solo tables, private rooms with friends, 5 guided hands, and 30-second puzzles.";
+      const ogTitle = isZh ? 'TurnRiver · 免费德州扑克' : "TurnRiver · Free Texas Hold'em";
       const setMeta = (selector: string, content: string) => {
         document.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', content);
       };

@@ -1,58 +1,84 @@
-import type { DrillModule } from '../poker/types';
-import type { ArenaFormat } from '../poker/tableEngine';
+import type { PlayPresetId, VenueId } from '../data/botsAndVenues';
 
-export type AppView = 'overview' | 'learn' | DrillModule | 'leaks';
+export type AppView = 'home' | 'play' | 'friends' | 'puzzles' | 'learn';
 
 export interface AppRouteState {
   view: AppView;
-  puzzle?: string;
-  spot?: string;
-  rookie: boolean;
-  arenaFormat?: ArenaFormat;
+  preset?: PlayPresetId;
+  venue?: VenueId;
+  guided?: boolean;
+  roomCode?: string;
+  puzzleId?: string;
 }
 
-const VALID_VIEWS = new Set<string>([
-  'learn',
-  'preflop',
-  'postflop',
-  'math',
-  'reading',
-  'table',
-  'leaks',
+const VALID_PRESETS = new Set<PlayPresetId>([
+  'welcome_6max',
+  'heads_up',
+  'cup_sprint_3',
+  'cup_champ_6',
+  'allin_fold',
 ]);
+
+const VALID_VENUES = new Set<VenueId>(['brooklyn', 'tokyo', 'montecarlo']);
 
 export function parseRouteFromSearch(search: string): AppRouteState {
   const params = new URLSearchParams(search);
-  let view: AppView = 'overview';
 
-  if (params.get('autostart') === '1') {
-    view = 'preflop';
-  } else {
-    const viewParam = params.get('view');
-    if (viewParam === 'studio3d') {
-      view = 'table';
-    } else if (viewParam && VALID_VIEWS.has(viewParam)) {
-      view = viewParam as AppView;
-    }
+  // Direct Play-with-Friends invite link: ?room=TR-4K9M
+  const roomParam = params.get('room')?.trim().toUpperCase();
+  if (roomParam) {
+    return {
+      view: 'friends',
+      roomCode: roomParam,
+    };
   }
 
-  const fmt = params.get('format');
-  const arenaFormat: ArenaFormat | undefined =
-    fmt === 'sng_turbo_3' || fmt === 'sng_6max' || fmt === 'cash' ? fmt : undefined;
+  const rawView = params.get('view');
+  let view: AppView = 'home';
+
+  if (rawView === 'play' || rawView === 'table' || rawView === 'studio3d') {
+    view = 'play';
+  } else if (rawView === 'friends') {
+    view = 'friends';
+  } else if (
+    rawView === 'puzzles' ||
+    rawView === 'preflop' ||
+    rawView === 'postflop' ||
+    rawView === 'math' ||
+    rawView === 'reading'
+  ) {
+    view = 'puzzles';
+  } else if (rawView === 'learn') {
+    view = 'learn';
+  }
+
+  const rawPreset = params.get('preset') as PlayPresetId | null;
+  const preset = rawPreset && VALID_PRESETS.has(rawPreset) ? rawPreset : undefined;
+
+  const rawVenue = params.get('venue') as VenueId | null;
+  const venue = rawVenue && VALID_VENUES.has(rawVenue) ? rawVenue : undefined;
+
+  const guided = params.get('guided') === '1' || params.get('start') === 'rookie';
+
+  // Legacy ?format=sng_turbo_3 support
+  const legacyFormat = params.get('format');
+  const resolvedPreset: PlayPresetId | undefined =
+    preset ??
+    (legacyFormat === 'sng_turbo_3'
+      ? 'cup_sprint_3'
+      : legacyFormat === 'sng_6max'
+      ? 'cup_champ_6'
+      : undefined);
 
   return {
     view,
-    puzzle: params.get('puzzle') ?? undefined,
-    spot: params.get('spot') ?? undefined,
-    rookie: params.get('start') === 'rookie',
-    arenaFormat,
+    preset: resolvedPreset,
+    venue,
+    guided: view === 'play' ? guided : false,
+    puzzleId: params.get('puzzle') ?? undefined,
   };
 }
 
-/**
- * Builds a clean relative pathname + search URL for a target view while preserving
- * the app's base pathname (e.g. /TurnRiver/ on GitHub Pages) and any active ?lang= param.
- */
 export function buildRouteUrl(
   currentHref: string,
   next: Partial<AppRouteState> & { view: AppView }
@@ -65,33 +91,31 @@ export function buildRouteUrl(
     if (preservedLang) {
       nextParams.set('lang', preservedLang);
     }
-    if (next.view !== 'overview') {
+    if (next.view === 'friends' && next.roomCode) {
+      nextParams.set('room', next.roomCode);
+    } else if (next.view !== 'home') {
       nextParams.set('view', next.view);
     }
-    if (next.view === 'learn' && next.puzzle) {
-      nextParams.set('puzzle', next.puzzle);
+    if (next.view === 'play' && next.preset && next.preset !== 'welcome_6max') {
+      nextParams.set('preset', next.preset);
     }
-    if ((next.view === 'preflop' || next.view === 'postflop' || next.view === 'reading') && next.spot) {
-      nextParams.set('spot', next.spot);
+    if (next.view === 'play' && next.venue && next.venue !== 'brooklyn') {
+      nextParams.set('venue', next.venue);
     }
-    if (next.view === 'table' && next.rookie) {
-      nextParams.set('start', 'rookie');
+    if (next.view === 'play' && next.guided) {
+      nextParams.set('guided', '1');
     }
-    if (next.view === 'table' && next.arenaFormat) {
-      nextParams.set('format', next.arenaFormat);
+    if (next.view === 'puzzles' && next.puzzleId) {
+      nextParams.set('puzzle', next.puzzleId);
     }
 
     const qs = nextParams.toString();
     return qs ? `${url.pathname}?${qs}` : url.pathname;
   } catch {
-    return next.view === 'overview' ? './' : `?view=${next.view}`;
+    return next.view === 'home' ? './' : `?view=${next.view}`;
   }
 }
 
-/**
- * Returns true only for unmodified primary left-clicks so Cmd/Ctrl-click, Shift-click,
- * and middle-click continue to open links in a new tab/window natively.
- */
 export function shouldHandleClientNavigation(e: {
   defaultPrevented: boolean;
   button: number;
