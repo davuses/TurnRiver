@@ -10,6 +10,7 @@ import {
   createHostTableForSeats,
   generateRoomCode,
   normalizeRoomCode,
+  upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type FriendRoomSettings,
   type RoomSeatMeta,
@@ -197,5 +198,50 @@ describe('TurnRiver Eval Gate 3: Play with Friends Privacy & Turn Authority', ()
       action: 'fold',
     });
     assert.equal(stale, null);
+  });
+
+  it('never lets an incoming peer overwrite host seat 0 even with identical clientToken', () => {
+    const seats: RoomSeatMeta[] = [
+      {
+        seatIndex: 0,
+        kind: 'host',
+        peerId: 'host-peer',
+        clientToken: 'shared-token',
+        name: 'Alice',
+        connected: true,
+      },
+    ];
+
+    const joined = upsertPeerSeatOnHost(
+      seats,
+      'guest-peer-1',
+      { name: 'Bob', clientToken: 'shared-token' },
+      6,
+      false,
+      'Friend'
+    );
+
+    assert.ok(joined);
+    assert.equal(seats.length, 2);
+    assert.equal(seats[0].kind, 'host');
+    assert.equal(seats[0].name, 'Alice');
+    assert.equal(seats[0].peerId, 'host-peer');
+    assert.equal(seats[1].kind, 'peer');
+    assert.equal(seats[1].name, 'Bob');
+    assert.equal(seats[1].seatIndex, 1);
+
+    // Reconnecting guest with same clientToken and new peerId reuses seat 1 cleanly
+    const reconnected = upsertPeerSeatOnHost(
+      seats,
+      'guest-peer-2',
+      { name: 'Bob', clientToken: 'shared-token' },
+      6,
+      true,
+      'Friend'
+    );
+    assert.ok(reconnected);
+    assert.equal(seats.length, 2);
+    assert.equal(seats[1].peerId, 'guest-peer-2');
+    assert.equal(seats[1].connected, true);
   });
 });

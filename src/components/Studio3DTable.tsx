@@ -415,21 +415,21 @@ export function Studio3DTable({
       </div>
       </div>
 
-      {/* Collapsible Bottom Controls Bar (docked cleanly below the 3D canvas so it never overlaps Hero cards or plates) */}
+      {/* Collapsible Bottom Controls Bar (wraps cleanly on mobile & tablet so no controls clip offscreen) */}
       {dockVisible && (
         <div className="relative shrink-0 border-t border-[#1F2D28] bg-[#0A100E] overflow-hidden">
           <div
-            className={`no-scrollbar flex flex-nowrap overflow-x-auto ${
-              isShortViewport ? '' : 'lg:flex-wrap lg:overflow-visible'
-            } items-center justify-between gap-1.5 sm:gap-2.5 px-2 py-1.5 sm:px-3.5 sm:py-2.5 pr-8 ${
-              isShortViewport ? '' : 'lg:pr-3.5'
-            }`}
+            className={`${
+              isShortViewport
+                ? 'no-scrollbar flex flex-nowrap overflow-x-auto pr-8'
+                : 'flex flex-wrap'
+            } items-center justify-between gap-1.5 sm:gap-2 px-2 py-2 sm:px-3.5 sm:py-2.5`}
           >
             {/* Camera Angle Selector */}
             <div
-              className={`flex flex-nowrap ${
-                isShortViewport ? '' : 'lg:flex-wrap'
-              } shrink-0 items-center gap-1 sm:gap-1.5`}
+              className={`flex ${
+                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
+              } items-center gap-1 sm:gap-1.5`}
             >
               <span className="text-[11px] font-medium text-slate-400 inline-flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0">
                 <Camera className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -462,9 +462,9 @@ export function Studio3DTable({
 
             {/* Right Controls: Felt Finish, Studio Light, Props, SFX, Deck & Deal Runout */}
             <div
-              className={`flex flex-nowrap ${
-                isShortViewport ? '' : 'lg:flex-wrap'
-              } shrink-0 items-center gap-1.5 sm:gap-2`}
+              className={`flex ${
+                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
+              } items-center gap-1.5 sm:gap-2`}
             >
             <select
               aria-label={t('studio3d.feltLabel')}
@@ -553,14 +553,14 @@ export function Studio3DTable({
             )}
             </div>
           </div>
-          {/* Right-edge gradient fade cue indicating horizontally scrollable dock controls */}
-          <div
-            aria-hidden="true"
-            data-testid="studio3d-dock-scroll-cue"
-            className={`pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#0A100E] via-[#0A100E]/85 to-transparent ${
-              isShortViewport ? '' : 'lg:hidden'
-            }`}
-          />
+          {/* Right-edge gradient fade cue only when short landscape viewport uses horizontal scroll */}
+          {isShortViewport && (
+            <div
+              aria-hidden="true"
+              data-testid="studio3d-dock-scroll-cue"
+              className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#0A100E] via-[#0A100E]/85 to-transparent"
+            />
+          )}
         </div>
       )}
     </div>

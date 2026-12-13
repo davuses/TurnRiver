@@ -45,7 +45,7 @@ export function PwaStatusBar({
           role="status"
           aria-live="polite"
           data-testid="pwa-offline-badge"
-          className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 z-40 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-[#121815]/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg backdrop-blur-md"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 z-50 inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-[#121815]/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg backdrop-blur-md"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
           <span>{t('pwa.offlineBadge')}</span>
@@ -57,7 +57,7 @@ export function PwaStatusBar({
           role="status"
           aria-live="polite"
           data-testid="pwa-update-toast"
-          className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 z-40 flex items-center gap-2 rounded-xl border border-emerald-400/35 bg-[#0E1815]/98 px-3 py-2 text-xs text-[#F2F4F1] shadow-2xl backdrop-blur-md"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 z-50 flex items-center gap-2 rounded-xl border border-emerald-400/35 bg-[#0E1815]/98 px-3 py-2 text-xs text-[#F2F4F1] shadow-2xl backdrop-blur-md"
         >
           <RefreshCw className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
           <span className="font-medium">{t('pwa.updateReady')}</span>

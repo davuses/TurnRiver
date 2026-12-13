@@ -39,7 +39,6 @@ const FONT_CACHE = 'turnriver-fonts-v1';
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls, null, 2)};
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.allSettled(
@@ -88,11 +87,11 @@ self.addEventListener('fetch', (event) => {
         const networkPromise = fetch(request)
           .then((res) => {
             if (res && (res.ok || res.type === 'opaque')) {
-              cache.put(request, res.clone());
+              event.waitUntil(cache.put(request, res.clone()));
             }
             return res;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || networkPromise;
       })
     );
@@ -104,23 +103,29 @@ self.addEventListener('fetch', (event) => {
   // Network-first for SPA navigations with offline index.html fallback
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res && res.ok) {
+      (async () => {
+        try {
+          const res = await fetch(request);
+          const contentType = res.headers.get('content-type') || '';
+          if (res && res.ok && res.type === 'basic' && contentType.includes('text/html')) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(new URL('./index.html', self.registration.scope).href, copy);
-            });
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) =>
+                  cache.put(new URL('./index.html', self.registration.scope).href, copy)
+                )
+            );
           }
           return res;
-        })
-        .catch(async () => {
+        } catch {
           const cache = await caches.open(CACHE_NAME);
           const fallback =
             (await cache.match(new URL('./index.html', self.registration.scope).href)) ||
             (await cache.match(new URL('./', self.registration.scope).href));
           return fallback || Response.error();
-        })
+        }
+      })()
     );
     return;
   }
@@ -133,7 +138,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const res = await fetch(request);
         if (res && res.ok && res.type === 'basic') {
-          cache.put(request, res.clone());
+          event.waitUntil(cache.put(request, res.clone()));
         }
         return res;
       } catch {

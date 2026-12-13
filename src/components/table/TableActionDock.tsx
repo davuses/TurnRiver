@@ -194,17 +194,21 @@ export function TableActionDock({
           </button>
         </div>
       ) : raiseOpen && canRaise ? (
-        /* ERGONOMIC BET / RAISE SIZING DRAWER */
-        <div className="space-y-3" data-testid="raise-sizing-drawer">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+        /* ERGONOMIC BET / RAISE SIZING DRAWER
+           On mobile/tablet (< lg), docks cleanly above the fixed bottom navigation bar so Confirm is never hidden. */
+        <div
+          className="space-y-2.5 sm:space-y-3 max-lg:fixed max-lg:inset-x-2.5 max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50 max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md"
+          data-testid="raise-sizing-drawer"
+        >
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => {
                   setTargetChips((v) => clampTarget(v - bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
+                className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
                 aria-label={isZh ? '减少下注额' : 'Decrease bet'}
               >
                 −
@@ -220,7 +224,7 @@ export function TableActionDock({
                   setConfirmAllIn(false);
                 }}
                 aria-label={isZh ? '选择下注金额' : 'Choose bet amount'}
-                className="w-36 sm:w-56 accent-[#F2C45A] cursor-pointer"
+                className="flex-1 min-w-0 sm:w-56 accent-[#F2C45A] cursor-pointer"
               />
               <button
                 type="button"
@@ -228,21 +232,21 @@ export function TableActionDock({
                   setTargetChips((v) => clampTarget(v + bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
+                className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
                 aria-label={isZh ? '增加下注额' : 'Increase bet'}
               >
                 +
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-3 sm:flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setTargetChips(halfPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
               >
                 {isZh ? '半池' : '½ Pot'}
               </button>
@@ -252,7 +256,7 @@ export function TableActionDock({
                   setTargetChips(fullPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
               >
                 {isZh ? '满池' : 'Pot'}
               </button>
@@ -262,7 +266,7 @@ export function TableActionDock({
                   setTargetChips(maxRaiseToChips);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/45 text-xs sm:text-sm font-bold text-rose-200 cursor-pointer"
+                className="min-h-[44px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/45 text-xs sm:text-sm font-bold text-rose-200 cursor-pointer whitespace-nowrap"
               >
                 {isZh ? '全下' : 'All-In'}
               </button>

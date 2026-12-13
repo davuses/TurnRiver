@@ -103,18 +103,66 @@ export function normalizeRoomCode(raw: string): string {
   return cleaned.slice(0, 10);
 }
 
+/**
+ * Per-tab session token so opening Host and Guest in two tabs of the same
+ * browser never collides on identity, while refreshing the same tab still
+ * reconnects cleanly to the same seat.
+ */
 export function getOrCreateClientToken(): string {
-  const key = 'turnriver_client_token_v1';
+  const key = 'turnriver_tab_client_token_v2';
   if (typeof window === 'undefined') return 'server-token';
   try {
-    const existing = window.localStorage.getItem(key);
+    const existing = window.sessionStorage.getItem(key);
     if (existing) return existing;
-    const created = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    window.localStorage.setItem(key, created);
+    const created = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(key, created);
     return created;
   } catch {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
+}
+
+/**
+ * Host-side seat registration for incoming peer joins.
+ * Strictly ignores the host's own seat (`kind === 'host'`) so a remote peer
+ * can NEVER overwrite seat 0 even if client tokens ever matched.
+ */
+export function upsertPeerSeatOnHost(
+  seatMeta: RoomSeatMeta[],
+  peerId: string,
+  payload: ClientJoinPayload,
+  maxSeats: number,
+  gameStarted: boolean,
+  fallbackName: string
+): RoomSeatMeta | null {
+  const existingPeer = seatMeta.find(
+    (m) =>
+      m.kind === 'peer' &&
+      (m.peerId === peerId || (Boolean(payload.clientToken) && m.clientToken === payload.clientToken))
+  );
+  if (existingPeer) {
+    existingPeer.peerId = peerId;
+    existingPeer.connected = true;
+    if (payload.name?.trim()) {
+      existingPeer.name = payload.name.trim().slice(0, 18);
+    }
+    return existingPeer;
+  }
+
+  if (gameStarted || seatMeta.length >= maxSeats) {
+    return null;
+  }
+
+  const created: RoomSeatMeta = {
+    seatIndex: seatMeta.length,
+    kind: 'peer',
+    peerId,
+    clientToken: payload.clientToken,
+    name: payload.name?.trim().slice(0, 18) || fallbackName,
+    connected: true,
+  };
+  seatMeta.push(created);
+  return created;
 }
 
 /**

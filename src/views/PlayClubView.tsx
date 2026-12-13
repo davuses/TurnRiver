@@ -439,7 +439,7 @@ export function PlayClubView({
     <div className="max-w-[1180px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-8 space-y-3">
       {/* Compact Lounge Control Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           {/* Venue Selector */}
           <label className="sr-only" htmlFor="venue-select">
             {isZh ? '选择场馆' : 'Select venue'}
@@ -480,19 +480,19 @@ export function PlayClubView({
         </div>
 
         {/* Clean Right Utility Controls: 2D/3D toggle, 4-color, Sound, Quick Words */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* 2D-First / Optional 3D Toggle */}
           <div
             role="group"
             aria-label={isZh ? '牌桌视角切换' : 'Table view mode'}
-            className="inline-flex rounded-xl bg-[#111B2B] border border-white/15 p-0.5"
+            className="inline-flex shrink-0 rounded-xl bg-[#111B2B] border border-white/15 p-0.5"
           >
             <button
               type="button"
               data-testid="toggle-view-2d"
               onClick={() => onSetTableViewMode('2d')}
               aria-pressed={profile.tableViewMode === '2d'}
-              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '2d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
@@ -506,7 +506,7 @@ export function PlayClubView({
               data-testid="toggle-view-3d"
               onClick={() => onSetTableViewMode('3d')}
               aria-pressed={profile.tableViewMode === '3d'}
-              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '3d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
@@ -522,13 +522,13 @@ export function PlayClubView({
             onClick={onToggleFourColor}
             title={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
             aria-label={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
-            className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+            className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
               profile.fourColorDeck
                 ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
                 : 'bg-[#131E30] border-white/15 text-[#9BAEC8]'
             }`}
           >
-            <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+            <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">{isZh ? '四色牌' : '4-Color'}</span>
           </button>
 
@@ -544,7 +544,7 @@ export function PlayClubView({
                 ? '开启音效'
                 : 'Enable sound'
             }
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-[#131E30] border border-white/15 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[40px] min-w-[40px] shrink-0 rounded-xl bg-[#131E30] border border-white/15 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer"
           >
             {profile.soundEnabled ? (
               <Volume2 className="w-4 h-4" aria-hidden="true" />
@@ -556,9 +556,9 @@ export function PlayClubView({
           <button
             type="button"
             onClick={onOpenTerms}
-            className="min-h-[40px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-xs font-semibold text-amber-200 hover:border-amber-300/50 inline-flex items-center gap-1 cursor-pointer"
+            className="min-h-[40px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-xs font-semibold text-amber-200 hover:border-amber-300/50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">{isZh ? '术语速查' : 'Words'}</span>
           </button>
         </div>

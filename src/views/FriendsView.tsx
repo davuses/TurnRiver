@@ -24,6 +24,7 @@ import {
   generateRoomCode,
   getOrCreateClientToken,
   normalizeRoomCode,
+  upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type ChatMessageItem,
   type FriendRoomSettings,
@@ -84,8 +85,15 @@ export function FriendsView({
   const hostSeatMetaRef = useRef<RoomSeatMeta[]>([]);
   const hostTableRef = useRef<PokerTableState | null>(null);
   const hostPeerIdRef = useRef<string | null>(null);
+  const guestHelloTimerRef = useRef<number | null>(null);
 
   const clientToken = useMemo(() => getOrCreateClientToken(), []);
+
+  useEffect(() => {
+    if (initialRoomCode) {
+      setJoinCodeInput(normalizeRoomCode(initialRoomCode));
+    }
+  }, [initialRoomCode]);
 
   const broadcastHostState = useCallback(() => {
     const ch = channelRef.current;
@@ -118,10 +126,28 @@ export function FriendsView({
           );
         }
       }
+    } else {
+      // In lobby, confirm each connected peer's assigned seatIndex unambiguously
+      for (const m of meta) {
+        if (m.kind === 'peer' && m.peerId && m.connected) {
+          ch.sendPrivateCards(
+            {
+              handNumber: 0,
+              seatIndex: m.seatIndex,
+              cards: null,
+            },
+            m.peerId
+          );
+        }
+      }
     }
   }, []);
 
   const leaveRoom = useCallback(() => {
+    if (guestHelloTimerRef.current !== null) {
+      window.clearInterval(guestHelloTimerRef.current);
+      guestHelloTimerRef.current = null;
+    }
     channelRef.current?.leave();
     channelRef.current = null;
     hostSettingsRef.current = null;
@@ -139,6 +165,10 @@ export function FriendsView({
 
   useEffect(() => {
     return () => {
+      if (guestHelloTimerRef.current !== null) {
+        window.clearInterval(guestHelloTimerRef.current);
+        guestHelloTimerRef.current = null;
+      }
       channelRef.current?.leave();
     };
   }, []);
@@ -193,23 +223,14 @@ export function FriendsView({
     hostTableRef.current = null;
 
     ch.onJoin((payload, peerId) => {
-      const existing = hostSeatMetaRef.current.find(
-        (m) => m.clientToken === payload.clientToken || m.peerId === peerId
+      upsertPeerSeatOnHost(
+        hostSeatMetaRef.current,
+        peerId,
+        payload,
+        settings.maxSeats,
+        Boolean(hostTableRef.current),
+        isZh ? '牌友' : 'Friend'
       );
-      if (existing) {
-        existing.peerId = peerId;
-        existing.connected = true;
-        existing.name = payload.name || existing.name;
-      } else if (!hostTableRef.current && hostSeatMetaRef.current.length < settings.maxSeats) {
-        hostSeatMetaRef.current.push({
-          seatIndex: hostSeatMetaRef.current.length,
-          kind: 'peer',
-          peerId,
-          clientToken: payload.clientToken,
-          name: payload.name || (isZh ? '牌友' : 'Friend'),
-          connected: true,
-        });
-      }
       broadcastHostState();
     });
 
@@ -229,7 +250,9 @@ export function FriendsView({
     });
 
     ch.room.onPeerLeave(({ peerId }) => {
-      const target = hostSeatMetaRef.current.find((m) => m.peerId === peerId);
+      const target = hostSeatMetaRef.current.find(
+        (m) => m.kind === 'peer' && m.peerId === peerId
+      );
       if (target) {
         target.connected = false;
         broadcastHostState();
@@ -267,6 +290,10 @@ export function FriendsView({
 
     ch.onState((snap, fromPeerId) => {
       hostPeerIdRef.current = fromPeerId;
+      if (guestHelloTimerRef.current !== null) {
+        window.clearInterval(guestHelloTimerRef.current);
+        guestHelloTimerRef.current = null;
+      }
       setPublicSnap(snap);
       setConnectionNote('');
       const mySeat = snap.seats.find((s) => s.name === cleanName && s.kind === 'peer');
@@ -300,8 +327,16 @@ export function FriendsView({
       isZh ? `正在连接房间 ${code}…` : `Connecting to room ${code}…`
     );
     onSyncRoomUrl(code);
-    // Announce immediately in case peers are already discovered
+    // Announce immediately and retry gently until the host sends the first snapshot
     window.setTimeout(() => sendHello(), 400);
+    if (guestHelloTimerRef.current !== null) {
+      window.clearInterval(guestHelloTimerRef.current);
+    }
+    guestHelloTimerRef.current = window.setInterval(() => {
+      if (channelRef.current === ch) {
+        sendHello();
+      }
+    }, 2000);
   };
 
   const handleHostDealFirstHand = () => {
@@ -372,14 +407,35 @@ export function FriendsView({
 
   // --- LOBBY SCREEN (Create or Join Room) ---
   if (role === 'none') {
+    const inviteCode = normalizeRoomCode(initialRoomCode ?? '');
+    const isInviteLanding = Boolean(inviteCode);
+
     return (
-      <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-6 pb-24 lg:pb-14 space-y-8">
+      <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-6 pb-24 lg:pb-14 space-y-6 sm:space-y-8">
         <div className="space-y-1.5">
+          {isInviteLanding && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-200 mb-1">
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {isZh ? `好友邀请 · 房间 ${inviteCode}` : `Table Invite · ${inviteCode}`}
+              </span>
+            </span>
+          )}
           <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
-            {isZh ? '和朋友开一桌私局' : 'Play poker with friends'}
+            {isInviteLanding
+              ? isZh
+                ? `加入私人牌桌 ${inviteCode}`
+                : `Join private table ${inviteCode}`
+              : isZh
+              ? '和朋友开一桌私局'
+              : 'Play poker with friends'}
           </h1>
           <p className="text-sm sm:text-base text-[#9BAEC8] max-w-2xl">
-            {isZh
+            {isInviteLanding
+              ? isZh
+                ? '填好你的牌桌昵称，点击下方按钮立刻入座，无需注册。'
+                : 'Enter your table name below and take a seat right away — no signup needed.'
+              : isZh
               ? '无需注册账号，也不用下载 App。建好房间发一条链接给朋友就能一起打牌，空位还能让电脑牌友自动补齐。'
               : 'No accounts, no downloads. Start a private table, share one link, and fill empty seats with bots if you want.'}
           </p>
@@ -402,8 +458,12 @@ export function FriendsView({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Host Card */}
-          <div className="club-panel rounded-2xl p-6 space-y-5 border-t-2 border-t-[#E63E56]">
+          {/* Host Card (moves second when arriving via an invite link) */}
+          <div
+            className={`club-panel rounded-2xl p-6 space-y-5 border-t-2 border-t-[#E63E56] ${
+              isInviteLanding ? 'order-2' : 'order-1'
+            }`}
+          >
             <div className="space-y-1">
               <h2 className="text-xl font-bold text-white">
                 {isZh ? '创建私人牌桌' : 'Host a private table'}
@@ -489,8 +549,12 @@ export function FriendsView({
             </button>
           </div>
 
-          {/* Join Card */}
-          <div className="club-panel rounded-2xl p-6 flex flex-col justify-between gap-5 border-t-2 border-t-emerald-400">
+          {/* Join Card (appears FIRST above the fold when arriving via an invite link) */}
+          <div
+            className={`club-panel rounded-2xl p-6 flex flex-col justify-between gap-5 border-t-2 border-t-emerald-400 ${
+              isInviteLanding ? 'order-1 ring-1 ring-emerald-400/35' : 'order-2'
+            }`}
+          >
             <div className="space-y-4">
               <div className="space-y-1">
                 <h2 className="text-xl font-bold text-white">

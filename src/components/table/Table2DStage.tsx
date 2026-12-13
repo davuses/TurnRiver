@@ -46,36 +46,36 @@ export interface Table2DStageProps {
  */
 function getOpponentSlotPositions(opponentCount: number): { left: string; top: string; betPos: 'below' | 'right' | 'left' }[] {
   if (opponentCount <= 1) {
-    return [{ left: '50%', top: '3%', betPos: 'below' }];
+    return [{ left: '50%', top: '0%', betPos: 'below' }];
   }
   if (opponentCount === 2) {
     return [
-      { left: '22%', top: '8%', betPos: 'below' },
-      { left: '78%', top: '8%', betPos: 'below' },
+      { left: '22%', top: '2%', betPos: 'below' },
+      { left: '78%', top: '2%', betPos: 'below' },
     ];
   }
   if (opponentCount === 3) {
     return [
-      { left: '12%', top: '42%', betPos: 'right' },
-      { left: '50%', top: '3%', betPos: 'below' },
-      { left: '88%', top: '42%', betPos: 'left' },
+      { left: '12%', top: '44%', betPos: 'right' },
+      { left: '50%', top: '0%', betPos: 'below' },
+      { left: '88%', top: '44%', betPos: 'left' },
     ];
   }
   if (opponentCount === 4) {
     return [
-      { left: '13%', top: '54%', betPos: 'right' },
-      { left: '24%', top: '7%', betPos: 'below' },
-      { left: '76%', top: '7%', betPos: 'below' },
-      { left: '87%', top: '54%', betPos: 'left' },
+      { left: '12%', top: '58%', betPos: 'right' },
+      { left: '24%', top: '2%', betPos: 'below' },
+      { left: '76%', top: '2%', betPos: 'below' },
+      { left: '88%', top: '58%', betPos: 'left' },
     ];
   }
-  // 5 opponents (6-max classic ring) — strictly clear of center pot + board on both 390px and 1280px
+  // 5 opponents (6-max classic ring) — strictly clear of center pot + board on 390px, 768px, and 1280px
   return [
-    { left: '15%', top: '67%', betPos: 'right' },
+    { left: '13%', top: '66%', betPos: 'right' },
     { left: '14%', top: '0%', betPos: 'below' },
     { left: '50%', top: '0%', betPos: 'below' },
     { left: '86%', top: '0%', betPos: 'below' },
-    { left: '85%', top: '67%', betPos: 'left' },
+    { left: '87%', top: '66%', betPos: 'left' },
   ];
 }
 
@@ -157,7 +157,7 @@ export function Table2DStage({
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 50% 15%, rgba(168, 42, 74, 0.35) 0%, rgba(28, 12, 22, 0.92) 55%, #0D0810 100%)',
+              'radial-gradient(ellipse 68% 42% at 50% 6%, rgba(242, 196, 90, 0.24) 0%, rgba(168, 42, 74, 0.34) 36%, rgba(28, 12, 22, 0.94) 70%, #0B070E 100%), repeating-linear-gradient(90deg, rgba(255, 215, 140, 0.03) 0px, rgba(255, 215, 140, 0.03) 2px, transparent 2px, transparent 56px)',
           }}
         />
       )}
@@ -173,9 +173,9 @@ export function Table2DStage({
       />
 
       {/* Responsive Poker Table Arena */}
-      <div className="relative z-10 w-full min-h-[440px] sm:min-h-[445px] lg:min-h-[465px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5">
+      <div className="relative z-10 w-full min-h-[468px] sm:min-h-[494px] lg:min-h-[512px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5">
         {/* Oval Rail + Felt Canvas (strictly inset so perimeter seats never clip) */}
-        <div className="relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[348px] sm:min-h-[345px]">
+        <div className="relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[376px] sm:min-h-[396px] lg:min-h-[410px]">
           {/* Outer Wood / Neon / Velvet Rail */}
           <div
             className={`absolute inset-x-[4%] sm:inset-x-[10%] inset-y-[14%] sm:inset-y-[15%] rounded-[999px] p-[8px] sm:p-[13px] ${venue.railClass}`}
@@ -192,10 +192,11 @@ export function Table2DStage({
             </div>
           </div>
 
-          {/* CENTER ZONE: Pot Pill + 5 Community Cards + Winner Callout (strictly unobstructed) */}
+          {/* CENTER ZONE: Top-anchored Pot Pill + 5 Community Cards + Showdown Callout
+              Top-anchoring prevents the Showdown winner banner from pushing the Pot pill up into top-center seat badges. */}
           <div
             data-testid="table-center-zone"
-            className="absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5 sm:gap-2 w-[76%] max-w-[440px]"
+            className="absolute left-1/2 top-[35%] sm:top-[36%] -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 sm:gap-2 w-[74%] max-w-[440px]"
           >
             {/* Pot Display */}
             <div
