@@ -569,8 +569,8 @@ export const M1_MODULES_PART2: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Ruleset digital-nlhe-cash-v1: blinds 0.5/1 BB (50/100 minor units), minimum full raise increment never shrinks below 1 BB or the last full raise increment.',
-        'zh-CN': '采用 digital-nlhe-cash-v1 规则集：盲注 0.5/1 BB，最小完整加注增量不低于 1 BB 或前一次完整加注增量。',
+        en: 'Standard practice table rules: blinds are 0.5/1 BB, and the minimum full raise increment never shrinks below 1 BB or the last full raise increment.',
+        'zh-CN': '标准教学桌规则：盲注为 0.5/1 BB，最小完整加注增量不低于 1 BB 或前一次完整加注增量。',
       },
     ],
     failureModes: [
@@ -589,7 +589,7 @@ export const M1_MODULES_PART2: readonly ShippedModuleContent[] = [
         'zh-CN': '仅当本街欠补额为 0 时才能过牌（Check）；否则只能弃牌、跟注（补齐差额）或加注。翻后尚无人下注时的首次投入叫下注（Bet，最低 1 BB 或全下）；在已有下注上提高额度叫加注（Raise）。',
       },
       {
-        en: 'Minimum full raise = current wager + last full raise increment. Preflop blinds start the increment at 1 BB (so opening min-raise is 1 + 1 = 2 BB). If UTG raises from 1 BB to 3 BB (+2 BB increment), the minimum 3-bet is 3 + 2 = 5 BB (NOT 6 BB!). And if BB is all-in for only 0.3 BB while other players still have chips, the preflop bring-in stays 1 BB (nominal BB).',
+        en: 'Minimum full raise = current wager + last full raise increment. Preflop blinds start the increment at 1 BB (so opening min-raise is 1 + 1 = 2 BB). If UTG raises from 1 BB to 3 BB (+2 BB increment), the minimum re-raise is 3 + 2 = 5 BB (NOT 6 BB!). And if BB is all-in for only 0.3 BB while other players still have chips, the preflop bring-in stays 1 BB (nominal BB).',
         'zh-CN': '最小完整加注 = 当前最高下注额 + 上一次完整加注增量。翻前初始增量为 1 BB（最小开池加注至 2 BB）。若 UTG 从 1 BB 加注至 3 BB（增量 +2 BB），则最小再加注至 3 + 2 = 5 BB（不是 6 BB！）。若大盲短码全下仅 0.3 BB 且仍有其他活跃对手，翻前跟注门槛依然按标准 1 BB 计算。',
       },
     ],
@@ -690,7 +690,7 @@ export const M1_MODULES_PART2: readonly ShippedModuleContent[] = [
         objectiveIds: ['F06.raise-to-and-min'],
         fixtureId: 'f06-fix-3',
         prompt: {
-          en: 'Blinds 0.5 / 1 BB. UTG raises to 2.5 BB. What is the minimum legal 3-bet (raise-TO) for HJ?',
+          en: 'Blinds 0.5 / 1 BB. UTG raises to 2.5 BB. What is the minimum legal re-raise (raise-TO) for HJ?',
           'zh-CN': '盲注 0.5 / 1 BB。UTG 加注至 2.5 BB，HJ 的最小合法再加注（加注至）是多少？',
         },
         hint: { en: 'Increment was 2.5 − 1.0 = +1.5 BB. Add +1.5 BB to 2.5 BB.', 'zh-CN': '前一次增量为 2.5 − 1.0 = +1.5 BB，再加 1.5 BB 到 2.5 BB 上。' },
@@ -787,7 +787,7 @@ export const M1_MODULES_PART2: readonly ShippedModuleContent[] = [
         fixtureId: 'f06-rem-fix-1',
         isRemediationPool: true,
         prompt: {
-          en: '[Fresh Check] Blinds 0.5 / 1 BB. CO raises to 4 BB. What is BTN’s minimum legal 3-bet (raise-TO)?',
+          en: '[Fresh Check] Blinds 0.5 / 1 BB. CO raises to 4 BB. What is BTN’s minimum legal re-raise (raise-TO)?',
           'zh-CN': '[新题复测] 盲注 0.5 / 1 BB。CO 加注至 4 BB，BTN 的最小合法再加注（加注至）是多少？',
         },
         hint: { en: 'CO raised by +3 BB (from 1 to 4). Add +3 BB to 4 BB.', 'zh-CN': 'CO 的加注幅是 +3 BB（1→4），因此 4 + 3 = 7 BB。' },

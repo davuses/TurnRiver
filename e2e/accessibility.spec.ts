@@ -69,7 +69,7 @@ test.describe('TST-15: Automated WCAG 2.2 AA Accessibility Audit', () => {
     expect(startZeroBox!.width).toBeGreaterThanOrEqual(44);
 
     await page.getByRole('button', { name: 'Start from Zero' }).click();
-    await expect(page.getByText('Loading R01-intro lesson content')).toHaveCount(0);
+    await expect(page.getByText('Loading F01 lesson content')).toHaveCount(0);
 
     // Check all visible interactive controls inside <main> meet WCAG 2.5.8 AA (>=24x24 CSS px)
     const undersized = await page.evaluate(() => {

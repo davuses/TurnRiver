@@ -498,7 +498,7 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Two-axis texture describes board structure—it is NOT a rigid “always bet dry, always check wet” recipe (SPEC_V2 R09).',
+        en: 'Two-axis texture describes board structure—it is NOT a rigid “always bet dry, always check wet” recipe.',
         'zh-CN': '双轴牌面结构用于分析胜率变化与范围互动，绝不是“干面必打、湿面必过”的死板公式。',
       },
     ],
@@ -631,7 +631,7 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['S04-O1'],
         scenarioId: 's04-no-auto-recipe',
         prompt: {
-          en: 'Why does SPEC_V2 warn against the simplified rule “always c-bet 100% on dry boards and always check wet boards”?',
+          en: 'Why does this course warn against the simplified rule “always c-bet 100% on dry boards and always check wet boards”?',
           'zh-CN': '为什么课程警告不要死记“干面 100% 持续下注、湿面永远过牌”的机械口诀？',
         },
         assumptions: [
@@ -805,7 +805,7 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
           bluff_75: { en: 'Correct—when fold equity clearly exceeds α, bluffing a zero-showdown hand prints EV.', 'zh-CN': '正确——当弃牌率明显高于 α 时，用无摊牌价值的牌诈唬能稳定获利。' },
           check_giveup: { en: 'Checking Q-high concedes a pot where Villain folds well above the 42.9% threshold.', 'zh-CN': '过牌放弃会错失对手高频弃牌带来的明显正 EV。' },
         },
-        reasoningFeedback: { en: 'Counterfactual takeaway (Misconception #9): identical cards and board, yet changing Villain’s profile flips the optimal line from give-up to bluff.', 'zh-CN': '对照结论（误区 #9）：底牌与牌面完全一致，仅对手画像改变就使最优策略从放弃反转为诈唬。' },
+        reasoningFeedback: { en: 'Compare-two-spots takeaway: identical cards and board, yet changing your opponent’s profile flips the best play from give-up to bluff.', 'zh-CN': '对照结论：底牌与牌面完全一致，仅对手画像改变就使最优策略从放弃反转为诈唬。' },
       }),
       rubric({
         itemId: 'S05-RUB-2',
@@ -891,8 +891,8 @@ export const M3_STRATEGY_PART1_MODULES: readonly ShippedModuleContent[] = [
         'zh-CN': '筹码底池比 SPR = 有效后手 / 当前底池。低 SPR（0–4，常见于 3-Bet/4-Bet 底池）压缩了后续操作空间，强单对更容易打光；高 SPR（9–13+，深筹码单次加注池）则更偏爱能做成暗三、顺子、同花的坚果潜力牌。',
       },
       {
-        en: 'Geometric sizing tells you the equal pot fraction b needed to get stacks all-in smoothly over n remaining streets: b = ((1 + 2·SPR)^(1/n) − 1) / 2. For example, SPR = 4 over 2 streets requires 100% pot twice (1 + 2(4) = 9, √9 = 3, (3−1)/2 = 1.0); SPR = 4 over 3 streets requires ~54.0% pot three times; SPR = 13 over 3 streets requires 100% pot three times.',
-        'zh-CN': '等比几何尺度给出在剩余 n 条街内平滑打光有效后手所需的每街底池比例：b = ((1 + 2·SPR)^(1/n) − 1) / 2。例如 SPR = 4 分 2 街打光需每街 100% 底池；分 3 街需每街约 54.0%；SPR = 13 分 3 街打光需每街 100% 底池。',
+        en: 'Geometric sizing simply means picking one consistent bet size (as a % of the pot) that gets all remaining chips in smoothly over the remaining streets. For example, at SPR = 4: betting 100% pot twice gets all-in in 2 streets, while ~54% pot three times gets all-in in 3 streets; at SPR = 13, 100% pot three times gets all-in in 3 streets. (Exact formula: b = ((1 + 2·SPR)^(1/n) − 1) / 2.)',
+        'zh-CN': '等比几何尺度的直觉很简单：用同一个“底池百分比”连续下注，在剩余几条街内刚好把有效筹码平滑打光。例如 SPR = 4 时，分 2 街打光需每街满池（100%），分 3 街需每街约 54%；SPR = 13 分 3 街打光需每街满池（100%）。（精确公式：b = ((1 + 2·SPR)^(1/n) − 1) / 2。）',
       },
     ],
     workedExample: {

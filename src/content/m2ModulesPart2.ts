@@ -53,8 +53,8 @@ export const M2_MODULES_PART2: readonly ShippedModuleContent[] = [
         'zh-CN': '实战中你几乎不可能知道对手确切两张牌，而是用自己的手牌对抗对手的“可能范围”（按组合权重加权，并扣除阻断牌）。',
       },
       {
-        en: 'Know the difference between exact enumeration (zero sampling error, e.g., 44 turn runouts or 990 flop runouts for known HU hands) and Monte Carlo sampling (reports sample count N and ±1.96×SE 95% CI). Sampling error shrinks with more samples N, whereas model error (assigning the wrong opponent range) does NOT!',
-        'zh-CN': '分清精确穷举（零抽样误差，如单挑转牌 44 种、翻牌 990 种发牌）与蒙特卡洛抽样（展示样本量 N 与 ±1.96×SE 的 95% 置信区间）。增大样本量 N 只能减小抽样误差，无法修正“对手范围假设错误”带来的模型误差！',
+        en: 'Know the difference between exact counting (zero random error, e.g., checking all 44 turn cards or 990 flop runouts) and simulation (Monte Carlo sampling). A simulator’s ±1% margin (95% confidence interval, ±1.96×SE) only measures random sampling error—running more trials will NOT fix a wrong guess about your opponent’s range!',
+        'zh-CN': '分清精确穷举（零抽样误差，如单挑转牌 44 种、翻牌 990 种发牌）与随机模拟（蒙特卡洛抽样）。模拟器给出的 ±1% 误差范围（95% 置信区间 ±1.96×SE）只衡量抽样误差——增加模拟次数无法修正“对手范围假设错误”带来的判断偏差！',
       },
     ],
     workedExample: {
@@ -384,8 +384,8 @@ export const M2_MODULES_PART2: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Canonical variables (SPEC_V2 D09): P_prior = pot before facing bet; P_elig = eligible pot BEFORE Hero’s call C; P_final = P_elig + C.',
-        'zh-CN': '统一变量约定（SPEC_V2 D09）：P_prior 为对手下注前底池；P_elig 为 Hero 跟注前可赢底池；P_final = P_elig + C。',
+        en: 'Consistent pot terms: Pot before bet (P_prior) = pot before facing a bet; Pot you can win (P_elig) = pot before your call C; Final pot (P_final) = Pot you can win + your call.',
+        'zh-CN': '统一底池术语：下注前底池（P_prior）= 对手下注前的底池；可赢底池（P_elig）= 你跟注 C 之前你能争夺的底池；最终底池（P_final）= 可赢底池 + 你的跟注额。',
       },
       {
         en: 'Direct pot-odds comparison (Equity >= ReqEq) is strictly exact only for TERMINAL calls (river or all-in, zero rake, no future betting).',
@@ -404,16 +404,16 @@ export const M2_MODULES_PART2: readonly ShippedModuleContent[] = [
     ],
     explanation: [
       {
-        en: 'When facing a bet, your required break-even equity for a terminal call is ReqEq = C / (P_elig + C), where C is your actual incremental call and P_elig is the eligible pot BEFORE your call. Never forget to add C to the denominator—your call becomes part of the final pot you win!',
-        'zh-CN': '面对下注做终局跟注时，盈亏平衡所需胜率为 ReqEq = C / (P_elig + C)，其中 C 为你的实际增量跟注额，P_elig 为你跟注前的可赢底池。切勿漏加分母中的 C——你的跟注额也是赢下后终局底池的一部分！',
+        en: 'When facing a bet on the river (or facing an all-in), your break-even win rate is simply Call ÷ Final pot (in symbols: C / (P_elig + C), where P_elig is the pot you can win before calling). Never forget to include your own call in the final pot—your chips become part of the pot you win!',
+        'zh-CN': '在河牌或全下场景面对下注时，跟注盈亏平衡所需胜率非常简单：跟注额 ÷ 最终底池（符号写作 C / (P_elig + C)，其中 P_elig 是你跟注前的可赢底池）。切勿漏加你自己的跟注额——它也是你赢下后最终底池的一部分！',
       },
       {
-        en: 'For a single matched heads-up bet B = b × P_prior (so P_elig = P_prior + B and C = B), ReqEq simplifies to b / (1 + 2b). Key exact benchmarks: 1/4 pot → 16.67%; 1/3 pot → 20.00% (note 0.33 gives 19.88%); 1/2 pot → 25.00%; 2/3 pot → 28.57%; 3/4 pot → 30.00%; 1× pot → 33.33%; 2× pot → 40.00%.',
-        'zh-CN': '单挑面对单次全额匹配下注 B = b × P_prior 时，简化为 b / (1 + 2b)。核心精确基准：1/4 池 → 16.67%；1/3 池 → 20.00%（注意 0.33 为 19.88%）；1/2 池 → 25.00%；2/3 池 → 28.57%；3/4 池 → 30.00%；满池 → 33.33%；2 倍超池 → 40.00%。',
+        en: 'Memorize these everyday benchmarks: facing a 1/4-pot bet → need 16.67%; 1/3-pot → 20.00% (note 0.33 gives 19.88%); 1/2-pot → 25.00%; 2/3-pot → 28.57%; 3/4-pot → 30.00%; full-pot → 33.33%; 2× pot → 40.00% (general formula: b / (1 + 2b)).',
+        'zh-CN': '记住这些日常基准：面对 1/4 池下注 → 需 16.67% 胜率；1/3 池 → 20.00%（注意 0.33 为 19.88%）；半池 → 25.00%；2/3 池 → 28.57%；3/4 池 → 30.00%；满池 → 33.33%；2 倍超池 → 40.00%（通用公式 b / (1 + 2b)）。',
       },
       {
-        en: 'Terminal calling EV (with folding as the 0 baseline): EV_call = e × (P_elig + C) - C. If Hero is short-stacked and calls all-in for less than Villain’s bet, P_elig only includes the matched portion of Villain’s bet (the uncallable excess is refunded to Villain).',
-        'zh-CN': '终局跟注期望值（以弃牌 0 为基准）：EV_call = e × (P_elig + C) - C。若 Hero 短码全下少于对手下注额，P_elig 仅包含对手被匹配的部分（超额未跟注部分退还对手）。',
+        en: 'Your expected profit from calling (with folding equal to 0) is: (Your win chance × Final pot) − Your call. If you are short-stacked and call all-in for less than your opponent’s bet, the pot you can win only counts the matched portion—their extra chips are refunded.',
+        'zh-CN': '跟注的期望盈亏（以弃牌为 0）为：（你的胜率 × 最终底池）− 你的跟注额。若你短码全下少于对手下注额，可赢底池只计入对手被匹配的部分（超额部分退还对手）。',
       },
     ],
     workedExample: {

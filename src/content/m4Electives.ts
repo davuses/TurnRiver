@@ -940,8 +940,8 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
         },
         assumptions: [
           {
-            en: 'Local-only public-history exchange per SPEC_V2 REQ-REPLAY-01.',
-            'zh-CN': '遵循 SPEC_V2 REQ-REPLAY-01 的本地公开牌谱交换契约。',
+            en: 'Local-only public hand-history exchange (no hidden cards or server uploads).',
+            'zh-CN': '仅限本地的公开牌谱交换（不包含盖牌底牌，也不会上传服务器）。',
           },
         ],
         actionOptions: [

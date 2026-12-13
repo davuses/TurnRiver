@@ -7,6 +7,7 @@ import {
 import { useLocale } from '../../i18n/LocaleContext';
 
 type ScaffoldMode = 'worked' | 'check_math' | 'unhinted';
+type WorkbenchTab = 'call_odds' | 'bluff_alpha';
 
 interface PotOddsWorkbenchWidgetProps {
   initialPresetId?: string;
@@ -16,13 +17,18 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
 
+  const [tab, setTab] = useState<WorkbenchTab>(
+    initialPresetId === 'bluff_alpha' ? 'bluff_alpha' : 'call_odds'
+  );
   const [pPrior, setPPrior] = useState(100);
   const [villainBet, setVillainBet] = useState(initialPresetId === 'third_pot' ? 33 : 50);
   const [heroStackCap, setHeroStackCap] = useState<number | null>(null);
   const [assumedEquityPct, setAssumedEquityPct] = useState(30);
+  const [foldFreqPct, setFoldFreqPct] = useState(40);
   const [scaffold, setScaffold] = useState<ScaffoldMode>('worked');
   const [guessInput, setGuessInput] = useState('');
   const [guessChecked, setGuessChecked] = useState(false);
+  const [showFormula, setShowFormula] = useState(false);
 
   const callC = heroStackCap !== null ? Math.min(villainBet, heroStackCap) : villainBet;
   const matchedVillainBet = callC;
@@ -37,6 +43,10 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
   );
 
   const wrongOmissionPct = pElig > 0 ? (callC / pElig) * 100 : 0;
+
+  // Bluff fold-equity (alpha) math: Bet B into Pot P_prior
+  const bluffAlphaPct = pPrior + villainBet > 0 ? (villainBet / (pPrior + villainBet)) * 100 : 0;
+  const bluffEv = (foldFreqPct / 100) * pPrior - (1 - foldFreqPct / 100) * villainBet;
 
   const presets: Array<{ label: string; fraction: number }> = [
     { label: '1/4', fraction: 0.25 },
@@ -66,46 +76,222 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
         <div className="flex items-center gap-2">
           <Calculator className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-white">
-            {isZh
+            {tab === 'bluff_alpha'
+              ? isZh
+                ? '交互实验：诈唬弃牌率 (α) 与沉没成本工作台'
+                : 'Interactive Lab: Bluff Fold Equity (α) & Sunk Cost'
+              : isZh
               ? '交互实验：可赢底池赔率与终局 EV 工作台'
               : 'Interactive Lab: Actual-Pot Odds & Terminal EV Workbench'}
           </h3>
         </div>
 
-        {/* Scaffold Fade Controls */}
-        <div className="flex flex-wrap gap-1">
-          {(
-            [
-              { id: 'worked', en: 'Worked', zh: '完整推导' },
-              { id: 'check_math', en: 'Check My Math', zh: '自测估算' },
-              { id: 'unhinted', en: 'Unhinted', zh: '无提示模式' },
-            ] as const
-          ).map((m) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
             <button
-              key={m.id}
               type="button"
-              onClick={() => {
-                setScaffold(m.id);
-                setGuessChecked(false);
-              }}
-              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border ${
-                scaffold === m.id
+              onClick={() => setTab('call_odds')}
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+                tab === 'call_odds'
                   ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
                   : 'bg-[#121C19] border-[#243630] text-slate-300'
               }`}
             >
-              {isZh ? m.zh : m.en}
+              {isZh ? '跟注赔率' : 'Calling Odds'}
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setTab('bluff_alpha')}
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+                tab === 'bluff_alpha'
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                  : 'bg-[#121C19] border-[#243630] text-slate-300'
+              }`}
+            >
+              {isZh ? '诈唬弃牌率 (α)' : 'Bluff Fold Equity (α)'}
+            </button>
+          </div>
+
+          {/* Scaffold Fade Controls (Calling Odds tab) */}
+          {tab === 'call_odds' && (
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { id: 'worked', en: 'Worked', zh: '完整推导' },
+                  { id: 'check_math', en: 'Check My Math', zh: '自测估算' },
+                  { id: 'unhinted', en: 'Unhinted', zh: '无提示模式' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setScaffold(m.id);
+                    setGuessChecked(false);
+                  }}
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+                    scaffold === m.id
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                      : 'bg-[#121C19] border-[#243630] text-slate-300'
+                  }`}
+                >
+                  {isZh ? m.zh : m.en}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
+
+      {tab === 'bluff_alpha' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-lg border border-[#1F2D28] bg-[#111A17] p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-300">{isZh ? '当前底池' : 'Current Pot'}</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Decrease pot"
+                    onClick={() => setPPrior((v) => Math.max(20, v - 20))}
+                    className="min-w-[32px] min-h-[32px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-[48px] text-center font-mono font-bold text-white tabular-nums">
+                    {pPrior}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase pot"
+                    onClick={() => setPPrior((v) => Math.min(500, v + 20))}
+                    className="min-w-[32px] min-h-[32px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-300">{isZh ? '你的诈唬下注额' : 'Your Bluff Size'}</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Decrease bluff size"
+                    onClick={() => setVillainBet((v) => Math.max(10, v - 10))}
+                    className="min-w-[32px] min-h-[32px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-[48px] text-center font-mono font-bold text-amber-300 tabular-nums">
+                    {villainBet}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase bluff size"
+                    onClick={() => setVillainBet((v) => Math.min(600, v + 10))}
+                    className="min-w-[32px] min-h-[32px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {presets.map((pr) => (
+                  <button
+                    key={pr.label}
+                    type="button"
+                    onClick={() => applyBetFraction(pr.fraction)}
+                    className="min-h-[34px] px-2.5 py-1 rounded border border-[#2A3F38] bg-[#0D1512] text-xs font-mono text-slate-200 hover:border-sky-400 cursor-pointer"
+                  >
+                    {pr.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-2.5" aria-live="polite">
+              <div className="text-xs font-semibold text-sky-300">
+                {isZh ? '纯诈唬盈亏平衡点 (α)' : 'Pure-Bluff Break-Even Fold Rate (α)'}
+              </div>
+              <div className="flex items-center justify-between text-xs tabular-nums">
+                <span className="text-slate-300">
+                  {isZh ? '需要对手至少弃牌：' : 'Opponent must fold at least:'}
+                </span>
+                <strong className="font-mono text-base text-sky-200">
+                  {bluffAlphaPct.toFixed(1)}%
+                </strong>
+              </div>
+              <div className="text-[11px] text-slate-400 font-mono">
+                α = {villainBet} ÷ ({pPrior} + {villainBet}) = {bluffAlphaPct.toFixed(1)}%
+              </div>
+              <div className="rounded bg-[#0A100E] border border-[#1F2D28] px-2.5 py-2 text-[11px] text-emerald-200">
+                {isZh
+                  ? '沉没成本铁律：之前投入的筹码已属于底池。此刻过牌/弃牌的增量 EV 永远是 0。'
+                  : 'Sunk-cost rule: prior chips already belong to the pot. Checking/folding right now always has EV = 0.'}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label htmlFor="fold-freq-slider" className="text-slate-300">
+                {isZh ? '预计对手弃牌率：' : 'Estimated opponent fold rate:'}{' '}
+                <strong className="font-mono text-white">{foldFreqPct}%</strong>
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFoldFreqPct((v) => Math.max(0, v - 5))}
+                  className="min-w-[30px] min-h-[30px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                >
+                  −5%
+                </button>
+                <input
+                  id="fold-freq-slider"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={foldFreqPct}
+                  onChange={(e) => setFoldFreqPct(Number(e.target.value))}
+                  className="w-28 sm:w-40 accent-sky-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFoldFreqPct((v) => Math.min(100, v + 5))}
+                  className="min-w-[30px] min-h-[30px] rounded border border-[#2A3F38] bg-[#16231F] text-xs font-bold text-slate-200 cursor-pointer"
+                >
+                  +5%
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-[#1F2D28] tabular-nums">
+              <span className="text-slate-300">
+                {isZh ? '纯诈唬期望盈亏' : 'Bluff EV'} = ({foldFreqPct}% × {pPrior}) − ({100 - foldFreqPct}% × {villainBet})
+              </span>
+              <span
+                className={`font-mono font-bold text-sm ${
+                  bluffEv >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {bluffEv >= 0 ? '+' : ''}
+                {bluffEv.toFixed(1)} {isZh ? '筹码（过牌/放弃 = 0）' : 'chips (Check/Give up = 0)'}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Non-dragging Presets + Steppers (WCAG 2.5.7) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="rounded-lg border border-[#1F2D28] bg-[#111A17] p-3 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-300">
-              {isZh ? '先前底池 P_prior' : 'Prior Pot (P_prior)'}
+              {isZh ? '下注前底池' : 'Pot before bet'}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -132,7 +318,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
 
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-300">
-              {isZh ? '对手下注额 B' : 'Villain Bet (B)'}
+              {isZh ? '对手下注额' : 'Opponent Bet'}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -178,7 +364,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
                 onChange={(e) => setHeroStackCap(e.target.checked ? 50 : null)}
                 className="rounded border-slate-500"
               />
-              {isZh ? '模拟 Hero 短码封顶 (50)' : 'Simulate Hero Short-Stack Cap (50)'}
+              {isZh ? '模拟你的短码封顶 (50)' : 'Simulate Short-Stack Cap (50)'}
             </label>
           </div>
         </div>
@@ -187,13 +373,15 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
         <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-3" aria-live="polite">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
             <Coins className="w-3.5 h-3.5" aria-hidden="true" />
-            {isZh ? '终局底池分母构成（拒绝漏加 C）' : 'Final Pot Denominator (Include Your Call C!)'}
+            {isZh ? '最终底池拆解（别忘了加上你的跟注！）' : 'Final Pot Breakdown (Include Your Call!)'}
           </div>
 
           {scaffold !== 'unhinted' || guessChecked ? (
             <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
               <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2">
-                <div className="text-[10px] text-slate-400">P_elig</div>
+                <div className="text-[10px] text-slate-400">
+                  {isZh ? '可赢底池' : 'Pot you can win'}
+                </div>
                 <div className="font-mono font-bold text-white">{pElig}</div>
                 <div className="text-[10px] text-slate-400">
                   {pPrior} + {matchedVillainBet}
@@ -201,24 +389,28 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
               </div>
               <div className="rounded bg-emerald-950/30 border border-emerald-500/40 p-2">
                 <div className="text-[10px] text-emerald-300">
-                  + {isZh ? '你的跟注 C' : 'Your Call C'}
+                  + {isZh ? '你的跟注' : 'Your Call'}
                 </div>
                 <div className="font-mono font-bold text-emerald-300">+{callC}</div>
                 <div className="text-[10px] text-emerald-300">
-                  {isZh ? '并入终局底池' : 'enters P_final'}
+                  {isZh ? '加入最终底池' : 'added to pot'}
                 </div>
               </div>
               <div className="rounded bg-sky-950/30 border border-sky-500/40 p-2">
-                <div className="text-[10px] text-sky-300">P_final</div>
+                <div className="text-[10px] text-sky-300">
+                  {isZh ? '最终底池' : 'Final pot'}
+                </div>
                 <div className="font-mono font-bold text-sky-200">{pFinal}</div>
-                <div className="text-[10px] text-sky-300">P_elig + C</div>
+                <div className="text-[10px] text-sky-300">
+                  {pElig} + {callC}
+                </div>
               </div>
             </div>
           ) : (
             <div className="rounded bg-[#0A100E] border border-[#1F2D28] p-2.5 text-xs text-slate-300">
               {isZh
-                ? '无提示模式：请自行根据左侧底池、对手下注与封顶筹码计算 P_elig 与 P_final，提交后核对分母拆解。'
-                : 'Unhinted mode: construct P_elig and P_final from the left controls (including any stack cap), then check your estimate to reveal the breakdown.'}
+                ? '无提示模式：请根据左侧底池、对手下注与封顶筹码自行计算可赢底池与最终底池，提交后核对拆解。'
+                : 'Unhinted mode: work out the pot you can win and final pot from the left controls, then check your estimate to reveal the breakdown.'}
             </div>
           )}
 
@@ -226,7 +418,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
             <div className="space-y-1.5 text-xs tabular-nums">
               <div className="flex items-center justify-between">
                 <span className="text-slate-300">
-                  {isZh ? '所需胜率 ReqEq = C / (P_elig + C)：' : 'Required Equity C / (P_elig + C):'}
+                  {isZh ? '盈亏平衡胜率（跟注 ÷ 最终底池）：' : 'Break-even win rate (Call ÷ Final pot):'}
                 </span>
                 <strong className="font-mono text-sm text-emerald-300">
                   {reqEqPct.toFixed(2)}%
@@ -234,15 +426,29 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
               </div>
               <div className="text-[11px] text-rose-300/90">
                 {isZh
-                  ? `常见漏算陷阱：C / P_elig = ${callC}/${pElig} = ${wrongOmissionPct.toFixed(2)}%（错误！漏加了你的跟注 C）。`
-                  : `Denominator-omission trap: C / P_elig = ${callC}/${pElig} = ${wrongOmissionPct.toFixed(2)}% (WRONG — omitted C!).`}
+                  ? `常见漏算陷阱：${callC} ÷ ${pElig} = ${wrongOmissionPct.toFixed(2)}%（错误！漏加了你的跟注）。`
+                  : `Common trap: ${callC} ÷ ${pElig} = ${wrongOmissionPct.toFixed(2)}% (WRONG — forgot to include your call!).`}
               </div>
+              <button
+                type="button"
+                onClick={() => setShowFormula((v) => !v)}
+                className="min-h-[28px] text-[11px] text-sky-300 hover:text-sky-200 underline underline-offset-2 cursor-pointer"
+              >
+                {showFormula
+                  ? isZh ? '隐藏符号公式' : 'Hide exact formula'
+                  : isZh ? '查看符号公式' : 'Show exact formula'}
+              </button>
+              {showFormula && (
+                <div className="rounded bg-[#0A100E] border border-[#1F2D28] px-2.5 py-1.5 text-[11px] font-mono text-slate-300">
+                  P_elig = P_prior + matched(B) = {pElig} · P_final = P_elig + C = {pFinal} · ReqEq = C / (P_elig + C) = {reqEqPct.toFixed(2)}%
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <label htmlFor="req-eq-guess" className="text-xs text-slate-300 shrink-0">
-                  {isZh ? '输入所需胜率 (%)' : 'Your ReqEq (%)'}:
+                  {isZh ? '输入盈亏平衡胜率 (%)' : 'Break-even win %'}:
                 </label>
                 <input
                   id="req-eq-guess"
@@ -299,7 +505,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
       <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <label htmlFor="assumed-eq-slider" className="text-slate-300">
-            {isZh ? '假设你的摊牌胜率 e：' : 'Assumed Showdown Equity (e):'}{' '}
+            {isZh ? '假设你的摊牌胜率：' : 'Your assumed chance to win:'}{' '}
             <strong className="font-mono text-white">{assumedEquityPct}%</strong>
           </label>
           <div className="flex items-center gap-2">
@@ -332,7 +538,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-[#1F2D28] tabular-nums">
           <span className="text-slate-300">
-            EV_call = ({assumedEquityPct}% × {pFinal}) − {callC}
+            {isZh ? '跟注期望盈亏' : 'Call EV'} = ({assumedEquityPct}% × {pFinal}) − {callC}
           </span>
           <span
             className={`font-mono font-bold text-sm ${
@@ -350,6 +556,8 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
             : 'Scope caveat: This EV formula is exact only for terminal calls (river or all-in, zero rake, no future betting). Deep-stack early streets also depend on future betting and implied odds.'}
         </p>
       </div>
+        </>
+      )}
     </section>
   );
 }

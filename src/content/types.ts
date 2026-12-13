@@ -174,6 +174,7 @@ export interface ShippedModuleContent {
   predictionPrompt: PredictionPrompt;
   widgetKind:
     | 'outcome_contrast'
+    | 'deck_explorer'
     | 'comparator_lab'
     | 'guided_table'
     | 'sidepot_slicer'

@@ -25,8 +25,8 @@ interface SidePotPreset {
 const PRESETS: readonly SidePotPreset[] = [
   {
     id: 'FIX-POT-DEAD',
-    titleEn: 'Dead Money + Refund (FIX-POT-DEAD)',
-    titleZh: '死钱 + 未跟注退回（FIX-POT-DEAD）',
+    titleEn: 'Dead Money + Uncalled Refund',
+    titleZh: '死钱 + 未跟注退回',
     buttonSeat: 1,
     seats: [
       { seatIndex: 0, label: 'Seat A', totalCommitted: 200, status: 'FOLDED', handRankScore: 10 },
@@ -36,8 +36,8 @@ const PRESETS: readonly SidePotPreset[] = [
   },
   {
     id: 'FIX-POT-CASCADE',
-    titleEn: '5-Player Cascade + Split (FIX-POT-CASCADE)',
-    titleZh: '五人阶梯边池 + 平分（FIX-POT-CASCADE）',
+    titleEn: '5-Player Cascade + Split',
+    titleZh: '五人阶梯边池 + 平分',
     buttonSeat: 2,
     seats: [
       { seatIndex: 0, label: 'P1 (Short)', totalCommitted: 25, status: 'ALL_IN', handRankScore: 95 },
@@ -49,8 +49,8 @@ const PRESETS: readonly SidePotPreset[] = [
   },
   {
     id: 'FIX-POT-ODD',
-    titleEn: 'Odd-Chip Clockwise Split (FIX-POT-ODD)',
-    titleZh: '顺时针零头筹码平分（FIX-POT-ODD）',
+    titleEn: 'Odd-Chip Clockwise Split',
+    titleZh: '顺时针零头筹码平分',
     buttonSeat: 0,
     seats: [
       { seatIndex: 0, label: 'BTN', totalCommitted: 100, status: 'ACTIVE', handRankScore: 80 },

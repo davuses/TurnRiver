@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BookMarked, Clock, Download, RotateCcw, Upload, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BookMarked, Clock, Download, RotateCcw, Search, Upload, X } from 'lucide-react';
 import { GLOSSARY_ENTRIES } from '../../content/glossary';
 import { REGISTRY_BY_ID } from '../../content/curriculumRegistry';
 import type { CanonicalModuleId } from '../../content/types';
@@ -30,6 +30,8 @@ export function CurriculumToolsBar({
   const isZh = locale === 'zh-CN';
 
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [glossaryQuery, setGlossaryQuery] = useState('');
+  const [glossaryFilter, setGlossaryFilter] = useState<'all' | 'core_m1' | 'core_m2' | 'core_m3' | 'reference_advanced'>('all');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [resetPending, setResetPending] = useState(false);
@@ -40,6 +42,20 @@ export function CurriculumToolsBar({
     (a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt)
   );
   const dueCount = reviewItems.filter((item) => DEFAULT_REVIEW_SCHEDULER.isDue(item)).length;
+
+  const filteredGlossary = useMemo(() => {
+    const q = glossaryQuery.trim().toLowerCase();
+    return GLOSSARY_ENTRIES.filter((entry) => {
+      if (glossaryFilter !== 'all' && entry.category !== glossaryFilter) return false;
+      if (!q) return true;
+      return (
+        entry.term.en.toLowerCase().includes(q) ||
+        entry.term['zh-CN'].toLowerCase().includes(q) ||
+        entry.definition.en.toLowerCase().includes(q) ||
+        entry.definition['zh-CN'].toLowerCase().includes(q)
+      );
+    });
+  }, [glossaryQuery, glossaryFilter]);
 
   const handleDownloadJson = () => {
     const json = onExportJson();
@@ -138,20 +154,20 @@ export function CurriculumToolsBar({
               <h3 className="text-sm font-semibold text-white">
                 {schedulerMode === 'fsrs_recall'
                   ? isZh
-                    ? '间隔复习队列 (FSRS 仅限回忆项 · M4)'
-                    : 'Spaced Review Queue (FSRS Recall-Only · M4)'
+                    ? '复习计划（自适应 FSRS）'
+                    : 'Review Schedule (Adaptive FSRS)'
                   : isZh
-                  ? '间隔复习队列 (Expanding Interval)'
-                  : 'Spaced Review Queue (Expanding Interval)'}
+                  ? '复习计划（标准 1/3/7/21 天）'
+                  : 'Review Schedule (Standard 1, 3, 7, 21 days)'}
               </h3>
               <p className="text-xs text-slate-400">
                 {schedulerMode === 'fsrs_recall'
                   ? isZh
-                    ? '仅对规则/数学回忆项启用 ts-fsrs（仅按客观对错评分）；策略迁移项仍保留固定扩展间隔，永不以作答速度扣分。'
-                    : 'Uses ts-fsrs strictly for recall items (binary pass/fail only); transfer items stay on expanding intervals. Speed is never penalized.'
+                    ? '对规则与数学回忆题启用自适应间隔（按对错自动调整）；策略决策题保持固定间隔，绝不以思考速度扣分。'
+                    : 'Automatically adjusts review intervals for rules & math recall based on pass/fail; strategy questions stay on fixed intervals. Thinking speed is never penalized.'
                   : isZh
-                  ? '起始复习间隔 [1, 3, 7, 21] 天（未验证起始策略，答错重置为 1 天；不以作答速度扣分）。'
-                  : 'Starting schedule [1, 3, 7, 21] days (resets to 1 day on lapse; never penalizes thinking speed).'}
+                  ? '标准复习间隔为 1、3、7、21 天（答错重置为 1 天，绝不以思考速度扣分）。'
+                  : 'Standard schedule of 1, 3, 7, and 21 days (resets to 1 day if missed; thinking speed is never penalized).'}
               </p>
               {onChangeSchedulerMode && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
@@ -164,7 +180,7 @@ export function CurriculumToolsBar({
                         : 'bg-[#121C19] border-[#243630] text-slate-300'
                     }`}
                   >
-                    {isZh ? '默认扩展间隔 [1,3,7,21]d' : 'Expanding [1,3,7,21]d (Default)'}
+                    {isZh ? '标准间隔（1, 3, 7, 21 天）' : 'Standard (1, 3, 7, 21 days)'}
                   </button>
                   <button
                     type="button"
@@ -176,7 +192,7 @@ export function CurriculumToolsBar({
                         : 'bg-[#121C19] border-[#243630] text-slate-300'
                     }`}
                   >
-                    {isZh ? 'FSRS 回忆调度器 (M4 选修)' : 'FSRS Recall-Only (M4 Optional)'}
+                    {isZh ? '自适应 (FSRS)' : 'Adaptive (FSRS)'}
                   </button>
                 </div>
               )}
@@ -262,12 +278,12 @@ export function CurriculumToolsBar({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                {isZh ? '德州扑克术语词典' : 'Hold’em Glossary & Reference Inspector'}
+                {isZh ? '德州扑克术语词典' : 'Poker Glossary'}
               </h3>
               <p className="text-xs text-slate-400">
                 {isZh
-                  ? '包含阶段一至阶段三全部核心术语，以及自由查阅但不计入核心考核的进阶参考词条。'
-                  : 'Includes all Milestone 1–3 core terms plus freely readable advanced reference entries.'}
+                  ? '搜索任意扑克术语，按入门、数学、策略或进阶分类快速查找。'
+                  : 'Search any poker term or filter by Beginner Basics, Math, Strategy, and Advanced.'}
               </p>
             </div>
             <button
@@ -280,8 +296,50 @@ export function CurriculumToolsBar({
             </button>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              <input
+                type="search"
+                value={glossaryQuery}
+                onChange={(e) => setGlossaryQuery(e.target.value)}
+                placeholder={isZh ? '搜索术语（如：底池、大盲、听牌、3-Bet）…' : 'Search terms (e.g., pot, big blind, draw, 3-bet)…'}
+                aria-label={isZh ? '搜索术语词典' : 'Search poker glossary'}
+                className="w-full min-h-[36px] pl-8 pr-3 py-1.5 rounded-lg bg-[#0E1714] border border-[#1F2F29] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: 'all', en: 'All', zh: '全部' },
+                  { id: 'core_m1', en: 'Beginner Basics', zh: '入门基础' },
+                  { id: 'core_m2', en: 'Math', zh: '概率数学' },
+                  { id: 'core_m3', en: 'Strategy', zh: '进阶策略' },
+                  { id: 'reference_advanced', en: 'Advanced', zh: '高阶参考' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setGlossaryFilter(tab.id)}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer ${
+                    glossaryFilter === tab.id
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                      : 'bg-[#121C19] border-[#243630] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {isZh ? tab.zh : tab.en}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
-            {GLOSSARY_ENTRIES.map((entry) => (
+            {filteredGlossary.length === 0 ? (
+              <p className="text-xs text-slate-400 col-span-full py-2">
+                {isZh ? '未找到匹配的术语。' : 'No matching terms found.'}
+              </p>
+            ) : filteredGlossary.map((entry) => (
               <div
                 key={entry.id}
                 className="bg-[#0E1714] border border-[#1E2E28] rounded-lg p-3 space-y-1.5"
@@ -324,7 +382,7 @@ export function CurriculumToolsBar({
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">
-              {isZh ? '本地数据管理（Schema v2）' : 'Local Progress Storage (Schema v2)'}
+              {isZh ? '保存或重置进度' : 'Save or Reset Progress'}
             </h3>
             <button
               type="button"

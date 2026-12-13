@@ -283,9 +283,9 @@ export function evaluatePlacementDiagnostic(
     }
   }
 
-  // R01-intro is always recommended first if not completed, otherwise first routed module or the first lesson after F06
+  // If all 6 rules modules pass, start directly at Stage 2 (S01: Position & Initiative)
   const firstRecommendedModule: CanonicalModuleId =
-    routedModules.length > 0 ? routedModules[0] : 'F07';
+    routedModules.length > 0 ? routedModules[0] : 'S01';
 
   return {
     suggestedSkipModules,

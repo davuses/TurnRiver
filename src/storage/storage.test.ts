@@ -97,7 +97,7 @@ describe('TST-11: Versioned Local Storage, Migration, Backup & Guarded Reset', (
 
     const confirmed = resetCurriculumState({ confirmed: true }, storage);
     assert.equal(confirmed.reset, true);
-    assert.equal(confirmed.state.activeModuleId, 'R01-intro');
+    assert.equal(confirmed.state.activeModuleId, 'F01');
     assert.equal(storage.getItem(CURRICULUM_STORAGE_KEY), null);
   });
 });

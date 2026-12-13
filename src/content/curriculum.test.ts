@@ -6,6 +6,8 @@ import {
   CORE_SHIPPED_MODULE_IDS,
   CURRICULUM_REGISTRY,
   GLOSSARY_ENTRIES,
+  LEARNING_PATH_ORDER,
+  LEARNING_PATH_STAGES,
   M1_MODULE_IDS,
   M2_MODULE_IDS,
   M3_MODULE_IDS,
@@ -45,6 +47,25 @@ describe('TST-12: Curriculum Graph, Schema & Provenance Verification (M1 + M2 + 
     const dag = validateCurriculumDag(CURRICULUM_REGISTRY);
     assert.equal(dag.valid, true, `DAG errors: ${dag.errors.join('; ')}`);
     assert.equal(dag.topologicalOrder.length, CURRICULUM_REGISTRY.length);
+  });
+
+  it('orders LEARNING_PATH_STAGES with all 32 modules and zero prerequisite inversions', () => {
+    assert.equal(LEARNING_PATH_STAGES.length, 4);
+    assert.equal(LEARNING_PATH_ORDER.length, 32);
+    assert.equal(new Set(LEARNING_PATH_ORDER).size, 32, 'Duplicate module in LEARNING_PATH_ORDER');
+
+    const indexById = new Map(LEARNING_PATH_ORDER.map((id, idx) => [id, idx]));
+    const inversions: string[] = [];
+    for (const id of LEARNING_PATH_ORDER) {
+      const idx = indexById.get(id)!;
+      for (const prereq of REGISTRY_BY_ID[id].prerequisites) {
+        const prereqIdx = indexById.get(prereq);
+        if (prereqIdx === undefined || prereqIdx >= idx) {
+          inversions.push(`${id} (pos ${idx}) depends on ${prereq} (pos ${prereqIdx})`);
+        }
+      }
+    }
+    assert.deepEqual(inversions, [], `Prerequisite inversions in LEARNING_PATH_ORDER:\n${inversions.join('\n')}`);
   });
 
   it('ships all 29 core M1-M3 modules plus 3 optional M4 electives with zero draft modules shipped', () => {
@@ -331,6 +352,7 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
   it('C7: validates that every module widgetPresetId resolves to a real registered preset (zero silent fallbacks)', () => {
     const validReplayIds = new Set(getCuratedM2ReplayHands().map((h) => h.id));
     const validContrastIds = new Set([
+      'f08_cash_vs_live_etiquette',
       's04_texture_contrast',
       's05_bet_vs_check',
       's06_spr_geometry',
@@ -343,6 +365,33 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
       'r01_variance_tilt',
       'a01_icm_bubble_pressure',
     ]);
+    const validRangeIds = new Set([
+      'm01_combo_weights',
+      's02_blocker_audit',
+      's03_preflop_open',
+      's02_board_removal',
+    ]);
+    const validGuidedTableIds = new Set([
+      'f04_positions',
+      'f05_lifecycle',
+      'f06_sizing',
+    ]);
+    const validSidePotIds = new Set([
+      'FIX-POT-DEAD',
+      'FIX-POT-CASCADE',
+      'FIX-POT-ODD',
+    ]);
+    const validOutsLabIds = new Set([
+      'dirty_oesd',
+      'flush_draw_flop',
+      'ak_vs_qq_turn',
+    ]);
+    const validPotOddsIds = new Set([
+      'half_pot_river',
+      'm05_half_pot',
+      'third_pot',
+      'bluff_alpha',
+    ]);
 
     for (const mod of ALL_SHIPPED_MODULES) {
       if (!mod.widgetPresetId) continue;
@@ -351,13 +400,99 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
           validReplayIds.has(mod.widgetPresetId),
           `Module ${mod.moduleId} references unknown hand_replayer preset "${mod.widgetPresetId}"`
         );
-      }
-      if (mod.widgetKind === 'contrast_trainer') {
+      } else if (mod.widgetKind === 'contrast_trainer') {
         assert.ok(
           validContrastIds.has(mod.widgetPresetId),
           `Module ${mod.moduleId} references unknown contrast_trainer preset "${mod.widgetPresetId}"`
         );
+      } else if (mod.widgetKind === 'range_painter') {
+        assert.ok(
+          validRangeIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown range_painter preset "${mod.widgetPresetId}"`
+        );
+      } else if (mod.widgetKind === 'guided_table') {
+        assert.ok(
+          validGuidedTableIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown guided_table preset "${mod.widgetPresetId}"`
+        );
+      } else if (mod.widgetKind === 'sidepot_slicer') {
+        assert.ok(
+          validSidePotIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown sidepot_slicer preset "${mod.widgetPresetId}"`
+        );
+      } else if (mod.widgetKind === 'outs_lab') {
+        assert.ok(
+          validOutsLabIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown outs_lab preset "${mod.widgetPresetId}"`
+        );
+      } else if (mod.widgetKind === 'pot_odds_workbench') {
+        assert.ok(
+          validPotOddsIds.has(mod.widgetPresetId),
+          `Module ${mod.moduleId} references unknown pot_odds_workbench preset "${mod.widgetPresetId}"`
+        );
       }
     }
+  });
+
+  it('hygiene: zero internal spec markers leak into user-facing module content or glossary', () => {
+    const forbidden = [
+      /SPEC_V2/i,
+      /\bREQ-[A-Z]+-\d+/i,
+      /\bFIX-POT-[A-Z]+/i,
+      /digital-nlhe-cash-v1/i,
+      /\(R02\)/,
+      /\(R08\)/,
+      /Misconception #\d+/i,
+      /误区 #\d+/,
+      /reference oracle/i,
+      /参考预言机/,
+      /ts-fsrs/i,
+      /Schema v2/i,
+    ];
+
+    const collectStrings = (val: unknown, path: string, out: Array<{ path: string; text: string }>) => {
+      if (typeof val === 'string') {
+        out.push({ path, text: val });
+        return;
+      }
+      if (Array.isArray(val)) {
+        val.forEach((v, i) => collectStrings(v, `${path}[${i}]`, out));
+        return;
+      }
+      if (val && typeof val === 'object') {
+        for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+          // Skip internal IDs (widgetPresetId, fixtureId, itemId, scenarioId, etc.)
+          if (k === 'widgetPresetId' || k === 'fixtureId' || k === 'itemId' || k === 'id' || k === 'scenarioId') {
+            continue;
+          }
+          collectStrings(v, `${path}.${k}`, out);
+        }
+      }
+    };
+
+    const hits: string[] = [];
+    for (const mod of ALL_SHIPPED_MODULES) {
+      const strs: Array<{ path: string; text: string }> = [];
+      collectStrings(mod, mod.moduleId, strs);
+      for (const { path, text } of strs) {
+        for (const rx of forbidden) {
+          if (rx.test(text)) {
+            hits.push(`${path}: matched ${rx} in "${text.slice(0, 80)}"`);
+          }
+        }
+      }
+    }
+    for (const entry of GLOSSARY_ENTRIES) {
+      const strs: Array<{ path: string; text: string }> = [];
+      collectStrings(entry, `glossary.${entry.id}`, strs);
+      for (const { path, text } of strs) {
+        for (const rx of forbidden) {
+          if (rx.test(text)) {
+            hits.push(`${path}: matched ${rx} in "${text.slice(0, 80)}"`);
+          }
+        }
+      }
+    }
+    assert.deepEqual(hits, [], `Leaked internal spec tokens found:\n${hits.join('\n')}`);
   });
 });

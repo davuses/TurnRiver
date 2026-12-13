@@ -40,8 +40,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'TurnRiver’s default engine uses digital-nlhe-cash-v1 (6-max cash, 100 BB, no ante, no rake) as a teaching baseline—not a universal casino rulebook.',
-        'zh-CN': 'TurnRiver 默认采用 digital-nlhe-cash-v1（6 人现金桌、100 BB、无前注、无抽水）作为教学基线，不代表所有线下娱乐场细则。',
+        en: 'TurnRiver’s default practice table uses a standard 6-player cash setup (100 BB stacks, no ante, no rake) as a teaching baseline—not a universal casino rulebook.',
+        'zh-CN': 'TurnRiver 默认采用标准 6 人现金练习桌（100 BB 筹码、无前注、无抽水）作为教学基线，不代表所有线下娱乐场细则。',
       },
       {
         en: 'Live etiquette rules below reference Poker TDA 2026 v1.1 and Robert’s Rules of Poker v11; always confirm local house rules before sitting down.',
@@ -110,8 +110,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         'zh-CN': '根据 TDA 2026 与 Robert’s Rules，面对下注时未口头宣告的单枚大面额筹码一律判为跟注。',
       },
     },
-    widgetKind: 'hand_replayer',
-    widgetPresetId: 'm2-replay-sidepot-01',
+    widgetKind: 'contrast_trainer',
+    widgetPresetId: 'f08_cash_vs_live_etiquette',
     assessmentItems: [
       exact({
         itemId: 'F08-Q1',
@@ -244,8 +244,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['F08-O3'],
         fixtureId: 'f08-house-rule-short-open',
         prompt: {
-          en: 'On the flop (BB = 100), a short stack shoves all-in for 50. In digital-nlhe-cash-v1 / TDA, an unacted player’s min raise-to is 150. Why should live players still check house rules?',
-          'zh-CN': '翻牌圈（BB = 100）短码全下 50。在 digital-nlhe-cash-v1 / TDA 中未行动玩家的最小加注至为 150。为何线下玩家仍需确认本地规则？',
+          en: 'On the flop (BB = 100), a short stack shoves all-in for 50. Under TurnRiver / TDA rules, an unacted player’s min raise-to is 150. Why should live players still check house rules?',
+          'zh-CN': '翻牌圈（BB = 100）短码全下 50。在 TurnRiver / TDA 规则中，未行动玩家的最小加注至为 150。为何线下玩家仍需确认本地规则？',
         },
         hint: {
           en: 'Some live cash rooms allow "completing" a short opening bet to 1 full BB (100).',
@@ -413,7 +413,7 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
       },
     },
     widgetKind: 'pot_odds_workbench',
-    widgetPresetId: 'm05_half_pot',
+    widgetPresetId: 'bluff_alpha',
     assessmentItems: [
       exact({
         itemId: 'M06-Q1',

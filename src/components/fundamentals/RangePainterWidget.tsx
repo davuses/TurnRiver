@@ -68,6 +68,15 @@ interface RangePreset {
 
 const RANGE_PRESETS: readonly RangePreset[] = [
   {
+    id: 'm01_combo_weights',
+    labelEn: 'Combo Weights: Pairs (6) vs. Suited (4) vs. Offsuit (12)',
+    labelZh: '组合权重对照：对子 (6) vs. 同花 (4) vs. 非同花 (12)',
+    notation: 'AA, AKs, AKo',
+    deadCards: [],
+    noteEn: 'Compare 3 hand classes side by side: AA = 6 combos, AKs = 4 combos, AKo = 12 combos (22 total). Try adding A♠ as a dead card to watch AA drop 6→3!',
+    noteZh: '直观对比三类起手牌组合数：AA = 6 组、AKs = 4 组、AKo = 12 组（共 22 组）。试着勾选 A♠ 作为已知阻断牌，观察 AA 从 6 组减半为 3 组！',
+  },
+  {
     id: 's02_blocker_audit',
     labelEn: '4-Bet Core + A♠ Q♠ Blocker Audit',
     labelZh: '4-Bet 核心范围 + A♠ Q♠ 阻断审计',

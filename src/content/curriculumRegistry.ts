@@ -281,8 +281,8 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     milestone: 'M2',
     track: 'math',
     title: { en: 'Pot Odds & Terminal Call Price', 'zh-CN': '底池赔率与终局跟注价格' },
-    summary: { en: 'Eligible pot P_elig vs. P_prior, incremental call C, C/(P_elig+C), and denominator-omission traps.', 'zh-CN': '可赢底池与先前底池区分、增量跟注额、赔率公式与漏算分母陷阱。' },
-    prerequisites: ['M04', 'F06'],
+    summary: { en: 'Pot you can win vs. pot before bet, your call size, break-even win rate, and avoiding the denominator trap.', 'zh-CN': '可赢底池与下注前底池区分、跟注额、盈亏平衡胜率与避开漏算分母陷阱。' },
+    prerequisites: ['M03', 'F06'],
     assessmentKind: 'exact',
     shipped: true,
     bypassableByPlacement: true,
@@ -333,7 +333,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Position & Initiative', 'zh-CN': '位置优势与主动权' },
     summary: { en: 'IP vs. OOP, acting last, information advantage, and why late positions widen ranges.', 'zh-CN': '有利位与不利位、后手信息优势，以及为什么后位可以放宽起手范围。' },
-    prerequisites: ['F04', 'M01'],
+    prerequisites: ['F04', 'F06'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: true,
@@ -367,7 +367,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Preflop Decisions', 'zh-CN': '翻前决策框架' },
     summary: { en: 'Open-raising vs. open-limping in 6-max cash, isolation, 3-bet/4-bet, BB defense, and squeeze basics.', 'zh-CN': '6 人桌翻前开池、平跟溜入的代价、隔离加注、3-Bet 与大盲防守。' },
-    prerequisites: ['S02', 'M05'],
+    prerequisites: ['S01', 'M01'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: false,
@@ -384,7 +384,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Board Texture & Relative Strength', 'zh-CN': '牌面结构与相对牌力' },
     summary: { en: 'Two-axis texture (Dry/Wet x Static/Dynamic), postflop hand buckets, nuts, and relative strength.', 'zh-CN': '双轴牌面结构（干湿 x 静动态）、翻后牌力分桶与相对强弱。' },
-    prerequisites: ['F03', 'M02', 'S02'],
+    prerequisites: ['F03', 'M02'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: false,
@@ -401,7 +401,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Reasons to Bet & Checking Strong Hands', 'zh-CN': '下注动机与强牌过牌' },
     summary: { en: 'Value, bluff, semi-bluff, protection, and why checking strong hands can outperform betting.', 'zh-CN': '价值、诈唬、半诈唬、保护与强牌过牌控池/诱导的原因。' },
-    prerequisites: ['S04', 'M06'],
+    prerequisites: ['S04', 'M05'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: false,
@@ -486,7 +486,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Multiway Play', 'zh-CN': '多人底池策略' },
     summary: { en: 'Shared defense burden, relative position, tightened value/bluff thresholds, and HU contrasts.', 'zh-CN': '多人防守分摊、相对位置、更紧的价值与诈唬门槛。' },
-    prerequisites: ['S07', 'F07'],
+    prerequisites: ['S07'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: false,
@@ -520,7 +520,7 @@ export const CURRICULUM_REGISTRY: readonly CurriculumRegistryEntry[] = [
     track: 'strategy',
     title: { en: 'Integrated Decision Process & Capstone', 'zh-CN': '综合决策循环与结业评估' },
     summary: { en: 'Structured loop (observe -> range hypothesis -> legal options -> price/goals -> choose -> review) and multi-spot unseen transfer capstone.', 'zh-CN': '六步结构化决策流程与多场景未知实战结业评估。' },
-    prerequisites: ['S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11'],
+    prerequisites: ['S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'R01'],
     assessmentKind: 'rubric',
     shipped: true,
     bypassableByPlacement: false,
@@ -652,6 +652,49 @@ export const M4_MODULE_IDS: readonly CanonicalModuleId[] = [
   'A02',
   'A03',
 ] as const;
+
+export interface LearningPathStage {
+  id: 'stage1' | 'stage2' | 'stage3' | 'stage4';
+  title: { en: string; 'zh-CN': string };
+  subtitle: { en: string; 'zh-CN': string };
+  accent: 'emerald' | 'sky' | 'amber' | 'violet';
+  moduleIds: readonly CanonicalModuleId[];
+}
+
+export const LEARNING_PATH_STAGES: readonly LearningPathStage[] = [
+  {
+    id: 'stage1',
+    title: { en: 'Stage 1: Learn the Rules', 'zh-CN': '阶段一：掌握规则' },
+    subtitle: { en: 'Play your first hand with confidence', 'zh-CN': '看懂牌桌，自信打完第一手牌' },
+    accent: 'emerald',
+    moduleIds: ['F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'R01-intro'],
+  },
+  {
+    id: 'stage2',
+    title: { en: 'Stage 2: Core Table Habits', 'zh-CN': '阶段二：核心牌桌习惯' },
+    subtitle: { en: 'Position, starting hands, draws & pot odds', 'zh-CN': '位置、起手牌、听牌与底池赔率' },
+    accent: 'sky',
+    moduleIds: ['S01', 'M01', 'S03', 'M02', 'M03', 'M05', 'S04'],
+  },
+  {
+    id: 'stage3',
+    title: { en: 'Stage 3: Postflop & Math Mastery', 'zh-CN': '阶段三：翻后策略与数学精通' },
+    subtitle: { en: 'Street-by-street play, EV, ranges & capstone', 'zh-CN': '逐街实战、期望值、范围思维与结业' },
+    accent: 'amber',
+    moduleIds: ['S05', 'M04', 'M06', 'M07', 'S02', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'R01', 'S12'],
+  },
+  {
+    id: 'stage4',
+    title: { en: 'Stage 4: Special Rules & Advanced', 'zh-CN': '阶段四：特殊规则与进阶选修' },
+    subtitle: { en: 'Side pots, live etiquette & elective bridges', 'zh-CN': '边池、线下礼仪与高阶桥梁' },
+    accent: 'violet',
+    moduleIds: ['F07', 'F08', 'A01', 'A02', 'A03'],
+  },
+] as const;
+
+export const LEARNING_PATH_ORDER: readonly CanonicalModuleId[] = LEARNING_PATH_STAGES.flatMap(
+  (s) => s.moduleIds
+);
 
 export const CORE_SHIPPED_MODULE_IDS: readonly CanonicalModuleId[] = CURRICULUM_REGISTRY.filter(
   (m) => m.shipped && !m.optional

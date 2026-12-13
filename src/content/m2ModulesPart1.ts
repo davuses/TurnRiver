@@ -32,8 +32,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Digital cash baseline (digital-nlhe-cash-v1): integer minor units, per-street uncalled refunds, clockwise odd-chip from button per pot.',
-        'zh-CN': '数字现金桌基线（digital-nlhe-cash-v1）：整数筹码单位、每街即时退回未跟注部分、按底池从按钮左侧顺时针分配零头。',
+        en: 'Standard online cash-table rules: integer chip amounts, uncalled excess refunded each street, and odd chips awarded clockwise from the Button per pot.',
+        'zh-CN': '标准线上现金桌规则：整数筹码、每街即时退回未跟注部分、按底池从按钮左侧顺时针分配零头。',
       },
       {
         en: 'No-Limit reopening requires a full raise increment R since the player’s last voluntary action (no Fixed-Limit 50% rule).',
@@ -67,8 +67,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
     workedExample: {
       id: 'F07-WE1',
       title: {
-        en: 'Dead Money + Uncalled Refund + Side Pot (FIX-POT-DEAD)',
-        'zh-CN': '死钱、未跟注退回与边池拆解（FIX-POT-DEAD）',
+        en: 'Dead Money + Uncalled Refund + Side Pot',
+        'zh-CN': '死钱、未跟注退回与边池拆解',
       },
       setup: {
         en: 'Seat A puts in 200 and folds; Seat B goes all-in for 80; Seat C puts in 400 and is live.',
@@ -355,8 +355,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
           },
         },
         correctFeedback: {
-          en: 'Correct! No premature runout (R02): B acts first (fold/call 50), and hands table only after B calls.',
-          'zh-CN': '正确！绝不提前跑牌（R02）：B 先行动（弃牌或跟注 50），跟注后才亮牌发完公共牌。',
+          en: 'Correct! Never deal the remaining cards early: B must act first (fold or call 50), and hands turn face up only after B calls.',
+          'zh-CN': '正确！绝不提前跑牌：B 必须先行动（弃牌或跟注 50），只有跟注后才亮牌发完公共牌。',
         },
       },
     ],
@@ -503,8 +503,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
         'zh-CN': '所有非同花非对都有 12 组（4×3），口袋对有 6 组，同花非对有 4 组。',
       },
     },
-    widgetKind: 'hand_replayer',
-    widgetPresetId: 'm2-replay-position-03',
+    widgetKind: 'range_painter',
+    widgetPresetId: 'm01_combo_weights',
     assessmentItems: [
       {
         kind: 'exact',
@@ -1191,8 +1191,8 @@ export const M2_MODULES_PART1: readonly ShippedModuleContent[] = [
         'zh-CN': '翻牌到河牌还有两张牌（前提是必定看到河牌）时，精确击中率为 1 - [(U-k)(U-k-1)] / [U(U-1)]（U=47、9 补牌为 34.97%）。心算口诀：单张用“二法则”（2k%）；两张用“修正四法则”（k ≤ 8 时 4k%，k > 8 时 4k - (k - 8)%，在 k ≤ 21 范围内最大误差仅 1.16 百分点）。',
       },
       {
-        en: 'Crucial nuance (R08): 2-card odds apply directly when you are ALL-IN on the flop. When stacks remain behind, you might face a turn bet if you miss—YET a non-all-in flop call can still be +EV thanks to free turn check-throughs or implied odds when you hit.',
-        'zh-CN': '关键辨析（R08）：双张概率直接适用于翻牌全下场景。若仍有后手筹码，转牌未中可能再次面对下注——但非全下跟注未必就亏，因为对手转牌可能过牌送免费牌，或你击中后赢得额外隐含筹码。',
+        en: 'Important catch: 2-card odds apply directly when you are ALL-IN on the flop. When chips remain behind, you might face a turn bet if you miss—yet calling on the flop can still be profitable if your opponent checks the turn for a free card or pays you off when you hit.',
+        'zh-CN': '关键辨析：双张概率直接适用于翻牌全下场景。若仍有后手筹码，转牌未中可能再次面对下注——但非全下跟注未必就亏，因为对手转牌可能过牌送免费牌，或你击中后赢得额外筹码。',
       },
     ],
     workedExample: {

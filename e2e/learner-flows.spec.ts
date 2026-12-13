@@ -30,13 +30,13 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
     await page.evaluate(() => localStorage.clear());
     await page.reload();
 
-    // 1. Complete onboarding choice (Start from Zero) on R01-intro
+    // 1. Complete onboarding choice (Start from Zero) on F01
     const startBtn = page.getByRole('button', { name: 'Start from Zero' });
     await expect(startBtn).toBeVisible();
     await startBtn.click();
     await expect(startBtn).toHaveCount(0);
 
-    // Wait for R01-intro lazy chunk to render
+    // Wait for F01 lazy chunk to render
     await expect(page.getByText('Predict Before Reveal')).toBeVisible();
 
     // Complete Predict Before Reveal
@@ -44,7 +44,7 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
     await predictSection.locator('button').first().click();
     await expect(predictSection.getByRole('status')).toBeVisible();
 
-    // Answer first exact assessment item on R01-intro
+    // Answer first exact assessment item on F01
     const firstItem = page.locator('[data-testid^="m1-item-"]').first();
     await expect(firstItem).toBeVisible();
     await firstItem.locator('button:not(:has-text("Hint"))').first().click();
@@ -71,9 +71,9 @@ test.describe('TST-14: E2E Learner Flows (Desktop 1280x800 & Mobile 320x640)', (
     await expect(page.getByRole('heading', { level: 2, name: /Pot Odds & Terminal Call Price/i })).toBeVisible();
     // Onboarding banner must remain dismissed after reload
     await expect(page.getByRole('button', { name: 'Start from Zero' })).toHaveCount(0);
-    // R01-intro should still show "In Progress" in the rail
-    const r01RailBtn = page.getByTestId('module-rail-R01-intro');
-    await expect(r01RailBtn).toContainText('In Progress');
+    // F01 should still show "In Progress" in the rail
+    const f01RailBtn = page.getByTestId('module-rail-F01');
+    await expect(f01RailBtn).toContainText('In Progress');
 
     // 5. Review a hand in replay (A03 Deep Hand Review + OHH v1.4.9 inspector)
     await selectModule(page, 'A03', false);

@@ -15,12 +15,9 @@ import {
 import type { DrillModule, UserPreferences } from '../poker/types';
 import type { ShowdownPuzzleSlug } from '../poker/showdownPuzzles';
 import {
-  M1_MODULE_IDS,
-  M2_MODULE_IDS,
-  M3_MODULE_IDS,
-  M4_MODULE_IDS,
+  LEARNING_PATH_ORDER,
+  LEARNING_PATH_STAGES,
   REGISTRY_BY_ID,
-  SHIPPED_MODULE_IDS,
 } from '../content/curriculumRegistry';
 import { MODULE_MASTERY_META } from '../content/moduleMasteryMeta';
 import { getCachedModuleContent, loadModuleContent } from '../content/moduleLoader';
@@ -36,6 +33,7 @@ import type { ExactGradeResult, MasteryBand, RubricGradeResult } from '../learni
 import type { GuidedTablePresetId } from '../components/fundamentals/GuidedTableActorWidget';
 import { RubricAssessmentCard } from '../components/fundamentals/RubricAssessmentCard';
 import { CurriculumToolsBar } from '../components/fundamentals/CurriculumToolsBar';
+import { LessonTermsBar } from '../components/fundamentals/LessonTermsBar';
 import { PlayingCard } from '../components/PlayingCard';
 import { playPokerSound } from '../utils/sound';
 import { useLocale } from '../i18n/LocaleContext';
@@ -43,6 +41,11 @@ import { useLocale } from '../i18n/LocaleContext';
 const LessonInteractiveWidget = lazy(() =>
   import('../components/fundamentals/LessonInteractiveWidget').then((m) => ({
     default: m.LessonInteractiveWidget,
+  }))
+);
+const DeckObjectiveExplorerWidget = lazy(() =>
+  import('../components/fundamentals/DeckObjectiveExplorerWidget').then((m) => ({
+    default: m.DeckObjectiveExplorerWidget,
   }))
 );
 const GuidedTableActorWidget = lazy(() =>
@@ -168,7 +171,7 @@ export function FundamentalsView({
   }, [initialPuzzleSlug]);
 
   const activeId: CanonicalModuleId =
-    store.activeModuleId in REGISTRY_BY_ID ? store.activeModuleId : 'R01-intro';
+    store.activeModuleId in REGISTRY_BY_ID ? store.activeModuleId : 'F01';
   const registryEntry = REGISTRY_BY_ID[activeId];
   const [loadedModule, setLoadedModule] = useState<ShippedModuleContent | null>(() =>
     getCachedModuleContent(activeId)
@@ -200,10 +203,10 @@ export function FundamentalsView({
   const moduleRecord = store.getModuleRecord(activeId);
   const moduleSummary = store.getModuleSummary(activeId)!;
 
-  const activeShippedIdx = SHIPPED_MODULE_IDS.indexOf(activeId);
+  const activeShippedIdx = LEARNING_PATH_ORDER.indexOf(activeId);
   const nextShippedId =
-    activeShippedIdx >= 0 && activeShippedIdx + 1 < SHIPPED_MODULE_IDS.length
-      ? SHIPPED_MODULE_IDS[activeShippedIdx + 1]
+    activeShippedIdx >= 0 && activeShippedIdx + 1 < LEARNING_PATH_ORDER.length
+      ? LEARNING_PATH_ORDER[activeShippedIdx + 1]
       : null;
 
   const handleSelectModule = (id: CanonicalModuleId) => {
@@ -336,8 +339,8 @@ export function FundamentalsView({
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
               {isZh
-                ? '零基础可直接从 R01-intro 与 F01 按序开始；若已熟悉基础规则，可做 12 题精准分班诊断，按模块标记“建议跳过”。'
-                : 'New to Hold’em? Start from zero with R01-intro and F01. Already know the basics? Take the 12-item skill-mapped Placement Check.'}
+                ? '零基础可直接从第 1 课（F01 牌组、底池与获胜目标）按序开始；若已熟悉基础规则，可做 12 题分班诊断直接跳到进阶策略。'
+                : 'New to Hold’em? Start from Lesson 1 (Cards, Pot & Objective). Already know the rules? Take the 12-question Placement Check to jump ahead.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +376,7 @@ export function FundamentalsView({
 
       {/* Mobile Horizontal Module Selector */}
       <div className="lg:hidden no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-        {SHIPPED_MODULE_IDS.map((id) => {
+        {LEARNING_PATH_ORDER.map((id) => {
           const entry = REGISTRY_BY_ID[id];
           const summary = store.getModuleSummary(id)!;
           const active = id === activeId;
@@ -403,213 +406,103 @@ export function FundamentalsView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Desktop Left Module Rail */}
         <aside className="hidden lg:block lg:col-span-4 space-y-4">
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {isZh ? '第一手牌' : 'Your first hand'}
-            </div>
-            {M1_MODULE_IDS.map((id) => {
-              const entry = REGISTRY_BY_ID[id];
-              const summary = store.getModuleSummary(id)!;
-              const active = id === activeId;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`module-rail-${id}`}
-                  onClick={() => handleSelectModule(id)}
-                  className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                    active
-                      ? 'bg-[#141E1B] border-emerald-400/50 text-white'
-                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
-                  }`}
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="text-sm font-semibold leading-snug">
-                      <span className="text-emerald-400 mr-1.5">{id}</span>{' '}
-                      {entry.title[locale]}
+          {LEARNING_PATH_STAGES.map((stage) => {
+            const stageDoneCount = stage.moduleIds.filter(
+              (id) => store.getModuleSummary(id)?.isDemonstrated
+            ).length;
+            const accentTitleClass =
+              stage.accent === 'emerald'
+                ? 'text-emerald-300'
+                : stage.accent === 'sky'
+                ? 'text-sky-300'
+                : stage.accent === 'amber'
+                ? 'text-amber-300'
+                : 'text-violet-300';
+            const accentCodeClass =
+              stage.accent === 'emerald'
+                ? 'text-emerald-400'
+                : stage.accent === 'sky'
+                ? 'text-sky-400'
+                : stage.accent === 'amber'
+                ? 'text-amber-300'
+                : 'text-violet-300';
+            const borderClass =
+              stage.accent === 'violet'
+                ? 'border-violet-500/30'
+                : 'border-[#1F2D28]';
+            const activeBorderClass =
+              stage.accent === 'violet'
+                ? 'border-violet-400/60'
+                : 'border-emerald-400/50';
+
+            return (
+              <div
+                key={stage.id}
+                className={`bg-[#0E1513] border ${borderClass} rounded-xl p-3 space-y-1.5`}
+              >
+                <div className="px-2 py-1 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className={`text-[11px] font-semibold uppercase tracking-wider ${accentTitleClass}`}>
+                      {stage.title[locale]}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
-                          summary.band
-                        )}`}
-                      >
-                        {masteryBadgeLabel(summary.band, isZh)}
-                      </span>
-                      <span className="text-[11px] text-slate-400 tabular-nums">
-                        {summary.unhintedNovelPassed}/{MODULE_MASTERY_META[id].exactItemIds.length}
-                      </span>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {stage.subtitle[locale]}
                     </div>
                   </div>
-                  {summary.isDemonstrated && (
-                    <CheckCircle2
-                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
-              {isZh ? '阶段二：边池、数学与位置 (7)' : ' Side Pots, Math & Position (7)'}
-            </div>
-            {M2_MODULE_IDS.map((id) => {
-              const entry = REGISTRY_BY_ID[id];
-              const summary = store.getModuleSummary(id)!;
-              const meta = MODULE_MASTERY_META[id];
-              const totalItems =
-                entry.assessmentKind === 'rubric'
-                  ? meta.rubricItemIds.length
-                  : meta.exactItemIds.length;
-              const active = id === activeId;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`module-rail-${id}`}
-                  onClick={() => handleSelectModule(id)}
-                  className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                    active
-                      ? 'bg-[#141E1B] border-emerald-400/50 text-white'
-                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
-                  }`}
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="text-sm font-semibold leading-snug">
-                      <span className="text-sky-400 mr-1.5">{id}</span>{' '}
-                      {entry.title[locale]}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
-                          summary.band
-                        )}`}
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                    {stageDoneCount}/{stage.moduleIds.length}
+                  </span>
+                </div>
+                <div className={stage.moduleIds.length > 8 ? 'space-y-1 max-h-[380px] overflow-y-auto pr-1' : 'space-y-1'}>
+                  {stage.moduleIds.map((id) => {
+                    const entry = REGISTRY_BY_ID[id];
+                    const summary = store.getModuleSummary(id)!;
+                    const meta = MODULE_MASTERY_META[id];
+                    const totalItems = meta.exactItemIds.length + meta.rubricItemIds.length;
+                    const active = id === activeId;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`module-rail-${id}`}
+                        onClick={() => handleSelectModule(id)}
+                        className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
+                          active
+                            ? `bg-[#141E1B] ${activeBorderClass} text-white`
+                            : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
+                        }`}
                       >
-                        {masteryBadgeLabel(summary.band, isZh)}
-                      </span>
-                      <span className="text-[11px] text-slate-400 tabular-nums">
-                        {summary.unhintedNovelPassed}/{totalItems}
-                      </span>
-                    </div>
-                  </div>
-                  {summary.isDemonstrated && (
-                    <CheckCircle2
-                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="bg-[#0E1513] border border-[#1F2D28] rounded-xl p-3 space-y-1.5">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              {isZh ? '阶段三：完整策略、结业与风险 (15)' : 'Full Strategy, Capstone & Risk (15)'}
-            </div>
-            <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
-              {M3_MODULE_IDS.map((id) => {
-                const entry = REGISTRY_BY_ID[id];
-                const summary = store.getModuleSummary(id)!;
-                const meta = MODULE_MASTERY_META[id];
-                const totalItems = meta.exactItemIds.length + meta.rubricItemIds.length;
-                const active = id === activeId;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`module-rail-${id}`}
-                    onClick={() => handleSelectModule(id)}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                      active
-                        ? 'bg-[#141E1B] border-emerald-400/50 text-white'
-                        : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
-                    }`}
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="text-sm font-semibold leading-snug">
-                        <span className="text-amber-300 mr-1.5">{id}</span>{' '}
-                        {entry.title[locale]}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
-                            summary.band
-                          )}`}
-                        >
-                          {masteryBadgeLabel(summary.band, isZh)}
-                        </span>
-                        <span className="text-[11px] text-slate-400 tabular-nums">
-                          {summary.unhintedNovelPassed}/{totalItems}
-                        </span>
-                      </div>
-                    </div>
-                    {summary.isDemonstrated && (
-                      <CheckCircle2
-                        className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Milestone 4 Optional Electives (A01-A03, strictly separate from M1-M3 core path) */}
-          <div className="bg-[#0E1513] border border-violet-500/30 rounded-xl p-3 space-y-1.5">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
-              {isZh ? '阶段四：选修进阶桥梁 (3)' : 'Optional Electives (3)'}
-            </div>
-            {M4_MODULE_IDS.map((id) => {
-              const entry = REGISTRY_BY_ID[id];
-              const summary = store.getModuleSummary(id)!;
-              const meta = MODULE_MASTERY_META[id];
-              const totalItems = meta.exactItemIds.length + meta.rubricItemIds.length;
-              const active = id === activeId;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  data-testid={`module-rail-${id}`}
-                  onClick={() => handleSelectModule(id)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start justify-between gap-2 ${
-                    active
-                      ? 'bg-[#141E1B] border-violet-400/60 text-white'
-                      : 'bg-transparent border-transparent text-slate-300 hover:bg-[#121B18] hover:text-white'
-                  }`}
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="text-sm font-semibold leading-snug">
-                      <span className="text-violet-300 mr-1.5">{id}</span>{' '}
-                      {entry.title[locale]}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
-                          summary.band
-                        )}`}
-                      >
-                        {masteryBadgeLabel(summary.band, isZh)}
-                      </span>
-                      <span className="text-[11px] text-slate-400 tabular-nums">
-                        {summary.unhintedNovelPassed}/{totalItems}
-                      </span>
-                    </div>
-                  </div>
-                  {summary.isDemonstrated && (
-                    <CheckCircle2
-                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                        <div className="space-y-1 min-w-0">
+                          <div className="text-sm font-semibold leading-snug">
+                            <span className={`${accentCodeClass} mr-1.5`}>{id}</span>{' '}
+                            {entry.title[locale]}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${masteryBadgeClass(
+                                summary.band
+                              )}`}
+                            >
+                              {masteryBadgeLabel(summary.band, isZh)}
+                            </span>
+                            <span className="text-[11px] text-slate-400 tabular-nums">
+                              {summary.unhintedNovelPassed}/{totalItems}
+                            </span>
+                          </div>
+                        </div>
+                        {summary.isDemonstrated && (
+                          <CheckCircle2
+                            className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </aside>
 
         {/* Right Active Module Stage */}
@@ -630,7 +523,7 @@ export function FundamentalsView({
                 </span>
                 {registryEntry.optional && (
                   <span className="text-xs px-2 py-0.5 rounded border border-violet-400/50 bg-violet-500/15 text-violet-200 font-semibold">
-                    {isZh ? 'M4 选修模块' : 'Optional M4 Elective'}
+                    {isZh ? '进阶选修' : 'Optional Elective'}
                   </span>
                 )}
               </div>
@@ -640,11 +533,11 @@ export function FundamentalsView({
                 <span>
                   {registryEntry.provenanceTag === 'illustrative'
                     ? isZh
-                      ? '教学示例基线 · 作者校验（非外部审计）'
-                      : 'Illustrative Teaching Baseline · Author-Verified'
+                      ? '策略指南'
+                      : 'Strategy Guide'
                     : isZh
-                    ? '确定性规则/数学 · 作者校验'
-                    : 'Deterministic Rule/Math · Author-Verified'}
+                    ? '官方规则与数学'
+                    : 'Official Rules & Math'}
                 </span>
               </span>
             </div>
@@ -657,10 +550,30 @@ export function FundamentalsView({
             {/* Advisory Prerequisites */}
             {registryEntry.prerequisites.length > 0 && (
               <div className="text-xs text-slate-400">
-                {isZh ? '建议前置模块：' : 'Advisory prerequisites: '}
+                {isZh ? '建议前置模块：' : 'Recommended first: '}
                 {registryEntry.prerequisites.join(', ')}
               </div>
             )}
+          </div>
+
+          <LessonTermsBar key={activeId} moduleId={activeId} />
+
+          {/* Clean 3-Step Visual Flow */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-300">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
+              <span>1.</span>
+              <span>{isZh ? '核心概念' : 'Concept'}</span>
+            </span>
+            <span className="text-slate-500" aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-200">
+              <span>2.</span>
+              <span>{isZh ? '动手体验' : 'Try It'}</span>
+            </span>
+            <span className="text-slate-500" aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-200">
+              <span>3.</span>
+              <span>{isZh ? '实战测验' : 'Practice Check'}</span>
+            </span>
           </div>
 
           {!moduleContent ? (
@@ -681,20 +594,10 @@ export function FundamentalsView({
               </p>
             ))}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              <div className="bg-[#0A100E] border border-[#1C2A25] rounded-lg p-3 space-y-1.5">
-                <div className="text-xs font-semibold text-emerald-300">
-                  {isZh ? '前提假设 (Assumptions)' : 'Assumptions'}
-                </div>
-                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed">
-                  {moduleContent.assumptions.map((a, i) => (
-                    <li key={i}>• {a[locale]}</li>
-                  ))}
-                </ul>
-              </div>
+            <div className="space-y-2.5 pt-1">
               <div className="bg-[#0A100E] border border-[#2B201C] rounded-lg p-3 space-y-1.5">
                 <div className="text-xs font-semibold text-amber-300">
-                  {isZh ? '常见误区与失效场景' : 'Common Misconceptions & Failure Modes'}
+                  {isZh ? '注意避开' : 'Watch out for'}
                 </div>
                 <ul className="space-y-1 text-xs text-slate-300 leading-relaxed">
                   {moduleContent.failureModes.map((f, i) => (
@@ -702,6 +605,22 @@ export function FundamentalsView({
                   ))}
                 </ul>
               </div>
+              <details className="bg-[#0A100E] border border-[#1C2A25] rounded-lg px-3 py-2 group">
+                <summary className="text-xs font-semibold text-emerald-300 cursor-pointer select-none list-none flex items-center justify-between">
+                  <span>{isZh ? '牌桌设定与适用前提' : 'Table setup & edge cases'}</span>
+                  <span className="text-[11px] font-normal text-slate-400 group-open:hidden">
+                    {isZh ? '展开查看' : 'Show details'}
+                  </span>
+                  <span className="text-[11px] font-normal text-slate-400 hidden group-open:inline">
+                    {isZh ? '收起' : 'Hide'}
+                  </span>
+                </summary>
+                <ul className="space-y-1 text-xs text-slate-300 leading-relaxed pt-2">
+                  {moduleContent.assumptions.map((a, i) => (
+                    <li key={i}>• {a[locale]}</li>
+                  ))}
+                </ul>
+              </details>
             </div>
           </div>
 
@@ -717,7 +636,7 @@ export function FundamentalsView({
               <div className="flex flex-wrap items-center gap-4 py-1">
                 {moduleContent.workedExample.cards.hero && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400">Hero</span>
+                    <span className="text-[11px] text-slate-400">{isZh ? '你' : 'You'}</span>
                     {parseCardCodes(moduleContent.workedExample.cards.hero).map((c, idx) => (
                       <PlayingCard
                         key={`${c}-${idx}`}
@@ -731,7 +650,7 @@ export function FundamentalsView({
                 {moduleContent.workedExample.cards.villain && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] text-slate-400">
-                      {isZh ? '对手' : 'Villain'}
+                      {isZh ? '对手' : 'Opponent'}
                     </span>
                     {parseCardCodes(moduleContent.workedExample.cards.villain).map((c, idx) => (
                       <PlayingCard
@@ -817,9 +736,12 @@ export function FundamentalsView({
             )}
           </div>
 
-          {/* Module Interactive Widget (Widgets 1 & 2 + R01-intro Contrast) */}
+          {/* Module Interactive Widget */}
           <Suspense fallback={<WidgetLoadingFallback isZh={isZh} />}>
             {moduleContent.widgetKind === 'outcome_contrast' && <OutcomeContrastWidget />}
+            {moduleContent.widgetKind === 'deck_explorer' && (
+              <DeckObjectiveExplorerWidget fourColor={prefs.fourColorDeck} />
+            )}
             {moduleContent.widgetKind === 'comparator_lab' && (
               <LessonInteractiveWidget
                 lessonId="hand_rankings"
@@ -895,12 +817,12 @@ export function FundamentalsView({
                 </p>
               </div>
               <div className="text-xs text-slate-300 tabular-nums">
-                {isZh ? '目标覆盖：' : 'Objectives: '}
+                {isZh ? '已掌握目标：' : 'Skills checked: '}
                 <strong className="text-emerald-300">
                   {moduleSummary.objectivesCovered}/{moduleSummary.objectivesTotal}
                 </strong>
                 {' · '}
-                {isZh ? '无提示通过：' : 'Unhinted Pass: '}
+                {isZh ? '首次无提示通过：' : 'Passed on first try without hints: '}
                 <strong className="text-emerald-300">
                   {moduleSummary.unhintedNovelPassed}/
                   {moduleContent.assessmentItems.length + (moduleContent.rubricItems?.length ?? 0)}
@@ -965,7 +887,7 @@ export function FundamentalsView({
                       <div className="flex flex-wrap items-center gap-4">
                         {item.cards.hero && (
                           <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-slate-400 mr-1">Hero</span>
+                            <span className="text-[11px] text-slate-400 mr-1">{isZh ? '你' : 'You'}</span>
                             {parseCardCodes(item.cards.hero).map((c, cIdx) => (
                               <PlayingCard
                                 key={`${c}-${cIdx}`}
@@ -979,7 +901,7 @@ export function FundamentalsView({
                         {item.cards.villain && (
                           <div className="flex items-center gap-1">
                             <span className="text-[11px] text-slate-400 mr-1">
-                              {isZh ? '对手' : 'Villain'}
+                              {isZh ? '对手' : 'Opponent'}
                             </span>
                             {parseCardCodes(item.cards.villain).map((c, cIdx) => (
                               <PlayingCard
@@ -1115,6 +1037,33 @@ export function FundamentalsView({
             )}
           </div>
             </>
+          )}
+
+          {/* Stage 1 Milestone Checkpoint CTA */}
+          {activeId === 'R01-intro' && onLaunchRookieTable && (
+            <div
+              data-testid="stage1-milestone-cta"
+              className="rounded-xl bg-gradient-to-r from-emerald-950/60 via-[#0E1815] to-[#0E1513] border border-emerald-500/40 p-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="space-y-1 max-w-[54ch]">
+                <div className="text-sm font-semibold text-emerald-300">
+                  {isZh ? '阶段一里程碑：你已准备好打第一手牌！' : 'Stage 1 Milestone: Ready for Your First Real Hands!'}
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {isZh
+                    ? '进入阶段二策略课程前，建议先在新手练习桌免费试玩 5 手引导对局，把刚学的规则用起来。'
+                    : 'Before moving into Stage 2 strategy, try 5 guided hands at the Rookie Table to put the rules into action.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onLaunchRookieTable}
+                className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-500 text-[#04110C] hover:bg-emerald-400 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isZh ? '去新手练习桌玩 5 手' : 'Try 5 Hands at Rookie Table'}</span>
+              </button>
+            </div>
           )}
 
           {/* Footer Navigation */}

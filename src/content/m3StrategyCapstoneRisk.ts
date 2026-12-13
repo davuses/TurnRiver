@@ -410,8 +410,8 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
     ],
     assumptions: [
       {
-        en: 'TurnRiver is strictly a play-chip educational platform—zero real-money wagering, deposits, or guaranteed profit claims (REQ-PROD-03).',
-        'zh-CN': 'TurnRiver 严格定位为纯虚拟筹码教学平台——零真钱下注、零充值提现、绝不承诺盈利（REQ-PROD-03）。',
+        en: 'TurnRiver is strictly a play-chip educational platform—zero real-money wagering, deposits, or guaranteed profit claims.',
+        'zh-CN': 'TurnRiver 严格定位为纯虚拟筹码教学平台——零真钱下注、零充值提现、绝不承诺盈利。',
       },
     ],
     failureModes: [
@@ -559,7 +559,7 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
         ],
         requiredReasoningIds: ['no_profit_guarantee'],
         disqualifyingMisconceptionIds: ['quizzes_equal_income'],
-        hint: { en: 'Recall REQ-PROD-03 / R01-intro: play chips ≠ money, no guaranteed profit.', 'zh-CN': '回想 R01-intro 核心原则：虚拟筹码非真钱、无稳赚公式。' },
+        hint: { en: 'Recall our core safety rule: play chips ≠ money, and no course can guarantee profit.', 'zh-CN': '回想核心原则：虚拟筹码非真钱、无稳赚公式。' },
         feedbackByAction: {
           realistic_risk: { en: 'Correct—honest risk literacy is essential to responsible poker education.', 'zh-CN': '正确——诚实的风险认知是负责任扑克教育的基石。' },
           guarantee_profit: { en: 'No curriculum or strategy can guarantee real-money poker income.', 'zh-CN': '没有任何课程或策略能保证真钱扑克盈利。' },

@@ -77,7 +77,7 @@ export function useCurriculumStore() {
     setState((prev) => ({
       ...prev,
       onboardingMode: 'start_from_zero' as OnboardingMode,
-      activeModuleId: 'R01-intro',
+      activeModuleId: 'F01',
       updatedAt: new Date().toISOString(),
     }));
   }, []);

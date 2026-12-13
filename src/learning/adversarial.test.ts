@@ -98,12 +98,12 @@ describe('Phase 2 Adversarial Assessment Verification (A1, A2, A4)', () => {
     }
   });
 
-  it('A1: 12/12 genuine placement routes to F07 instead of falling back to F01', () => {
+  it('A1: 12/12 genuine placement routes to S01 (Stage 2) instead of falling back to F01', () => {
     const perfect: Record<string, string> = {};
     for (const q of PLACEMENT_QUESTIONS) perfect[q.id] = q.expectedOptionId;
     const res = evaluatePlacementDiagnostic(perfect);
     assert.equal(res.suggestedSkipModules.length, 6);
-    assert.equal(res.firstRecommendedModule, 'F07');
+    assert.equal(res.firstRecommendedModule, 'S01');
   });
 
   it('A2: immediate retry after wrong answer or after hint reveal NEVER earns independent mastery', () => {

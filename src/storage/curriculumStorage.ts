@@ -47,7 +47,7 @@ export function createDefaultCurriculumState(
     schemaVersion: CURRENT_STORAGE_SCHEMA_VERSION,
     onboardingMode: 'undecided',
     placementCompletedAt: null,
-    activeModuleId: 'R01-intro',
+    activeModuleId: 'F01',
     modules: {},
     reviewQueue: {},
     schedulerMode: 'expanding',
@@ -109,7 +109,7 @@ export function migrateToV2(
   if (obj.schemaVersion === 2) {
     const activeModuleId: CanonicalModuleId = isValidModuleId(obj.activeModuleId)
       ? obj.activeModuleId
-      : 'R01-intro';
+      : 'F01';
     const rawModules =
       obj.modules && typeof obj.modules === 'object'
         ? (obj.modules as Record<string, Partial<ModuleMasteryRecord>>)
@@ -188,7 +188,7 @@ export function migrateToV2(
       schemaVersion: 2,
       onboardingMode: v1.onboardingMode ?? 'undecided',
       placementCompletedAt: null,
-      activeModuleId: isValidModuleId(v1.activeModuleId) ? v1.activeModuleId : 'R01-intro',
+      activeModuleId: isValidModuleId(v1.activeModuleId) ? v1.activeModuleId : 'F01',
       modules,
       reviewQueue: {},
       updatedAt: typeof v1.updatedAt === 'string' ? v1.updatedAt : nowIso,

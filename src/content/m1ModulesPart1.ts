@@ -26,8 +26,8 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
       {
         id: 'R01-intro.baseline-scope',
         label: {
-          en: 'Recognize that the 6-max 100 BB cash setup is a teaching baseline, not universal poker law',
-          'zh-CN': '理解 6 人桌 100 BB 现金局是教学默认基准，而非普适规则',
+          en: 'Recognize that our 6-player practice table is a teaching baseline, not universal poker law',
+          'zh-CN': '理解本课程的 6 人练习桌是教学默认基准，而非所有牌局的统一规则',
         },
       },
     ],
@@ -37,8 +37,8 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         'zh-CN': 'TurnRiver 仅使用无现实价值的虚拟教学筹码进行练习，不涉及任何真钱博弈。',
       },
       {
-        en: 'Default examples use 6-handed cash NLHE, 100 BB stacks, 0.5/1 BB blinds, no ante, no rake.',
-        'zh-CN': '默认示例采用 6 人现金桌、100 BB 有效后手、0.5/1 BB 盲注、无前注、无抽水。',
+        en: 'Default examples use a 6-player practice table with 100-big-blind starting stacks, standard blinds, and no extra table fees.',
+        'zh-CN': '默认示例采用 6 人练习桌、100 个大盲起始筹码、标准盲注、无额外前注或抽水。',
       },
     ],
     failureModes: [
@@ -53,12 +53,12 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
     ],
     explanation: [
       {
-        en: 'Poker is a game of incomplete information and probability. Even the strongest mathematically sound decision will lose a significant share of single hands when unfavorable cards appear.',
+        en: 'Poker is a game of hidden information and probability. Even the best possible decision will still lose sometimes when an unlucky card appears.',
         'zh-CN': '德州扑克是不完全信息下的概率决策游戏。即使是最合理的决策，在单手牌中也经常会因为发牌波动而输掉底池。',
       },
       {
-        en: 'In TurnRiver, every drill grades your decision using ONLY the public information available before future cards are revealed — never by whether you got lucky on the river.',
-        'zh-CN': '在 TurnRiver 中，所有评分只依据你做决策时可见的公开信息，绝不会因为你河牌撞大运或遭遇爆冷而改变评价。',
+        en: 'In TurnRiver, every drill grades your decision using ONLY the public information visible when you act — never by whether you got lucky on the last card.',
+        'zh-CN': '在 TurnRiver 中，所有评分只依据你做决策时可见的公开信息，绝不会因为你最后一张牌撞大运或遭遇爆冷而改变评价。',
       },
     ],
     workedExample: {
@@ -68,8 +68,8 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         'zh-CN': '示范案例：输掉的好跟注 vs. 赢下的坏跟注',
       },
       setup: {
-        en: 'You are all-in on the Turn with 80% chance to win, facing a 20% underdog. The River hits your opponent’s 20% card and you lose the pot.',
-        'zh-CN': '转牌圈全下时你有 80% 胜率，对手只有 20%。河牌恰好发出对手需要的牌，你输掉了底池。',
+        en: 'All chips are in the middle with one card left to come. You have an 80% chance to win, and your opponent has only 20%. The last card happens to be one of your opponent’s lucky cards, and you lose the pot.',
+        'zh-CN': '所有筹码都已投入底池，只剩最后一张公共牌未发。你有 80% 胜率，对手只有 20%。最后一张牌恰好发出对手需要的牌，你输掉了底池。',
       },
       walkthrough: [
         {
@@ -77,7 +77,7 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
           'zh-CN': '1. 检查决策时可知信息：以 80% 胜率投入筹码在长期期望上大幅盈利。',
         },
         {
-          en: '2. Observe the outcome: a 20% event happens 1 in every 5 times — losing here is normal variance, not a mistake.',
+          en: '2. Observe the outcome: a 20% event happens 1 in every 5 times — losing here is normal luck swing, not a mistake.',
           'zh-CN': '2. 观察结果：20% 的小概率平均每 5 次就会发生 1 次，输掉这一手属于正常波动，而非操作失误。',
         },
       ],
@@ -89,16 +89,16 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
     predictionPrompt: {
       id: 'pred-r01-intro',
       prompt: {
-        en: 'A player calls an all-in needing 45% equity while holding only 18% equity, then spikes a lucky river card to win. How should a coach grade that call?',
-        'zh-CN': '某玩家在需要 45% 胜率时仅凭 18% 胜率跟注全下，结果河牌奇迹中牌赢池。教练应如何评价这次跟注？',
+        en: 'A player calls a bet needing a 45% chance to win while holding only an 18% chance, then hits a lucky last card to win. How should a coach grade that call?',
+        'zh-CN': '某玩家在需要 45% 胜率时仅凭 18% 胜率跟注，结果最后一张牌奇迹中牌赢池。教练应如何评价这次跟注？',
       },
       options: [
         { id: 'good', label: { en: 'Good decision — they won the pot', 'zh-CN': '好决策——因为赢下了底池' } },
-        { id: 'bad', label: { en: 'Bad decision — the price was far worse than their equity, regardless of the lucky river', 'zh-CN': '坏决策——跟注价格远差于自身胜率，幸运结果不改变决策质量' } },
+        { id: 'bad', label: { en: 'Bad decision — their chance to win was far too low for the price, regardless of the lucky last card', 'zh-CN': '坏决策——胜率远低于跟注所需价格，幸运结果不改变决策质量' } },
       ],
       correctOptionId: 'bad',
       revealExplanation: {
-        en: 'Correct! Winning 18% of the time when you need 45% loses chips rapidly over time. Crediting the call because of one lucky river is textbook Outcome Bias.',
+        en: 'Correct! Winning 18% of the time when you need 45% loses chips rapidly over time. Crediting the call because of one lucky last card is textbook Outcome Bias.',
         'zh-CN': '正确！需要 45% 胜率却只有 18% 胜率，长期必亏。因单次好运而肯定错误跟注正是典型的结果偏差。',
       },
     },
@@ -215,17 +215,17 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         objectiveIds: ['R01-intro.baseline-scope'],
         fixtureId: 'r01i-fix-4',
         prompt: {
-          en: 'TurnRiver’s default lessons use 6-handed cash NLHE with 100 BB stacks and no ante. What does this mean?',
-          'zh-CN': 'TurnRiver 默认课程采用 6 人现金桌、100 BB 筹码、无前注。这意味着什么？',
+          en: 'TurnRiver’s default lessons use a 6-player practice table with 100 big blinds and no extra fees. What does this mean?',
+          'zh-CN': 'TurnRiver 默认课程采用 6 人练习桌、100 个大盲起始筹码、无额外抽水或前注。这意味着什么？',
         },
         hint: {
-          en: 'Do tournaments and 9-handed live games always have the same rules and stack depths?',
-          'zh-CN': '锦标赛和 9 人线下桌的规则与筹码深度总是与 6 人现金桌相同吗？',
+          en: 'Do tournaments and 9-player live games always have the same rules and stack sizes?',
+          'zh-CN': '锦标赛和 9 人线下桌的规则与筹码深度总是与 6 人练习桌相同吗？',
         },
         inputType: 'choice',
         options: [
-          { id: 'baseline', label: { en: 'It is an explicit teaching baseline — other formats (tournaments, antes, short stacks) change optimal adjustments', 'zh-CN': '这是明确声明的教学基线——其他赛制（锦标赛、前注、短码）会改变策略调整' } },
-          { id: 'universal', label: { en: 'Every poker game worldwide uses 6 seats and 100 BB with no ante', 'zh-CN': '全世界所有扑克牌局都是 6 人、100 BB 且无前注' } },
+          { id: 'baseline', label: { en: 'It is a clear teaching baseline — other formats (tournaments, extra fees, short stacks) change strategy', 'zh-CN': '这是明确声明的教学基线——其他赛制（锦标赛、前注、短码）会改变策略调整' } },
+          { id: 'universal', label: { en: 'Every poker game worldwide uses 6 seats and 100 big blinds', 'zh-CN': '全世界所有扑克牌局都是 6 人、100 个大盲' } },
         ],
         expectedOptionId: 'baseline',
         criticalTags: [],
@@ -279,8 +279,8 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         objectiveIds: ['R01-intro.outcome-bias'],
         fixtureId: 'r01i-fix-6',
         prompt: {
-          en: 'Two learners make the exact same river fold decision against an opponent’s bet. Learner A’s opponent happened to be bluffing; Learner B’s opponent had the nuts. Before cards are shown, whose decision was better?',
-          'zh-CN': '两位学习者在完全相同的公开局面下都选择了河牌弃牌。事后发现 A 的对手在诈唬，B 的对手拿了坚果。在亮牌前，谁的决策更好？',
+          en: 'Two learners make the exact same fold decision on the last card against an opponent’s bet. Learner A’s opponent happened to be bluffing; Learner B’s opponent had the strongest possible hand. Before cards are shown, whose decision was better?',
+          'zh-CN': '两位学习者在完全相同的公开局面下都在最后一张牌选择了弃牌。事后发现 A 的对手在诈唬，B 的对手拿了当前最强的牌。在亮牌前，谁的决策更好？',
         },
         hint: {
           en: 'Both learners had identical public information before the opponent showed.',
@@ -289,7 +289,7 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         inputType: 'choice',
         options: [
           { id: 'same', label: { en: 'Identical decision quality — both acted on the exact same public information', 'zh-CN': '决策质量完全相同——两人面对的是完全一致的公开信息' } },
-          { id: 'b', label: { en: 'Learner B made a better decision because their opponent turned out to have the nuts', 'zh-CN': 'B 的决策更好，因为事后证明对手拿了坚果' } },
+          { id: 'b', label: { en: 'Learner B made a better decision because their opponent turned out to have the strongest hand', 'zh-CN': 'B 的决策更好，因为事后证明对手拿了最强的牌' } },
         ],
         expectedOptionId: 'same',
         criticalTags: ['OUTCOME_BIAS'],
@@ -472,7 +472,7 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         'zh-CN': '正确！德州扑克中花色永远不用于打破平局，点数相同即平分底池。',
       },
     },
-    widgetKind: 'comparator_lab',
+    widgetKind: 'deck_explorer',
     assessmentItems: [
       {
         kind: 'exact',
@@ -649,14 +649,14 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         fixtureId: 'f01-rem-fix-2',
         isRemediationPool: true,
         prompt: {
-          en: '[Fresh Check] Preflop, UTG raises to 3 BB and all 5 other players fold. What happens to the pot?',
-          'zh-CN': '[新题复测] 翻前 UTG 加注至 3 BB，其余 5 位玩家全部弃牌。底池归谁？',
+          en: '[Fresh Check] At the start of a hand, the first player bets 3 chips and all 5 other players fold. What happens to the pot?',
+          'zh-CN': '[新题复测] 一手牌开始时，第一位行动的玩家下注 3 枚筹码，其余 5 位玩家全部弃牌。底池归谁？',
         },
         hint: { en: 'Sole survivor wins immediately.', 'zh-CN': '唯一留存者直接获胜。' },
         inputType: 'choice',
         options: [
-          { id: 'utg', label: { en: 'UTG wins the blinds immediately without showing cards or dealing a Flop', 'zh-CN': 'UTG 直接赢得盲注，无需亮牌也不发翻牌' } },
-          { id: 'flop', label: { en: 'The Flop must still be dealt to verify UTG has a pair', 'zh-CN': '仍需发翻牌验证 UTG 是否有对子' } },
+          { id: 'utg', label: { en: 'That player wins the pot immediately without showing cards or dealing any shared cards', 'zh-CN': '该玩家直接赢得底池，无需亮牌，也不用再发公共牌' } },
+          { id: 'flop', label: { en: 'Shared cards must still be dealt to verify they have a pair', 'zh-CN': '仍需发公共牌验证该玩家是否有对子' } },
         ],
         expectedOptionId: 'utg',
         criticalTags: ['WINNING_PATHS'],
@@ -990,8 +990,8 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Every showdown evaluation in F03 is verified deterministically against the 5-card reference oracle (C(7,5) = 21 subsets).',
-        'zh-CN': 'F03 中每道摊牌题均经独立 5 张参考预言机（C(7,5)=21 组合）确定性校验。',
+        en: 'Every showdown evaluation in F03 checks all 21 possible 5-card combinations from your 7 cards to find the single strongest hand.',
+        'zh-CN': 'F03 中的每道摊牌题都会检查 7 张牌能组成的所有 21 种 5 张牌组合，找出唯一最强的成牌。',
       },
     ],
     failureModes: [

@@ -30,6 +30,35 @@ interface ContrastPreset {
 
 const CONTRAST_PRESETS: readonly ContrastPreset[] = [
   {
+    id: 'f08_cash_vs_live_etiquette',
+    titleEn: 'Live Table Rule: Silent Single Oversized Chip vs. Verbal “Raise”',
+    titleZh: '线下牌桌礼仪对照：沉默扔单枚大筹码 vs. 先口头宣告“Raise”',
+    sharedSetupEn: 'Live cash game ($1/$2). Opponent bets $10 on the flop. You reach for a single $25 chip.',
+    sharedSetupZh: '线下现金局（$1/$2）。翻牌圈对手下注 $10，你拿起一枚 $25 大面额筹码。',
+    variantA: {
+      id: 'A',
+      badgeEn: 'Variant A: Toss One $25 Chip Silently',
+      badgeZh: '变体 A：沉默扔出一枚 $25 筹码',
+      changedAssumptionEn: 'No verbal declaration before releasing the single oversized chip.',
+      changedAssumptionZh: '出手前未做任何口头宣告。',
+      recommendedLineEn: 'Ruled as a CALL ($10) — dealer gives $15 change.',
+      recommendedLineZh: '判为跟注（$10）——荷官找回 $15 零钱。',
+      explanationEn: 'Under standard TDA & Robert’s Rules, a single silent oversized chip facing a bet is ALWAYS a call, preventing accidental raises.',
+      explanationZh: '按主流 TDA 与 Robert’s Rules，面对下注沉默扔出单枚大筹码一律视为跟注，避免玩家误操作加注。',
+    },
+    variantB: {
+      id: 'B',
+      badgeEn: 'Variant B: Say “Raise to 25” First, Then Put In $25',
+      badgeZh: '变体 B：先口头宣告“加注至 25”再放筹码',
+      changedAssumptionEn: 'Clear verbal declaration in turn before moving chips.',
+      changedAssumptionZh: '轮到自己时先清晰口头宣告再移动筹码。',
+      recommendedLineEn: 'Binding RAISE to $25 — clear, legal, and unambiguous.',
+      recommendedLineZh: '有效加注至 $25 —— 清晰合规、无任何争议。',
+      explanationEn: 'Verbal declarations in turn are binding and take precedence. Announcing your action first is the safest habit in any live room.',
+      explanationZh: '轮到自己时的口头宣告具有最高约束力。先报动作再放筹码是线下牌桌最安全的习惯。',
+    },
+  },
+  {
     id: 's04_texture_contrast',
     titleEn: 'Same Top Pair (K♦ Q♣) Across Two Textures',
     titleZh: '同一顶对（K♦ Q♣）在两种牌面结构下的对照',
