@@ -471,7 +471,7 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
       'zh-CN': '用于交换公开扑克牌谱（动作、公共牌、底池与摊牌底牌）的开放 JSON 格式。属于 A03 选修内容。',
     },
     caveat: {
-      en: 'Public-history interchange only; never fabricates mucked cards or replaces InternalHandLog for deterministic replay.',
+      en: 'Public-history interchange only; never fabricates mucked cards or replaces the seeded internal replay log for deterministic replay.',
       'zh-CN': '仅用于公开牌谱交换，绝不捏造已盖底牌，也不替代带种子的内部确定性回放日志。',
     },
   },

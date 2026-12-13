@@ -375,6 +375,7 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
       'f04_positions',
       'f05_lifecycle',
       'f06_sizing',
+      'f06_short_bb',
     ]);
     const validSidePotIds = new Set([
       'FIX-POT-DEAD',
@@ -391,6 +392,7 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
       'm05_half_pot',
       'third_pot',
       'bluff_alpha',
+      'implied_odds',
     ]);
 
     for (const mod of ALL_SHIPPED_MODULES) {
@@ -448,6 +450,12 @@ describe('TST-13 (M2 + M3): Rubric Grading & Counterfactual Validity', () => {
       /参考预言机/,
       /ts-fsrs/i,
       /Schema v2/i,
+      /\bHIGH_CARD\b/,
+      /\bSTRAIGHT_FLUSH\b/,
+      /\bvoluntaryPreflopPuts\b/,
+      /\beligibleDealtHands\b/,
+      /\bInternalHandLog\b/,
+      /\bPRNG\b/,
     ];
 
     const collectStrings = (val: unknown, path: string, out: Array<{ path: string; text: string }>) => {

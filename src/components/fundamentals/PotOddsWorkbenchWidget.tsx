@@ -7,7 +7,7 @@ import {
 import { useLocale } from '../../i18n/LocaleContext';
 
 type ScaffoldMode = 'worked' | 'check_math' | 'unhinted';
-type WorkbenchTab = 'call_odds' | 'bluff_alpha';
+type WorkbenchTab = 'call_odds' | 'bluff_alpha' | 'implied_odds';
 
 interface PotOddsWorkbenchWidgetProps {
   initialPresetId?: string;
@@ -18,13 +18,19 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
   const isZh = locale === 'zh-CN';
 
   const [tab, setTab] = useState<WorkbenchTab>(
-    initialPresetId === 'bluff_alpha' ? 'bluff_alpha' : 'call_odds'
+    initialPresetId === 'bluff_alpha'
+      ? 'bluff_alpha'
+      : initialPresetId === 'implied_odds'
+      ? 'implied_odds'
+      : 'call_odds'
   );
   const [pPrior, setPPrior] = useState(100);
   const [villainBet, setVillainBet] = useState(initialPresetId === 'third_pot' ? 33 : 50);
   const [heroStackCap, setHeroStackCap] = useState<number | null>(null);
   const [assumedEquityPct, setAssumedEquityPct] = useState(30);
   const [foldFreqPct, setFoldFreqPct] = useState(40);
+  const [hitProbPct, setHitProbPct] = useState(19);
+  const [expectedFutureWin, setExpectedFutureWin] = useState(80);
   const [scaffold, setScaffold] = useState<ScaffoldMode>('worked');
   const [guessInput, setGuessInput] = useState('');
   const [guessChecked, setGuessChecked] = useState(false);
@@ -47,6 +53,11 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
   // Bluff fold-equity (alpha) math: Bet B into Pot P_prior
   const bluffAlphaPct = pPrior + villainBet > 0 ? (villainBet / (pPrior + villainBet)) * 100 : 0;
   const bluffEv = (foldFreqPct / 100) * pPrior - (1 - foldFreqPct / 100) * villainBet;
+
+  // Simplified conditional implied odds: W = C * (1 - p) / p - P_elig
+  const hitP = Math.max(0.01, hitProbPct / 100);
+  const requiredExtraWinnings = Math.max(0, (callC * (1 - hitP)) / hitP - pElig);
+  const impliedNetEv = hitP * (pElig + expectedFutureWin) - (1 - hitP) * callC;
 
   const presets: Array<{ label: string; fraction: number }> = [
     { label: '1/4', fraction: 0.25 },
@@ -80,6 +91,10 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
               ? isZh
                 ? '交互实验：诈唬弃牌率 (α) 与沉没成本工作台'
                 : 'Interactive Lab: Bluff Fold Equity (α) & Sunk Cost'
+              : tab === 'implied_odds'
+              ? isZh
+                ? '交互实验：隐含赔率与后续街盈利测算'
+                : 'Interactive Lab: Implied Odds & Future Payoff Explorer'
               : isZh
               ? '交互实验：可赢底池赔率与终局 EV 工作台'
               : 'Interactive Lab: Actual-Pot Odds & Terminal EV Workbench'}
@@ -87,7 +102,7 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setTab('call_odds')}
@@ -109,6 +124,17 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
               }`}
             >
               {isZh ? '诈唬弃牌率 (α)' : 'Bluff Fold Equity (α)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('implied_odds')}
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
+                tab === 'implied_odds'
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  : 'bg-[#121C19] border-[#243630] text-slate-300'
+              }`}
+            >
+              {isZh ? '隐含赔率 (W)' : 'Implied Odds (W)'}
             </button>
           </div>
 
@@ -280,6 +306,86 @@ export function PotOddsWorkbenchWidget({ initialPresetId }: PotOddsWorkbenchWidg
                 {bluffEv >= 0 ? '+' : ''}
                 {bluffEv.toFixed(1)} {isZh ? '筹码（过牌/放弃 = 0）' : 'chips (Check/Give up = 0)'}
               </span>
+            </div>
+          </div>
+        </div>
+      ) : tab === 'implied_odds' ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="rounded-lg border border-[#1F2D28] bg-[#101815] p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="implied-hit-slider" className="text-slate-300">
+                  {isZh ? '下一张牌击中概率' : 'Next-card hit probability'}:{' '}
+                  <strong className="font-mono text-white">{hitProbPct}%</strong>
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  {isZh ? `即时需 ${reqEqPct.toFixed(1)}%` : `Immediate need: ${reqEqPct.toFixed(1)}%`}
+                </span>
+              </div>
+              <input
+                id="implied-hit-slider"
+                type="range"
+                min={5}
+                max={45}
+                step={1}
+                value={hitProbPct}
+                onChange={(e) => setHitProbPct(Number(e.target.value))}
+                className="w-full accent-amber-400"
+              />
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <label htmlFor="implied-future-slider" className="text-slate-300">
+                  {isZh ? '击中后预计多赢筹码' : 'Expected extra chips won when you hit'}:{' '}
+                  <strong className="font-mono text-amber-200">+{expectedFutureWin}</strong>
+                </label>
+              </div>
+              <input
+                id="implied-future-slider"
+                type="range"
+                min={0}
+                max={300}
+                step={10}
+                value={expectedFutureWin}
+                onChange={(e) => setExpectedFutureWin(Number(e.target.value))}
+                className="w-full accent-emerald-400"
+              />
+              <div className="text-[11px] text-slate-400 tabular-nums">
+                {isZh
+                  ? `当前跟注 ${callC} 筹码争夺可赢底池 ${pElig}（下注前底池 ${pPrior} + 对手下注 ${villainBet}）`
+                  : `Calling ${callC} chips into ${pElig} eligible pot (${pPrior} prior + ${villainBet} bet)`}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-amber-500/30 bg-[#0D1613] p-3 space-y-2">
+              <div className="text-xs font-semibold text-amber-200">
+                {isZh ? '隐含赔率盈亏平衡测算' : 'Implied Odds Break-Even Check'}
+              </div>
+              <div className="flex items-center justify-between text-xs tabular-nums">
+                <span className="text-slate-300">
+                  {isZh ? '击中后至少需额外赢取：' : 'Minimum extra chips needed when you hit:'}
+                </span>
+                <strong className="font-mono text-base text-amber-200">
+                  +{requiredExtraWinnings.toFixed(1)}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between text-xs tabular-nums pt-1 border-t border-[#1F2D28]">
+                <span className="text-slate-300">
+                  {isZh ? '按当前预计后续盈利算 EV：' : 'Estimated Call EV with future payoff:'}
+                </span>
+                <strong
+                  className={`font-mono text-sm ${
+                    impliedNetEv >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {impliedNetEv >= 0 ? '+' : ''}
+                  {impliedNetEv.toFixed(1)} {isZh ? '筹码' : 'chips'}
+                </strong>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                {isZh
+                  ? '提示：只有对手后手足够深且击中后愿意支付时，隐含赔率才成立；若可能做成第二大牌（如小同花撞大同花），则要扣除反向隐含赔率。'
+                  : 'Note: Implied odds only work when stacks are deep and your opponent will actually pay off when you hit. Watch out for reverse implied odds when your draw can make a second-best hand.'}
+              </p>
             </div>
           </div>
         </div>

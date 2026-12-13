@@ -686,7 +686,7 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
       },
     },
     widgetKind: 'pot_odds_workbench',
-    widgetPresetId: 'm05_half_pot',
+    widgetPresetId: 'implied_odds',
     assessmentItems: [
       exact({
         itemId: 'M07-Q1',

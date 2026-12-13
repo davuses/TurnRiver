@@ -216,8 +216,8 @@ export const M3_STRATEGY_PART2_MODULES: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'By the turn, both ranges are narrowed by flop action and only 1 unseen card remains (U = 46 for Hero + board).',
-        'zh-CN': '进入转牌时双方范围已被翻牌行动过滤，且仅剩 1 张未知河牌（U = 46）。',
+        en: 'By the turn, both ranges are narrowed by flop action and only 1 card remains to be dealt from 46 unseen cards (U = 46 for Hero + board).',
+        'zh-CN': '进入转牌时双方范围已被翻牌行动过滤，且仅剩 1 张河牌待发（牌堆余下 46 张未知牌，U = 46）。',
       },
     ],
     failureModes: [
@@ -316,12 +316,12 @@ export const M3_STRATEGY_PART2_MODULES: readonly ShippedModuleContent[] = [
         scenarioId: 's08-turn-flush-check',
         counterfactualVariantId: 'S08-RUB-1A',
         prompt: {
-          en: 'Variant B (Flush-Completing Turn): Same A♠ Q♦ on Q♥ 7♥ 3♣ after BB called flop, but now the turn is 8♥ (completing flushes and many straight draws). Hero holds zero hearts. BB checks.',
-          'zh-CN': '变体 B（成花转牌）：同样 A♠ Q♦ 在 Q♥ 7♥ 3♣ 大盲跟注后，转牌发出 8♥（补齐同花与大量顺子）。Hero 无红桃，大盲过牌。',
+          en: 'Variant B (Flush-Completing Turn): Same A♠ Q♦ on Q♥ 7♥ 3♣ after BB called flop, but now the turn is 8♥ (completing all heart flushes and improving 87/Q8 two pairs). Hero holds zero hearts. BB checks.',
+          'zh-CN': '变体 B（成花转牌）：同样 A♠ Q♦ 在 Q♥ 7♥ 3♣ 大盲跟注后，转牌发出 8♥（补齐所有红桃同花并加强 87/Q8 两对）。Hero 无红桃，大盲过牌。',
         },
         cards: { hero: ['As', 'Qd'], board: ['Qh', '7h', '3c', '8h'] },
         assumptions: [
-          { en: '8♥ completes all heart flush draws and 65/T9 straights in BB’s flop calling range; Hero holds no heart blocker.', 'zh-CN': '8♥ 补齐了大盲跟注范围里的所有红桃同花与部分顺子；Hero 无红桃阻断牌。' },
+          { en: '8♥ completes all heart flush draws and upgrades 87/Q8 two pairs in BB’s flop calling range; Hero holds no heart blocker.', 'zh-CN': '8♥ 补齐了大盲跟注范围里的所有红桃同花并提升了 87/Q8 两对组合；Hero 无红桃阻断牌。' },
         ],
         actionOptions: [
           { id: 'check_control', label: { en: 'Check back to control the pot and avoid check-raises', 'zh-CN': '过牌控池，避免撞上过牌加注' } },

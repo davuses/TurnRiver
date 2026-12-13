@@ -8,6 +8,7 @@ interface ContrastVariant {
   id: 'A' | 'B';
   badgeEn: string;
   badgeZh: string;
+  boardCards?: string[];
   changedAssumptionEn: string;
   changedAssumptionZh: string;
   recommendedLineEn: string;
@@ -189,11 +190,12 @@ const CONTRAST_PRESETS: readonly ContrastPreset[] = [
     sharedSetupEn: 'Flop Q♥ 7♥ 3♣, Hero c-bet A♠ Q♦, BB called. BB checks turn.',
     sharedSetupZh: '翻牌 Q♥ 7♥ 3♣，Hero 持 A♠ Q♦ 持续下注，大盲跟注。转牌大盲过牌。',
     heroCards: ['As', 'Qd'],
-    boardCards: ['Qh', '7h', '3c', '8h'],
+    boardCards: ['Qh', '7h', '3c'],
     variantA: {
       id: 'A',
       badgeEn: 'Variant A: Brick Turn 2♦',
       badgeZh: '变体 A：白板转牌 2♦',
+      boardCards: ['Qh', '7h', '3c', '2d'],
       changedAssumptionEn: '2♦ completes zero draws; AQ still dominates Qx and charges hearts.',
       changedAssumptionZh: '2♦ 未补齐任何听牌；AQ 继续压制弱 Qx 并向红桃收费。',
       recommendedLineEn: 'Second-Barrel (~66%–75% pot) for Value.',
@@ -203,10 +205,11 @@ const CONTRAST_PRESETS: readonly ContrastPreset[] = [
     },
     variantB: {
       id: 'B',
-      badgeEn: 'Variant B: Scare Turn 8♥ (Flush + Straight)',
-      badgeZh: '变体 B：惊悚转牌 8♥（成花兼成顺）',
-      changedAssumptionEn: '8♥ completes heart flushes and straight draws; Hero has no heart.',
-      changedAssumptionZh: '8♥ 补齐红桃同花与顺子，Hero 无红桃阻断牌。',
+      badgeEn: 'Variant B: Flush-Completing Turn 8♥',
+      badgeZh: '变体 B：成花转牌 8♥',
+      boardCards: ['Qh', '7h', '3c', '8h'],
+      changedAssumptionEn: '8♥ completes heart flushes and improves 87/Q8 two pairs; Hero has no heart.',
+      changedAssumptionZh: '8♥ 补齐红桃同花并加强 87/Q8 两对，Hero 无红桃阻断牌。',
       recommendedLineEn: 'Check Back to Pot-Control & Realize Showdown Value.',
       recommendedLineZh: '过牌控池，保住中等摊牌价值。',
       explanationEn: 'Checking avoids getting check-raised off equity on a card that favors BB.',
@@ -512,6 +515,13 @@ export function ContrastScenarioTrainerWidget({
                 <div className="text-xs font-bold text-emerald-300">
                   {isZh ? v.badgeZh : v.badgeEn}
                 </div>
+                {v.boardCards && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {parseCardCodes(v.boardCards).map((c, idx) => (
+                      <PlayingCard key={`${v.id}-${c}-${idx}`} card={cardCodeToCard(c)} fourColor={fourColor} size="sm" />
+                    ))}
+                  </div>
+                )}
                 <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
                   <span className="font-semibold">
                     {isZh ? '变化前提：' : 'Changed Assumption: '}

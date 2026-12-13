@@ -715,8 +715,8 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Internal deterministic replay uses InternalHandLog (exact seed + commands); OHH v1.4.9 is a local public-history exchange format that never fabricates mucked/hidden cards.',
-        'zh-CN': '内部确定性回放使用 InternalHandLog（精确种子+指令）；OHH v1.4.9 是本地公开牌谱交换格式，绝不捏造盖掉的隐藏底牌。',
+        en: 'Exact deterministic replay uses TurnRiver’s internal replay log (shuffle seed + actions); OHH v1.4.9 is a local public-history exchange format that never fabricates mucked/hidden cards.',
+        'zh-CN': '精确确定性回放使用内置回放日志（洗牌种子+动作序列）；OHH v1.4.9 是本地公开牌谱交换格式，绝不捏造盖掉的隐藏底牌。',
       },
     ],
     failureModes: [
@@ -953,15 +953,15 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
           {
             id: 'honest_codec',
             label: {
-              en: 'OHH is a public-history interchange format; deterministic bit-identical replay requires TurnRiver’s InternalHandLog with seed',
-              'zh-CN': 'OHH 是公开牌谱交换格式；逐比特确定性回放需要带随机种子的内部 InternalHandLog',
+              en: 'OHH is a public-history interchange format; bit-identical replay requires TurnRiver’s internal replay log with the original deck seed',
+              'zh-CN': 'OHH 是公开牌谱交换格式；逐比特确定性回放需要带原始洗牌种子的内置回放日志',
             },
             isCoreCriterion: true,
           },
           {
             id: 'magic_deck',
             label: {
-              en: 'Any JSON hand history contains hidden PRNG seeds for the entire deck',
+              en: 'Any JSON hand history contains hidden shuffle seeds for the entire deck',
               'zh-CN': '任何 JSON 牌谱都包含整副牌的隐藏随机种子',
             },
             isCoreCriterion: false,
@@ -971,13 +971,13 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
         requiredReasoningIds: ['honest_codec'],
         disqualifyingMisconceptionIds: ['magic_deck'],
         hint: {
-          en: 'Distinguish InternalHandLog (seed + commands) from OHH v1.4.9 (public interchange).',
-          'zh-CN': '区分内部 InternalHandLog（种子+指令）与 OHH v1.4.9（公开交换格式）。',
+          en: 'Distinguish TurnRiver’s internal replay log (seed + actions) from OHH v1.4.9 (public interchange).',
+          'zh-CN': '区分内置回放日志（种子+动作）与 OHH v1.4.9（公开交换格式）。',
         },
         feedbackByAction: {
           public_exchange_only: {
-            en: 'Spot on! Keeping InternalHandLog and OHH v1.4.9 clearly separated preserves both determinism and epistemic honesty.',
-            'zh-CN': '完全正确！将 InternalHandLog 与 OHH v1.4.9 职责分离，既保障了确定性回放又坚守了信息诚实原则。',
+            en: 'Spot on! Keeping the internal replay log and OHH v1.4.9 clearly separated preserves both determinism and epistemic honesty.',
+            'zh-CN': '完全正确！将内置回放日志与 OHH v1.4.9 职责分离，既保障了确定性回放又坚守了信息诚实原则。',
           },
           default: {
             en: 'External OHH files contain only public actions and revealed cards—never undealt decks or mucked hole cards.',
@@ -985,8 +985,8 @@ export const M4_ELECTIVE_MODULES: readonly ShippedModuleContent[] = [
           },
         },
         reasoningFeedback: {
-          en: 'Use InternalHandLog for deterministic engine replay and OHH v1.4.9 for local public-history exchange.',
-          'zh-CN': '用 InternalHandLog 进行引擎确定性回放，用 OHH v1.4.9 进行本地公开牌谱交换。',
+          en: 'Use the internal replay log for deterministic engine replay and OHH v1.4.9 for local public-history exchange.',
+          'zh-CN': '用内置回放日志进行引擎确定性回放，用 OHH v1.4.9 进行本地公开牌谱交换。',
         },
       },
     ],

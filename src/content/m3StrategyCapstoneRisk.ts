@@ -33,7 +33,7 @@ export const M3_STRATEGY_CAPSTONE_RISK_MODULES: readonly ShippedModuleContent[] 
     ],
     assumptions: [
       {
-        en: 'Exact HUD definitions: VPIP = voluntaryPreflopPuts / eligibleDealtHands; PFR = preflopRaises / eligibleDealtHands; AF = (postflopBets + postflopRaises) / postflopCalls (∞ when calls = 0 and aggression > 0; N/A when both = 0).',
+        en: 'Exact HUD definitions: VPIP = hands you voluntarily put chips in preflop ÷ eligible hands dealt; PFR = preflop raises ÷ eligible hands dealt; AF = (postflop bets + postflop raises) ÷ postflop calls (∞ when calls = 0 and aggression > 0; N/A when both = 0).',
         'zh-CN': '精确指标定义：VPIP = 翻前主动入池 / 有效发牌手数；PFR = 翻前加注 / 有效发牌手数；AF = (翻后下注 + 加注) / 翻后跟注（跟注为 0 时记 ∞ 或 N/A）。',
       },
       {

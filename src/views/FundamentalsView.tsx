@@ -1,5 +1,5 @@
 import { ordered, formSeed } from '../learning/options';
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -176,6 +176,7 @@ export function FundamentalsView({
   const [loadedModule, setLoadedModule] = useState<ShippedModuleContent | null>(() =>
     getCachedModuleContent(activeId)
   );
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,6 +222,7 @@ export function FundamentalsView({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+    requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
   };
 
   const handleAnswerExactItem = (item: ExactAssessmentItem, optionId: string) => {
@@ -542,7 +544,11 @@ export function FundamentalsView({
               </span>
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-semibold text-white">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-xl sm:text-2xl font-semibold text-white outline-none"
+            >
               {registryEntry.title[locale]}
             </h2>
             <p className="text-xs text-[#E5B95C]">{registryEntry.summary[locale]}</p>
@@ -744,7 +750,8 @@ export function FundamentalsView({
             )}
             {moduleContent.widgetKind === 'comparator_lab' && (
               <LessonInteractiveWidget
-                lessonId="hand_rankings"
+                key={activeId}
+                lessonId={activeId === 'F02' ? 'hand_ladder' : 'hand_rankings'}
                 fourColor={prefs.fourColorDeck}
                 initialPuzzleSlug={initialPuzzleSlug}
                 onSolvedPuzzle={onSolvedPuzzle}
@@ -780,15 +787,7 @@ export function FundamentalsView({
               />
             )}
             {moduleContent.widgetKind === 'range_painter' && (
-              <div className="space-y-6">
-                <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
-                {activeId === 'S03' && (
-                  <LessonInteractiveWidget
-                    lessonId="matrix_basics"
-                    fourColor={prefs.fourColorDeck}
-                  />
-                )}
-              </div>
+              <RangePainterWidget key={activeId} initialPresetId={moduleContent.widgetPresetId} />
             )}
             {moduleContent.widgetKind === 'contrast_trainer' && (
               <ContrastScenarioTrainerWidget

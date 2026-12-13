@@ -119,11 +119,11 @@ export function recordExactAttempt(
         nextObjectivePasses[objId] = (nextObjectivePasses[objId] ?? 0) + 1;
       }
     }
-    // Fresh remediation pass clears matching critical tags (UD-06)
+    // Fresh unhinted remediation pass clears its matching critical tags (UD-06)
     if (item.isRemediationPool && !existing) {
-      // A board-play question does not establish kicker or counterfeit repair.
-      const [target] = item.criticalTags;
-      if (target) unresolvedSet.delete(target);
+      for (const tag of item.criticalTags) {
+        unresolvedSet.delete(tag);
+      }
     }
   } else if (!result.correct) {
     for (const tag of result.triggeredCriticalTags) {
@@ -271,8 +271,28 @@ export function evaluateModuleMastery(
     }
   }
 
+  // Fresh unseen remediation items passed on the first attempt without hints
+  // provide genuine independent evidence to recover from a missed primary item.
+  let independentRemediationPasses = 0;
+  for (const rec of Object.values(record.itemAttempts)) {
+    if (rec.isRemediation && isIndependentPass(rec)) {
+      independentRemediationPasses += 1;
+    }
+  }
+
+  const effectiveExactPassed = Math.min(
+    desc.exactItemIds.length,
+    desc.exactItemIds.filter((id) => isIndependentPass(record.itemAttempts[id])).length +
+      independentRemediationPasses
+  );
+
   const accuracy =
-    unhintedNovelAttempted > 0 ? unhintedNovelPassed / unhintedNovelAttempted : 0;
+    unhintedNovelAttempted > 0
+      ? (isRubricOnly
+          ? unhintedNovelPassed
+          : Math.min(unhintedNovelAttempted, unhintedNovelPassed + independentRemediationPasses)) /
+        unhintedNovelAttempted
+      : 0;
 
   const objectivesTotal = desc.objectiveIds.length;
   const objectivesCovered = desc.objectiveIds.filter(
@@ -291,13 +311,10 @@ export function evaluateModuleMastery(
     const meetsRubricPasses = unhintedNovelPassed >= Math.min(desc.rubricItemIds.length, 3);
     isDemonstrated = meetsCritical && meetsObjectives && meetsRubricPasses && passedCounterfactual;
   } else if (isMixed) {
-    const exactPassed = desc.exactItemIds.filter((id) =>
-      isIndependentPass(record.itemAttempts[id])
-    ).length;
     const rubricPassed = desc.rubricItemIds.filter((id) =>
       isIndependentPass(record.itemAttempts[id])
     ).length;
-    const exactRatio = exactPassed / desc.exactItemIds.length;
+    const exactRatio = effectiveExactPassed / desc.exactItemIds.length;
     isDemonstrated =
       meetsObjectives &&
       meetsCritical &&

@@ -459,11 +459,11 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
     predictionPrompt: {
       id: 'pred-f01',
       prompt: {
-        en: 'At Showdown, Player A has A♠ K♠ Q♠ 8♠ 4♠ (Spade flush) and Player B has A♥ K♥ Q♥ 8♥ 4♥ (Heart flush). Who wins?',
-        'zh-CN': '摊牌时，玩家 A 凑出 A♠ K♠ Q♠ 8♠ 4♠（黑桃同花），玩家 B 凑出 A♥ K♥ Q♥ 8♥ 4♥（红桃同花）。谁获胜？',
+        en: 'At Showdown on board Q♣ J♦ 9♠ 5♥ 2♣, Player A holds A♠ K♠ and Player B holds A♥ K♦. Both make the exact same Ace-high hand (A-K-Q-J-9). Who wins?',
+        'zh-CN': '摊牌时公共牌为 Q♣ J♦ 9♠ 5♥ 2♣，玩家 A 持 A♠ K♠，玩家 B 持 A♥ K♦。双方最佳 5 张牌都是完全相同的 A 高牌（A-K-Q-J-9）。谁获胜？',
       },
       options: [
-        { id: 'spades', label: { en: 'Player A — Spades outrank Hearts', 'zh-CN': '玩家 A——黑桃大于红桃' } },
+        { id: 'spades', label: { en: 'Player A — Spades outrank Hearts and Diamonds', 'zh-CN': '玩家 A——黑桃大于红桃和方块' } },
         { id: 'split', label: { en: 'Split pot — suits are strictly equal in Texas Hold’em', 'zh-CN': '平分底池——德州扑克中花色完全平等' } },
       ],
       correctOptionId: 'split',
@@ -505,14 +505,14 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         objectiveIds: ['F01.deck-structure'],
         fixtureId: 'f01-fix-2',
         prompt: {
-          en: 'Two players both make an Ace-high Flush (A-J-9-6-3), one in Clubs and one in Spades. What is the result?',
-          'zh-CN': '两名玩家都凑出 A 高同花（A-J-9-6-3），一人是梅花，一人是黑桃。结果如何？',
+          en: 'At Showdown on board K♣ 9♦ 6♠ 4♥ 2♣, Player A holds A♠ J♠ and Player B holds A♣ J♥. Both make Ace-high (A-K-J-9-6). What is the result?',
+          'zh-CN': '摊牌时公共牌为 K♣ 9♦ 6♠ 4♥ 2♣，玩家 A 持 A♠ J♠，玩家 B 持 A♣ J♥。双方最佳 5 张牌都是 A 高牌（A-K-J-9-6）。结果如何？',
         },
-        hint: { en: 'Check whether suit order exists in NLHE.', 'zh-CN': '回忆德州扑克是否存在花色大小顺序。' },
+        hint: { en: 'Check whether suit order exists in Hold’em.', 'zh-CN': '回忆德州扑克是否存在花色大小顺序。' },
         inputType: 'choice',
         options: [
           { id: 'split', label: { en: 'Split pot — suits are completely equal', 'zh-CN': '平分底池——花色完全平等' } },
-          { id: 'spades', label: { en: 'Spades win because Spades are the highest suit', 'zh-CN': '黑桃胜，因为黑桃是最大花色' } },
+          { id: 'spades', label: { en: 'Player A wins because Spades are the highest suit', 'zh-CN': '玩家 A 胜，因为黑桃是最大花色' } },
         ],
         expectedOptionId: 'split',
         criticalTags: ['SUIT_EQUALITY'],
@@ -625,13 +625,13 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
         fixtureId: 'f01-rem-fix-1',
         isRemediationPool: true,
         prompt: {
-          en: '[Fresh Check] Does a King-high Diamond Flush beat a King-high Club Flush with identical ranks (K-Q-9-5-2)?',
-          'zh-CN': '[新题复测] 点数完全相同（K-Q-9-5-2）的方块同花会击败梅花同花吗？',
+          en: '[Fresh Check] Comparing two separate hands, does a King-high Diamond Flush (K♦ Q♦ 9♦ 5♦ 2♦) rank higher than a King-high Club Flush (K♣ Q♣ 9♣ 5♣ 2♣)?',
+          'zh-CN': '[新题复测] 比较两手独立的牌：点数完全相同（K-Q-9-5-2）的方块同花会比梅花同花牌力更高吗？',
         },
         hint: { en: 'Suits are equal in Hold’em.', 'zh-CN': '德州扑克花色完全平等。' },
         inputType: 'choice',
         options: [
-          { id: 'no', label: { en: 'No — it is a tie (split pot)', 'zh-CN': '不会——双方平局分池' } },
+          { id: 'no', label: { en: 'No — both hands have identical strength because suits are equal', 'zh-CN': '不会——花色完全平等，两手牌牌力完全相同' } },
           { id: 'yes', label: { en: 'Yes — Diamonds beat Clubs', 'zh-CN': '会——方块大于梅花' } },
         ],
         expectedOptionId: 'no',
@@ -699,7 +699,7 @@ export const M1_MODULES_PART1: readonly ShippedModuleContent[] = [
     ],
     assumptions: [
       {
-        en: 'Engine and math use 9 structural categories (HIGH_CARD..STRAIGHT_FLUSH); Royal Flush is the named top 4 of the 40 five-card Straight Flushes.',
+        en: 'Poker math uses 9 structural hand categories (High Card through Straight Flush); Royal Flush is the named top 4 of the 40 five-card Straight Flushes.',
         'zh-CN': '引擎与数学采用 9 大结构牌型；皇家同花顺是 40 种同花顺中最大的 4 种。',
       },
     ],

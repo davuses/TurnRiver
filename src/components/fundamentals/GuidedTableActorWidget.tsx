@@ -28,7 +28,8 @@ export type GuidedTablePresetId =
   | 'f04_reopen_orbit'
   | 'f04_headsup'
   | 'f05_lifecycle'
-  | 'f06_sizing';
+  | 'f06_sizing'
+  | 'f06_short_bb';
 
 interface GuidedScenarioDef {
   id: GuidedTablePresetId;
@@ -116,8 +117,26 @@ const SCENARIOS: readonly GuidedScenarioDef[] = [
   },
   {
     id: 'f06_sizing',
-    labelEn: 'Sizing & Short-BB Bring-In',
-    labelZh: '加注尺度与短大盲补齐',
+    labelEn: 'Legal Actions & Min-Raise Sizing',
+    labelZh: '合法动作与最小加注尺度',
+    descriptionEn: 'UTG raises to 3 BB (300 chips). Practice legal Fold, Call, and exact Min-Raise-To (5 BB) bounds in a normal 100 BB cash game.',
+    descriptionZh: 'UTG 加注至 3 BB（300 筹码）。在标准 100 BB 牌局中练习合法弃牌、跟注以及精确的最小加注至（5 BB）下限。',
+    seatCount: 6,
+    buttonSeat: 0,
+    seed: 4061,
+    seatConfigs: SIX_MAX_LABELS.map((label, idx) => ({
+      seatIndex: idx,
+      playerId: label,
+      stack: 10_000,
+    })),
+    initialCommands: [
+      { seatIndex: 3, kind: 'RAISE', targetStreetCommitment: 300 },
+    ],
+  },
+  {
+    id: 'f06_short_bb',
+    labelEn: 'Edge Case: Short-BB Bring-In',
+    labelZh: '特殊规则：短大盲补齐',
     descriptionEn: 'BB posted all-in for only 0.3 BB (30 chips). Observe how UTG still faces nominal 1 BB bring-in and exact raise-to bounds.',
     descriptionZh: '大盲仅剩 0.3 BB（30 筹码）全下盲注。观察 UTG 仍需按标准 1 BB 补齐及精确加注下限。',
     seatCount: 6,

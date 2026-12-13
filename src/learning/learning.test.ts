@@ -71,15 +71,52 @@ describe('Learning Engine: Exact Grader, Mastery (UD-06) & Spaced Review (UD-07)
     assert.equal(summary.isDemonstrated, false);
     assert.ok(summary.unresolvedCriticalTags.includes('OUTCOME_BIAS'));
 
-    // Pass fresh remediation item unhinted -> clears OUTCOME_BIAS, while spoiled item 0 remains practice-only
+    // Pass fresh remediation item unhinted -> clears OUTCOME_BIAS AND recovers independent mastery
     const remItem = r01.remediationItems.find((r) => r.criticalTags.includes('OUTCOME_BIAS'))!;
     const remPass = gradeExactChoiceItem(remItem, remItem.expectedOptionId, { hinted: false });
     rec = recordExactAttempt(rec, r01, remPass);
 
     summary = evaluateModuleMastery(rec, r01);
     assert.equal(summary.unresolvedCriticalTags.length, 0);
-    assert.equal(summary.isDemonstrated, false);
-    assert.equal(summary.band, 'in_progress');
+    assert.equal(summary.isDemonstrated, true);
+    assert.equal(summary.band, 'demonstrated');
+  });
+
+  it('recovers mastery and clears non-first critical tags via fresh unhinted remediation (F01, F03, F06)', () => {
+    const cases: Array<{ moduleId: 'F01' | 'F03' | 'F06'; missItemId: string; expectedTag: string }> = [
+      { moduleId: 'F01', missItemId: 'f01-q2', expectedTag: 'SUIT_EQUALITY' },
+      { moduleId: 'F03', missItemId: 'f03-q2', expectedTag: 'KICKER_LOGIC' },
+      { moduleId: 'F06', missItemId: 'f06-q1', expectedTag: 'LEGAL_ACTION' },
+    ];
+
+    for (const c of cases) {
+      const mod = SHIPPED_MODULE_BY_ID[c.moduleId]!;
+      let rec = createEmptyModuleRecord(c.moduleId);
+
+      for (const item of mod.assessmentItems) {
+        if (item.itemId === c.missItemId) {
+          const wrong = item.options.find((o) => o.id !== item.expectedOptionId)!;
+          rec = recordExactAttempt(rec, mod, gradeExactChoiceItem(item, wrong.id, { hinted: false }));
+          // Retrying the same spoiled item must NOT grant mastery
+          rec = recordExactAttempt(rec, mod, gradeExactChoiceItem(item, item.expectedOptionId, { hinted: false }));
+        } else {
+          rec = recordExactAttempt(rec, mod, gradeExactChoiceItem(item, item.expectedOptionId, { hinted: false }));
+        }
+      }
+
+      let summary = evaluateModuleMastery(rec, mod);
+      assert.ok(summary.unresolvedCriticalTags.includes(c.expectedTag), `${c.moduleId} should flag ${c.expectedTag}`);
+      assert.equal(summary.isDemonstrated, false, `${c.moduleId} retry alone must not certify`);
+
+      // Passing the matching fresh remediation item unhinted clears the tag and recovers mastery
+      const remItem = mod.remediationItems.find((r) => r.criticalTags.includes(c.expectedTag))!;
+      assert.ok(remItem, `${c.moduleId} must have remediation item for ${c.expectedTag}`);
+      rec = recordExactAttempt(rec, mod, gradeExactChoiceItem(remItem, remItem.expectedOptionId, { hinted: false }));
+
+      summary = evaluateModuleMastery(rec, mod);
+      assert.equal(summary.unresolvedCriticalTags.length, 0, `${c.moduleId} tag ${c.expectedTag} should be cleared`);
+      assert.equal(summary.isDemonstrated, true, `${c.moduleId} should reach demonstrated after fresh remediation`);
+    }
   });
 
   it('schedules expanding intervals [1, 3, 7, 21] and resets on lapse', () => {

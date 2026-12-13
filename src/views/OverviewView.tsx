@@ -301,7 +301,13 @@ export function OverviewView({
                 >
                   {curriculum.demonstratedCoreCount} / {curriculum.totalCoreCount}{' '}
                   {locale === 'zh-CN' ? '核心模块已掌握' : 'core modules demonstrated'} ·{' '}
-                  {locale === 'zh-CN' ? `继续 ${curriculum.activeModuleId}` : `Resume ${curriculum.activeModuleId}`}
+                  {curriculum.demonstratedCoreCount === 0 && curriculum.activeModuleId === 'F01'
+                    ? locale === 'zh-CN'
+                      ? '从 F01 开始'
+                      : 'Start F01'
+                    : locale === 'zh-CN'
+                    ? `继续 ${curriculum.activeModuleId}`
+                    : `Resume ${curriculum.activeModuleId}`}
                 </span>
               </div>
               <p className="text-sm text-[#99A8A1] leading-relaxed">
