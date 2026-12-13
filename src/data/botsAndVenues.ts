@@ -4,6 +4,7 @@ const BASE_URL =
   (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
 const brooklynBg = `${BASE_URL}venues/brooklyn_loft.jpg`;
 const tokyoBg = `${BASE_URL}venues/tokyo_neon.jpg`;
+const montecarloBg = `${BASE_URL}venues/montecarlo_velvet.jpg`;
 
 export type BotId = 'sam' | 'tex' | 'mei' | 'rico' | 'nora' | 'viktor' | 'chloe' | 'ace';
 
@@ -251,6 +252,7 @@ export const VENUES: VenueSpec[] = [
     feltClass: 'felt-montecarlo',
     railClass: 'table-velvet-rail',
     accentHex: '#F2C45A',
+    backdropUrl: montecarloBg,
     botIds: ['ace', 'viktor', 'mei', 'chloe', 'tex'],
   },
 ];
