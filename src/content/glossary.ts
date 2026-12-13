@@ -289,12 +289,12 @@ export const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   },
   {
     id: 'pot-odds-pelig',
-    term: { en: 'Pot Odds & P_elig', 'zh-CN': '底池赔率与可赢底池 (Pot Odds & P_elig)' },
+    term: { en: 'Pot Odds & Eligible Pot', 'zh-CN': '底池赔率与可赢底池 (Pot Odds)' },
     category: 'core_m2',
     moduleIds: ['M05'],
     definition: {
-      en: 'Required break-even equity for a terminal call is C / (P_elig + C), where P_elig is the eligible pot before your incremental call C.',
-      'zh-CN': '终局跟注盈亏平衡所需胜率为 C / (P_elig + C)，其中 P_elig 为你跟注前可赢底池，C 为你的实际增量跟注额。',
+      en: 'Break-even win rate to call a bet is Call ÷ Final pot, where Final pot = the eligible pot before your call + your call.',
+      'zh-CN': '面对下注时跟注盈亏平衡所需胜率为：跟注额 ÷ 最终底池（最终底池 = 跟注前可赢底池 + 你的跟注额）。',
     },
   },
   {

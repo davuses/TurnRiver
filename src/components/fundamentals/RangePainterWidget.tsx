@@ -132,9 +132,10 @@ export function RangePainterWidget({ initialPresetId }: RangePainterWidgetProps)
   const [focusedRow, setFocusedRow] = useState<number>(0);
   const [focusedCol, setFocusedCol] = useState<number>(0);
   const [mobileRankIdx, setMobileRankIdx] = useState<number>(0);
-  const [statusNote, setStatusNote] = useState<string>(
-    isZh ? initialPreset.noteZh : initialPreset.noteEn
-  );
+  const [statusNote, setStatusNote] = useState<{ en: string; zh: string }>({
+    en: initialPreset.noteEn,
+    zh: initialPreset.noteZh,
+  });
 
   const cellRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -196,7 +197,7 @@ export function RangePainterWidget({ initialPresetId }: RangePainterWidgetProps)
     setWeights(parsed);
     setNotationText(preset.notation);
     setDeadCards(preset.deadCards);
-    setStatusNote(isZh ? preset.noteZh : preset.noteEn);
+    setStatusNote({ en: preset.noteEn, zh: preset.noteZh });
   };
 
   const handleNotationChange = (val: string) => {
@@ -252,7 +253,7 @@ export function RangePainterWidget({ initialPresetId }: RangePainterWidgetProps)
                 : 'Interactive Lab: 13×13 Range Painter & Blocker Auditor'}
             </span>
           </div>
-          <p className="text-xs text-slate-400">{statusNote}</p>
+          <p className="text-xs text-slate-400">{isZh ? statusNote.zh : statusNote.en}</p>
         </div>
         <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />

@@ -399,8 +399,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
     predictionPrompt: {
       id: 'M06-PRED-1',
       prompt: {
-        en: 'You already put 70 BB into a pot. On the river, Villain shoves your last 30 BB into a 140 BB pot (P_elig = 170 BB, C = 30 BB). You know your exact equity is 10%. Should you call because you already put 70 BB in?',
-        'zh-CN': '你已向底池投入 70 BB。河牌对手全下你剩余 30 BB，使可赢底池 P_elig = 170 BB，跟注额 C = 30 BB。假设你确切胜率仅 10%，是否因已投入 70 BB 而必须跟注？',
+        en: 'You already put 70 BB into a pot. On the river, Villain shoves your last 30 BB into a 140 BB pot (170 BB pot you can win, 30 BB to call). You know your exact equity is 10%. Should you call because you already put 70 BB in?',
+        'zh-CN': '你已向底池投入 70 BB。河牌对手全下你剩余 30 BB，使跟注前可赢底池达到 170 BB，你需跟注 30 BB。假设你确切胜率仅 10%，是否因已投入 70 BB 而必须跟注？',
       },
       options: [
         { id: 'fold', label: { en: 'No—Fold (EV = 0). Calling has EV = 0.10 × 200 − 30 = −10 BB; the 70 BB is sunk.', 'zh-CN': '不——应弃牌（EV = 0）。跟注 EV = 0.10 × 200 − 30 = −10 BB；那 70 BB 已是沉没成本。' } },
@@ -421,10 +421,10 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['M06-O1'],
         fixtureId: 'm06-terminal-ev-pos',
         prompt: {
-          en: 'River all-in: P_elig = 150, Hero incremental call C = 50, Hero equity e = 30%. What is Hero’s incremental EV_call?',
-          'zh-CN': '河牌全下：P_elig = 150，Hero 增量跟注 C = 50，胜率 e = 30%。Hero 的增量 EV_call 是多少？',
+          en: 'River all-in: eligible pot is 150, your call is 50 (final pot = 200), and your equity is 30%. What is the incremental EV of calling?',
+          'zh-CN': '河牌全下：跟注前可赢底池 150，你的跟注额 50（最终底池 200），你的胜率 30%。你跟注的增量 EV 是多少？',
         },
-        hint: { en: 'EV_call = e × (P_elig + C) − C = 0.30 × 200 − 50.', 'zh-CN': '套用 EV_call = e × (P_elig + C) − C。' },
+        hint: { en: 'Call EV = Equity × Final pot − Call = 0.30 × 200 − 50.', 'zh-CN': '套用：跟注 EV = 胜率 × 最终底池 − 跟注额 = 0.30 × 200 − 50。' },
         options: [
           { id: 'a', label: { en: '+10 chips', 'zh-CN': '+10 筹码' } },
           { id: 'b', label: { en: '−5 chips', 'zh-CN': '−5 筹码' } },
@@ -461,10 +461,10 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['M06-O2'],
         fixtureId: 'm06-alpha-half-pot',
         prompt: {
-          en: 'In a terminal river toy model, Hero makes a pure bluff of B = 50 into P_prior = 100 (0% equity if called). What exact fold frequency α breaks even?',
-          'zh-CN': '终局河牌模型中，Hero 向 P_prior = 100 的底池纯诈唬 B = 50（被跟注 0% 胜率）。盈亏平衡所需弃牌率 α 是多少？',
+          en: 'In a terminal river spot, you make a pure bluff of 50 into a 100 pot (0% equity if called). What exact fold frequency α breaks even?',
+          'zh-CN': '终局河牌场景中，你向 100 的底池纯诈唬下注 50（被跟注时 0% 胜率）。盈亏平衡所需弃牌率 α 是多少？',
         },
-        hint: { en: 'α = B / (P_prior + B).', 'zh-CN': '公式：α = B / (P_prior + B)。' },
+        hint: { en: 'α = Bet ÷ (Pot + Bet) = 50 ÷ (100 + 50).', 'zh-CN': '公式：α = 下注额 ÷ (原底池 + 下注额) = 50 ÷ (100 + 50)。' },
         options: [
           { id: 'a', label: { en: '33.33% (50 / 150)', 'zh-CN': '33.33%（50 / 150）' } },
           { id: 'b', label: { en: '50.00% (50 / 100)', 'zh-CN': '50.00%（50 / 100）' } },
@@ -481,8 +481,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['M06-O2'],
         fixtureId: 'm06-alpha-full-pot',
         prompt: {
-          en: 'In the same terminal river toy model, Hero bluffs full pot: B = 100 into P_prior = 100. What fold frequency α breaks even?',
-          'zh-CN': '同一终局河牌模型中，Hero 满池诈唬：向 P_prior = 100 下注 B = 100。盈亏平衡弃牌率 α 是多少？',
+          en: 'In the same terminal river spot, you bluff full pot: 100 into a 100 pot. What fold frequency α breaks even?',
+          'zh-CN': '同一终局河牌场景中，你满池纯诈唬：向 100 的底池下注 100。盈亏平衡弃牌率 α 是多少？',
         },
         hint: { en: 'α = 100 / (100 + 100).', 'zh-CN': '计算 100 / (100 + 100)。' },
         options: [
@@ -501,8 +501,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         objectiveIds: ['M06-O3'],
         fixtureId: 'm06-semibluff-ev',
         prompt: {
-          en: 'Terminal semi-bluff shove: P_prior = 100, Hero shoves B = 100. Villain folds f = 40% of the time; when called (60%), Hero has e = 30% showdown equity. What is EV?',
-          'zh-CN': '终局半诈唬全下：P_prior = 100，Hero 全下 B = 100。对手 40% 弃牌；被跟注（60%）时 Hero 有 30% 胜率。EV 是多少？',
+          en: 'Terminal semi-bluff shove: you shove 100 into a 100 pot. Villain folds 40% of the time; when called (60%), you have 30% showdown equity. What is your EV?',
+          'zh-CN': '终局半诈唬全下：你向 100 的底池全下 100。对手 40% 弃牌；被跟注（60%）时你有 30% 摊牌胜率。你的 EV 是多少？',
         },
         hint: { en: 'EV = 0.40 × 100 + 0.60 × [0.30 × (100 + 200) − 100].', 'zh-CN': '套用 EV = 0.40 × 100 + 0.60 × [0.30 × 300 − 100]。' },
         options: [
@@ -544,10 +544,10 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         fixtureId: 'm06-rem-sunk',
         isRemediationPool: true,
         prompt: {
-          en: 'Fresh Check: You invested 50 BB earlier and now face a 10 BB river bet into P_elig = 110 BB (ReqEq = 10/120 = 8.33%). Your hand has 0% equity against Villain’s range. Best action?',
-          'zh-CN': '新题复测：你前面已投入 50 BB，河牌面对 10 BB 下注（P_elig = 110 BB，需 8.33% 胜率），但你的牌对对手范围胜率为 0%。最佳动作？',
+          en: 'Fresh Check: You invested 50 BB earlier and now face a 10 BB river bet into a 110 BB eligible pot (break-even = 10/120 = 8.33%). Your hand has 0% equity against Villain’s range. Best action?',
+          'zh-CN': '新题复测：你前面已投入 50 BB，河牌面对 10 BB 下注（跟注前可赢底池 110 BB，需 8.33% 胜率），但你的牌对对手范围胜率为 0%。最佳动作？',
         },
-        hint: { en: 'Compare EV_call = −10 BB against Fold = 0 BB.', 'zh-CN': '比较跟注 EV = −10 BB 与弃牌 EV = 0 BB。' },
+        hint: { en: 'Compare Call EV = −10 BB against Fold = 0 BB.', 'zh-CN': '比较跟注 EV = −10 BB 与弃牌 EV = 0 BB。' },
         options: [
           { id: 'a', label: { en: 'Fold (0 BB > −10 BB; prior 50 BB is sunk)', 'zh-CN': '弃牌（0 BB > −10 BB；前 50 BB 是沉没成本）' } },
           { id: 'b', label: { en: 'Call because the pot is huge', 'zh-CN': '跟注，因为底池很大' } },
@@ -564,8 +564,8 @@ export const M3_FOUNDATIONS_MATH_MODULES: readonly ShippedModuleContent[] = [
         fixtureId: 'm06-rem-alpha',
         isRemediationPool: true,
         prompt: {
-          en: 'Fresh Check: Pure river bluff of B = 25 into P_prior = 75 (1/3 pot). What fold frequency α breaks even?',
-          'zh-CN': '新题复测：河牌向 P_prior = 75 纯诈唬 B = 25（1/3 底池）。盈亏平衡弃牌率 α 是多少？',
+          en: 'Fresh Check: Pure river bluff of 25 into a 75 pot (1/3 pot). What fold frequency α breaks even?',
+          'zh-CN': '新题复测：河牌向 75 的底池纯诈唬下注 25（1/3 底池）。盈亏平衡弃牌率 α 是多少？',
         },
         hint: { en: 'α = 25 / (75 + 25).', 'zh-CN': '计算 25 / (75 + 25)。' },
         options: [

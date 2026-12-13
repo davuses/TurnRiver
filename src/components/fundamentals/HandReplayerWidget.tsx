@@ -142,7 +142,7 @@ export function HandReplayerWidget({
             }`}
           >
             <FileJson className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isZh ? 'OHH v1.4.9 公开牌谱' : 'OHH v1.4.9 Codec'}</span>
+            <span>{isZh ? '公开牌谱 (OHH)' : 'Hand History (OHH)'}</span>
           </button>
         </div>
       </div>
@@ -253,7 +253,7 @@ export function HandReplayerWidget({
                   ))
                 ) : (
                   <span className="text-[11px] text-slate-400 italic">
-                    {isZh ? '隐藏底牌（严格公开视图）' : 'Hidden (strict PlayerObservation)'}
+                    {isZh ? '隐藏底牌（仅显示公开信息）' : 'Hidden (face-down opponent cards)'}
                   </span>
                 )}
               </div>
@@ -328,8 +328,8 @@ export function HandReplayerWidget({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-semibold text-sky-200">
               {isZh
-                ? 'OHH v1.4.9 本地公开牌谱交换器（绝不泄露未摊牌底牌）'
-                : 'OHH v1.4.9 Local Public-History Codec (Zero Mucked-Card Fabrication)'}
+                ? '公开牌谱导入 / 导出（OHH 格式，绝不泄露未摊牌底牌）'
+                : 'Public Hand History Export / Inspector (OHH format — never reveals mucked cards)'}
             </div>
             <button
               type="button"
