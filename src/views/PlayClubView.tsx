@@ -433,22 +433,6 @@ export function PlayClubView({
     saveActiveTableSnapshot(latestSnapshotRef.current);
   }, [table, botIds, presetId, venueId, arenaSettings, guidedMode, guidedHandIdx]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const flushSnapshot = () => {
-      saveActiveTableSnapshot({
-        ...latestSnapshotRef.current,
-        updatedAt: Date.now(),
-      });
-    };
-    window.addEventListener('pagehide', flushSnapshot);
-    window.addEventListener('beforeunload', flushSnapshot);
-    return () => {
-      window.removeEventListener('pagehide', flushSnapshot);
-      window.removeEventListener('beforeunload', flushSnapshot);
-    };
-  }, []);
-
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
   const isCupFormat = isSngFormat(preset.format);
