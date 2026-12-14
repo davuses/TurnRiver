@@ -110,10 +110,15 @@ export function Table2DStage({
 
   const slots = getOpponentSlotPositions(opponents.length);
 
-  // Highlight exact winning 5 cards at showdown
+  const wonByFold = useMemo(() => {
+    if (phase !== 'SHOWDOWN') return false;
+    return seats.filter((s) => !s.folded).length <= 1;
+  }, [phase, seats]);
+
+  // Highlight exact winning 5 cards at a contested showdown only
   const winningCardKeys = useMemo(() => {
     const keys = new Set<string>();
-    if (phase !== 'SHOWDOWN' || board.length < 3) return keys;
+    if (phase !== 'SHOWDOWN' || wonByFold || board.length < 3) return keys;
     const winners = seats.filter((s) => s.isWinner && s.cards && s.revealCards);
     for (const w of winners) {
       if (!w.cards) continue;
@@ -123,15 +128,19 @@ export function Table2DStage({
       }
     }
     return keys;
-  }, [phase, board, seats]);
+  }, [phase, wonByFold, board, seats]);
 
-  const winningHandRankLabel = useMemo(() => {
-    if (phase !== 'SHOWDOWN' || board.length < 3) return null;
+  const winningReasonLabel = useMemo(() => {
+    if (phase !== 'SHOWDOWN') return null;
+    if (wonByFold) {
+      return isZh ? '所有人弃牌' : 'Everyone folded';
+    }
+    if (board.length < 3) return null;
     const firstWinner = seats.find((s) => s.isWinner && s.cards && s.revealCards);
     if (!firstWinner?.cards) return null;
     const evaluated = evaluateHand([...firstWinner.cards, ...board]);
     return formatHandCategoryPlain(evaluated.category, locale);
-  }, [phase, board, seats, locale]);
+  }, [phase, wonByFold, board, seats, locale, isZh]);
 
   const heroHandLabel = useMemo(
     () => (heroSeat ? getLiveHandStrengthLabel(heroSeat.cards, board, locale) : null),
@@ -269,7 +278,7 @@ export function Table2DStage({
               >
                 <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  {winningHandRankLabel ? `${winningHandRankLabel} · ${winnerBanner}` : winnerBanner}
+                  {winningReasonLabel ? `${winningReasonLabel} · ${winnerBanner}` : winnerBanner}
                 </span>
               </div>
             )}

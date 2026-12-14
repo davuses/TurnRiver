@@ -273,4 +273,86 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
       await assertNoHorizontalOverflow(page);
     }
   });
+
+  test('Gate 6: Reload preserves active table progress and shows Everyone folded on uncontested wins', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    // Switch venue to Tokyo and preset to Heads-Up so folding resolves immediately to Showdown
+    await page.locator('#venue-select').selectOption('tokyo');
+    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
+    await page.getByTestId('preset-select').selectOption('heads_up');
+    await expect(page.getByTestId('preset-select')).toHaveValue('heads_up');
+
+    // Fold (or wait for showdown) to reach Deal Next Hand
+    const foldBtn = page.getByTestId('action-fold');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10000 });
+    if (await foldBtn.isVisible()) {
+      await foldBtn.click();
+    }
+    await expect(nextHandBtn).toBeVisible({ timeout: 10000 });
+    await nextHandBtn.click();
+    await expect(page.getByText(/Hand 2\b/)).toBeVisible({ timeout: 8000 });
+
+    // Reload and verify Hand 2, Tokyo venue, Heads-Up preset, and handsPlayed progress survive intact
+    await page.reload();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
+    await expect(page.getByTestId('preset-select')).toHaveValue('heads_up');
+    await expect(page.getByText(/Hand 2\b/)).toBeVisible();
+    const savedHandsPlayed = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_club_v1');
+      return raw ? (JSON.parse(raw).handsPlayed ?? 0) : 0;
+    });
+    expect(savedHandsPlayed).toBeGreaterThanOrEqual(1);
+
+    // Mutate saved active table snapshot into a postflop uncontested win (everyone else folded)
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected turnriver_active_table_v1 in localStorage');
+      const snap = JSON.parse(raw);
+      snap.table.phase = 'SHOWDOWN';
+      snap.table.actingSeatIndex = null;
+      snap.table.board = [
+        { rank: 'A', suit: 's' },
+        { rank: '7', suit: 'd' },
+        { rank: '2', suit: 'c' },
+      ];
+      snap.table.seats[0].cards = [
+        { rank: 'A', suit: 'h' },
+        { rank: 'K', suit: 'h' },
+      ];
+      snap.table.seats[0].folded = false;
+      for (let i = 1; i < snap.table.seats.length; i++) {
+        snap.table.seats[i].folded = true;
+      }
+      snap.table.winnerSeatIndices = [0];
+      snap.table.winnerSpec = {
+        type: 'uncontested',
+        winners: [{ name: 'You', isHero: true, position: snap.table.seats[0].position }],
+        potBb: snap.table.potBb,
+        isSplit: false,
+      };
+      snap.settledHandNumber = snap.table.handNumber;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+
+    // Reload in EN: banner MUST say "Everyone folded", NOT "One Pair"
+    await page.reload();
+    const bannerEn = page.getByTestId('table-winner-banner');
+    await expect(bannerEn).toBeVisible();
+    await expect(bannerEn).toContainText('Everyone folded');
+    await expect(bannerEn).not.toContainText('One Pair');
+
+    // Reload in zh-CN: banner MUST say "所有人弃牌", NOT "一对"
+    await page.goto('/?lang=zh-CN&view=play&preset=heads_up&venue=tokyo');
+    const bannerZh = page.getByTestId('table-winner-banner');
+    await expect(bannerZh).toBeVisible();
+    await expect(bannerZh).toContainText('所有人弃牌');
+    await expect(bannerZh).not.toContainText('一对');
+  });
 });

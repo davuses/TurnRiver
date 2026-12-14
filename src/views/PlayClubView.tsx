@@ -40,11 +40,14 @@ import {
   type PlayPresetId,
   type VenueId,
 } from '../data/botsAndVenues';
-import type {
-  ClubProfileState,
-  PlayArenaSettings,
-  SavedArenaSettings,
-  SavedTableResume,
+import {
+  loadSavedActiveTable,
+  saveActiveTableSnapshot,
+  type ClubProfileState,
+  type PlayArenaSettings,
+  type SavedActiveTableSnapshot,
+  type SavedArenaSettings,
+  type SavedTableResume,
 } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { buildPlainCoachHint, buildPlainHandRecap } from '../utils/plainCoach';
@@ -74,6 +77,11 @@ export interface PlayClubViewProps {
   onRecordHandFinished: (deltaChips: number, won: boolean, resume: SavedTableResume) => void;
   onRecordCupWon: (bonusChips: number) => void;
   onAdvanceGuidedHand: (handIndex: number) => void;
+  onSyncPlayRoute?: (next: {
+    preset: PlayPresetId;
+    venue: VenueId;
+    guided: boolean;
+  }) => void;
   onOpenTerms: () => void;
 }
 
@@ -214,6 +222,62 @@ function resolveInitialPlayConfig(
   };
 }
 
+function resolveInitialPlaySession(
+  profile: ClubProfileState,
+  initialPreset?: PlayPresetId,
+  initialVenue?: VenueId,
+  initialGuided = false
+): {
+  presetId: PlayPresetId;
+  venueId: VenueId;
+  settings: PlayArenaSettings;
+  table: PokerTableState;
+  botIds: BotId[];
+  handStartHeroBb: number;
+  settledHandNumber: number;
+  guidedMode: boolean;
+  guidedHandIdx: number;
+} {
+  const savedSnapshot = loadSavedActiveTable();
+  if (savedSnapshot) {
+    const presetMatches = !initialPreset || savedSnapshot.presetId === initialPreset;
+    const venueMatches = !initialVenue || savedSnapshot.venueId === initialVenue;
+    const guidedMatches = initialGuided ? savedSnapshot.guidedMode : !savedSnapshot.guidedMode;
+    if (presetMatches && venueMatches && guidedMatches) {
+      return {
+        presetId: savedSnapshot.presetId,
+        venueId: savedSnapshot.venueId,
+        settings: savedSnapshot.arenaSettings,
+        table: savedSnapshot.table,
+        botIds: savedSnapshot.botIds,
+        handStartHeroBb: savedSnapshot.handStartHeroBb,
+        settledHandNumber: savedSnapshot.settledHandNumber,
+        guidedMode: savedSnapshot.guidedMode,
+        guidedHandIdx: savedSnapshot.guidedHandIdx,
+      };
+    }
+  }
+
+  const resolved = resolveInitialPlayConfig(profile, initialPreset, initialVenue, initialGuided);
+  const boot = createBootstrappedTable(resolved.presetId, resolved.settings);
+  const nextGuidedIdx = initialGuided
+    ? profile.guidedCompleted
+      ? 1
+      : Math.max(1, Math.min(5, profile.guidedHandsDone + 1))
+    : 1;
+  return {
+    presetId: resolved.presetId,
+    venueId: resolved.venueId,
+    settings: resolved.settings,
+    table: boot.state,
+    botIds: boot.botIds,
+    handStartHeroBb: boot.state.seats[0]?.stackBb ?? resolved.settings.startingStackBb,
+    settledHandNumber: 0,
+    guidedMode: initialGuided,
+    guidedHandIdx: nextGuidedIdx,
+  };
+}
+
 export function PlayClubView({
   profile,
   initialPreset,
@@ -227,29 +291,30 @@ export function PlayClubView({
   onRecordHandFinished,
   onRecordCupWon,
   onAdvanceGuidedHand,
+  onSyncPlayRoute,
   onOpenTerms,
 }: PlayClubViewProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
 
-  const initialResolved = useMemo(
-    () => resolveInitialPlayConfig(profile, initialPreset, initialVenue, initialGuided),
+  const initialSession = useMemo(
+    () => resolveInitialPlaySession(profile, initialPreset, initialVenue, initialGuided),
     // Computed once for initial mount bootstrap
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
-  const [presetId, setPresetId] = useState<PlayPresetId>(initialResolved.presetId);
-  const [venueId, setVenueId] = useState<VenueId>(initialResolved.venueId);
-  const [arenaSettings, setArenaSettings] = useState<PlayArenaSettings>(initialResolved.settings);
+  const [presetId, setPresetId] = useState<PlayPresetId>(initialSession.presetId);
+  const [venueId, setVenueId] = useState<VenueId>(initialSession.venueId);
+  const [arenaSettings, setArenaSettings] = useState<PlayArenaSettings>(initialSession.settings);
   const arenaSettingsRef = useRef<PlayArenaSettings>(arenaSettings);
   arenaSettingsRef.current = arenaSettings;
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [theaterMode, setTheaterMode] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [guidedMode, setGuidedMode] = useState<boolean>(initialGuided);
-  const [guidedHandIdx, setGuidedHandIdx] = useState<number>(1);
+  const [guidedMode, setGuidedMode] = useState<boolean>(initialSession.guidedMode);
+  const [guidedHandIdx, setGuidedHandIdx] = useState<number>(initialSession.guidedHandIdx);
   const [coachHint, setCoachHint] = useState<string | null>(null);
   const [selectedBot, setSelectedBot] = useState<{ bot: BotCharacter; stackChips: number } | null>(
     null
@@ -328,16 +393,61 @@ export function PlayClubView({
     };
   }, [theaterMode, settingsOpen, selectedBot, toggleTheaterMode]);
 
-  const [{ table, botIds }, setSession] = useState(() => {
-    const boot = createBootstrappedTable(initialResolved.presetId, initialResolved.settings);
-    return { table: boot.state, botIds: boot.botIds };
-  });
+  const [{ table, botIds }, setSession] = useState(() => ({
+    table: initialSession.table,
+    botIds: initialSession.botIds,
+  }));
 
-  const handStartHeroBbRef = useRef<number>(
-    table.seats[0]?.stackBb ?? arenaSettings.startingStackBb
-  );
-  const settledHandNumberRef = useRef<number>(0);
+  const handStartHeroBbRef = useRef<number>(initialSession.handStartHeroBb);
+  const settledHandNumberRef = useRef<number>(initialSession.settledHandNumber);
   const didMountRouteSyncRef = useRef<boolean>(false);
+
+  const latestSnapshotRef = useRef<SavedActiveTableSnapshot>({
+    version: 1,
+    presetId,
+    venueId,
+    arenaSettings,
+    botIds,
+    table,
+    handStartHeroBb: handStartHeroBbRef.current,
+    settledHandNumber: settledHandNumberRef.current,
+    guidedMode,
+    guidedHandIdx,
+    updatedAt: Date.now(),
+  });
+  latestSnapshotRef.current = {
+    version: 1,
+    presetId,
+    venueId,
+    arenaSettings,
+    botIds,
+    table,
+    handStartHeroBb: handStartHeroBbRef.current,
+    settledHandNumber: settledHandNumberRef.current,
+    guidedMode,
+    guidedHandIdx,
+    updatedAt: Date.now(),
+  };
+
+  useEffect(() => {
+    saveActiveTableSnapshot(latestSnapshotRef.current);
+  }, [table, botIds, presetId, venueId, arenaSettings, guidedMode, guidedHandIdx]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const flushSnapshot = () => {
+      saveActiveTableSnapshot({
+        ...latestSnapshotRef.current,
+        updatedAt: Date.now(),
+      });
+    };
+    window.addEventListener('pagehide', flushSnapshot);
+    window.addEventListener('beforeunload', flushSnapshot);
+    return () => {
+      window.removeEventListener('pagehide', flushSnapshot);
+      window.removeEventListener('beforeunload', flushSnapshot);
+    };
+  }, []);
 
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
@@ -376,7 +486,11 @@ export function PlayClubView({
       setVenueId(nextVenue);
       onSetActiveVenue(nextVenue);
       setGuidedMode(nextGuided);
-      setGuidedHandIdx(1);
+      setGuidedHandIdx(
+        nextGuided && !profile.guidedCompleted
+          ? Math.max(1, Math.min(5, profile.guidedHandsDone + 1))
+          : 1
+      );
       setCoachHint(null);
       setArenaSettings(nextSettings);
       handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
@@ -385,9 +499,10 @@ export function PlayClubView({
       if (!nextGuided) {
         onSaveArenaSettings({ presetId: nextPreset, settings: nextSettings });
       }
+      onSyncPlayRoute?.({ preset: nextPreset, venue: nextVenue, guided: nextGuided });
       playPokerSound('card', profile.soundEnabled);
     },
-    [onSetActiveVenue, onSaveArenaSettings, profile.soundEnabled]
+    [onSetActiveVenue, onSaveArenaSettings, onSyncPlayRoute, profile.soundEnabled]
   );
 
   const handleApplyArenaSettings = useCallback(
@@ -426,10 +541,14 @@ export function PlayClubView({
       didMountRouteSyncRef.current = true;
       return;
     }
-    if (initialGuided) {
+    if (initialGuided && !guidedMode) {
       switchTable(initialPreset ?? 'welcome_6max', initialVenue ?? 'brooklyn', true);
-    } else if (initialPreset && initialPreset !== presetId) {
-      switchTable(initialPreset, initialVenue ?? venueId, false);
+    } else if (
+      !initialGuided &&
+      ((initialPreset && initialPreset !== presetId) ||
+        (initialVenue && initialVenue !== venueId))
+    ) {
+      switchTable(initialPreset ?? presetId, initialVenue ?? venueId, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialGuided, initialPreset, initialVenue]);
@@ -477,6 +596,11 @@ export function PlayClubView({
     if (table.phase !== 'SHOWDOWN') return;
     if (settledHandNumberRef.current === table.handNumber) return;
     settledHandNumberRef.current = table.handNumber;
+    saveActiveTableSnapshot({
+      ...latestSnapshotRef.current,
+      settledHandNumber: table.handNumber,
+      updatedAt: Date.now(),
+    });
 
     const hero = table.seats[0];
     const deltaBb = (hero?.stackBb ?? 0) - handStartHeroBbRef.current;
@@ -724,6 +848,11 @@ export function PlayClubView({
   const minRaiseToChips = Math.max(bbChips, bbToChips(legal.minTotalBetBb));
   const maxRaiseToChips = Math.max(minRaiseToChips, bbToChips(legal.maxTotalBetBb));
 
+  const wonByFold =
+    table.phase === 'SHOWDOWN' &&
+    (table.winnerSpec?.type === 'uncontested' ||
+      table.seats.filter((s) => !s.folded).length <= 1);
+
   const streetLabel =
     table.phase === 'PREFLOP'
       ? isZh
@@ -741,6 +870,10 @@ export function PlayClubView({
       ? isZh
         ? '河牌'
         : 'River'
+      : wonByFold
+      ? isZh
+        ? '所有人弃牌'
+        : 'Everyone folded'
       : isZh
       ? '摊牌'
       : 'Showdown';

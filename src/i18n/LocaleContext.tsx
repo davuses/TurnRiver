@@ -90,6 +90,11 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota errors
+    }
     setLocaleState(next);
     syncLocaleQueryParam(next);
   }, []);

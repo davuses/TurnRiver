@@ -4,17 +4,21 @@ import type {
   BotDifficulty,
   BotSpeed,
   HeroPositionLock,
+  PokerTableState,
+  TablePhase,
 } from '../poker/tableEngine';
 import {
   BOT_BY_ID,
   BOT_ROSTER,
   PLAY_PRESET_BY_ID,
+  VENUE_BY_ID,
   type BotId,
   type PlayPresetId,
   type VenueId,
 } from '../data/botsAndVenues';
 
 export const CLUB_STORAGE_KEY = 'turnriver_club_v1';
+export const ACTIVE_TABLE_STORAGE_KEY = 'turnriver_active_table_v1';
 export const STARTING_BANKROLL = 10000;
 export const SAFETY_TOPUP_THRESHOLD = 400;
 export const SAFETY_TOPUP_TARGET = 2500;
@@ -45,6 +49,20 @@ export interface SavedTableResume {
   updatedAt: number;
 }
 
+export interface SavedActiveTableSnapshot {
+  version: 1;
+  presetId: PlayPresetId;
+  venueId: VenueId;
+  arenaSettings: PlayArenaSettings;
+  botIds: BotId[];
+  table: PokerTableState;
+  handStartHeroBb: number;
+  settledHandNumber: number;
+  guidedMode: boolean;
+  guidedHandIdx: number;
+  updatedAt: number;
+}
+
 export interface ClubProfileState {
   nickname: string;
   bankrollChips: number;
@@ -71,6 +89,118 @@ const VALID_DIFFICULTIES: readonly BotDifficulty[] = ['casual', 'standard', 'pro
 const VALID_SPEEDS: readonly BotSpeed[] = ['normal', 'fast', 'instant'];
 const VALID_ANTES: readonly (0 | 0.1 | 0.25)[] = [0, 0.1, 0.25];
 const VALID_LOCKS: readonly HeroPositionLock[] = ['ROTATE', 'BTN', 'BB', 'CO'];
+const VALID_PHASES: readonly TablePhase[] = [
+  'IDLE',
+  'PREFLOP',
+  'FLOP',
+  'TURN',
+  'RIVER',
+  'SHOWDOWN',
+];
+
+export function sanitizeSavedActiveTable(raw: unknown): SavedActiveTableSnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Partial<SavedActiveTableSnapshot>;
+  if (c.version !== 1) return null;
+  if (typeof c.presetId !== 'string' || !(c.presetId in PLAY_PRESET_BY_ID)) return null;
+  if (typeof c.venueId !== 'string' || !(c.venueId in VENUE_BY_ID)) return null;
+
+  const sanitizedArena = sanitizeSavedArenaSettings({
+    presetId: c.presetId,
+    settings: c.arenaSettings,
+  });
+  if (!sanitizedArena) return null;
+
+  const table = c.table as Partial<PokerTableState> | undefined;
+  if (!table || typeof table !== 'object') return null;
+  if (!VALID_PHASES.includes(table.phase as TablePhase)) return null;
+  if (typeof table.handNumber !== 'number' || !Number.isFinite(table.handNumber) || table.handNumber < 1) {
+    return null;
+  }
+  if (!Array.isArray(table.seats) || table.seats.length < 2 || !table.seats[0]?.isHero) {
+    return null;
+  }
+  if (!Array.isArray(table.board) || !Array.isArray(table.deck) || !Array.isArray(table.actionLog)) {
+    return null;
+  }
+  if (!Array.isArray(table.winnerSeatIndices) || !Array.isArray(table.heroAudits)) {
+    return null;
+  }
+  const seatsValid = table.seats.every(
+    (s) =>
+      s &&
+      typeof s === 'object' &&
+      typeof s.seatIndex === 'number' &&
+      typeof s.stackBb === 'number' &&
+      Number.isFinite(s.stackBb) &&
+      typeof s.folded === 'boolean'
+  );
+  if (!seatsValid) return null;
+
+  const neededBots = Math.max(1, table.seats.length - 1);
+  const botIds: BotId[] = Array.isArray(c.botIds)
+    ? c.botIds.filter((id): id is BotId => typeof id === 'string' && id in BOT_BY_ID).slice(0, neededBots)
+    : [];
+  while (botIds.length < neededBots) {
+    botIds.push(sanitizedArena.settings.botIds[botIds.length % sanitizedArena.settings.botIds.length]);
+  }
+
+  const handStartHeroBb =
+    typeof c.handStartHeroBb === 'number' && Number.isFinite(c.handStartHeroBb)
+      ? c.handStartHeroBb
+      : table.seats[0].stackBb;
+  const settledHandNumber =
+    typeof c.settledHandNumber === 'number' && Number.isFinite(c.settledHandNumber)
+      ? Math.max(0, Math.round(c.settledHandNumber))
+      : 0;
+  const guidedHandIdx =
+    typeof c.guidedHandIdx === 'number' && Number.isFinite(c.guidedHandIdx)
+      ? Math.max(1, Math.min(5, Math.round(c.guidedHandIdx)))
+      : 1;
+
+  return {
+    version: 1,
+    presetId: c.presetId as PlayPresetId,
+    venueId: c.venueId as VenueId,
+    arenaSettings: sanitizedArena.settings,
+    botIds,
+    table: table as PokerTableState,
+    handStartHeroBb,
+    settledHandNumber,
+    guidedMode: Boolean(c.guidedMode),
+    guidedHandIdx,
+    updatedAt: typeof c.updatedAt === 'number' && Number.isFinite(c.updatedAt) ? c.updatedAt : Date.now(),
+  };
+}
+
+export function loadSavedActiveTable(): SavedActiveTableSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_TABLE_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeSavedActiveTable(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveTableSnapshot(snapshot: SavedActiveTableSnapshot): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_TABLE_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function clearSavedActiveTable(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(ACTIVE_TABLE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function sanitizeSavedArenaSettings(raw: unknown): SavedArenaSettings | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -203,48 +333,64 @@ function loadClubProfile(): ClubProfileState {
   }
 }
 
+function persistClubProfile(next: ClubProfileState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 export function useClubStore() {
   const [profile, setProfile] = useState<ClubProfileState>(loadClubProfile);
 
+  const updateProfile = useCallback(
+    (updater: (prev: ClubProfileState) => ClubProfileState) => {
+      setProfile((prev) => {
+        const next = updater(prev);
+        persistClubProfile(next);
+        return next;
+      });
+    },
+    []
+  );
+
   useEffect(() => {
-    try {
-      window.localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify(profile));
-    } catch {
-      // Ignore storage quota / privacy mode errors
-    }
+    persistClubProfile(profile);
   }, [profile]);
 
   const setNickname = useCallback((nickname: string) => {
     const clean = nickname.trim().slice(0, 18) || 'You';
-    setProfile((prev) => ({ ...prev, nickname: clean }));
-  }, []);
+    updateProfile((prev) => ({ ...prev, nickname: clean }));
+  }, [updateProfile]);
 
   const toggleFourColor = useCallback(() => {
-    setProfile((prev) => ({ ...prev, fourColorDeck: !prev.fourColorDeck }));
-  }, []);
+    updateProfile((prev) => ({ ...prev, fourColorDeck: !prev.fourColorDeck }));
+  }, [updateProfile]);
 
   const toggleSound = useCallback(() => {
-    setProfile((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
-  }, []);
+    updateProfile((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
+  }, [updateProfile]);
 
   const setTableViewMode = useCallback((mode: '2d' | '3d') => {
-    setProfile((prev) => ({ ...prev, tableViewMode: mode }));
-  }, []);
+    updateProfile((prev) => ({ ...prev, tableViewMode: mode }));
+  }, [updateProfile]);
 
   const setActiveVenue = useCallback((venueId: VenueId) => {
-    setProfile((prev) => ({ ...prev, activeVenueId: venueId }));
-  }, []);
+    updateProfile((prev) => ({ ...prev, activeVenueId: venueId }));
+  }, [updateProfile]);
 
   const setSavedArenaSettings = useCallback((next: SavedArenaSettings | null) => {
-    setProfile((prev) => ({
+    updateProfile((prev) => ({
       ...prev,
       savedArenaSettings: next ? sanitizeSavedArenaSettings(next) : null,
     }));
-  }, []);
+  }, [updateProfile]);
 
   const recordHandFinished = useCallback(
     (deltaChips: number, won: boolean, resume: SavedTableResume) => {
-      setProfile((prev) => {
+      updateProfile((prev) => {
         let nextBankroll = Math.max(0, Math.round(prev.bankrollChips + deltaChips));
         if (nextBankroll < SAFETY_TOPUP_THRESHOLD) {
           nextBankroll = SAFETY_TOPUP_TARGET;
@@ -259,20 +405,20 @@ export function useClubStore() {
         };
       });
     },
-    []
+    [updateProfile]
   );
 
   const recordCupWon = useCallback((bonusChips: number) => {
-    setProfile((prev) => ({
+    updateProfile((prev) => ({
       ...prev,
       cupsWon: prev.cupsWon + 1,
       bankrollChips: prev.bankrollChips + bonusChips,
       xp: prev.xp + 75,
     }));
-  }, []);
+  }, [updateProfile]);
 
   const advanceGuidedHand = useCallback((handIndex: number) => {
-    setProfile((prev) => {
+    updateProfile((prev) => {
       const done = Math.max(prev.guidedHandsDone, Math.min(5, handIndex));
       return {
         ...prev,
@@ -281,10 +427,10 @@ export function useClubStore() {
         xp: prev.xp + (done > prev.guidedHandsDone ? 20 : 0),
       };
     });
-  }, []);
+  }, [updateProfile]);
 
   const recordPuzzleSolved = useCallback((puzzleId: string, dailySlot?: string) => {
-    setProfile((prev) => {
+    updateProfile((prev) => {
       const alreadySolved = prev.solvedPuzzleIds.includes(puzzleId);
       const nextSolved = alreadySolved
         ? prev.solvedPuzzleIds
@@ -301,14 +447,14 @@ export function useClubStore() {
         xp: prev.xp + (alreadySolved ? 0 : 15),
       };
     });
-  }, []);
+  }, [updateProfile]);
 
   const claimTopUp = useCallback(() => {
-    setProfile((prev) => ({
+    updateProfile((prev) => ({
       ...prev,
       bankrollChips: Math.max(prev.bankrollChips, STARTING_BANKROLL),
     }));
-  }, []);
+  }, [updateProfile]);
 
   return {
     profile,

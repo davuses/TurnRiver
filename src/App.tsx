@@ -291,6 +291,12 @@ function TurnRiverClubShell() {
                 onRecordHandFinished={club.recordHandFinished}
                 onRecordCupWon={club.recordCupWon}
                 onAdvanceGuidedHand={club.advanceGuidedHand}
+                onSyncPlayRoute={(next) =>
+                  navigateTo(
+                    { view: 'play', preset: next.preset, venue: next.venue, guided: next.guided },
+                    { replace: true }
+                  )
+                }
                 onOpenTerms={() => setTermsOpen(true)}
               />
             )}

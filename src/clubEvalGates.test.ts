@@ -15,7 +15,12 @@ import {
   type FriendRoomSettings,
   type RoomSeatMeta,
 } from './multiplayer/friendsEngine';
-import { sanitizeSavedArenaSettings } from './store/useClubStore';
+import { sanitizeSavedActiveTable, sanitizeSavedArenaSettings } from './store/useClubStore';
+import {
+  createTableFromConfig,
+  DEFAULT_ARENA_CONFIG,
+  startNewHand,
+} from './poker/tableEngine';
 
 const BANNED_SOLVER_JARGON = [
   'reference frequencies',
@@ -298,5 +303,52 @@ describe('TurnRiver Eval Gate 4: Persisted Table & Bot Settings Sanitization', (
     // Unknown preset or malformed payload returns null safely
     assert.equal(sanitizeSavedArenaSettings({ presetId: 'unknown', settings: {} }), null);
     assert.equal(sanitizeSavedArenaSettings(null), null);
+  });
+
+  it('validates and preserves active solo table snapshots across reloads', () => {
+    const dealt = startNewHand(createTableFromConfig({ ...DEFAULT_ARENA_CONFIG, tableSize: 6 }));
+    const snap = sanitizeSavedActiveTable({
+      version: 1,
+      presetId: 'welcome_6max',
+      venueId: 'tokyo',
+      arenaSettings: {
+        tableSize: 6,
+        startingStackBb: 100,
+        botDifficulty: 'standard',
+        speed: 'fast',
+        anteBb: 0,
+        straddleEnabled: false,
+        runItTwiceEnabled: false,
+        fastFold: false,
+        heroPositionLock: 'ROTATE',
+        botIds: ['sam', 'maya', 'tex', 'mei', 'carlos'],
+      },
+      botIds: ['sam', 'maya', 'tex', 'mei', 'carlos'],
+      table: dealt,
+      handStartHeroBb: 100,
+      settledHandNumber: 1,
+      guidedMode: false,
+      guidedHandIdx: 3,
+      updatedAt: 1700000000000,
+    });
+    assert.ok(snap);
+    assert.equal(snap.venueId, 'tokyo');
+    assert.equal(snap.table.handNumber, dealt.handNumber);
+    assert.equal(snap.settledHandNumber, 1);
+    assert.equal(snap.guidedHandIdx, 3);
+    assert.equal(snap.botIds.length, 5);
+
+    // Rejects wrong version or missing hero seat
+    assert.equal(sanitizeSavedActiveTable({ version: 2, presetId: 'welcome_6max' }), null);
+    assert.equal(
+      sanitizeSavedActiveTable({
+        version: 1,
+        presetId: 'welcome_6max',
+        venueId: 'brooklyn',
+        arenaSettings: {},
+        table: { ...dealt, seats: [] },
+      }),
+      null
+    );
   });
 });
