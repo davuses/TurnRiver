@@ -43,6 +43,7 @@ const REBUILT_SURFACE_FILES = [
   'src/components/table/TableActionDock.tsx',
   'src/components/table/GuidedHandsStrip.tsx',
   'src/components/table/BotBioDialog.tsx',
+  'src/components/table/TableSettingsDialog.tsx',
   'src/data/botsAndVenues.ts',
   'src/data/guidedHands.ts',
   'src/data/puzzlesCatalog.ts',

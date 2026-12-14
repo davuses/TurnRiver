@@ -55,6 +55,16 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('toggle-view-2d').click();
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
+    // Table & Bot Settings dialog opens, applies custom 4-Max + 200 BB + Ante cleanly
+    await page.getByTestId('open-table-settings').click();
+    await expect(page.getByTestId('table-settings-dialog')).toBeVisible();
+    await page.getByTestId('setting-seats-4').click();
+    await page.getByTestId('setting-stack-200').click();
+    await page.getByTestId('setting-ante-0.25').click();
+    await page.getByTestId('table-settings-apply').click();
+    await expect(page.getByTestId('table-settings-dialog')).not.toBeVisible();
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(3);
+
     expect(consoleErrors).toEqual([]);
   });
 

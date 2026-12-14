@@ -1,0 +1,579 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import type {
+  ArenaSize,
+  BotDifficulty,
+  BotSpeed,
+  HeroPositionLock,
+} from '../../poker/tableEngine';
+import { BOT_ROSTER, type BotId } from '../../data/botsAndVenues';
+import { useLocale } from '../../i18n/LocaleContext';
+import { BotAvatar } from '../ui/BotAvatar';
+
+export interface PlayArenaSettings {
+  tableSize: ArenaSize;
+  startingStackBb: 50 | 100 | 200;
+  botDifficulty: BotDifficulty;
+  speed: BotSpeed;
+  anteBb: 0 | 0.1 | 0.25;
+  straddleEnabled: boolean;
+  runItTwiceEnabled: boolean;
+  fastFold: boolean;
+  heroPositionLock: HeroPositionLock;
+  botIds: BotId[];
+}
+
+export interface TableSettingsDialogProps {
+  open: boolean;
+  settings: PlayArenaSettings;
+  isCupFormat: boolean;
+  bigBlindChips: number;
+  onApply: (next: PlayArenaSettings, requiresReset: boolean) => void;
+  onResetDefaults: () => PlayArenaSettings;
+  onClose: () => void;
+}
+
+function normalizeAnte(ante?: number): 0 | 0.1 | 0.25 {
+  if (ante === 0.25) return 0.25;
+  if (ante === 0.1) return 0.1;
+  return 0;
+}
+
+function resizeBotIds(current: BotId[], seatCount: ArenaSize): BotId[] {
+  const needed = Math.max(1, seatCount - 1);
+  const next = current.slice(0, needed);
+  const pool = BOT_ROSTER.map((b) => b.id);
+  for (const id of pool) {
+    if (next.length >= needed) break;
+    if (!next.includes(id)) next.push(id);
+  }
+  while (next.length < needed) {
+    next.push(pool[next.length % pool.length]);
+  }
+  return next;
+}
+
+function needsHandReset(prev: PlayArenaSettings, next: PlayArenaSettings): boolean {
+  if (prev.tableSize !== next.tableSize) return true;
+  if (prev.startingStackBb !== next.startingStackBb) return true;
+  if (prev.anteBb !== next.anteBb) return true;
+  if (prev.straddleEnabled !== next.straddleEnabled) return true;
+  if (prev.heroPositionLock !== next.heroPositionLock) return true;
+  if (prev.botIds.length !== next.botIds.length) return true;
+  return prev.botIds.some((id, idx) => next.botIds[idx] !== id);
+}
+
+export function TableSettingsDialog({
+  open,
+  settings,
+  isCupFormat,
+  bigBlindChips,
+  onApply,
+  onResetDefaults,
+  onClose,
+}: TableSettingsDialogProps) {
+  const { locale } = useLocale();
+  const isZh = locale === 'zh-CN';
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideRef = useRef(false);
+  const titleId = useId();
+
+  const [draft, setDraft] = useState<PlayArenaSettings>(settings);
+
+  useEffect(() => {
+    if (open) {
+      setDraft({
+        ...settings,
+        anteBb: normalizeAnte(settings.anteBb),
+        botIds: resizeBotIds(settings.botIds, settings.tableSize),
+      });
+    }
+  }, [open, settings]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open && !el.open) {
+      el.showModal();
+    } else if (!open && el.open) {
+      el.close();
+    }
+  }, [open]);
+
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>): boolean => {
+    const el = dialogRef.current;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  const handleSeatCountChange = (size: ArenaSize) => {
+    setDraft((prev) => {
+      const nextLock: HeroPositionLock =
+        prev.heroPositionLock === 'CO' && size < 4 ? 'ROTATE' : prev.heroPositionLock;
+      return {
+        ...prev,
+        tableSize: size,
+        heroPositionLock: nextLock,
+        straddleEnabled: size < 4 ? false : prev.straddleEnabled,
+        botIds: resizeBotIds(prev.botIds, size),
+      };
+    });
+  };
+
+  const handleSeatBotChange = (slotIdx: number, botId: BotId) => {
+    setDraft((prev) => {
+      const nextIds = [...prev.botIds];
+      nextIds[slotIdx] = botId;
+      return { ...prev, botIds: nextIds };
+    });
+  };
+
+  const willReset = needsHandReset(settings, draft);
+
+  const handleConfirm = () => {
+    onApply(draft, willReset);
+    onClose();
+  };
+
+  const handleReset = () => {
+    const defaults = onResetDefaults();
+    setDraft(defaults);
+  };
+
+  const pillClass = (active: boolean, disabled = false) =>
+    `min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex flex-col items-center justify-center leading-tight ${
+      disabled
+        ? 'bg-[#0F1725] border-white/8 text-[#64748B] cursor-not-allowed opacity-60'
+        : active
+          ? 'bg-[#F2C45A] border-[#F2C45A] text-[#111622] font-bold cursor-pointer'
+          : 'bg-[#131E30] border-white/15 text-[#D6E3F4] hover:text-white hover:border-white/30 cursor-pointer'
+    }`;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      aria-labelledby={titleId}
+      data-testid="table-settings-dialog"
+      onClose={onClose}
+      onPointerDown={(e) => {
+        if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
+          return;
+        }
+        pressedOutsideRef.current = isOutsideDialog(e);
+      }}
+      onPointerUp={(e) => {
+        if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
+          return;
+        }
+        if (pressedOutsideRef.current && isOutsideDialog(e)) {
+          onClose();
+        }
+        pressedOutsideRef.current = false;
+      }}
+      className="w-[min(620px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#101929] text-[#F4F7FB] border border-white/15 shadow-2xl overflow-hidden"
+    >
+      {open && (
+        <div className="flex flex-col max-h-[calc(100dvh-2rem)]">
+          {/* Sticky Header */}
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#0C1422] shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#F2C45A]/15 border border-[#F2C45A]/35 text-[#F2C45A] inline-flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h1 id={titleId} className="text-base font-bold text-white">
+                  {isZh ? '牌桌与电脑设置' : 'Table & Bot Settings'}
+                </h1>
+                <p className="text-xs text-[#9BAEC8] leading-snug">
+                  {isZh
+                    ? '自定义电脑强度、出牌速度、筹码深度、规则与对手阵容'
+                    : 'Customize bot skill, pace, stack depth, house rules & lineup'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isZh ? '关闭设置' : 'Close settings'}
+              className="w-9 h-9 rounded-xl inline-flex items-center justify-center bg-[#152236] hover:bg-[#1E2F4A] border border-white/10 text-[#D6E3F4] hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Scrollable Settings Body */}
+          <div className="p-5 space-y-5 overflow-y-auto">
+            {/* Section 1: Bot Skill & Pace (Applies live) */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                  {isZh ? '节奏与电脑强度' : 'Bot Skill & Pace'}
+                </h2>
+                <span className="text-[11px] text-emerald-300 font-medium">
+                  {isZh ? '即时生效' : 'Applies immediately'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr] gap-3">
+                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                    {isZh ? '电脑难度' : 'Bot Skill'}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '电脑难度' : 'Bot Skill'}>
+                    {(
+                      [
+                        { id: 'casual', en: 'Relaxed', zh: '休闲' },
+                        { id: 'standard', en: 'Balanced', zh: '标准' },
+                        { id: 'pro', en: 'Sharp', zh: '高手' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`setting-difficulty-${opt.id}`}
+                        aria-pressed={draft.botDifficulty === opt.id}
+                        onClick={() => setDraft((p) => ({ ...p, botDifficulty: opt.id }))}
+                        className={pillClass(draft.botDifficulty === opt.id)}
+                      >
+                        {isZh ? opt.zh : opt.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                    {isZh ? '出牌速度' : 'Bot Pace'}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '出牌速度' : 'Bot Pace'}>
+                    {(
+                      [
+                        { id: 'normal', en: 'Natural', zh: '自然' },
+                        { id: 'fast', en: 'Fast', zh: '快速' },
+                        { id: 'instant', en: 'Instant', zh: '极速' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`setting-speed-${opt.id}`}
+                        aria-pressed={draft.speed === opt.id}
+                        onClick={() => setDraft((p) => ({ ...p, speed: opt.id }))}
+                        className={pillClass(draft.speed === opt.id)}
+                      >
+                        {isZh ? opt.zh : opt.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Fast-Fold Toggle */}
+              <div className="rounded-xl bg-[#0C1422] border border-white/10 px-3.5 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white">
+                    {isZh ? '弃牌后秒开下一手 (Fast-Fold)' : 'Fast-Fold'}
+                  </p>
+                  <p className="text-[11px] text-[#9BAEC8]">
+                    {isZh
+                      ? '你弃牌后不等待电脑打完残局，直接发下一手牌'
+                      : 'Deal the next hand immediately whenever you fold'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="setting-fast-fold"
+                  aria-pressed={draft.fastFold}
+                  onClick={() => setDraft((p) => ({ ...p, fastFold: !p.fastFold }))}
+                  className={`${pillClass(draft.fastFold)} min-w-[68px]`}
+                >
+                  {draft.fastFold ? (isZh ? '已开启' : 'On') : isZh ? '关闭' : 'Off'}
+                </button>
+              </div>
+            </section>
+
+            {/* Section 2: Seats, Starting Stack & Position Rotation */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                  {isZh ? '牌桌结构' : 'Table Setup'}
+                </h2>
+                {isCupFormat && (
+                  <span className="text-[11px] text-amber-300/90">
+                    {isZh ? '杯赛模式固定人数与盲注结构' : 'Cup mode fixes seat count & blinds'}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr] gap-3">
+                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                    {isZh ? '牌桌人数' : 'Table Size'}
+                  </p>
+                  <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={isZh ? '牌桌人数' : 'Table Size'}>
+                    {([2, 3, 4, 6] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        disabled={isCupFormat}
+                        data-testid={`setting-seats-${sz}`}
+                        aria-pressed={draft.tableSize === sz}
+                        onClick={() => handleSeatCountChange(sz)}
+                        className={pillClass(draft.tableSize === sz, isCupFormat)}
+                      >
+                        {isZh ? `${sz}人` : `${sz}-Max`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                    {isZh ? '初始筹码深度' : 'Starting Stack'}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '初始筹码深度' : 'Starting Stack'}>
+                    {([50, 100, 200] as const).map((bb) => (
+                      <button
+                        key={bb}
+                        type="button"
+                        data-testid={`setting-stack-${bb}`}
+                        aria-pressed={draft.startingStackBb === bb}
+                        onClick={() => setDraft((p) => ({ ...p, startingStackBb: bb }))}
+                        className={pillClass(draft.startingStackBb === bb)}
+                      >
+                        <span className="block leading-tight">{bb} BB</span>
+                        <span className="block text-[10px] opacity-75 tabular-nums">
+                          {(bb * bigBlindChips).toLocaleString()}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Seat Position Lock */}
+              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                    {isZh ? '你的座位位置' : 'Your Seat Rotation'}
+                  </p>
+                  <span className="text-[11px] text-[#9BAEC8]">
+                    {isZh ? '可锁定某个位置专项练习' : 'Lock one seat to practice it repeatedly'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label={isZh ? '你的座位位置' : 'Your Seat Rotation'}>
+                  {(
+                    [
+                      { id: 'ROTATE', en: 'Rotate', zh: '正常轮转', minSeats: 2 },
+                      { id: 'BTN', en: 'Dealer', zh: '锁定庄位', minSeats: 2 },
+                      { id: 'BB', en: 'Big Blind', zh: '锁定大盲', minSeats: 2 },
+                      { id: 'CO', en: 'Cutoff', zh: '锁定关煞位', minSeats: 4 },
+                    ] as const
+                  ).map((opt) => {
+                    const disabled = isCupFormat || draft.tableSize < opt.minSeats;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={disabled}
+                        data-testid={`setting-pos-${opt.id}`}
+                        aria-pressed={draft.heroPositionLock === opt.id}
+                        onClick={() => setDraft((p) => ({ ...p, heroPositionLock: opt.id }))}
+                        className={pillClass(draft.heroPositionLock === opt.id, disabled)}
+                      >
+                        {isZh ? opt.zh : opt.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Section 3: House Rules (Cash Games) */}
+            <section className="space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                {isZh ? '牌桌特色规则' : 'House Rules'}
+              </h2>
+
+              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-3">
+                {/* Antes */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-white">
+                      {isZh ? '前注 (Ante)' : 'Table Ante'}
+                    </p>
+                    <p className="text-[11px] text-[#9BAEC8]">
+                      {isZh ? '每人每手先投入少量底池，让牌局更活跃' : 'Every player posts a small chip upfront for livelier pots'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 shrink-0" role="group" aria-label={isZh ? '前注' : 'Table Ante'}>
+                    {(
+                      [
+                        { val: 0, en: 'Off', zh: '关闭' },
+                        { val: 0.1, en: '0.1 BB', zh: '0.1 BB' },
+                        { val: 0.25, en: '0.25 BB', zh: '0.25 BB' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        disabled={isCupFormat}
+                        data-testid={`setting-ante-${opt.val}`}
+                        aria-pressed={draft.anteBb === opt.val}
+                        onClick={() => setDraft((p) => ({ ...p, anteBb: opt.val }))}
+                        className={pillClass(draft.anteBb === opt.val, isCupFormat)}
+                      >
+                        {isZh ? opt.zh : opt.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-white/8 pt-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">
+                      {isZh ? '强抓盲注 (Straddle 2 BB)' : 'Live Straddle (2 BB)'}
+                    </p>
+                    <p className="text-[11px] text-[#9BAEC8]">
+                      {isZh
+                        ? '4人及以上常规桌可选，翻牌前多一层 2 倍大盲注'
+                        : 'Optional 2x big blind posted before cards on 4+ seat cash tables'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isCupFormat || draft.tableSize < 4}
+                    data-testid="setting-straddle"
+                    aria-pressed={draft.straddleEnabled}
+                    onClick={() => setDraft((p) => ({ ...p, straddleEnabled: !p.straddleEnabled }))}
+                    className={`${pillClass(draft.straddleEnabled, isCupFormat || draft.tableSize < 4)} min-w-[68px]`}
+                  >
+                    {draft.straddleEnabled ? (isZh ? '已开启' : 'On') : isZh ? '关闭' : 'Off'}
+                  </button>
+                </div>
+
+                <div className="border-t border-white/8 pt-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">
+                      {isZh ? '全下发两次 (Run It Twice)' : 'Run It Twice'}
+                    </p>
+                    <p className="text-[11px] text-[#9BAEC8]">
+                      {isZh
+                        ? '全下摊牌前可选择把剩余公共牌发两套，平分底池降低波动'
+                        : 'When all-in before the river, choose to deal two boards for half the pot each'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="setting-rit"
+                    aria-pressed={draft.runItTwiceEnabled}
+                    onClick={() => setDraft((p) => ({ ...p, runItTwiceEnabled: !p.runItTwiceEnabled }))}
+                    className={`${pillClass(draft.runItTwiceEnabled)} min-w-[68px]`}
+                  >
+                    {draft.runItTwiceEnabled ? (isZh ? '已开启' : 'On') : isZh ? '关闭' : 'Off'}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Section 4: Opponent Lineup */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                  {isZh ? '电脑对手阵容' : 'Opponent Lineup'}
+                </h2>
+                <span className="text-[11px] text-[#9BAEC8]">
+                  {isZh ? `共 ${draft.botIds.length} 位对手` : `${draft.botIds.length} opponents`}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {draft.botIds.map((botId, idx) => {
+                  const selectedBot = BOT_ROSTER.find((b) => b.id === botId) ?? BOT_ROSTER[0];
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl bg-[#0C1422] border border-white/10 px-3 py-2 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <BotAvatar
+                          id={selectedBot.id}
+                          name={isZh ? selectedBot.nameZh : selectedBot.nameEn}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">
+                            {isZh ? `座位 ${idx + 2}` : `Seat ${idx + 2}`}
+                          </p>
+                          <p className="text-[11px] truncate" style={{ color: selectedBot.accentColor }}>
+                            {isZh ? selectedBot.styleTagZh : selectedBot.styleTagEn}
+                          </p>
+                        </div>
+                      </div>
+                      <label className="sr-only" htmlFor={`bot-seat-select-${idx}`}>
+                        {isZh ? `选择座位 ${idx + 2} 的电脑` : `Choose bot for Seat ${idx + 2}`}
+                      </label>
+                      <select
+                        id={`bot-seat-select-${idx}`}
+                        value={botId}
+                        onChange={(e) => handleSeatBotChange(idx, e.target.value as BotId)}
+                        className="h-9 max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 py-0 text-xs leading-normal font-semibold text-[#F4F7FB] cursor-pointer"
+                      >
+                        {BOT_ROSTER.map((bot) => (
+                          <option key={bot.id} value={bot.id}>
+                            {isZh
+                              ? `${bot.nameZh} · ${bot.styleTagZh}`
+                              : `${bot.nameEn} · ${bot.styleTagEn}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          {/* Sticky Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-white/10 bg-[#0C1422] shrink-0">
+            <button
+              type="button"
+              data-testid="table-settings-reset"
+              onClick={handleReset}
+              className="min-h-[40px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isZh ? '恢复默认' : 'Reset defaults'}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white cursor-pointer"
+              >
+                {isZh ? '取消' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                data-testid="table-settings-apply"
+                onClick={handleConfirm}
+                className="min-h-[40px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] cursor-pointer shadow-sm"
+              >
+                {willReset
+                  ? isZh
+                    ? '应用并重新发牌'
+                    : 'Apply & Deal'
+                  : isZh
+                    ? '保存设置'
+                    : 'Save Settings'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}

@@ -1,5 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, HelpCircle, Layers, Palette, Volume2, VolumeX } from 'lucide-react';
+import {
+  Box,
+  Eye,
+  HelpCircle,
+  Layers,
+  Palette,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {
   applyPlayerAction,
   chooseBotAction,
@@ -10,6 +19,8 @@ import {
   getSngTournamentStatus,
   isSngFormat,
   rebuyHeroTo100,
+  resolveRunItTwice,
+  revealRabbitHunt,
   startNewHand,
   type ArenaConfig,
   type PokerTableState,
@@ -33,6 +44,11 @@ import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DS
 import { TableActionDock } from '../components/table/TableActionDock';
 import { GuidedHandsStrip } from '../components/table/GuidedHandsStrip';
 import { BotBioDialog } from '../components/table/BotBioDialog';
+import {
+  TableSettingsDialog,
+  type PlayArenaSettings,
+} from '../components/table/TableSettingsDialog';
+import { PokerCard } from '../components/ui/PokerCard';
 import type { Seat3DSpec } from '../three/models';
 
 const Studio3DTable = lazy(() =>
@@ -54,37 +70,93 @@ export interface PlayClubViewProps {
   onOpenTerms: () => void;
 }
 
-function buildConfigForPresetAndVenue(presetId: PlayPresetId, venueId: VenueId): {
-  config: ArenaConfig;
-  botIds: BotId[];
-} {
+function buildDefaultArenaSettings(
+  presetId: PlayPresetId,
+  venueId: VenueId
+): PlayArenaSettings {
   const preset = PLAY_PRESET_BY_ID[presetId];
   const venue = VENUE_BY_ID[venueId];
   const sourceBots = presetId === 'welcome_6max' ? venue.botIds : preset.botIds;
   const botIds = sourceBots.slice(0, preset.tableSize - 1);
+
+  return {
+    tableSize: preset.tableSize,
+    startingStackBb: preset.startingStackBb,
+    botDifficulty: preset.difficulty,
+    speed: 'fast',
+    anteBb: 0,
+    straddleEnabled: false,
+    runItTwiceEnabled: false,
+    fastFold: false,
+    heroPositionLock: 'ROTATE',
+    botIds,
+  };
+}
+
+function buildConfigFromSettings(
+  presetId: PlayPresetId,
+  settings: PlayArenaSettings
+): { config: ArenaConfig; botIds: BotId[] } {
+  const preset = PLAY_PRESET_BY_ID[presetId];
+  const isCup = isSngFormat(preset.format);
+  const tableSize = isCup ? preset.tableSize : settings.tableSize;
+  const botIds = settings.botIds.slice(0, tableSize - 1);
   const archetypes = botIds.map((id) => BOT_BY_ID[id].archetype);
 
   const config: ArenaConfig = {
     ...DEFAULT_ARENA_CONFIG,
-    tableSize: preset.tableSize,
-    startingStackBb: preset.startingStackBb,
+    tableSize,
+    startingStackBb: settings.startingStackBb,
     arenaFormat: preset.format,
+    anteBb: isCup ? 0 : settings.anteBb,
+    straddleEnabled: isCup ? false : settings.straddleEnabled && tableSize >= 4,
+    runItTwiceEnabled: settings.runItTwiceEnabled,
     poolPreset: 'custom',
     botArchetypes: archetypes,
-    speed: 'fast',
-    botDifficulty: preset.difficulty,
+    heroPositionLock: isCup
+      ? 'ROTATE'
+      : settings.heroPositionLock === 'CO' && tableSize < 4
+        ? 'ROTATE'
+        : settings.heroPositionLock,
+    fastFold: settings.fastFold,
+    speed: settings.speed,
+    botDifficulty: settings.botDifficulty,
   };
   return { config, botIds };
 }
 
-function createBootstrappedTable(presetId: PlayPresetId, venueId: VenueId): {
+function createBootstrappedTable(
+  presetId: PlayPresetId,
+  settings: PlayArenaSettings
+): {
   state: PokerTableState;
   botIds: BotId[];
 } {
-  const { config, botIds } = buildConfigForPresetAndVenue(presetId, venueId);
+  const { config, botIds } = buildConfigFromSettings(presetId, settings);
   const base = createTableFromConfig(config);
   const dealt = startNewHand(base);
   return { state: dealt, botIds };
+}
+
+function areSettingsCustomized(
+  current: PlayArenaSettings,
+  defaults: PlayArenaSettings
+): boolean {
+  if (
+    current.tableSize !== defaults.tableSize ||
+    current.startingStackBb !== defaults.startingStackBb ||
+    current.botDifficulty !== defaults.botDifficulty ||
+    current.speed !== defaults.speed ||
+    current.anteBb !== defaults.anteBb ||
+    current.straddleEnabled !== defaults.straddleEnabled ||
+    current.runItTwiceEnabled !== defaults.runItTwiceEnabled ||
+    current.fastFold !== defaults.fastFold ||
+    current.heroPositionLock !== defaults.heroPositionLock ||
+    current.botIds.length !== defaults.botIds.length
+  ) {
+    return true;
+  }
+  return current.botIds.some((id, idx) => defaults.botIds[idx] !== id);
 }
 
 export function PlayClubView({
@@ -106,6 +178,10 @@ export function PlayClubView({
 
   const [presetId, setPresetId] = useState<PlayPresetId>(initialPreset ?? 'welcome_6max');
   const [venueId, setVenueId] = useState<VenueId>(initialVenue ?? profile.activeVenueId);
+  const [arenaSettings, setArenaSettings] = useState<PlayArenaSettings>(() =>
+    buildDefaultArenaSettings(initialPreset ?? 'welcome_6max', initialVenue ?? profile.activeVenueId)
+  );
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [guidedMode, setGuidedMode] = useState<boolean>(initialGuided);
   const [guidedHandIdx, setGuidedHandIdx] = useState<number>(1);
   const [coachHint, setCoachHint] = useState<string | null>(null);
@@ -114,21 +190,33 @@ export function PlayClubView({
   );
 
   const [{ table, botIds }, setSession] = useState(() => {
-    const boot = createBootstrappedTable(initialPreset ?? 'welcome_6max', initialVenue ?? profile.activeVenueId);
+    const initPreset = initialPreset ?? 'welcome_6max';
+    const initVenue = initialVenue ?? profile.activeVenueId;
+    const initSettings = buildDefaultArenaSettings(initPreset, initVenue);
+    const boot = createBootstrappedTable(initPreset, initSettings);
     return { table: boot.state, botIds: boot.botIds };
   });
 
   const handStartHeroBbRef = useRef<number>(
-    table.seats[0]?.stackBb ?? PLAY_PRESET_BY_ID[presetId].startingStackBb
+    table.seats[0]?.stackBb ?? arenaSettings.startingStackBb
   );
   const settledHandNumberRef = useRef<number>(0);
 
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
+  const isCupFormat = isSngFormat(preset.format);
+  const defaultArenaSettings = useMemo(
+    () => buildDefaultArenaSettings(presetId, venueId),
+    [presetId, venueId]
+  );
+  const hasCustomSettings = useMemo(
+    () => areSettingsCustomized(arenaSettings, defaultArenaSettings),
+    [arenaSettings, defaultArenaSettings]
+  );
   const bbChips = venue.bigBlindChips;
   const bbToChips = useCallback((bb: number) => Math.max(0, Math.round(bb * bbChips)), [bbChips]);
 
-  // Reset table whenever user switches preset or venue
+  // Reset table whenever user switches preset or venue (preserving personal pace & fast-fold)
   const switchTable = useCallback(
     (nextPreset: PlayPresetId, nextVenue: VenueId, nextGuided = false) => {
       setPresetId(nextPreset);
@@ -137,13 +225,50 @@ export function PlayClubView({
       setGuidedMode(nextGuided);
       setGuidedHandIdx(1);
       setCoachHint(null);
-      const boot = createBootstrappedTable(nextPreset, nextVenue);
-      handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? 100;
-      settledHandNumberRef.current = 0;
-      setSession({ table: boot.state, botIds: boot.botIds });
+      setArenaSettings((prev) => {
+        const nextSettings: PlayArenaSettings = {
+          ...buildDefaultArenaSettings(nextPreset, nextVenue),
+          speed: prev.speed,
+          fastFold: prev.fastFold,
+        };
+        const boot = createBootstrappedTable(nextPreset, nextSettings);
+        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
+        settledHandNumberRef.current = 0;
+        setSession({ table: boot.state, botIds: boot.botIds });
+        return nextSettings;
+      });
       playPokerSound('card', profile.soundEnabled);
     },
     [onSetActiveVenue, profile.soundEnabled]
+  );
+
+  const handleApplyArenaSettings = useCallback(
+    (nextSettings: PlayArenaSettings, requiresReset: boolean) => {
+      setArenaSettings(nextSettings);
+      if (requiresReset) {
+        setCoachHint(null);
+        const boot = createBootstrappedTable(presetId, nextSettings);
+        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
+        settledHandNumberRef.current = 0;
+        setSession({ table: boot.state, botIds: boot.botIds });
+        playPokerSound('card', profile.soundEnabled);
+      } else {
+        setSession((prev) => ({
+          ...prev,
+          table: {
+            ...prev.table,
+            config: {
+              ...prev.table.config,
+              botDifficulty: nextSettings.botDifficulty,
+              speed: nextSettings.speed,
+              fastFold: nextSettings.fastFold,
+              runItTwiceEnabled: nextSettings.runItTwiceEnabled,
+            },
+          },
+        }));
+      }
+    },
+    [presetId, profile.soundEnabled]
   );
 
   // Sync incoming route changes (e.g. clicking "Learn in 5 Hands" from Home)
@@ -158,13 +283,15 @@ export function PlayClubView({
 
   // Bot turn runner
   useEffect(() => {
-    if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') return;
+    if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE' || table.awaitingRunItTwiceChoice) {
+      return;
+    }
     const actingIdx = table.actingSeatIndex;
     if (actingIdx === null) return;
     const actingSeat = table.seats[actingIdx];
     if (!actingSeat || actingSeat.isHero) return;
 
-    const delay = computeBotThinkDelayMs('fast', {
+    const delay = computeBotThinkDelayMs(arenaSettings.speed, {
       isFreshStreetOrDeal: table.actionLog.length <= 3,
       isLateStreet: table.phase === 'TURN' || table.phase === 'RIVER',
       isBigSpot: table.potBb >= 18,
@@ -173,7 +300,9 @@ export function PlayClubView({
     const timer = window.setTimeout(() => {
       setSession((prev) => {
         const cur = prev.table;
-        if (cur.phase === 'SHOWDOWN' || cur.phase === 'IDLE') return prev;
+        if (cur.phase === 'SHOWDOWN' || cur.phase === 'IDLE' || cur.awaitingRunItTwiceChoice) {
+          return prev;
+        }
         const idx = cur.actingSeatIndex;
         if (idx === null || cur.seats[idx]?.isHero) return prev;
         const botDecision = chooseBotAction(cur, idx);
@@ -186,7 +315,7 @@ export function PlayClubView({
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [table, profile.soundEnabled]);
+  }, [table, arenaSettings.speed, profile.soundEnabled]);
 
   // Record finished hand once per showdown
   const cupStatus = useMemo(() => getSngTournamentStatus(table), [table]);
@@ -246,9 +375,35 @@ export function PlayClubView({
     if (!isHeroTurn) return;
     setCoachHint(null);
     playPokerSound('card', profile.soundEnabled);
+    setSession((prev) => {
+      const folded = applyPlayerAction(prev.table, 0, 'fold');
+      if (arenaSettings.fastFold && !isSngFormat(folded.config.arenaFormat)) {
+        let prepared = folded;
+        if ((prepared.seats[0]?.stackBb ?? 0) < 5) {
+          prepared = rebuyHeroTo100(prepared);
+        }
+        const next = startNewHand(prepared);
+        handStartHeroBbRef.current = next.seats[0]?.stackBb ?? arenaSettings.startingStackBb;
+        settledHandNumberRef.current = 0;
+        return { ...prev, table: next };
+      }
+      return { ...prev, table: folded };
+    });
+  };
+
+  const handleRunItTwiceDecision = (runTwice: boolean) => {
+    playPokerSound('card', profile.soundEnabled);
     setSession((prev) => ({
       ...prev,
-      table: applyPlayerAction(prev.table, 0, 'fold'),
+      table: resolveRunItTwice(prev.table, runTwice),
+    }));
+  };
+
+  const handleRabbitHunt = () => {
+    playPokerSound('card', profile.soundEnabled);
+    setSession((prev) => ({
+      ...prev,
+      table: revealRabbitHunt(prev.table),
     }));
   };
 
@@ -521,6 +676,28 @@ export function PlayClubView({
 
           <button
             type="button"
+            data-testid="open-table-settings"
+            onClick={() => setSettingsOpen(true)}
+            title={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
+            aria-label={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
+            className={`relative min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              hasCustomSettings
+                ? 'bg-[#F2C45A]/15 border-[#F2C45A]/50 text-[#F2C45A]'
+                : 'bg-[#131E30] border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">{isZh ? '设置' : 'Settings'}</span>
+            {hasCustomSettings && (
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-[#F2C45A] shrink-0"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleFourColor}
             title={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
             aria-label={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
@@ -558,6 +735,7 @@ export function PlayClubView({
           <button
             type="button"
             onClick={onOpenTerms}
+            aria-label={isZh ? '术语速查' : 'Poker words glossary'}
             className="min-h-[40px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-xs font-semibold text-amber-200 hover:border-amber-300/50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
           >
             <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -577,7 +755,7 @@ export function PlayClubView({
             }
           >
             <Studio3DTable
-              board={table.board}
+              board={table.rabbitHuntBoard ?? table.board}
               potBb={table.potBb}
               potText={bbToChips(table.potBb).toLocaleString()}
               streetLabel={streetLabel}
@@ -596,7 +774,7 @@ export function PlayClubView({
         <Table2DStage
           venue={venue}
           seats={seatViews}
-          board={table.board}
+          board={table.rabbitHuntBoard ?? table.board}
           potChips={bbToChips(table.potBb)}
           phase={table.phase}
           fourColorDeck={profile.fourColorDeck}
@@ -612,6 +790,79 @@ export function PlayClubView({
             }
           }}
         />
+      )}
+
+      {/* Run It Twice All-In Choice Prompt */}
+      {table.awaitingRunItTwiceChoice && (
+        <div
+          data-testid="run-it-twice-prompt"
+          className="rounded-2xl bg-[#111B2B] border border-[#F2C45A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg"
+        >
+          <div>
+            <p className="text-sm font-bold text-[#F2C45A]">
+              {isZh ? '全下对决：是否发两次公共牌？' : 'All-In Showdown: Run It Twice?'}
+            </p>
+            <p className="text-xs text-[#C7D5E8]">
+              {isZh
+                ? '发两次将把底池平分两份，分别结算两套剩余公共牌。'
+                : 'Deal the remaining board cards twice and split the pot across both runouts.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleRunItTwiceDecision(false)}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#18253A] hover:bg-[#223452] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+            >
+              {isZh ? '发一次' : 'Run Once'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRunItTwiceDecision(true)}
+              className="min-h-[40px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] cursor-pointer"
+            >
+              {isZh ? '发两次' : 'Run Twice'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Dual-Board Summary after Run It Twice settles */}
+      {table.phase === 'SHOWDOWN' && table.runItTwiceBoards && (
+        <div className="rounded-2xl bg-[#111B2B] border border-white/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          {table.runItTwiceBoards.map((ritBoard, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <span className="text-xs font-bold text-[#F2C45A]">
+                {isZh ? `第 ${idx + 1} 次` : `Board ${idx + 1}`}
+              </span>
+              <div className="flex items-center gap-1">
+                {ritBoard.map((c, ci) => (
+                  <PokerCard
+                    key={`${idx}-${c.rank}${c.suit}-${ci}`}
+                    card={c}
+                    size="xs"
+                    fourColor={profile.fourColorDeck}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Optional Rabbit Hunt peek on early folds before the river */}
+      {table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="rabbit-hunt-btn"
+            onClick={handleRabbitHunt}
+            className="min-h-[36px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
+            <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
+          </button>
+        </div>
       )}
 
       {/* Optional Live "5 Guided Hands" Strip */}
@@ -662,6 +913,16 @@ export function PlayClubView({
         bot={selectedBot?.bot ?? null}
         stackChips={selectedBot?.stackChips}
         onClose={() => setSelectedBot(null)}
+      />
+
+      <TableSettingsDialog
+        open={settingsOpen}
+        settings={arenaSettings}
+        isCupFormat={isCupFormat}
+        bigBlindChips={bbChips}
+        onApply={handleApplyArenaSettings}
+        onResetDefaults={() => defaultArenaSettings}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   );
