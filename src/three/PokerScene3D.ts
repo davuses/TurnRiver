@@ -39,6 +39,7 @@ import {
 
 export type CameraPresetId = 'hero' | 'broadcast' | 'topdown' | 'closeup' | 'rail';
 export type LightingPresetId = 'studio' | 'daylight' | 'lounge';
+export type ClubVenue3DId = 'brooklyn' | 'tokyo' | 'montecarlo';
 
 export interface Scene3DHandData {
   board: Card[];
@@ -49,6 +50,7 @@ export interface Scene3DHandData {
   cardStyle?: CardStyle;
   feltTheme: FeltThemeId;
   lighting: LightingPresetId;
+  venueId?: ClubVenue3DId;
   showProps?: boolean;
   soundEnabled?: boolean;
 }
@@ -145,46 +147,97 @@ const LIGHTING_PRESETS: Record<
   }
 > = {
   studio: {
-    bg: 0x09070a,
-    fogDensity: 0.052,
-    keyColor: 0xffe4bd,
+    bg: 0x0a111d,
+    fogDensity: 0.054,
+    keyColor: 0xffe8c8,
     keyIntensity: 1.08,
-    spotColor: 0xffd596,
+    spotColor: 0xffd79b,
     spotIntensity: 14,
-    hemiSky: 0x7aa2d4,
-    hemiGround: 0x1e130c,
-    hemiIntensity: 0.44,
-    rimColor: 0xd99b43,
-    rimIntensity: 0.62,
-    exposure: 0.92,
+    hemiSky: 0x6b9ad6,
+    hemiGround: 0x0e1624,
+    hemiIntensity: 0.48,
+    rimColor: 0xf2c45a,
+    rimIntensity: 0.58,
+    exposure: 0.94,
   },
   daylight: {
-    bg: 0x10151f,
-    fogDensity: 0.034,
-    keyColor: 0xfff8ee,
-    keyIntensity: 1.48,
-    spotColor: 0xfff4e0,
-    spotIntensity: 11,
-    hemiSky: 0xcbe3ff,
-    hemiGround: 0x26211d,
+    bg: 0x0f192b,
+    fogDensity: 0.038,
+    keyColor: 0xf4f8ff,
+    keyIntensity: 1.42,
+    spotColor: 0xe6f2ff,
+    spotIntensity: 11.5,
+    hemiSky: 0xaad4ff,
+    hemiGround: 0x162235,
     hemiIntensity: 0.72,
-    rimColor: 0x93c5fd,
-    rimIntensity: 0.44,
+    rimColor: 0x38bdf8,
+    rimIntensity: 0.52,
     exposure: 0.96,
   },
   lounge: {
-    bg: 0x050406,
-    fogDensity: 0.068,
-    keyColor: 0xffc985,
-    keyIntensity: 0.82,
-    spotColor: 0xffbe6b,
-    spotIntensity: 17,
-    hemiSky: 0x45587a,
-    hemiGround: 0x1a0c09,
-    hemiIntensity: 0.32,
-    rimColor: 0xf59e0b,
-    rimIntensity: 0.74,
-    exposure: 0.9,
+    bg: 0x100810,
+    fogDensity: 0.064,
+    keyColor: 0xffd296,
+    keyIntensity: 0.88,
+    spotColor: 0xffc473,
+    spotIntensity: 16.5,
+    hemiSky: 0x5c688a,
+    hemiGround: 0x1e0d14,
+    hemiIntensity: 0.36,
+    rimColor: 0xf2c45a,
+    rimIntensity: 0.78,
+    exposure: 0.92,
+  },
+};
+
+const VENUE_ATMOSPHERE: Record<
+  ClubVenue3DId,
+  {
+    bg: number;
+    floorTint: number;
+    wallTint: number;
+    sconceColor: number;
+    sconceEmissive: number;
+    coveColor: number;
+    coveEmissive: number;
+    coveIntensity: number;
+    rimColor: number;
+    spotColorOverride?: number;
+  }
+> = {
+  brooklyn: {
+    bg: 0x0a111d,
+    floorTint: 0xa8bbd8,
+    wallTint: 0x9cb2d0,
+    sconceColor: 0xfff0cc,
+    sconceEmissive: 0xffbe5c,
+    coveColor: 0xffe4b2,
+    coveEmissive: 0xf2c45a,
+    coveIntensity: 1.35,
+    rimColor: 0xf2c45a,
+  },
+  tokyo: {
+    bg: 0x071021,
+    floorTint: 0x7cb5eb,
+    wallTint: 0x5c9fe0,
+    sconceColor: 0xd8f4ff,
+    sconceEmissive: 0x38bdf8,
+    coveColor: 0xbae6fd,
+    coveEmissive: 0x38bdf8,
+    coveIntensity: 2.35,
+    rimColor: 0x38bdf8,
+    spotColorOverride: 0xd9f2ff,
+  },
+  montecarlo: {
+    bg: 0x120911,
+    floorTint: 0xc29aa8,
+    wallTint: 0xd6859b,
+    sconceColor: 0xfff0cc,
+    sconceEmissive: 0xf2c45a,
+    coveColor: 0xffe8b8,
+    coveEmissive: 0xf2c45a,
+    coveIntensity: 1.5,
+    rimColor: 0xf2c45a,
   },
 };
 
@@ -253,6 +306,11 @@ export class PokerScene3D {
   private rimLight: THREE.DirectionalLight;
 
   private tableAssembly: PokerTableAssembly;
+  private floorMat: THREE.MeshStandardMaterial | null = null;
+  private salonWallMat: THREE.MeshStandardMaterial | null = null;
+  private salonSconceMat: THREE.MeshStandardMaterial | null = null;
+  private currentVenueId: ClubVenue3DId = 'brooklyn';
+  private currentLightingPreset: LightingPresetId = 'studio';
   private chandelierGroup: THREE.Object3D | null = null;
   private chandelierFadeEntries: ChandelierFadeEntry[] = [];
   private lastChandelierOpacity = -1;
@@ -444,21 +502,33 @@ export class PokerScene3D {
       this.chipTopTex = createChipTopTexture();
       this.dealerPuckTex = createDealerPuckTexture();
 
-      // Luxury Axminster casino salon carpet floor
+      // Midnight-navy club lounge floor (venue-tinted dynamically)
       const floorMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
+        color: 0xa8bbd8,
         map: this.floorTex,
         roughness: 0.94,
         metalness: 0.02,
         envMapIntensity: 0.14,
       });
+      this.floorMat = floorMat;
       const floor = new THREE.Mesh(new THREE.CircleGeometry(42, 56), floorMat);
       floor.rotation.x = -Math.PI / 2;
       floor.receiveShadow = true;
       this.scene.add(floor);
 
-      // Grand Monte-Carlo Salon Privé architecture + Art-Deco chandelier + volumetric light cone
+      // Club Salon architecture + Art-Deco chandelier + volumetric light cone
       const salonBackdrop = createCasinoSalonBackdropGroup(maxAniso);
+      salonBackdrop.traverse((obj) => {
+        if (!(obj as THREE.Mesh).isMesh) return;
+        const mesh = obj as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial) {
+            if (m.name === 'SalonWallMat') this.salonWallMat = m;
+            if (m.name === 'SalonSconceGlowMat') this.salonSconceMat = m;
+          }
+        }
+      });
       this.chandelierGroup = salonBackdrop.getObjectByName('ArtDecoSalonChandelier') ?? null;
       if (this.chandelierGroup) {
         const seenMats = new Set<THREE.Material>();
@@ -517,7 +587,9 @@ export class PokerScene3D {
       this.fxGroup.name = 'AnimationFxLayer';
       this.scene.add(this.fxGroup);
 
+      this.currentVenueId = initialData.venueId ?? 'brooklyn';
       this.applyLighting(initialData.lighting);
+      this.setVenueId(this.currentVenueId);
       this.rebuildHandLayer(initialData);
       this.updateChandelierOpacity();
       this.updatePlaqueTilt(true);
@@ -770,19 +842,53 @@ export class PokerScene3D {
     }
   }
 
+  public setVenueId(venueId: ClubVenue3DId) {
+    if (this.disposed) return;
+    this.currentVenueId = venueId;
+    const v = VENUE_ATMOSPHERE[venueId];
+    const lightCfg = LIGHTING_PRESETS[this.currentLightingPreset];
+    const bgHex = this.currentLightingPreset === 'daylight' ? lightCfg.bg : v.bg;
+    this.scene.background = new THREE.Color(bgHex);
+    this.scene.fog = new THREE.FogExp2(bgHex, lightCfg.fogDensity);
+    this.casinoSpotLight.color.setHex(
+      this.currentLightingPreset === 'daylight'
+        ? lightCfg.spotColor
+        : (v.spotColorOverride ?? lightCfg.spotColor)
+    );
+    this.rimLight.color.setHex(v.rimColor);
+    if (this.floorMat) {
+      this.floorMat.color.setHex(v.floorTint);
+    }
+    if (this.salonWallMat) {
+      this.salonWallMat.color.setHex(v.wallTint);
+    }
+    if (this.salonSconceMat) {
+      this.salonSconceMat.color.setHex(v.sconceColor);
+      this.salonSconceMat.emissive.setHex(v.sconceEmissive);
+    }
+    this.tableAssembly.setVenueAccent(v.coveColor, v.coveEmissive);
+    this.tableAssembly.ledCoveMaterial.emissiveIntensity = v.coveIntensity;
+    this.requestRender();
+  }
+
   public applyLighting(preset: LightingPresetId) {
     if (this.disposed) return;
+    this.currentLightingPreset = preset;
     const cfg = LIGHTING_PRESETS[preset];
-    this.scene.background = new THREE.Color(cfg.bg);
-    this.scene.fog = new THREE.FogExp2(cfg.bg, cfg.fogDensity);
+    const v = VENUE_ATMOSPHERE[this.currentVenueId];
+    const bgHex = preset === 'daylight' ? cfg.bg : v.bg;
+    this.scene.background = new THREE.Color(bgHex);
+    this.scene.fog = new THREE.FogExp2(bgHex, cfg.fogDensity);
     this.keyLight.color.setHex(cfg.keyColor);
     this.keyLight.intensity = cfg.keyIntensity;
-    this.casinoSpotLight.color.setHex(cfg.spotColor);
+    this.casinoSpotLight.color.setHex(
+      preset === 'daylight' ? cfg.spotColor : (v.spotColorOverride ?? cfg.spotColor)
+    );
     this.casinoSpotLight.intensity = cfg.spotIntensity;
     this.hemiLight.color.setHex(cfg.hemiSky);
     this.hemiLight.groundColor.setHex(cfg.hemiGround);
     this.hemiLight.intensity = cfg.hemiIntensity;
-    this.rimLight.color.setHex(cfg.rimColor);
+    this.rimLight.color.setHex(preset === 'daylight' ? cfg.rimColor : v.rimColor);
     this.rimLight.intensity = cfg.rimIntensity;
     this.renderer.toneMappingExposure = cfg.exposure;
     this.requestRender();
@@ -1330,8 +1436,8 @@ export class PokerScene3D {
       plaque.position.set(anchor.x * 1.1, FELT_Y + 0.212, anchor.z * 1.1);
       plaque.lookAt(0, FELT_Y + 0.212, isSideSeat ? 1.55 : 0);
       if (seat.isHero) {
-        plaque.position.set(1.12, FELT_Y + 0.212, 1.9);
-        plaque.rotation.set(0, -0.2, 0);
+        plaque.position.set(1.34, FELT_Y + 0.212, 1.98);
+        plaque.rotation.set(0, -0.22, 0);
       } else {
         // Compensate for 3D perspective distance so far-side opponent plates stay crisp and easy to read from Hero POV
         const oppScale = anchor.z < 0 ? 1.28 : 1.1;
@@ -1345,7 +1451,7 @@ export class PokerScene3D {
 
       // Subtle glowing felt aura ring beneath active-turn seat (emerald) or showdown winner (gold)
       if (!seat.folded && (seat.isWinner || seat.isActiveTurn)) {
-        const haloColor = seat.isWinner ? 0xfbbf24 : 0x34d399;
+        const haloColor = seat.isWinner ? 0xfbbf24 : 0xf2c45a;
         const haloRadius = seat.isHero ? 0.72 : 0.58;
         const haloMesh = createTurnHaloMesh(haloColor, haloRadius);
         haloMesh.position.set(seatFxX, FELT_Y + 0.004, seatFxZ);

@@ -76,8 +76,10 @@ function createNormalizedOvalFeltGeometry(rx: number, rz: number, segments = 96)
 export interface PokerTableAssembly {
   group: THREE.Group;
   feltMaterial: THREE.MeshStandardMaterial;
+  ledCoveMaterial: THREE.MeshStandardMaterial;
   feltTextures: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture };
   updateFeltTheme: (theme: FeltThemeId, maxAnisotropy: number) => void;
+  setVenueAccent: (coveColorHex: number, coveEmissiveHex: number) => void;
 }
 
 /**
@@ -445,7 +447,20 @@ export function createPokerTableGroup(
     feltMaterial.needsUpdate = true;
   };
 
-  return { group, feltMaterial, feltTextures: currentTextures, updateFeltTheme };
+  const setVenueAccent = (coveColorHex: number, coveEmissiveHex: number) => {
+    ledCoveMat.color.setHex(coveColorHex);
+    ledCoveMat.emissive.setHex(coveEmissiveHex);
+    ledCoveMat.needsUpdate = true;
+  };
+
+  return {
+    group,
+    feltMaterial,
+    ledCoveMaterial: ledCoveMat,
+    feltTextures: currentTextures,
+    updateFeltTheme,
+    setVenueAccent,
+  };
 }
 
 /**
@@ -462,9 +477,9 @@ export function createCasinoSalonBackdropGroup(maxAnisotropy = 4): THREE.Group {
   const velvetTex = createVelvetPanelTexture(maxAnisotropy);
 
   const pilasterMat = new THREE.MeshStandardMaterial({
-    color: 0x1b110d,
+    color: 0x131b2b,
     roughness: 0.56,
-    metalness: 0.1,
+    metalness: 0.12,
     envMapIntensity: 0.24,
   });
 
@@ -475,6 +490,7 @@ export function createCasinoSalonBackdropGroup(maxAnisotropy = 4): THREE.Group {
     roughness: 0.2,
     metalness: 0.0,
   });
+  sconceGlowMat.name = 'SalonSconceGlowMat';
 
   const brassTrimMat = new THREE.MeshPhysicalMaterial({
     color: 0xd4a94f,
@@ -548,18 +564,21 @@ export function createCasinoSalonBackdropGroup(maxAnisotropy = 4): THREE.Group {
     group.add(colGroup);
   }
 
-  // Tufted acoustic emerald-obsidian velvet wall cylinder wrapping the private salon
+  // Tufted acoustic salon wall cylinder wrapping the club room (venue-tintable)
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x9ab0cf,
+    map: velvetTex,
+    roughness: 0.9,
+    metalness: 0.04,
+    side: THREE.BackSide,
+    envMapIntensity: 0.14,
+  });
+  wallMat.name = 'SalonWallMat';
   const wallRing = new THREE.Mesh(
     new THREE.CylinderGeometry(13.8, 13.8, 6.6, 48, 1, true),
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: velvetTex,
-      roughness: 0.9,
-      metalness: 0.04,
-      side: THREE.BackSide,
-      envMapIntensity: 0.14,
-    })
+    wallMat
   );
+  wallRing.name = 'SalonWallRing';
   wallRing.position.y = 3.3;
   group.add(wallRing);
 
@@ -1500,6 +1519,8 @@ export interface Seat3DSpec {
   isAllIn?: boolean;
   isAggressiveAction?: boolean;
   styleTag?: string;
+  accentColor?: string;
+  roleLabel?: string;
   cards?: [Card, Card] | null;
   revealCards?: boolean;
 }
@@ -1557,32 +1578,35 @@ export function createSeatPlaqueMesh(seat: Seat3DSpec, fourColor = true): THREE.
     seat.isAllIn,
     seat.stackText,
     revealedCards,
-    fourColor
+    fourColor,
+    seat.accentColor,
+    seat.roleLabel,
+    seat.isDealer
   );
 
-  // Sleek tapered brushed-brass or emerald active-turn pedestal base sitting cleanly atop the leather rail
+  // Sleek champagne-gold (active/winner) or midnight-slate pedestal base matching TurnRiver Club UI
   const standMat = new THREE.MeshStandardMaterial({
-    color: seat.isWinner ? 0xf59e0b : seat.isActiveTurn ? 0x10b981 : 0xb38a3b,
+    color: seat.isWinner || seat.isActiveTurn ? 0xf2c45a : seat.isHero ? 0x9b824a : 0x263449,
     roughness: 0.34,
-    metalness: 0.78,
+    metalness: 0.72,
     envMapIntensity: 0.55,
   });
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.026, 0.08), standMat);
   base.position.y = 0.013;
   group.add(base);
 
-  // Anti-glare double-sided obsidian face plate so Broadcast & Rail angles never see blank dark backs
+  // Anti-glare double-sided midnight-navy face plate so Broadcast & Rail angles never see blank dark backs
   const faceMat = new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.0,
     envMapIntensity: 0.06,
   });
   const backMat = new THREE.MeshStandardMaterial({
-    color: 0x17120f,
-    roughness: 0.58,
-    metalness: 0.25,
-    envMapIntensity: 0.28,
+    color: 0x0c1424,
+    roughness: 0.54,
+    metalness: 0.22,
+    envMapIntensity: 0.26,
   });
   const plateGeo = new THREE.BoxGeometry(0.98, 0.42, 0.028);
   const plate = new THREE.Mesh(plateGeo, [backMat, backMat, backMat, backMat, faceMat, faceMat]);

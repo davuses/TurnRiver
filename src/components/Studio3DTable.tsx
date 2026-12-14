@@ -17,11 +17,21 @@ import type { Card } from '../poker/types';
 import {
   PokerScene3D,
   type CameraPresetId,
+  type ClubVenue3DId,
   type LightingPresetId,
 } from '../three/PokerScene3D';
 import type { Seat3DSpec } from '../three/models';
 import type { CardStyle, FeltThemeId } from '../three/textures';
 import { useLocale } from '../i18n/LocaleContext';
+
+const VENUE_3D_DEFAULTS: Record<
+  ClubVenue3DId,
+  { feltTheme: FeltThemeId; lighting: LightingPresetId }
+> = {
+  brooklyn: { feltTheme: 'emerald', lighting: 'studio' },
+  tokyo: { feltTheme: 'navy', lighting: 'studio' },
+  montecarlo: { feltTheme: 'crimson', lighting: 'lounge' },
+};
 
 export interface Studio3DTableProps {
   board: Card[];
@@ -29,12 +39,14 @@ export interface Studio3DTableProps {
   potText?: string;
   streetLabel: string;
   seats: Seat3DSpec[];
+  venueId?: ClubVenue3DId;
   fourColorDeck: boolean;
   onToggleFourColor?: () => void;
   cardStyle?: CardStyle;
   onToggleCardStyle?: () => void;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  showSoundToggle?: boolean;
   onDealSample?: () => void;
   fullViewport?: boolean;
   fillParent?: boolean;
@@ -49,12 +61,14 @@ export function Studio3DTable({
   potText,
   streetLabel,
   seats,
+  venueId = 'brooklyn',
   fourColorDeck,
   onToggleFourColor,
   cardStyle = 'classic',
   onToggleCardStyle,
   soundEnabled: soundEnabledProp,
   onToggleSound,
+  showSoundToggle = true,
   onDealSample,
   fullViewport = false,
   fillParent = false,
@@ -68,12 +82,17 @@ export function Studio3DTable({
   const didMountHandRef = useRef(false);
   const didMountFeltRef = useRef(false);
   const didMountLightingRef = useRef(false);
+  const didMountVenueRef = useRef(false);
   const didMountPropsRef = useRef(false);
   const didMountSoundRef = useRef(false);
 
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('hero');
-  const [feltTheme, setFeltTheme] = useState<FeltThemeId>('emerald');
-  const [lighting, setLighting] = useState<LightingPresetId>('studio');
+  const [feltTheme, setFeltTheme] = useState<FeltThemeId>(
+    () => VENUE_3D_DEFAULTS[venueId].feltTheme
+  );
+  const [lighting, setLighting] = useState<LightingPresetId>(
+    () => VENUE_3D_DEFAULTS[venueId].lighting
+  );
   const [showProps, setShowProps] = useState<boolean>(true);
   const [localSoundEnabled, setLocalSoundEnabled] = useState<boolean>(true);
   const [isShortViewport, setIsShortViewport] = useState<boolean>(
@@ -122,6 +141,7 @@ export function Studio3DTable({
         cardStyle,
         feltTheme,
         lighting,
+        venueId,
         showProps,
         soundEnabled: effectiveSoundEnabled,
       });
@@ -135,6 +155,7 @@ export function Studio3DTable({
       didMountHandRef.current = false;
       didMountFeltRef.current = false;
       didMountLightingRef.current = false;
+      didMountVenueRef.current = false;
       didMountPropsRef.current = false;
       didMountSoundRef.current = false;
       sceneRef.current?.dispose();
@@ -178,6 +199,18 @@ export function Studio3DTable({
       cardStyle,
     });
   }, [board, potBb, potText, seats, fourColorDeck, cardStyle]);
+
+  // Automatically sync 3D felt, lighting, and room ambiance when the club venue changes
+  useEffect(() => {
+    if (!didMountVenueRef.current) {
+      didMountVenueRef.current = true;
+      return;
+    }
+    const defaults = VENUE_3D_DEFAULTS[venueId];
+    setFeltTheme(defaults.feltTheme);
+    setLighting(defaults.lighting);
+    sceneRef.current?.setVenueId(venueId);
+  }, [venueId]);
 
   // Lightweight setters: never rebuild cards/chips/plaques when toggling felt, light, props, or audio
   useEffect(() => {
@@ -264,8 +297,8 @@ export function Studio3DTable({
       : 'h-[320px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
 
   const frameClass = fillParent
-    ? 'relative w-full h-full min-h-0 flex flex-col bg-[#070B0A] select-none overflow-hidden'
-    : `relative w-full ${containerHeightClass} flex flex-col rounded-xl overflow-hidden border border-[#1F2D28] bg-[#070B0A] select-none`;
+    ? 'relative w-full h-full min-h-0 flex flex-col bg-[#0A111D] select-none overflow-hidden'
+    : `relative w-full ${containerHeightClass} flex flex-col rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] shadow-2xl select-none`;
 
   const heroSeat = seats.find((s) => s.isHero);
   const activeSeat = seats.find((s) => s.isActiveTurn);
@@ -309,15 +342,21 @@ export function Studio3DTable({
           className={`w-full h-full ${effectiveOrbit ? 'cursor-grab active:cursor-grabbing' : ''}`}
         />
 
+        {/* Soft club edge vignette so the 3D stage blends seamlessly into the midnight-navy frame */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(10,17,29,0.55)_100%)]"
+        />
+
       {hasWebglError && (
         <div
           data-testid="studio3d-webgl-error"
           role="alert"
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#070B0A] p-6 text-center"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A111D] p-6 text-center"
         >
           <div className="max-w-md space-y-3">
             <p className="text-sm font-semibold text-rose-300">{t('studio3d.webglErrorTitle')}</p>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[#9BAEC8] leading-relaxed">
               {t('studio3d.webglErrorFallback')}
             </p>
             {onFallbackTo2D && (
@@ -325,7 +364,7 @@ export function Studio3DTable({
                 type="button"
                 data-testid="webgl-fallback-2d-btn"
                 onClick={onFallbackTo2D}
-                className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 transition-colors cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] transition-colors cursor-pointer"
               >
                 {locale === 'zh-CN' ? '切换到 2D 经典视图' : 'Switch to 2D Classic'}
               </button>
@@ -334,21 +373,23 @@ export function Studio3DTable({
         </div>
       )}
 
-      {/* Responsive Top Header Overlay: Telemetry + Controls (solid opaque backing, NO backdrop-filter over WebGL) */}
-      <div className="pointer-events-none absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 flex items-center justify-between gap-1.5">
-        {/* Top-Left Pot & Street Telemetry */}
-        <div className="min-w-0 flex items-center gap-1.5 sm:gap-2.5 bg-[#0A100E]/92 border border-[#21322C] rounded-lg px-2 py-1 sm:px-3 sm:py-1.5 text-[11px] sm:text-xs font-mono tabular-nums overflow-hidden">
-          <span className="hidden sm:inline text-slate-400 shrink-0">{t('studio3d.streetLabel')}</span>
-          <span className="text-emerald-400 font-semibold truncate">{streetLabel}</span>
-          <span className="text-slate-600 shrink-0">·</span>
-          <span className="text-amber-300 font-semibold whitespace-nowrap shrink-0">
-            <span className="hidden sm:inline">{t('studio3d.potLabel')} </span>
+      {/* Responsive Top Header Overlay: Club Telemetry + Controls (solid opaque backing, NO backdrop-filter over WebGL) */}
+      <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 sm:top-3 sm:left-3.5 sm:right-3.5 flex items-center justify-between gap-1.5">
+        {/* Top-Left Pot & Street Pill matching 2D Table2DStage pot badge */}
+        <div className="min-w-0 flex items-center gap-2 bg-[#0B1220]/92 border border-white/15 rounded-full px-3 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs shadow-lg overflow-hidden">
+          <span className="w-2 h-2 rounded-full bg-[#F2C45A] shrink-0" aria-hidden="true" />
+          <span className="text-[#D6E3F4] font-semibold truncate">{streetLabel}</span>
+          <span className="text-white/25 shrink-0">·</span>
+          <span className="text-[#F2C45A] font-bold font-mono tabular-nums whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline text-[#9BAEC8] font-sans font-semibold mr-1">
+              {t('studio3d.potLabel')}
+            </span>
             {potText ?? `${potBb.toFixed(1)} bb`}
           </span>
         </div>
 
         {/* Top-Right Compact Orbit + Theater + Hide/Show Dock Toggles */}
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 shrink-0">
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {orbitLockable && (
             <button
               type="button"
@@ -360,10 +401,10 @@ export function Studio3DTable({
                   ? locale === 'zh-CN' ? '锁定旋转，恢复页面滚动' : 'Lock orbit and scroll page'
                   : locale === 'zh-CN' ? '解锁旋转视角' : 'Unlock 3D orbit'
               }
-              className={`px-2 py-1.5 text-[11px] sm:text-xs font-medium rounded-lg border inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                 orbitEnabled
-                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                  : 'bg-[#0A100E]/92 border-[#21322C] text-slate-300 hover:text-white'
+                  ? 'bg-[#F2C45A]/18 border-[#F2C45A]/50 text-[#F2C45A]'
+                  : 'bg-[#0B1220]/92 border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30'
               }`}
             >
               <Move3d className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -377,7 +418,7 @@ export function Studio3DTable({
               aria-pressed={isTheater}
               onClick={onToggleTheater}
               aria-label={isTheater ? t('studio3d.exitTheater') : t('studio3d.theater')}
-              className="px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0A100E]/92 border border-[#21322C] text-emerald-300 hover:text-white hover:border-emerald-500/60 inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-[#0B1220]/92 border border-white/15 text-[#F2C45A] hover:text-white hover:border-[#F2C45A]/50 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               {isTheater ? (
                 <>
@@ -397,7 +438,7 @@ export function Studio3DTable({
             aria-pressed={dockVisible}
             onClick={() => setDockVisible((v) => !v)}
             aria-label={dockVisible ? t('studio3d.hideDock') : t('studio3d.showDock')}
-            className="px-2 sm:px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#0A100E]/92 border border-[#21322C] text-slate-200 hover:text-white hover:border-emerald-500/50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-[#0B1220]/92 border border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             {dockVisible ? (
               <>
@@ -415,15 +456,15 @@ export function Studio3DTable({
       </div>
       </div>
 
-      {/* Collapsible Bottom Controls Bar (wraps cleanly on mobile & tablet so no controls clip offscreen) */}
+      {/* Collapsible Bottom 3D Controls Bar (TurnRiver Club midnight-navy + champagne-gold styling) */}
       {dockVisible && (
-        <div className="relative shrink-0 border-t border-[#1F2D28] bg-[#0A100E] overflow-hidden">
+        <div className="relative shrink-0 border-t border-white/10 bg-[#0D1626] overflow-hidden">
           <div
             className={`${
               isShortViewport
                 ? 'no-scrollbar flex flex-nowrap overflow-x-auto pr-8'
                 : 'flex flex-wrap'
-            } items-center justify-between gap-1.5 sm:gap-2 px-2 py-2 sm:px-3.5 sm:py-2.5`}
+            } items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-3.5 sm:py-2.5`}
           >
             {/* Camera Angle Selector */}
             <div
@@ -431,8 +472,8 @@ export function Studio3DTable({
                 isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
               } items-center gap-1 sm:gap-1.5`}
             >
-              <span className="text-[11px] font-medium text-slate-400 inline-flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0">
-                <Camera className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span className="text-[11px] font-semibold text-[#9BAEC8] inline-flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0">
+                <Camera className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
                 <span className="hidden md:inline">{t('studio3d.cameraLabel')}</span>
               </span>
               {(
@@ -449,10 +490,10 @@ export function Studio3DTable({
                   type="button"
                   aria-pressed={cameraPreset === cam.id}
                   onClick={() => handleSelectCamera(cam.id)}
-                  className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     cameraPreset === cam.id
-                      ? 'bg-emerald-500 text-slate-950 font-semibold'
-                      : 'bg-[#131C19] text-slate-300 hover:text-white border border-[#23342E]'
+                      ? 'bg-[#F2C45A] text-[#111622] font-bold shadow-sm'
+                      : 'bg-[#131E30] text-[#C7D5E8] hover:text-white border border-white/12 hover:border-white/25'
                   }`}
                 >
                   {cam.label}
@@ -460,7 +501,7 @@ export function Studio3DTable({
               ))}
             </div>
 
-            {/* Right Controls: Felt Finish, Studio Light, Props, SFX, Deck & Deal Runout */}
+            {/* Right Controls: Felt Finish, Lighting, Props (+ optional SFX/Deck/Deal when standalone) */}
             <div
               className={`flex ${
                 isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
@@ -470,7 +511,7 @@ export function Studio3DTable({
               aria-label={t('studio3d.feltLabel')}
               value={feltTheme}
               onChange={(e) => setFeltTheme(e.target.value as FeltThemeId)}
-              className="bg-[#131C19] border border-[#23342E] rounded-md px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs text-slate-200 cursor-pointer shrink-0"
+              className="bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer shrink-0 transition-colors"
             >
               <option value="emerald">{t('studio3d.feltEmerald')}</option>
               <option value="navy">{t('studio3d.feltNavy')}</option>
@@ -478,12 +519,12 @@ export function Studio3DTable({
             </select>
 
             <div className="inline-flex items-center gap-1 shrink-0">
-              <Sun className="w-3.5 h-3.5 text-amber-300 hidden sm:inline" aria-hidden="true" />
+              <Sun className="w-3.5 h-3.5 text-[#F2C45A] hidden sm:inline" aria-hidden="true" />
               <select
                 aria-label={t('studio3d.lightingLabel')}
                 value={lighting}
                 onChange={(e) => setLighting(e.target.value as LightingPresetId)}
-                className="bg-[#131C19] border border-[#23342E] rounded-md px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs text-slate-200 cursor-pointer"
+                className="bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer transition-colors"
               >
                 <option value="studio">{t('studio3d.lightStudio')}</option>
                 <option value="daylight">{t('studio3d.lightDaylight')}</option>
@@ -496,44 +537,46 @@ export function Studio3DTable({
               data-testid="toggle-table-props"
               aria-pressed={showProps}
               onClick={() => setShowProps((v) => !v)}
-              className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                 showProps
-                  ? 'bg-amber-500/15 border-amber-400/45 text-amber-200'
-                  : 'bg-[#131C19] border-[#23342E] text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#F2C45A]/15 border-[#F2C45A]/45 text-[#F2C45A]'
+                  : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
               }`}
             >
               <Wine className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{showProps ? t('studio3d.propsOn') : t('studio3d.propsOff')}</span>
             </button>
 
-            <button
-              type="button"
-              data-testid="toggle-table-sfx"
-              aria-pressed={effectiveSoundEnabled}
-              onClick={toggleSound}
-              className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
-                effectiveSoundEnabled
-                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                  : 'bg-[#131C19] border-[#23342E] text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {effectiveSoundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>{effectiveSoundEnabled ? t('studio3d.soundOn') : t('studio3d.soundOff')}</span>
-            </button>
+            {showSoundToggle && (
+              <button
+                type="button"
+                data-testid="toggle-table-sfx"
+                aria-pressed={effectiveSoundEnabled}
+                onClick={toggleSound}
+                className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  effectiveSoundEnabled
+                    ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
+                    : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
+                }`}
+              >
+                {effectiveSoundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{effectiveSoundEnabled ? t('studio3d.soundOn') : t('studio3d.soundOff')}</span>
+              </button>
+            )}
 
             {onToggleFourColor && (
               <button
                 type="button"
                 aria-pressed={fourColorDeck}
                 onClick={onToggleFourColor}
-                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                   fourColorDeck
-                    ? 'bg-[#162736] border-sky-500/40 text-sky-300'
-                    : 'bg-[#131C19] border-[#23342E] text-slate-300'
+                    ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
+                    : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
                 }`}
               >
                 <Palette className="w-3.5 h-3.5" aria-hidden="true" />
@@ -545,7 +588,7 @@ export function Studio3DTable({
               <button
                 type="button"
                 onClick={onDealSample}
-                className="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg bg-[#F2C45A] hover:bg-[#f6d27a] text-[#111622] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('studio3d.dealNew')}</span>
@@ -558,7 +601,7 @@ export function Studio3DTable({
             <div
               aria-hidden="true"
               data-testid="studio3d-dock-scroll-cue"
-              className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#0A100E] via-[#0A100E]/85 to-transparent"
+              className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#0D1626] via-[#0D1626]/85 to-transparent"
             />
           )}
         </div>

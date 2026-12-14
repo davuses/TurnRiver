@@ -404,6 +404,8 @@ export function PlayClubView({
         isActiveTurn: sv.isActiveTurn,
         isWinner: sv.isWinner,
         actionText: sv.statusTag,
+        accentColor: sv.accentColor,
+        roleLabel: sv.subtitleTag,
       })),
     [seatViews, table.seats]
   );
@@ -580,10 +582,11 @@ export function PlayClubView({
               potText={bbToChips(table.potBb).toLocaleString()}
               streetLabel={streetLabel}
               seats={seats3D}
+              venueId={venueId}
               fourColorDeck={profile.fourColorDeck}
-              onToggleFourColor={onToggleFourColor}
               soundEnabled={profile.soundEnabled}
               onToggleSound={onToggleSound}
+              showSoundToggle={false}
               fillParent
               onFallbackTo2D={() => onSetTableViewMode('2d')}
             />

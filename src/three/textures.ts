@@ -20,28 +20,28 @@ const FELT_PALETTES: Record<
   }
 > = {
   emerald: {
-    center: '#145a40',
-    mid: '#0c3f2c',
-    edge: '#051f16',
-    weaveLight: 'rgba(110, 231, 183, 0.055)',
-    weaveDark: 'rgba(2, 16, 11, 0.22)',
-    accentGold: 'rgba(218, 182, 102, 0.52)',
+    center: '#18674a',
+    mid: '#0f4732',
+    edge: '#07241a',
+    weaveLight: 'rgba(110, 231, 183, 0.05)',
+    weaveDark: 'rgba(3, 18, 13, 0.22)',
+    accentGold: 'rgba(242, 196, 90, 0.46)',
   },
   navy: {
-    center: '#163c68',
-    mid: '#0e2847',
-    edge: '#061326',
-    weaveLight: 'rgba(125, 200, 255, 0.055)',
-    weaveDark: 'rgba(3, 10, 22, 0.24)',
-    accentGold: 'rgba(218, 186, 118, 0.5)',
+    center: '#143f6b',
+    mid: '#0d294a',
+    edge: '#071529',
+    weaveLight: 'rgba(56, 189, 248, 0.055)',
+    weaveDark: 'rgba(4, 11, 24, 0.24)',
+    accentGold: 'rgba(56, 189, 248, 0.42)',
   },
   crimson: {
-    center: '#6d1d2d',
-    mid: '#4a121e',
-    edge: '#22070d',
-    weaveLight: 'rgba(255, 165, 180, 0.055)',
-    weaveDark: 'rgba(20, 3, 7, 0.25)',
-    accentGold: 'rgba(226, 190, 112, 0.54)',
+    center: '#711c2f',
+    mid: '#4a111f',
+    edge: '#23070e',
+    weaveLight: 'rgba(255, 175, 190, 0.05)',
+    weaveDark: 'rgba(20, 4, 8, 0.25)',
+    accentGold: 'rgba(242, 196, 90, 0.52)',
   },
 };
 
@@ -151,16 +151,16 @@ export function createFeltTextures(
   ctx.ellipse(cx, cy, w * 0.365, h * 0.342, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 4. Subtle embossed casino emblem & 5 community card slot hairlines (aligned 1:1 to 3D board at z = -0.08)
-  ctx.fillStyle = 'rgba(225, 195, 125, 0.2)';
+  // 4. Subtle embossed club emblem & 5 community card slot hairlines (aligned 1:1 to 3D board at z = -0.08)
+  ctx.fillStyle = 'rgba(242, 196, 90, 0.19)';
   ctx.font = '700 22px "Space Grotesk", Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TURNRIVER  ·  HIGH STAKES', cx, cy - 150);
+  ctx.fillText('TURNRIVER  ·  POKER CLUB', cx, cy - 150);
 
-  ctx.fillStyle = 'rgba(225, 195, 125, 0.14)';
+  ctx.fillStyle = 'rgba(242, 196, 90, 0.13)';
   ctx.font = '600 13px "JetBrains Mono", monospace';
-  ctx.fillText('NO-LIMIT TEXAS HOLD’EM  ·  CASINO SALON', cx, cy + 148);
+  ctx.fillText('NO-LIMIT TEXAS HOLD’EM', cx, cy + 148);
 
   // 5 faint gold-hairline community card outlines matching 3D board spacing (0.44u -> 77px)
   ctx.strokeStyle = 'rgba(225, 195, 125, 0.18)';
@@ -321,29 +321,29 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Luxury dark Monte-Carlo / Bellagio Axminster casino salon carpet (subtle warm bronze diamond motif)
+ * Deep midnight-navy club lounge floor carpet with subtle slate-gold architectural weave
  */
 export function createStudioFloorTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
 
-  ctx.fillStyle = '#0d0b10';
+  ctx.fillStyle = '#09101c';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle woven carpet fibers
+  // Subtle woven midnight-navy carpet fibers
   const rand = mulberry32(909);
   for (let i = 0; i < 9000; i++) {
     const x = Math.floor(rand() * size);
     const y = Math.floor(rand() * size);
-    const v = Math.floor(12 + rand() * 16);
-    ctx.fillStyle = `rgb(${v + 4}, ${v}, ${v + 5})`;
+    const v = Math.floor(11 + rand() * 14);
+    ctx.fillStyle = `rgb(${v}, ${v + 5}, ${v + 14})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Ornate dark-gold geometric salon carpet diamond trellis
+  // Refined champagne-gold & slate-blue geometric lounge diamond trellis
   const tile = 128;
-  ctx.strokeStyle = 'rgba(180, 138, 72, 0.09)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(242, 196, 90, 0.055)';
+  ctx.lineWidth = 1.5;
   for (let y = 0; y < size; y += tile) {
     for (let x = 0; x < size; x += tile) {
       const mx = x + tile / 2;
@@ -356,11 +356,11 @@ export function createStudioFloorTexture(maxAnisotropy: number): THREE.CanvasTex
       ctx.closePath();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(22, 92, 66, 0.1)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
       ctx.beginPath();
       ctx.arc(mx, my, 18, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(180, 138, 72, 0.09)';
+      ctx.strokeStyle = 'rgba(242, 196, 90, 0.055)';
     }
   }
 
@@ -1467,7 +1467,10 @@ export function createSeatPlaqueTexture(
   isAllIn?: boolean,
   stackText?: string,
   revealedCards?: [Card, Card],
-  fourColor = true
+  fourColor = true,
+  accentColor?: string,
+  roleLabel?: string,
+  isDealer = false
 ): THREE.CanvasTexture {
   const scale = 1.5;
   const w = 512;
@@ -1475,71 +1478,97 @@ export function createSeatPlaqueTexture(
   const [canvas, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
   ctx.scale(scale, scale);
 
-  // Luxury dark espresso-obsidian casino nameplate
+  // TurnRiver Club midnight-navy card surface matching 2D Table2DStage seat cards
   ctx.fillStyle = folded
-    ? '#0d1118'
+    ? '#0b111e'
     : isWinner
-      ? '#241a09'
-      : isHero
-        ? '#0c211a'
-        : '#101621';
+      ? '#1d170b'
+      : isActive
+        ? '#142035'
+        : isHero
+          ? '#111d30'
+          : '#0e1726';
   ctx.fillRect(0, 0, w, h);
 
-  // Brushed brass/emerald border + fine inner pinstripe
+  // Subtle top sheen gradient for depth
+  const sheen = ctx.createLinearGradient(0, 0, 0, h);
+  sheen.addColorStop(0, folded ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.06)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp Champagne-Gold active/winner rim or sleek club hairline border
   ctx.strokeStyle = isWinner
-    ? '#f59e0b'
+    ? '#f2c45a'
     : isActive
-      ? '#34d399'
+      ? '#f2c45a'
       : isHero
-        ? '#d4aa4f'
+        ? 'rgba(242, 196, 90, 0.55)'
         : folded
-          ? '#475569'
-          : '#78623d';
+          ? 'rgba(148, 163, 184, 0.28)'
+          : 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = isActive || isWinner ? 12 : 7;
   ctx.strokeRect(6, 6, w - 12, h - 12);
 
-  ctx.strokeStyle = 'rgba(212, 175, 95, 0.28)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(15, 15, w - 30, h - 30);
+  // Inner soft hairline when active or winner
+  if (isActive || isWinner) {
+    ctx.strokeStyle = 'rgba(242, 196, 90, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+  }
 
-  // High-contrast position pill (top-left)
-  const posPillBg = folded
-    ? 'rgba(148, 163, 184, 0.18)'
-    : isWinner
-      ? 'rgba(251, 191, 36, 0.24)'
-      : 'rgba(52, 211, 153, 0.22)';
-  ctx.fillStyle = posPillBg;
+  // Top-left circular club avatar monogram badge (matching 2D seat accent colors)
+  const avatarHex = folded ? '#475569' : isHero ? '#f2c45a' : (accentColor ?? '#38bdf8');
+  const cx = 60;
+  const cy = 58;
+  const r = 34;
+
+  ctx.save();
+  ctx.fillStyle = folded ? 'rgba(71, 85, 105, 0.28)' : 'rgba(15, 23, 42, 0.9)';
   ctx.beginPath();
-  ctx.roundRect(22, 20, 132, 68, 10);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = folded
-    ? 'rgba(148, 163, 184, 0.32)'
-    : isWinner
-      ? 'rgba(251, 191, 36, 0.45)'
-      : 'rgba(52, 211, 153, 0.42)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = avatarHex;
+  ctx.lineWidth = 4;
   ctx.stroke();
 
-  ctx.fillStyle = folded ? '#cbd5e1' : isWinner ? '#fbbf24' : '#34d399';
-  ctx.font = '800 50px "JetBrains Mono", monospace';
-  ctx.textBaseline = 'middle';
+  const initial = (label.trim().charAt(0) || position.charAt(0)).toUpperCase();
+  ctx.fillStyle = folded ? '#94a3b8' : isHero ? '#f2c45a' : '#f8fafc';
+  ctx.font = '800 32px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(position, 88, 56);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(initial, cx, cy + 1);
+
+  // Compact gold Dealer 'D' pip tucked at bottom-right of avatar ring
+  if (isDealer) {
+    ctx.fillStyle = '#f2c45a';
+    ctx.beginPath();
+    ctx.arc(cx + 24, cy + 24, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0b1220';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#111622';
+    ctx.font = '900 18px Inter, system-ui, sans-serif';
+    ctx.fillText('D', cx + 24, cy + 25);
+  }
+  ctx.restore();
 
   // Crisp mini-card badges in the open top-center slot when an opponent reveals their showdown hand
   const hasRevealedCards = !isHero && !folded && Boolean(revealedCards);
   if (hasRevealedCards && revealedCards) {
     revealedCards.forEach((rc, idx) => {
-      const bx = 162 + idx * 62;
+      const bx = 112 + idx * 62;
       const by = 20;
       const bw = 56;
       const bh = 76;
       ctx.save();
-      ctx.fillStyle = '#f6f2e9';
+      ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
       ctx.roundRect(bx, by, bw, bh, 8);
       ctx.fill();
-      ctx.strokeStyle = isWinner ? '#f59e0b' : '#cbd5e1';
+      ctx.strokeStyle = isWinner ? '#f2c45a' : '#cbd5e1';
       ctx.lineWidth = isWinner ? 3.5 : 2;
       ctx.stroke();
 
@@ -1560,41 +1589,43 @@ export function createSeatPlaqueTexture(
     });
   }
 
-  const maxRightTextW = hasRevealedCards ? w - 22 - 288 : w - 22 - 166;
+  const nameLeftX = hasRevealedCards ? 248 : 112;
+  const maxNameW = w - 24 - nameLeftX;
 
-  // Player label (top-right, dynamically sized to fill available width cleanly)
+  // Player label (clean left-aligned beside avatar, matching 2D seat cards)
   const displayName = label.slice(0, 14);
-  ctx.fillStyle = folded ? '#cbd5e1' : '#ffffff';
-  let nameFontSize = 44;
+  ctx.fillStyle = folded ? '#94a3b8' : '#f8fafc';
+  let nameFontSize = 42;
   ctx.font = `700 ${nameFontSize}px Inter, system-ui, sans-serif`;
-  while (nameFontSize > 28 && ctx.measureText(displayName).width > maxRightTextW) {
+  while (nameFontSize > 26 && ctx.measureText(displayName).width > maxNameW) {
     nameFontSize -= 2;
     ctx.font = `700 ${nameFontSize}px Inter, system-ui, sans-serif`;
   }
   ctx.textBaseline = 'top';
-  ctx.textAlign = 'right';
-  ctx.fillText(displayName, w - 22, 18, maxRightTextW);
+  ctx.textAlign = 'left';
+  ctx.fillText(displayName, nameLeftX, roleLabel || styleTag ? 18 : 34, maxNameW);
 
-  // Middle style/HUD metadata (right-aligned under name, high contrast even when folded)
-  if (styleTag) {
-    const displayTag = styleTag.slice(0, 18);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = folded ? '#94a3b8' : '#f5dfa8';
-    let tagFontSize = 32;
-    ctx.font = `700 ${tagFontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
-    while (tagFontSize > 20 && ctx.measureText(displayTag).width > maxRightTextW) {
-      tagFontSize -= 2;
-      ctx.font = `700 ${tagFontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+  // Optional friendly blind/role subtitle (e.g. Small Blind / 大盲) — never solver acronyms
+  const subLabel = roleLabel || styleTag;
+  if (subLabel) {
+    const displaySub = subLabel.slice(0, 18);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = folded ? '#64748b' : '#f2c45a';
+    let subFontSize = 26;
+    ctx.font = `600 ${subFontSize}px Inter, system-ui, sans-serif`;
+    while (subFontSize > 18 && ctx.measureText(displaySub).width > maxNameW) {
+      subFontSize -= 2;
+      ctx.font = `600 ${subFontSize}px Inter, system-ui, sans-serif`;
     }
-    ctx.fillText(displayTag, w - 22, 68, maxRightTextW);
+    ctx.fillText(displaySub, nameLeftX, 68, maxNameW);
   }
 
   // Subtle horizontal divider separating identity from live stack/action
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(22, 114);
-  ctx.lineTo(w - 22, 114);
+  ctx.moveTo(24, 114);
+  ctx.lineTo(w - 24, 114);
   ctx.stroke();
 
   // Measure bottom-right live action tag or winner badge first so stack text never collides with it
@@ -1614,36 +1645,36 @@ export function createSeatPlaqueTexture(
   } | null = null;
   if (badgeText) {
     const maxTextW = 236;
-    let fontSize = badgeText.length > 12 ? 30 : 36;
-    ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
-    while (fontSize > 22 && ctx.measureText(badgeText).width > maxTextW) {
+    let fontSize = badgeText.length > 12 ? 28 : 34;
+    ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+    while (fontSize > 20 && ctx.measureText(badgeText).width > maxTextW) {
       fontSize -= 2;
-      ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
     }
     const textW = Math.min(maxTextW, ctx.measureText(badgeText).width);
-    const padX = 16;
+    const padX = 18;
     const pillW = textW + padX * 2;
-    const pillH = 60;
-    const pillX = w - 22 - pillW;
-    const pillY = 136;
+    const pillH = 56;
+    const pillX = w - 24 - pillW;
+    const pillY = 138;
     badgeLayout = { pillX, pillY, pillW, pillH, padX, maxTextW, fontSize };
   }
 
-  // Bottom-left stack display (dynamic font-size fit & width clamp so dollar amounts never hit action pill)
+  // Bottom-left stack display (crisp gold/white tabular chips)
   const stackLabel = stackText ?? `${stackBb.toFixed(1)} bb`;
   const maxStackW = badgeLayout ? Math.max(176, badgeLayout.pillX - 24 - 14) : w - 48;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = folded ? '#cbd5e1' : '#ffffff';
-  let stackFontSize = 54;
+  ctx.fillStyle = folded ? '#94a3b8' : isHero ? '#f2c45a' : '#e2e8f0';
+  let stackFontSize = 50;
   ctx.font = `800 ${stackFontSize}px "JetBrains Mono", monospace`;
   while (stackFontSize > 26 && ctx.measureText(stackLabel).width > maxStackW) {
     stackFontSize -= 2;
     ctx.font = `800 ${stackFontSize}px "JetBrains Mono", monospace`;
   }
-  ctx.fillText(stackLabel, 24, 168, maxStackW);
+  ctx.fillText(stackLabel, 24, 166, maxStackW);
 
-  // Bottom-right live action tag or winner badge
+  // Bottom-right live action pill or winner badge (TurnRiver Club palette)
   if (badgeText && badgeLayout) {
     const isCheck =
       actionKind === 'check' ||
@@ -1661,51 +1692,45 @@ export function createSeatPlaqueTexture(
           badgeText.includes('加注') ||
           badgeText.includes('下注')));
     const { pillX, pillY, pillW, pillH, padX, maxTextW, fontSize } = badgeLayout;
-    ctx.font = `800 ${fontSize}px "JetBrains Mono", Inter, system-ui, sans-serif`;
+    ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
 
     ctx.fillStyle = isWinner
-      ? 'rgba(245, 158, 11, 0.28)'
+      ? 'rgba(242, 196, 90, 0.24)'
       : folded
-        ? 'rgba(148, 163, 184, 0.22)'
-        : isAllInBadge
-          ? 'rgba(244, 63, 94, 0.28)'
+        ? 'rgba(148, 163, 184, 0.16)'
+        : isAllInBadge || isAgg
+          ? 'rgba(244, 63, 94, 0.24)'
           : isCheck
-            ? 'rgba(245, 158, 11, 0.26)'
-            : isAgg
-              ? 'rgba(52, 211, 153, 0.24)'
-              : 'rgba(56, 189, 248, 0.22)';
+            ? 'rgba(242, 196, 90, 0.2)'
+            : 'rgba(16, 185, 129, 0.2)';
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 10);
+    ctx.roundRect(pillX, pillY, pillW, pillH, 28);
     ctx.fill();
 
     ctx.strokeStyle = isWinner
-      ? 'rgba(251, 191, 36, 0.55)'
+      ? 'rgba(242, 196, 90, 0.65)'
       : folded
-        ? 'rgba(148, 163, 184, 0.35)'
-        : isAllInBadge
+        ? 'rgba(148, 163, 184, 0.3)'
+        : isAllInBadge || isAgg
           ? 'rgba(251, 113, 133, 0.55)'
           : isCheck
-            ? 'rgba(245, 158, 11, 0.5)'
-            : isAgg
-              ? 'rgba(52, 211, 153, 0.5)'
-              : 'rgba(56, 189, 248, 0.48)';
+            ? 'rgba(242, 196, 90, 0.5)'
+            : 'rgba(52, 211, 153, 0.45)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isWinner
-      ? '#fbbf24'
+      ? '#f2c45a'
       : folded
-        ? '#e2e8f0'
-        : isAllInBadge
-          ? '#fb7185'
+        ? '#cbd5e1'
+        : isAllInBadge || isAgg
+          ? '#fda4af'
           : isCheck
-            ? '#fbbf24'
-            : isAgg
-              ? '#34d399'
-              : '#38bdf8';
-    ctx.fillText(badgeText, w - 22 - padX, 167, maxTextW);
+            ? '#fde68a'
+            : '#a7f3d0';
+    ctx.fillText(badgeText, w - 24 - padX, 167, maxTextW);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1747,16 +1772,16 @@ export function createFeltBadgeTexture(text: string, variant: 'pot' | 'bet'): TH
   ctx.lineTo(x0 + r, y0 + ph);
   ctx.arc(x0 + r, y0 + r, r, Math.PI / 2, (Math.PI * 3) / 2);
   ctx.closePath();
-  ctx.fillStyle = variant === 'pot' ? '#06140f' : '#0a1812';
+  ctx.fillStyle = variant === 'pot' ? '#0b1220' : '#111b2b';
   ctx.fill();
-  ctx.lineWidth = variant === 'pot' ? 6 : 5;
-  ctx.strokeStyle = variant === 'pot' ? '#d4aa4f' : '#2f9e78';
+  ctx.lineWidth = variant === 'pot' ? 6 : 4.5;
+  ctx.strokeStyle = variant === 'pot' ? '#f2c45a' : 'rgba(255, 255, 255, 0.28)';
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = variant === 'pot' ? '#f6e3b0' : '#f8f5ee';
-  let fontSize = variant === 'pot' ? 50 : 56;
+  ctx.fillStyle = variant === 'pot' ? '#f2c45a' : '#f8fafc';
+  let fontSize = variant === 'pot' ? 50 : 54;
   ctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
   while (fontSize > 24 && ctx.measureText(text).width > w - 56) {
     fontSize -= 2;
