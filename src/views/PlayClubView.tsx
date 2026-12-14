@@ -1,10 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
+  Expand,
   Eye,
   HelpCircle,
   Layers,
+  Maximize2,
+  Minimize2,
   Palette,
+  Shrink,
   SlidersHorizontal,
   Volume2,
   VolumeX,
@@ -242,12 +246,87 @@ export function PlayClubView({
   arenaSettingsRef.current = arenaSettings;
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [theaterMode, setTheaterMode] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [guidedMode, setGuidedMode] = useState<boolean>(initialGuided);
   const [guidedHandIdx, setGuidedHandIdx] = useState<number>(1);
   const [coachHint, setCoachHint] = useState<string | null>(null);
   const [selectedBot, setSelectedBot] = useState<{ bot: BotCharacter; stackChips: number } | null>(
     null
   );
+  const canUseFullscreen =
+    typeof document !== 'undefined' && Boolean(document.documentElement?.requestFullscreen);
+
+  const toggleTheaterMode = useCallback(() => {
+    setTheaterMode((prev) => {
+      const next = !prev;
+      if (!next && typeof document !== 'undefined' && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (typeof document === 'undefined') return;
+    try {
+      if (!document.fullscreenElement) {
+        setTheaterMode(true);
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Fall back cleanly to in-viewport Theater Mode if Fullscreen API is blocked
+      setTheaterMode(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!theaterMode || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [theaterMode]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (document.querySelector('dialog[open]') || settingsOpen || selectedBot) {
+        return;
+      }
+      if (e.key === 'Escape' && theaterMode) {
+        e.preventDefault();
+        toggleTheaterMode();
+      } else if (e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        toggleTheaterMode();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [theaterMode, settingsOpen, selectedBot, toggleTheaterMode]);
 
   const [{ table, botIds }, setSession] = useState(() => {
     const boot = createBootstrappedTable(initialResolved.presetId, initialResolved.settings);
@@ -667,10 +746,29 @@ export function PlayClubView({
       : 'Showdown';
 
   return (
-    <div className="max-w-[1180px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-8 space-y-3">
-      {/* Compact Lounge Control Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+    <div
+      data-testid={theaterMode ? 'play-theater-container' : 'play-standard-container'}
+      className={
+        theaterMode
+          ? 'fixed inset-0 z-50 h-[100dvh] bg-[#080E18] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]'
+          : 'max-w-[1180px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-8 space-y-3'
+      }
+    >
+      {/* Compact Lounge Control Strip (slim pinned cinema bar in Theater Mode) */}
+      <div
+        className={
+          theaterMode
+            ? 'shrink-0 border-b border-white/10 bg-[#0A111D]/95 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2'
+            : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2'
+        }
+      >
+        <div
+          className={
+            theaterMode
+              ? 'flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-hidden'
+              : 'grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-1.5 sm:gap-2 min-w-0'
+          }
+        >
           {/* Venue Selector */}
           <label className="sr-only" htmlFor="venue-select">
             {isZh ? '选择场馆' : 'Select venue'}
@@ -679,7 +777,11 @@ export function PlayClubView({
             id="venue-select"
             value={venueId}
             onChange={(e) => switchTable(presetId, e.target.value as VenueId, guidedMode)}
-            className="min-h-[36px] sm:min-h-[40px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white cursor-pointer truncate"
+            className={
+              theaterMode
+                ? 'min-h-[36px] w-full min-w-0 sm:w-auto sm:max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2 sm:px-2.5 text-xs font-bold text-white cursor-pointer truncate'
+                : 'min-h-[36px] sm:min-h-[40px] max-w-full sm:max-w-[195px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white cursor-pointer truncate'
+            }
           >
             {VENUES.map((v) => (
               <option key={v.id} value={v.id}>
@@ -700,7 +802,11 @@ export function PlayClubView({
               if (e.target.value === '__custom__') return;
               switchTable(e.target.value as PlayPresetId, venueId, false);
             }}
-            className="min-h-[36px] sm:min-h-[40px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#D6E3F4] cursor-pointer truncate"
+            className={
+              theaterMode
+                ? 'hidden sm:block min-h-[36px] max-w-[195px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 text-xs font-semibold text-[#D6E3F4] cursor-pointer truncate'
+                : 'min-h-[36px] sm:min-h-[40px] max-w-full sm:max-w-[185px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#D6E3F4] cursor-pointer truncate'
+            }
           >
             {isCustomTableSize && <option value="__custom__">{customModeLabel}</option>}
             {PLAY_PRESETS.map((p) => (
@@ -710,12 +816,12 @@ export function PlayClubView({
             ))}
           </select>
 
-          <span className="hidden md:inline text-xs font-semibold text-[#9BAEC8] tabular-nums pl-1">
+          <span className="hidden lg:inline text-xs font-semibold text-[#9BAEC8] tabular-nums pl-1 whitespace-nowrap shrink-0">
             {isZh ? `第 ${table.handNumber} 手` : `Hand ${table.handNumber}`} · {streetLabel}
           </span>
         </div>
 
-        {/* Clean Right Utility Controls: 2D/3D toggle, 4-color, Sound, Quick Words */}
+        {/* Clean Right Utility Controls: 2D/3D, Settings, Theater, Fullscreen, 4-Color, Sound, Words */}
         <div className="flex items-center gap-1.5 shrink-0">
           {/* 2D-First / Optional 3D Toggle */}
           <div
@@ -728,7 +834,7 @@ export function PlayClubView({
               data-testid="toggle-view-2d"
               onClick={() => onSetTableViewMode('2d')}
               aria-pressed={profile.tableViewMode === '2d'}
-              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '2d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
@@ -742,7 +848,7 @@ export function PlayClubView({
               data-testid="toggle-view-3d"
               onClick={() => onSetTableViewMode('3d')}
               aria-pressed={profile.tableViewMode === '3d'}
-              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '3d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
@@ -759,14 +865,14 @@ export function PlayClubView({
             onClick={() => setSettingsOpen(true)}
             title={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
             aria-label={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
-            className={`relative min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+            className={`relative ${theaterMode ? 'min-h-[36px]' : 'min-h-[40px]'} px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
               hasCustomSettings
                 ? 'bg-[#F2C45A]/15 border-[#F2C45A]/50 text-[#F2C45A]'
                 : 'bg-[#131E30] border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{isZh ? '设置' : 'Settings'}</span>
+            <span className="hidden md:inline">{isZh ? '设置' : 'Settings'}</span>
             {hasCustomSettings && (
               <span
                 aria-hidden="true"
@@ -780,14 +886,14 @@ export function PlayClubView({
             onClick={onToggleFourColor}
             title={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
             aria-label={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
-            className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`${theaterMode ? 'hidden sm:inline-flex min-h-[36px]' : 'inline-flex min-h-[40px]'} px-2.5 rounded-xl border text-xs font-semibold items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
               profile.fourColorDeck
                 ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
                 : 'bg-[#131E30] border-white/15 text-[#9BAEC8]'
             }`}
           >
             <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{isZh ? '四色牌' : '4-Color'}</span>
+            <span className="hidden xl:inline">{isZh ? '四色牌' : '4-Color'}</span>
           </button>
 
           <button
@@ -802,7 +908,7 @@ export function PlayClubView({
                 ? '开启音效'
                 : 'Enable sound'
             }
-            className="min-h-[40px] min-w-[40px] shrink-0 rounded-xl bg-[#131E30] border border-white/15 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+            className={`${theaterMode ? 'min-h-[36px] min-w-[36px]' : 'min-h-[40px] min-w-[40px]'} shrink-0 rounded-xl bg-[#131E30] border border-white/15 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer`}
           >
             {profile.soundEnabled ? (
               <Volume2 className="w-4 h-4" aria-hidden="true" />
@@ -811,182 +917,287 @@ export function PlayClubView({
             )}
           </button>
 
+          {!theaterMode && (
+            <button
+              type="button"
+              onClick={onOpenTerms}
+              aria-label={isZh ? '术语速查' : 'Poker words glossary'}
+              className="min-h-[40px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-xs font-semibold text-amber-200 hover:border-amber-300/50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">{isZh ? '术语速查' : 'Words'}</span>
+            </button>
+          )}
+
+          {theaterMode && canUseFullscreen && (
+            <button
+              type="button"
+              data-testid="toggle-fullscreen-mode"
+              onClick={handleToggleFullscreen}
+              aria-pressed={isFullscreen}
+              title={
+                isFullscreen
+                  ? isZh
+                    ? '退出全屏'
+                    : 'Exit fullscreen'
+                  : isZh
+                  ? '浏览器全屏'
+                  : 'Browser fullscreen'
+              }
+              aria-label={
+                isFullscreen
+                  ? isZh
+                    ? '退出全屏'
+                    : 'Exit fullscreen'
+                  : isZh
+                  ? '浏览器全屏'
+                  : 'Browser fullscreen'
+              }
+              className="hidden sm:inline-flex min-h-[36px] min-w-[36px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30 items-center justify-center gap-1 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              {isFullscreen ? (
+                <Shrink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Expand className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden lg:inline">
+                {isFullscreen ? (isZh ? '退出全屏' : 'Windowed') : isZh ? '全屏' : 'Fullscreen'}
+              </span>
+            </button>
+          )}
+
+          {/* Theater Mode Toggle (works seamlessly for both 2D and 3D; shortcut: T / Esc) */}
           <button
             type="button"
-            onClick={onOpenTerms}
-            aria-label={isZh ? '术语速查' : 'Poker words glossary'}
-            className="min-h-[40px] px-2.5 rounded-xl bg-[#131E30] border border-white/15 text-xs font-semibold text-amber-200 hover:border-amber-300/50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            data-testid="toggle-theater-mode"
+            onClick={toggleTheaterMode}
+            aria-pressed={theaterMode}
+            title={
+              theaterMode
+                ? isZh
+                  ? '退出大屏模式 (Esc)'
+                  : 'Exit Theater Mode (Esc)'
+                : isZh
+                ? '大屏专注模式 (T)'
+                : 'Theater Mode (T)'
+            }
+            aria-label={
+              theaterMode
+                ? isZh
+                  ? '退出大屏模式'
+                  : 'Exit Theater Mode'
+                : isZh
+                ? '进入大屏模式'
+                : 'Enter Theater Mode'
+            }
+            className={`${theaterMode ? 'min-h-[36px]' : 'min-h-[40px]'} px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              theaterMode
+                ? 'bg-[#F2C45A]/15 border-[#F2C45A]/55 text-[#F2C45A] hover:bg-[#F2C45A]/25'
+                : 'bg-[#131E30] border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30'
+            }`}
           >
-            <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{isZh ? '术语速查' : 'Words'}</span>
+            {theaterMode ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{isZh ? '退出' : 'Exit'}</span>
+                <span className="hidden sm:inline">{isZh ? '退出大屏' : 'Exit'}</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">{isZh ? '大屏' : 'Theater'}</span>
+              </>
+            )}
           </button>
         </div>
       </div>
 
       {/* Main Table Stage: Atmospheric 2D by default, Optional 3D when toggled */}
-      {profile.tableViewMode === '3d' ? (
-        <div className="relative rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] h-[420px] sm:h-[500px]">
-          <Suspense
-            fallback={
-              <div className="w-full h-full flex items-center justify-center text-sm text-[#9BAEC8]">
-                {isZh ? '正在加载 3D 牌桌…' : 'Loading 3D table…'}
-              </div>
+      <div className={theaterMode ? 'flex-1 min-h-0 flex flex-col px-0 sm:px-3 pt-0 sm:pt-2' : ''}>
+        {profile.tableViewMode === '3d' ? (
+          <div
+            className={
+              theaterMode
+                ? 'relative flex-1 min-h-0 w-full overflow-hidden sm:rounded-2xl sm:border sm:border-white/12 bg-[#0A111D]'
+                : 'relative rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] h-[420px] sm:h-[500px]'
             }
           >
-            <Studio3DTable
-              board={table.rabbitHuntBoard ?? table.board}
-              potBb={table.potBb}
-              potText={bbToChips(table.potBb).toLocaleString()}
-              streetLabel={streetLabel}
-              seats={seats3D}
-              venueId={venueId}
-              fourColorDeck={profile.fourColorDeck}
-              soundEnabled={profile.soundEnabled}
-              onToggleSound={onToggleSound}
-              showSoundToggle={false}
-              fillParent
-              onFallbackTo2D={() => onSetTableViewMode('2d')}
-            />
-          </Suspense>
-        </div>
-      ) : (
-        <Table2DStage
-          venue={venue}
-          seats={seatViews}
-          board={table.rabbitHuntBoard ?? table.board}
-          potChips={bbToChips(table.potBb)}
-          phase={table.phase}
-          fourColorDeck={profile.fourColorDeck}
-          winnerBanner={winnerBanner}
-          handNumber={table.handNumber}
-          onOpenTerms={onOpenTerms}
-          onSelectBotSeat={(seatIdx) => {
-            if (seatIdx === 0) return;
-            const botId = botIds[(seatIdx - 1) % botIds.length];
-            const bot = BOT_BY_ID[botId];
-            if (bot) {
-              setSelectedBot({ bot, stackChips: seatViews[seatIdx]?.stackChips ?? 0 });
-            }
-          }}
-        />
-      )}
-
-      {/* Run It Twice All-In Choice Prompt */}
-      {table.awaitingRunItTwiceChoice && (
-        <div
-          data-testid="run-it-twice-prompt"
-          className="rounded-2xl bg-[#111B2B] border border-[#F2C45A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg"
-        >
-          <div>
-            <p className="text-sm font-bold text-[#F2C45A]">
-              {isZh ? '全下对决：是否发两次公共牌？' : 'All-In Showdown: Run It Twice?'}
-            </p>
-            <p className="text-xs text-[#C7D5E8]">
-              {isZh
-                ? '发两次将把底池平分两份，分别结算两套剩余公共牌。'
-                : 'Deal the remaining board cards twice and split the pot across both runouts.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleRunItTwiceDecision(false)}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#18253A] hover:bg-[#223452] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+            <Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center text-sm text-[#9BAEC8]">
+                  {isZh ? '正在加载 3D 牌桌…' : 'Loading 3D table…'}
+                </div>
+              }
             >
-              {isZh ? '发一次' : 'Run Once'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRunItTwiceDecision(true)}
-              className="min-h-[40px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] cursor-pointer"
-            >
-              {isZh ? '发两次' : 'Run Twice'}
-            </button>
+              <Studio3DTable
+                board={table.rabbitHuntBoard ?? table.board}
+                potBb={table.potBb}
+                potText={bbToChips(table.potBb).toLocaleString()}
+                streetLabel={streetLabel}
+                seats={seats3D}
+                venueId={venueId}
+                fourColorDeck={profile.fourColorDeck}
+                soundEnabled={profile.soundEnabled}
+                onToggleSound={onToggleSound}
+                showSoundToggle={false}
+                fillParent
+                isTheater={theaterMode}
+                onFallbackTo2D={() => onSetTableViewMode('2d')}
+              />
+            </Suspense>
           </div>
-        </div>
-      )}
+        ) : (
+          <Table2DStage
+            venue={venue}
+            seats={seatViews}
+            board={table.rabbitHuntBoard ?? table.board}
+            potChips={bbToChips(table.potBb)}
+            phase={table.phase}
+            fourColorDeck={profile.fourColorDeck}
+            winnerBanner={winnerBanner}
+            handNumber={table.handNumber}
+            fillParent={theaterMode}
+            onOpenTerms={onOpenTerms}
+            onSelectBotSeat={(seatIdx) => {
+              if (seatIdx === 0) return;
+              const botId = botIds[(seatIdx - 1) % botIds.length];
+              const bot = BOT_BY_ID[botId];
+              if (bot) {
+                setSelectedBot({ bot, stackChips: seatViews[seatIdx]?.stackChips ?? 0 });
+              }
+            }}
+          />
+        )}
+      </div>
 
-      {/* Dual-Board Summary after Run It Twice settles */}
-      {table.phase === 'SHOWDOWN' && table.runItTwiceBoards && (
-        <div className="rounded-2xl bg-[#111B2B] border border-white/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          {table.runItTwiceBoards.map((ritBoard, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#F2C45A]">
-                {isZh ? `第 ${idx + 1} 次` : `Board ${idx + 1}`}
-              </span>
-              <div className="flex items-center gap-1">
-                {ritBoard.map((c, ci) => (
-                  <PokerCard
-                    key={`${idx}-${c.rank}${c.suit}-${ci}`}
-                    card={c}
-                    size="xs"
-                    fourColor={profile.fourColorDeck}
-                  />
-                ))}
+      {/* Pinned Action & Prompts Area (docked cleanly at bottom in Theater Mode) */}
+      <div
+        className={
+          theaterMode
+            ? 'shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
+            : 'space-y-3'
+        }
+      >
+        <div className={theaterMode ? 'max-w-[1140px] mx-auto space-y-2' : 'space-y-3'}>
+          {/* Run It Twice All-In Choice Prompt */}
+          {table.awaitingRunItTwiceChoice && (
+            <div
+              data-testid="run-it-twice-prompt"
+              className="rounded-2xl bg-[#111B2B] border border-[#F2C45A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg"
+            >
+              <div>
+                <p className="text-sm font-bold text-[#F2C45A]">
+                  {isZh ? '全下对决：是否发两次公共牌？' : 'All-In Showdown: Run It Twice?'}
+                </p>
+                <p className="text-xs text-[#C7D5E8]">
+                  {isZh
+                    ? '发两次将把底池平分两份，分别结算两套剩余公共牌。'
+                    : 'Deal the remaining board cards twice and split the pot across both runouts.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleRunItTwiceDecision(false)}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#18253A] hover:bg-[#223452] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {isZh ? '发一次' : 'Run Once'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRunItTwiceDecision(true)}
+                  className="min-h-[40px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] cursor-pointer"
+                >
+                  {isZh ? '发两次' : 'Run Twice'}
+                </button>
               </div>
             </div>
-          ))}
+          )}
+
+          {/* Dual-Board Summary after Run It Twice settles */}
+          {table.phase === 'SHOWDOWN' && table.runItTwiceBoards && (
+            <div className="rounded-2xl bg-[#111B2B] border border-white/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              {table.runItTwiceBoards.map((ritBoard, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#F2C45A]">
+                    {isZh ? `第 ${idx + 1} 次` : `Board ${idx + 1}`}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {ritBoard.map((c, ci) => (
+                      <PokerCard
+                        key={`${idx}-${c.rank}${c.suit}-${ci}`}
+                        card={c}
+                        size="xs"
+                        fourColor={profile.fourColorDeck}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Optional Rabbit Hunt peek on early folds before the river */}
+          {table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                data-testid="rabbit-hunt-btn"
+                onClick={handleRabbitHunt}
+                className="min-h-[36px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
+                <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Optional Live "5 Guided Hands" Strip */}
+          {guidedMode && (
+            <GuidedHandsStrip
+              handNumber={guidedHandIdx}
+              fourColorDeck={profile.fourColorDeck}
+              onSkip={() => setGuidedMode(false)}
+            />
+          )}
+
+          {/* Anti-Anxiety Bottom Action Dock */}
+          <TableActionDock
+            isHeroTurn={isHeroTurn}
+            isShowdown={table.phase === 'SHOWDOWN'}
+            allInOrFoldOnly={preset.allInOrFold}
+            canFold={legal.canFold}
+            canCheck={legal.canCheck}
+            canCall={!legal.canCheck && legal.callAmountBb > 0}
+            callChips={callChips}
+            leavesAfterCallChips={leavesAfterCallChips}
+            canRaise={legal.canBetOrRaise}
+            isBet={legal.isBet}
+            minRaiseToChips={minRaiseToChips}
+            maxRaiseToChips={maxRaiseToChips}
+            potChips={bbToChips(table.potBb)}
+            bigBlindChips={bbChips}
+            onFold={handleHeroFold}
+            onCheckOrCall={handleHeroCheckOrCall}
+            onRaiseTo={handleHeroRaiseTo}
+            onNextHand={handleNextHand}
+            cupFinished={
+              cupStatus.isSng && cupStatus.isFinished
+                ? {
+                    won: cupStatus.heroWon,
+                    place: cupStatus.heroFinishPlace ?? cupStatus.totalSeats,
+                    total: cupStatus.totalSeats,
+                  }
+                : null
+            }
+            onRestartCup={handleRestartCup}
+            coachHint={coachHint}
+            onRequestCoachHint={() => setCoachHint(buildPlainCoachHint(table, 0, locale))}
+            handRecap={handRecap}
+            inTheater={theaterMode}
+          />
         </div>
-      )}
-
-      {/* Optional Rabbit Hunt peek on early folds before the river */}
-      {table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            data-testid="rabbit-hunt-btn"
-            onClick={handleRabbitHunt}
-            className="min-h-[36px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Eye className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
-            <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Optional Live "5 Guided Hands" Strip */}
-      {guidedMode && (
-        <GuidedHandsStrip
-          handNumber={guidedHandIdx}
-          fourColorDeck={profile.fourColorDeck}
-          onSkip={() => setGuidedMode(false)}
-        />
-      )}
-
-      {/* Anti-Anxiety Bottom Action Dock */}
-      <TableActionDock
-        isHeroTurn={isHeroTurn}
-        isShowdown={table.phase === 'SHOWDOWN'}
-        allInOrFoldOnly={preset.allInOrFold}
-        canFold={legal.canFold}
-        canCheck={legal.canCheck}
-        canCall={!legal.canCheck && legal.callAmountBb > 0}
-        callChips={callChips}
-        leavesAfterCallChips={leavesAfterCallChips}
-        canRaise={legal.canBetOrRaise}
-        isBet={legal.isBet}
-        minRaiseToChips={minRaiseToChips}
-        maxRaiseToChips={maxRaiseToChips}
-        potChips={bbToChips(table.potBb)}
-        bigBlindChips={bbChips}
-        onFold={handleHeroFold}
-        onCheckOrCall={handleHeroCheckOrCall}
-        onRaiseTo={handleHeroRaiseTo}
-        onNextHand={handleNextHand}
-        cupFinished={
-          cupStatus.isSng && cupStatus.isFinished
-            ? {
-                won: cupStatus.heroWon,
-                place: cupStatus.heroFinishPlace ?? cupStatus.totalSeats,
-                total: cupStatus.totalSeats,
-              }
-            : null
-        }
-        onRestartCup={handleRestartCup}
-        coachHint={coachHint}
-        onRequestCoachHint={() => setCoachHint(buildPlainCoachHint(table, 0, locale))}
-        handRecap={handRecap}
-      />
+      </div>
 
       <BotBioDialog
         bot={selectedBot?.bot ?? null}

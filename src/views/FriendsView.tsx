@@ -3,7 +3,9 @@ import {
   Check,
   Copy,
   LogOut,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Play,
   Send,
   Users,
@@ -78,6 +80,7 @@ export function FriendsView({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [theaterMode, setTheaterMode] = useState(false);
 
   // Host authoritative refs
   const channelRef = useRef<FriendsP2PChannel | null>(null);
@@ -160,8 +163,38 @@ export function FriendsView({
     setMyPrivateCards(null);
     setMessages([]);
     setConnectionNote('');
+    setTheaterMode(false);
     onSyncRoomUrl(undefined);
   }, [onSyncRoomUrl]);
+
+  useEffect(() => {
+    const activeTheater = theaterMode && publicSnap?.status === 'playing';
+    if (!activeTheater || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setTheaterMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [theaterMode, publicSnap?.status]);
 
   useEffect(() => {
     return () => {
@@ -653,11 +686,26 @@ export function FriendsView({
     };
   });
 
+  const inFriendsTheater = isPlaying && theaterMode;
+
   return (
-    <div className="max-w-[1160px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-10 space-y-3">
+    <div
+      data-testid={inFriendsTheater ? 'friends-theater-container' : 'friends-standard-container'}
+      className={
+        inFriendsTheater
+          ? 'fixed inset-0 z-50 h-[100dvh] bg-[#080E18] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]'
+          : 'max-w-[1160px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-10 space-y-3'
+      }
+    >
       {/* Room Header Bar */}
-      <div className="club-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div
+        className={
+          inFriendsTheater
+            ? 'shrink-0 border-b border-white/10 bg-[#0A111D]/95 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2'
+            : 'club-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3'
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
           <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-amber-200 tabular-nums">
             <Wifi className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             <span data-testid="active-room-code">{activeRoomCode}</span>
@@ -667,7 +715,7 @@ export function FriendsView({
             type="button"
             data-testid="copy-invite-btn"
             onClick={handleCopyInvite}
-            className="min-h-[38px] px-3 rounded-lg bg-[#1A2A44] hover:bg-[#23395B] border border-white/15 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg bg-[#1A2A44] hover:bg-[#23395B] border border-white/15 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             {copiedInvite ? (
               <>
@@ -677,12 +725,14 @@ export function FriendsView({
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                <span>{isZh ? '复制邀请链接' : 'Copy Invite Link'}</span>
+                <span className={inFriendsTheater ? 'hidden sm:inline' : ''}>
+                  {isZh ? '复制邀请链接' : 'Copy Invite Link'}
+                </span>
               </>
             )}
           </button>
 
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#9BAEC8]">
+          <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-[#9BAEC8]">
             <Users className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
               {publicSnap?.seats.length ?? 1} / {publicSnap?.settings.maxSeats ?? hostMaxSeats}
@@ -690,11 +740,36 @@ export function FriendsView({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {isPlaying && (
+            <button
+              type="button"
+              data-testid="friends-toggle-theater"
+              aria-pressed={theaterMode}
+              onClick={() => setTheaterMode((v) => !v)}
+              className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                inFriendsTheater
+                  ? 'bg-[#F2C45A]/15 border-[#F2C45A]/55 text-[#F2C45A] hover:bg-[#F2C45A]/25'
+                  : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
+              }`}
+            >
+              {inFriendsTheater ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isZh ? '退出大屏' : 'Exit'}</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">{isZh ? '大屏' : 'Theater'}</span>
+                </>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setChatOpen((v) => !v)}
-            className="min-h-[38px] px-3 rounded-lg bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <MessageSquare className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
             <span>
@@ -704,15 +779,17 @@ export function FriendsView({
           <button
             type="button"
             onClick={leaveRoom}
-            className="min-h-[38px] px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isZh ? '离开房间' : 'Leave'}</span>
+            <span className={inFriendsTheater ? 'hidden sm:inline' : ''}>
+              {isZh ? '离开房间' : 'Leave'}
+            </span>
           </button>
         </div>
       </div>
 
-      {connectionNote && (
+      {connectionNote && !inFriendsTheater && (
         <div className="rounded-xl bg-amber-400/12 border border-amber-300/35 px-4 py-2.5 text-sm text-amber-100">
           {connectionNote}
         </div>
@@ -762,95 +839,117 @@ export function FriendsView({
         </div>
       ) : (
         <>
-          <Table2DStage
-            venue={venue}
-            seats={seatViews}
-            board={publicSnap.board}
-            potChips={bbToChips(publicSnap.potBb)}
-            phase={publicSnap.phase}
-            fourColorDeck={profile.fourColorDeck}
-            winnerBanner={
-              publicSnap.phase === 'SHOWDOWN'
-                ? publicSnap.winnerSeatIndices
-                    .map((i) => publicSnap.seats[i]?.name)
-                    .filter(Boolean)
-                    .join(' & ') + (isZh ? ' 赢下底池' : ' won the pot')
-                : null
-            }
-            handNumber={publicSnap.handNumber}
-            onOpenTerms={onOpenTerms}
-          />
+          <div className={inFriendsTheater ? 'flex-1 min-h-0 flex flex-col px-0 sm:px-3 pt-0 sm:pt-2' : ''}>
+            <Table2DStage
+              venue={venue}
+              seats={seatViews}
+              board={publicSnap.board}
+              potChips={bbToChips(publicSnap.potBb)}
+              phase={publicSnap.phase}
+              fourColorDeck={profile.fourColorDeck}
+              winnerBanner={
+                publicSnap.phase === 'SHOWDOWN'
+                  ? publicSnap.winnerSeatIndices
+                      .map((i) => publicSnap.seats[i]?.name)
+                      .filter(Boolean)
+                      .join(' & ') + (isZh ? ' 赢下底池' : ' won the pot')
+                  : null
+              }
+              handNumber={publicSnap.handNumber}
+              fillParent={inFriendsTheater}
+              onOpenTerms={onOpenTerms}
+            />
+          </div>
 
-          <TableActionDock
-            isHeroTurn={isMyTurn}
-            isShowdown={publicSnap.phase === 'SHOWDOWN'}
-            waitingText={
-              publicSnap.phase === 'SHOWDOWN' && role !== 'host'
-                ? isZh
-                  ? '等待房主发下一手牌…'
-                  : 'Waiting for host to deal next hand…'
-                : isZh
-                ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
-                : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+          <div
+            className={
+              inFriendsTheater
+                ? 'shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
+                : ''
             }
-            canFold={!canCheck}
-            canCheck={canCheck}
-            canCall={!canCheck && myStackChips > 0}
-            callChips={callChips}
-            leavesAfterCallChips={Math.max(0, myStackChips - callChips)}
-            canRaise={myStackChips > callChips}
-            isBet={publicSnap.currentBetBb === 0}
-            minRaiseToChips={minRaiseToChips}
-            maxRaiseToChips={maxRaiseToChips}
-            potChips={bbToChips(publicSnap.potBb)}
-            bigBlindChips={bbChips}
-            onFold={() => handleMyAction('fold')}
-            onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
-            onRaiseTo={(total) => handleMyAction('raise', total)}
-            onNextHand={handleHostNextHand}
-          />
+          >
+            <div className={inFriendsTheater ? 'max-w-[1140px] mx-auto' : ''}>
+              <TableActionDock
+                isHeroTurn={isMyTurn}
+                isShowdown={publicSnap.phase === 'SHOWDOWN'}
+                waitingText={
+                  publicSnap.phase === 'SHOWDOWN' && role !== 'host'
+                    ? isZh
+                      ? '等待房主发下一手牌…'
+                      : 'Waiting for host to deal next hand…'
+                    : isZh
+                    ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
+                    : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+                }
+                canFold={!canCheck}
+                canCheck={canCheck}
+                canCall={!canCheck && myStackChips > 0}
+                callChips={callChips}
+                leavesAfterCallChips={Math.max(0, myStackChips - callChips)}
+                canRaise={myStackChips > callChips}
+                isBet={publicSnap.currentBetBb === 0}
+                minRaiseToChips={minRaiseToChips}
+                maxRaiseToChips={maxRaiseToChips}
+                potChips={bbToChips(publicSnap.potBb)}
+                bigBlindChips={bbChips}
+                onFold={() => handleMyAction('fold')}
+                onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
+                onRaiseTo={(total) => handleMyAction('raise', total)}
+                onNextHand={handleHostNextHand}
+                inTheater={inFriendsTheater}
+              />
+            </div>
+          </div>
         </>
       )}
 
       {/* Collapsible Table Chat */}
       {chatOpen && (
-        <div className="club-panel rounded-2xl p-4 space-y-3">
-          <div className="max-h-36 overflow-y-auto space-y-1.5 text-sm">
-            {messages.length === 0 ? (
-              <p className="text-xs text-[#9BAEC8]">
-                {isZh ? '还没有聊天消息，打个招呼吧！' : 'No messages yet. Say hello to the table!'}
-              </p>
-            ) : (
-              messages.map((m) => (
-                <p key={m.id} className="text-[#DCE6F5]">
-                  <span className="font-bold text-amber-200 mr-1.5">{m.sender}:</span>
-                  <span>{m.text}</span>
+        <div
+          className={
+            inFriendsTheater
+              ? 'shrink-0 border-t border-white/10 bg-[#0D1626] px-3 py-2.5'
+              : 'club-panel rounded-2xl p-4 space-y-3'
+          }
+        >
+          <div className={inFriendsTheater ? 'max-w-[1140px] mx-auto space-y-2' : 'space-y-3'}>
+            <div className="max-h-36 overflow-y-auto space-y-1.5 text-sm">
+              {messages.length === 0 ? (
+                <p className="text-xs text-[#9BAEC8]">
+                  {isZh ? '还没有聊天消息，打个招呼吧！' : 'No messages yet. Say hello to the table!'}
                 </p>
-              ))
-            )}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendChat();
-            }}
-            className="flex items-center gap-2"
-          >
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder={isZh ? '说点什么…' : 'Say something…'}
-              className="min-h-[42px] flex-1 rounded-xl bg-[#0D1524] border border-white/15 px-3 text-sm text-white"
-            />
-            <button
-              type="submit"
-              aria-label={isZh ? '发送消息' : 'Send message'}
-              className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] text-[#111622] font-bold inline-flex items-center justify-center cursor-pointer"
+              ) : (
+                messages.map((m) => (
+                  <p key={m.id} className="text-[#DCE6F5]">
+                    <span className="font-bold text-amber-200 mr-1.5">{m.sender}:</span>
+                    <span>{m.text}</span>
+                  </p>
+                ))
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendChat();
+              }}
+              className="flex items-center gap-2"
             >
-              <Send className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </form>
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder={isZh ? '说点什么…' : 'Say something…'}
+                className="min-h-[42px] flex-1 rounded-xl bg-[#0D1524] border border-white/15 px-3 text-sm text-white"
+              />
+              <button
+                type="submit"
+                aria-label={isZh ? '发送消息' : 'Send message'}
+                className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] text-[#111622] font-bold inline-flex items-center justify-center cursor-pointer"
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

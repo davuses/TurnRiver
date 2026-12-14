@@ -28,6 +28,7 @@ export interface TableActionDockProps {
   coachHint?: string | null;
   onRequestCoachHint?: () => void;
   handRecap?: { badge: string; tone: 'gold' | 'emerald' | 'amber'; line: string } | null;
+  inTheater?: boolean;
 }
 
 export function TableActionDock({
@@ -56,6 +57,7 @@ export function TableActionDock({
   coachHint,
   onRequestCoachHint,
   handRecap,
+  inTheater = false,
 }: TableActionDockProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -92,7 +94,9 @@ export function TableActionDock({
   return (
     <div
       data-testid="table-action-dock"
-      className="club-panel rounded-2xl p-3 sm:p-4 space-y-2.5 border border-white/15"
+      className={`club-panel rounded-2xl border border-white/15 ${
+        inTheater ? 'p-2.5 sm:p-3 space-y-2' : 'p-3 sm:p-4 space-y-2.5'
+      }`}
     >
       {/* Optional friendly 1-sentence Coach Hint */}
       {coachHint && isHeroTurn && !isShowdown && (
@@ -197,7 +201,11 @@ export function TableActionDock({
         /* ERGONOMIC BET / RAISE SIZING DRAWER
            On mobile/tablet (< lg), docks cleanly above the fixed bottom navigation bar so Confirm is never hidden. */
         <div
-          className="space-y-2.5 sm:space-y-3 max-lg:fixed max-lg:inset-x-2.5 max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50 max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md"
+          className={`space-y-2.5 sm:space-y-3 max-lg:fixed max-lg:inset-x-2.5 ${
+            inTheater
+              ? 'max-lg:bottom-[calc(0.625rem+env(safe-area-inset-bottom,0px))] max-lg:z-[60]'
+              : 'max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50'
+          } max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md`}
           data-testid="raise-sizing-drawer"
         >
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">

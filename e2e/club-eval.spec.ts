@@ -55,6 +55,29 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('toggle-view-2d').click();
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
+    // Theater Mode expands full-viewport cleanly in 2D and 3D, with T / Esc shortcuts
+    await page.getByTestId('toggle-theater-mode').click();
+    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    await expect(page.getByTestId('toggle-theater-mode')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.getByTestId('table-action-dock')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    // Switching to 3D inside Theater Mode keeps Theater active cleanly
+    await page.getByTestId('toggle-view-3d').click();
+    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    await expect(page.getByTestId('toggle-view-3d')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('toggle-theater-mode')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('toggle-view-2d').click();
+
+    // Pressing Escape exits Theater Mode cleanly, and T re-enters + exits
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('play-standard-container')).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('play-standard-container')).toBeVisible();
+
     // Table & Bot Settings dialog opens, applies custom 4-Max + 200 BB + Ante cleanly
     await page.getByTestId('open-table-settings').click();
     await expect(page.getByTestId('table-settings-dialog')).toBeVisible();

@@ -36,6 +36,7 @@ export interface Table2DStageProps {
   fourColorDeck: boolean;
   winnerBanner?: string | null;
   handNumber: number;
+  fillParent?: boolean;
   onSelectBotSeat?: (seatIndex: number) => void;
   onOpenTerms?: () => void;
 }
@@ -88,6 +89,7 @@ export function Table2DStage({
   fourColorDeck,
   winnerBanner,
   handNumber,
+  fillParent = false,
   onSelectBotSeat,
   onOpenTerms,
 }: Table2DStageProps) {
@@ -141,7 +143,11 @@ export function Table2DStage({
   return (
     <div
       data-testid="table-2d-stage"
-      className="relative w-full rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] shadow-2xl select-none"
+      className={
+        fillParent
+          ? 'relative w-full h-full min-h-0 flex-1 flex flex-col sm:rounded-2xl overflow-hidden sm:border border-white/12 bg-[#0A111D] shadow-2xl select-none'
+          : 'relative w-full rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] shadow-2xl select-none'
+      }
     >
       {/* Atmospheric Venue Backdrop */}
       {venue.backdropUrl ? (
@@ -173,9 +179,21 @@ export function Table2DStage({
       />
 
       {/* Responsive Poker Table Arena */}
-      <div className="relative z-10 w-full min-h-[468px] sm:min-h-[494px] lg:min-h-[512px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5">
+      <div
+        className={
+          fillParent
+            ? 'relative z-10 w-full flex-1 min-h-0 flex flex-col justify-between px-2 sm:px-6 pt-2 pb-2 overflow-y-auto'
+            : 'relative z-10 w-full min-h-[468px] sm:min-h-[494px] lg:min-h-[512px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5'
+        }
+      >
         {/* Oval Rail + Felt Canvas (strictly inset so perimeter seats never clip) */}
-        <div className="relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[376px] sm:min-h-[396px] lg:min-h-[410px]">
+        <div
+          className={
+            fillParent
+              ? 'relative flex-1 w-full max-w-[1140px] max-h-[620px] mx-auto my-auto min-h-[348px] sm:min-h-[396px]'
+              : 'relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[376px] sm:min-h-[396px] lg:min-h-[410px]'
+          }
+        >
           {/* Outer Wood / Neon / Velvet Rail */}
           <div
             className={`absolute inset-x-[4%] sm:inset-x-[10%] inset-y-[14%] sm:inset-y-[15%] rounded-[999px] p-[8px] sm:p-[13px] ${venue.railClass}`}
