@@ -56,17 +56,17 @@ function getOpponentSlotPositions(opponentCount: number): { left: string; top: s
   }
   if (opponentCount === 3) {
     return [
-      { left: '12%', top: '44%', betPos: 'right' },
+      { left: '13%', top: '66%', betPos: 'right' },
       { left: '50%', top: '0%', betPos: 'below' },
-      { left: '88%', top: '44%', betPos: 'left' },
+      { left: '87%', top: '66%', betPos: 'left' },
     ];
   }
   if (opponentCount === 4) {
     return [
-      { left: '12%', top: '58%', betPos: 'right' },
-      { left: '24%', top: '2%', betPos: 'below' },
-      { left: '76%', top: '2%', betPos: 'below' },
-      { left: '88%', top: '58%', betPos: 'left' },
+      { left: '13%', top: '66%', betPos: 'right' },
+      { left: '24%', top: '0%', betPos: 'below' },
+      { left: '76%', top: '0%', betPos: 'below' },
+      { left: '87%', top: '66%', betPos: 'left' },
     ];
   }
   // 5 opponents (6-max classic ring) — strictly clear of center pot + board on 390px, 768px, and 1280px
@@ -278,22 +278,25 @@ export function Table2DStage({
                   } ${seat.folded ? 'opacity-55' : ''}`}
                 >
                   <div className="relative flex items-center">
-                    <BotAvatar
-                      id={seat.avatarId}
-                      name={seat.name}
-                      size="sm"
-                      active={seat.isActiveTurn}
-                      folded={seat.folded}
-                      accentColor={seat.accentColor}
-                    />
-                    {seat.isDealer && (
-                      <span
-                        title={isZh ? '庄家位 (D)：翻牌后最后行动' : 'Dealer Button (D): acts last after the flop'}
-                        className="absolute -right-1.5 -bottom-1 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B] shadow"
-                      >
-                        D
-                      </span>
-                    )}
+                    <div className="relative shrink-0">
+                      <BotAvatar
+                        id={seat.avatarId}
+                        name={seat.name}
+                        size="sm"
+                        active={seat.isActiveTurn}
+                        folded={seat.folded}
+                        accentColor={seat.accentColor}
+                      />
+                      {seat.isDealer && (
+                        <span
+                          data-testid={`dealer-badge-${seat.seatIndex}`}
+                          title={isZh ? '庄家位 (D)：翻牌后最后行动' : 'Dealer Button (D): acts last after the flop'}
+                          className="absolute -left-1.5 -bottom-1 z-20 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B] shadow"
+                        >
+                          D
+                        </span>
+                      )}
+                    </div>
                     {/* Opponent Hole Cards */}
                     {seat.cards && !seat.folded && (
                       <div className="flex items-center -ml-2 z-10">
@@ -413,8 +416,9 @@ export function Table2DStage({
                 />
                 {heroSeat.isDealer && (
                   <span
+                    data-testid={`dealer-badge-${heroSeat.seatIndex}`}
                     title={isZh ? '庄家位 (D)' : 'Dealer Button (D)'}
-                    className="absolute -right-1 -bottom-1 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B]"
+                    className="absolute -right-1 -bottom-1 z-20 w-5 h-5 rounded-full bg-amber-300 text-[#111722] text-[11px] font-black flex items-center justify-center border-2 border-[#0B111B] shadow"
                   >
                     D
                   </span>

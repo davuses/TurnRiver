@@ -287,6 +287,7 @@ function TurnRiverClubShell() {
                 onToggleSound={club.toggleSound}
                 onSetTableViewMode={club.setTableViewMode}
                 onSetActiveVenue={club.setActiveVenue}
+                onSaveArenaSettings={club.setSavedArenaSettings}
                 onRecordHandFinished={club.recordHandFinished}
                 onRecordCupWon={club.recordCupWon}
                 onAdvanceGuidedHand={club.advanceGuidedHand}

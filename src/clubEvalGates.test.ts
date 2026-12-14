@@ -15,6 +15,7 @@ import {
   type FriendRoomSettings,
   type RoomSeatMeta,
 } from './multiplayer/friendsEngine';
+import { sanitizeSavedArenaSettings } from './store/useClubStore';
 
 const BANNED_SOLVER_JARGON = [
   'reference frequencies',
@@ -244,5 +245,58 @@ describe('TurnRiver Eval Gate 3: Play with Friends Privacy & Turn Authority', ()
     assert.equal(seats.length, 2);
     assert.equal(seats[1].peerId, 'guest-peer-2');
     assert.equal(seats[1].connected, true);
+  });
+});
+
+describe('TurnRiver Eval Gate 4: Persisted Table & Bot Settings Sanitization', () => {
+  it('preserves valid custom table settings and enforces seat-dependent invariants', () => {
+    const valid = sanitizeSavedArenaSettings({
+      presetId: 'welcome_6max',
+      settings: {
+        tableSize: 4,
+        startingStackBb: 200,
+        botDifficulty: 'pro',
+        speed: 'instant',
+        anteBb: 0.25,
+        straddleEnabled: true,
+        runItTwiceEnabled: true,
+        fastFold: true,
+        heroPositionLock: 'CO',
+        botIds: ['ace', 'viktor', 'mei'],
+      },
+    });
+    assert.ok(valid);
+    assert.equal(valid.presetId, 'welcome_6max');
+    assert.equal(valid.settings.tableSize, 4);
+    assert.equal(valid.settings.startingStackBb, 200);
+    assert.equal(valid.settings.anteBb, 0.25);
+    assert.equal(valid.settings.straddleEnabled, true);
+    assert.equal(valid.settings.heroPositionLock, 'CO');
+    assert.deepEqual(valid.settings.botIds, ['ace', 'viktor', 'mei']);
+
+    // For 2-Max, CO lock & straddle must safely degrade and botIds resize to 1
+    const twoMax = sanitizeSavedArenaSettings({
+      presetId: 'welcome_6max',
+      settings: {
+        tableSize: 2,
+        startingStackBb: 100,
+        botDifficulty: 'standard',
+        speed: 'fast',
+        anteBb: 0,
+        straddleEnabled: true,
+        runItTwiceEnabled: false,
+        fastFold: false,
+        heroPositionLock: 'CO',
+        botIds: ['invalid_bot', 'tex', 'mei'],
+      },
+    });
+    assert.ok(twoMax);
+    assert.equal(twoMax.settings.straddleEnabled, false);
+    assert.equal(twoMax.settings.heroPositionLock, 'ROTATE');
+    assert.deepEqual(twoMax.settings.botIds, ['tex']);
+
+    // Unknown preset or malformed payload returns null safely
+    assert.equal(sanitizeSavedArenaSettings({ presetId: 'unknown', settings: {} }), null);
+    assert.equal(sanitizeSavedArenaSettings(null), null);
   });
 });

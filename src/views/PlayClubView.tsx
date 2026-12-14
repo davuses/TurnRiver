@@ -36,7 +36,12 @@ import {
   type PlayPresetId,
   type VenueId,
 } from '../data/botsAndVenues';
-import type { ClubProfileState, SavedTableResume } from '../store/useClubStore';
+import type {
+  ClubProfileState,
+  PlayArenaSettings,
+  SavedArenaSettings,
+  SavedTableResume,
+} from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { buildPlainCoachHint, buildPlainHandRecap } from '../utils/plainCoach';
 import { playPokerSound } from '../utils/sound';
@@ -44,10 +49,7 @@ import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DS
 import { TableActionDock } from '../components/table/TableActionDock';
 import { GuidedHandsStrip } from '../components/table/GuidedHandsStrip';
 import { BotBioDialog } from '../components/table/BotBioDialog';
-import {
-  TableSettingsDialog,
-  type PlayArenaSettings,
-} from '../components/table/TableSettingsDialog';
+import { TableSettingsDialog } from '../components/table/TableSettingsDialog';
 import { PokerCard } from '../components/ui/PokerCard';
 import type { Seat3DSpec } from '../three/models';
 
@@ -64,6 +66,7 @@ export interface PlayClubViewProps {
   onToggleSound: () => void;
   onSetTableViewMode: (mode: '2d' | '3d') => void;
   onSetActiveVenue: (venueId: VenueId) => void;
+  onSaveArenaSettings: (saved: SavedArenaSettings) => void;
   onRecordHandFinished: (deltaChips: number, won: boolean, resume: SavedTableResume) => void;
   onRecordCupWon: (bonusChips: number) => void;
   onAdvanceGuidedHand: (handIndex: number) => void;
@@ -159,6 +162,54 @@ function areSettingsCustomized(
   return current.botIds.some((id, idx) => defaults.botIds[idx] !== id);
 }
 
+function resolveInitialPlayConfig(
+  profile: ClubProfileState,
+  initialPreset?: PlayPresetId,
+  initialVenue?: VenueId,
+  initialGuided = false
+): {
+  presetId: PlayPresetId;
+  venueId: VenueId;
+  settings: PlayArenaSettings;
+} {
+  const saved = profile.savedArenaSettings;
+  const presetId: PlayPresetId = initialGuided
+    ? (initialPreset ?? 'welcome_6max')
+    : (initialPreset ?? saved?.presetId ?? 'welcome_6max');
+  const venueId: VenueId = initialVenue ?? (initialGuided ? 'brooklyn' : profile.activeVenueId);
+  const defaults = buildDefaultArenaSettings(presetId, venueId);
+
+  if (initialGuided || !saved) {
+    return { presetId, venueId, settings: defaults };
+  }
+
+  if (saved.presetId === presetId) {
+    const preset = PLAY_PRESET_BY_ID[presetId];
+    const isCup = isSngFormat(preset.format);
+    const settings: PlayArenaSettings = isCup
+      ? {
+          ...saved.settings,
+          tableSize: preset.tableSize,
+          anteBb: 0,
+          straddleEnabled: false,
+          heroPositionLock: 'ROTATE',
+          botIds: saved.settings.botIds.slice(0, preset.tableSize - 1),
+        }
+      : saved.settings;
+    return { presetId, venueId, settings };
+  }
+
+  return {
+    presetId,
+    venueId,
+    settings: {
+      ...defaults,
+      speed: saved.settings.speed,
+      fastFold: saved.settings.fastFold,
+    },
+  };
+}
+
 export function PlayClubView({
   profile,
   initialPreset,
@@ -168,6 +219,7 @@ export function PlayClubView({
   onToggleSound,
   onSetTableViewMode,
   onSetActiveVenue,
+  onSaveArenaSettings,
   onRecordHandFinished,
   onRecordCupWon,
   onAdvanceGuidedHand,
@@ -176,11 +228,19 @@ export function PlayClubView({
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
 
-  const [presetId, setPresetId] = useState<PlayPresetId>(initialPreset ?? 'welcome_6max');
-  const [venueId, setVenueId] = useState<VenueId>(initialVenue ?? profile.activeVenueId);
-  const [arenaSettings, setArenaSettings] = useState<PlayArenaSettings>(() =>
-    buildDefaultArenaSettings(initialPreset ?? 'welcome_6max', initialVenue ?? profile.activeVenueId)
+  const initialResolved = useMemo(
+    () => resolveInitialPlayConfig(profile, initialPreset, initialVenue, initialGuided),
+    // Computed once for initial mount bootstrap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
+
+  const [presetId, setPresetId] = useState<PlayPresetId>(initialResolved.presetId);
+  const [venueId, setVenueId] = useState<VenueId>(initialResolved.venueId);
+  const [arenaSettings, setArenaSettings] = useState<PlayArenaSettings>(initialResolved.settings);
+  const arenaSettingsRef = useRef<PlayArenaSettings>(arenaSettings);
+  arenaSettingsRef.current = arenaSettings;
+
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [guidedMode, setGuidedMode] = useState<boolean>(initialGuided);
   const [guidedHandIdx, setGuidedHandIdx] = useState<number>(1);
@@ -190,10 +250,7 @@ export function PlayClubView({
   );
 
   const [{ table, botIds }, setSession] = useState(() => {
-    const initPreset = initialPreset ?? 'welcome_6max';
-    const initVenue = initialVenue ?? profile.activeVenueId;
-    const initSettings = buildDefaultArenaSettings(initPreset, initVenue);
-    const boot = createBootstrappedTable(initPreset, initSettings);
+    const boot = createBootstrappedTable(initialResolved.presetId, initialResolved.settings);
     return { table: boot.state, botIds: boot.botIds };
   });
 
@@ -201,6 +258,7 @@ export function PlayClubView({
     table.seats[0]?.stackBb ?? arenaSettings.startingStackBb
   );
   const settledHandNumberRef = useRef<number>(0);
+  const didMountRouteSyncRef = useRef<boolean>(false);
 
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
@@ -213,38 +271,50 @@ export function PlayClubView({
     () => areSettingsCustomized(arenaSettings, defaultArenaSettings),
     [arenaSettings, defaultArenaSettings]
   );
+  const isCustomTableSize = !isCupFormat && arenaSettings.tableSize !== preset.tableSize;
+  const customModeLabel = preset.allInOrFold
+    ? isZh
+      ? `全下或弃牌 · ${arenaSettings.tableSize}人`
+      : `All-In or Fold · ${arenaSettings.tableSize}-Max`
+    : isZh
+      ? `自定义 ${arenaSettings.tableSize} 人桌`
+      : `Custom ${arenaSettings.tableSize}-Seat Table`;
   const bbChips = venue.bigBlindChips;
   const bbToChips = useCallback((bb: number) => Math.max(0, Math.round(bb * bbChips)), [bbChips]);
 
   // Reset table whenever user switches preset or venue (preserving personal pace & fast-fold)
   const switchTable = useCallback(
     (nextPreset: PlayPresetId, nextVenue: VenueId, nextGuided = false) => {
+      const prev = arenaSettingsRef.current;
+      const nextSettings: PlayArenaSettings = {
+        ...buildDefaultArenaSettings(nextPreset, nextVenue),
+        speed: prev.speed,
+        fastFold: prev.fastFold,
+      };
+      const boot = createBootstrappedTable(nextPreset, nextSettings);
+
       setPresetId(nextPreset);
       setVenueId(nextVenue);
       onSetActiveVenue(nextVenue);
       setGuidedMode(nextGuided);
       setGuidedHandIdx(1);
       setCoachHint(null);
-      setArenaSettings((prev) => {
-        const nextSettings: PlayArenaSettings = {
-          ...buildDefaultArenaSettings(nextPreset, nextVenue),
-          speed: prev.speed,
-          fastFold: prev.fastFold,
-        };
-        const boot = createBootstrappedTable(nextPreset, nextSettings);
-        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
-        settledHandNumberRef.current = 0;
-        setSession({ table: boot.state, botIds: boot.botIds });
-        return nextSettings;
-      });
+      setArenaSettings(nextSettings);
+      handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
+      settledHandNumberRef.current = 0;
+      setSession({ table: boot.state, botIds: boot.botIds });
+      if (!nextGuided) {
+        onSaveArenaSettings({ presetId: nextPreset, settings: nextSettings });
+      }
       playPokerSound('card', profile.soundEnabled);
     },
-    [onSetActiveVenue, profile.soundEnabled]
+    [onSetActiveVenue, onSaveArenaSettings, profile.soundEnabled]
   );
 
   const handleApplyArenaSettings = useCallback(
     (nextSettings: PlayArenaSettings, requiresReset: boolean) => {
       setArenaSettings(nextSettings);
+      onSaveArenaSettings({ presetId, settings: nextSettings });
       if (requiresReset) {
         setCoachHint(null);
         const boot = createBootstrappedTable(presetId, nextSettings);
@@ -268,11 +338,15 @@ export function PlayClubView({
         }));
       }
     },
-    [presetId, profile.soundEnabled]
+    [presetId, onSaveArenaSettings, profile.soundEnabled]
   );
 
   // Sync incoming route changes (e.g. clicking "Learn in 5 Hands" from Home)
   useEffect(() => {
+    if (!didMountRouteSyncRef.current) {
+      didMountRouteSyncRef.current = true;
+      return;
+    }
     if (initialGuided) {
       switchTable(initialPreset ?? 'welcome_6max', initialVenue ?? 'brooklyn', true);
     } else if (initialPreset && initialPreset !== presetId) {
@@ -620,10 +694,15 @@ export function PlayClubView({
           </label>
           <select
             id="preset-select"
-            value={presetId}
-            onChange={(e) => switchTable(e.target.value as PlayPresetId, venueId, false)}
+            data-testid="preset-select"
+            value={isCustomTableSize ? '__custom__' : presetId}
+            onChange={(e) => {
+              if (e.target.value === '__custom__') return;
+              switchTable(e.target.value as PlayPresetId, venueId, false);
+            }}
             className="min-h-[36px] sm:min-h-[40px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#D6E3F4] cursor-pointer truncate"
           >
+            {isCustomTableSize && <option value="__custom__">{customModeLabel}</option>}
             {PLAY_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
                 {isZh ? p.titleZh : p.titleEn}

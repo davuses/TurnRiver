@@ -64,6 +64,21 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('table-settings-apply').click();
     await expect(page.getByTestId('table-settings-dialog')).not.toBeVisible();
     await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(3);
+    await expect(page.getByTestId('preset-select')).toHaveValue('__custom__');
+    await expect(page.getByTestId('preset-select').locator('option[value="__custom__"]')).toContainText(
+      'Custom 4-Seat Table'
+    );
+
+    // Reloading persists custom 4-Max table settings & synced Mode label
+    await page.reload();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(3);
+    await expect(page.getByTestId('preset-select')).toHaveValue('__custom__');
+
+    // Selecting Classic 6-Seat Table from Mode select resets cleanly back to 6-Max
+    await page.getByTestId('preset-select').selectOption('welcome_6max');
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(5);
+    await expect(page.getByTestId('preset-select')).toHaveValue('welcome_6max');
 
     expect(consoleErrors).toEqual([]);
   });

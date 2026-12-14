@@ -1,33 +1,40 @@
-﻿# TurnRiver — 6-Max Texas Hold'em Training Studio
+﻿# TurnRiver — Free Browser Texas Hold'em Club
 
-[Open TurnRiver](https://davuses.github.io/TurnRiver/)
+[Play TurnRiver Live](https://davuses.github.io/TurnRiver/)
 
-**TurnRiver** is an interactive 6-max 100bb No-Limit Texas Hold'em training studio designed to help players make independent decisions at the table. Practice preflop ranges, spoiler-free postflop decision drills (including paired river bet-size comparisons), pot odds & Call EV math, multi-street hand reading, and full cash-game hands against configurable strategic bots on an integrated 3D WebGL casino poker table.
+**TurnRiver** is a free, zero-signup, play-first Texas Hold'em club that runs 100% in your browser. Sit down in one click against lively bot regulars, spin up a private peer-to-peer room with friends, learn poker through 5 real guided hands, or play 30-second poker puzzles — in both **English** and **Simplified Chinese (`zh-CN`)**.
 
 ---
 
-## Core Features
+## Highlights
 
-TurnRiver is organized into **5 primary modules** plus a persistent **Leak Tracker** (with the interactive 3D WebGL Poker Table unified directly inside the Multi-Bot Arena):
-
-- **Preflop Range & Position Lab** — 6-max 100bb RFI, 3-bet, and 4-bet defense drills with an interactive 169-hand mixed-strategy reference matrix and frequency-based grading.
-- **Postflop Live-Table Trainer** — 18 curated spots: Flop, turn, and river single-raised and 3-bet pot spots with spoiler-free prompts, a decisive-detail step, a paired river bet-size comparison drill (33% vs 125% pot), and hand-number breakdowns.
-- **Pot Odds, Equity & EV Math Lab** — Pot odds (graded in percentage points), exact flop & turn equity enumeration, Call EV in big blinds, bluff break-even %, and Minimum Defense Frequency (MDF) drills.
-- **Hand Reading & Range Narrowing** — 6 multi-street spots: Paint Villain's surviving range onto a 13×13 matrix street-by-street and score range overlap (%), precision, and recall.
-- **3D Multi-Bot Practice Arena** — Play complete cash hands against up to 6 distinct bot archetypes (*Balanced Reg, TAG, LAG, Calling Station, Nit, Maniac*) on a custom Three.js PBR WebGL casino table (5 camera presets, spatial WebAudio SFX, BB/$ stakes, Theater & Fullscreen modes, optional 2D Classic view):
-  - **Real Poker-Room Rules & Controls:** Configurable table size (Heads-Up to 6-Max), stack depths (50/100/200bb), **Antes** (`0.1bb` / `0.25bb`), **UTG Straddle** (`2bb` live option), **Run It Twice** all-in split runouts, **Rabbit Hunt**, uncontested **Show Hand**, **Pre-Action Checkboxes** (`Check / Fold`, `Auto-Check`), main & side-pot showdown payouts, Hero position lock, dynamic sizing presets, and Fast-Fold.
-  - **Pro Training Tools:** **RNG 1–100 Randomizer** chip, configurable **Coach Mode** (*Off*, *After Hand*, or *Live Alert* with instant **Undo & Retry**), **Hand History Replay** with **Flashback ("Play From Here")** sandbox branches, and **PokerStars-compatible `.txt` Hand History** copy & session download.
-  - **Persistent Session, Scouting & Challenges:** Persistent **Bankroll & SVG Session P&L Graph** (`BB/100`, lifetime Hero HUD stats), clickable **Opponent Scouting Popovers** (extended `C-Bet` / `Fold to C-Bet` / `WTSD` / `AF` stats, color tags, persistent notes, and **Blind-Read Archetype Guess** quiz), and built-in **Arena Challenges**.
-- **Training Review & Leak Tracker** — Aggregates accuracy, average score (`/ 100`), streaks, and per-drill native metrics across all modules with automatic local browser persistence (`localStorage`).
-- **Bilingual Support** — Instant toggle between **English (`en`)** and **Simplified Chinese (`zh-CN`)**.
+- **Instant Solo Tables (`Play`)**
+  - **3 Club Venues:** *Brooklyn Loft* (`10 / 20`), *Tokyo Neon Lounge* (`25 / 50`), and *Monte Carlo Velvet* (`50 / 100`), each with custom backdrops, felt palettes, and local regulars.
+  - **5 Game Modes:** *Classic 6-Seat Table*, *Heads-Up Duel*, *City Sprint Cup* (3-player knockout), *Club Championship Cup* (6-player knockout), and *All-In or Fold*.
+  - **8 Bot Personalities:** Click any opponent at the table to inspect their style and bio (*Sunny Sam, Tex Torres, Mei Lin, Rico Blaze, Nora Vance, Viktor K., Chloe Park, Ace Sterling*).
+  - **2D-First + Optional 3D Table:** Fast, crisp 2D felt by default with a one-tap switch to an interactive **Three.js 3D table** whose felt, lighting, sconces, and LED accents sync automatically to your venue.
+  - **Table & Bot Settings (Persisted Locally):** Customize bot skill (*Relaxed / Balanced / Sharp*), pace (*Natural / Fast / Instant*), **Fast-Fold**, table size (`2 / 3 / 4 / 6-Max`), starting stack (`50 / 100 / 200 BB`), seat rotation lock (*Rotate / Dealer / Big Blind / Cutoff*), **Table Ante** (`0 / 0.1 / 0.25 BB`), **Live Straddle** (`2 BB`), **Run It Twice** dual-board split pots, **Rabbit Hunt** board peek, and custom opponent lineups.
+  - **Anti-Anxiety Controls:** Clear chip amounts on every button, optional 1-sentence plain-language Coach Hints, post-hand recaps, 4-color deck toggle, and Web Audio card/chip SFX.
+- **Play with Friends (`Friends`)**
+  - Serverless peer-to-peer private tables powered by WebRTC (`trystero`) — no accounts or backend server required.
+  - Share a `TR-XXXX` room code or direct invite link (`?room=TR-XXXX`), configure venue, seat count, blinds, and optional bot fill, and play with host-authoritative dealing (private hole cards are never leaked before showdown) plus built-in table chat.
+- **30-Second Poker Puzzles (`Puzzles`)**
+  - 12 untimed, pressure-free poker spots across *Who Wins?*, *Read the Board*, and *What's Your Move?*, plus a rotating **Daily Three** set with instant 1-sentence takeaways and medal tracking.
+- **Play-to-Learn Onboarding (`Learn`)**
+  - **5 Guided Hands** directly at a live table with bite-sized tips and tap-to-explain popups.
+  - Interactive **Hand Rankings Ladder** with 5-card visual examples and a **14-term Quick Poker Words** glossary accessible from anywhere in the app.
+- **Bilingual & Offline-Ready**
+  - Instant toggle between **English (`en`)** and **Simplified Chinese (`zh-CN`)** (`?lang=en` / `?lang=zh-CN`).
+  - Installable Progressive Web App (PWA) with `localStorage` persistence for bankroll, custom table settings, puzzles, and preferences.
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons (100% client-side, zero backend or API keys required)
-- **3D Engine:** Three.js (procedural canvas textures, PBR lighting, instanced clay chips, parabolic deal/bet tweens)
-- **Storage:** Browser `localStorage`
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide Icons (100% client-side, zero API keys)
+- **3D Table:** Three.js (procedural canvas textures, PBR lighting, instanced clay chips, venue-synced room themes)
+- **Peer-to-Peer Multiplayer:** `trystero` (WebRTC data channels)
+- **Testing & Quality:** Node built-in test runner (`tsx --test`), Playwright E2E, and `@axe-core/playwright` (WCAG 2.2 AA checks)
 
 ---
 
@@ -48,17 +55,20 @@ npm run dev
 # Type-check with TypeScript (strict mode)
 npm run lint
 
-# Run unit tests (poker engine & i18n parity)
+# Run unit & product eval-gate tests
 npm test
 
 # Build static production bundle into dist/
 npm run build
 
-# Remove build output directory
-npm run clean
+# Run Playwright E2E + WCAG 2.2 AA accessibility suite
+npm run test:e2e
 
 # Preview production build locally
 npm run preview
+
+# Remove build output directory
+npm run clean
 ```
 
 ---
@@ -70,34 +80,17 @@ TurnRiver builds into a pure static Single-Page Application (`dist/`) with relat
 ### GitHub Pages (Automated via GitHub Actions)
 This repository includes `.github/workflows/deploy-pages.yml`.
 
-1. Push your repository to GitHub (`main` or `master` branch).
+1. Push to `main`.
 2. In your GitHub repo, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
-3. Wait for the **Deploy TurnRiver to GitHub Pages** workflow in the **Actions** tab to finish.
-
-### Embedding in Google Sites
-1. Open [sites.google.com](https://sites.google.com).
-2. Go to **Pages** → hover **`+`** → **Full page embed** → **Add embed → By URL**.
-3. Paste your live GitHub Pages URL (`https://davuses.github.io/TurnRiver/`) and click **Publish**.
+3. The **Deploy TurnRiver to GitHub Pages** workflow runs lint, tests, build, and publishes `dist/` automatically.
 
 ---
 
-## Keyboard Shortcuts
-
-### Bot Arena (3D Table & Controls)
+## Keyboard Shortcuts (3D Table View)
 
 | Key | Action |
 | :--- | :--- |
-| `1` – `5` | Switch camera presets (*Hero POV, Broadcast, Top-Down, Pot Close-Up, Rail Shot*) |
-| `H` | Show / hide 3D studio controls dock |
-| `P` | Toggle ambient lounge props (crystal whiskey tumbler & gold card protector) |
-| `M` | Mute / unmute 3D table audio SFX |
-| `Esc` | Exit Bot Arena Theater Mode or close open Arena modals |
-
-### Preflop Lab & Bot Arena Actions
-
-| Key | Action |
-| :--- | :--- |
-| `F` | Fold |
-| `C` / `Space` | Check / Call |
-| `R` | Bet / Raise / Open / 3-Bet / 4-Bet |
-| `Enter` | Deal next hand after showdown / grading |
+| `1` – `5` | Switch 3D camera presets (*Hero POV, Broadcast, Top-Down, Pot Close-Up, Rail Shot*) |
+| `H` | Show / hide the 3D controls dock |
+| `P` | Toggle ambient lounge props |
+| `M` | Mute / unmute table audio SFX |

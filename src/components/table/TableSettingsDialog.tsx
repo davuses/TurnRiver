@@ -2,26 +2,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import type {
   ArenaSize,
-  BotDifficulty,
-  BotSpeed,
   HeroPositionLock,
 } from '../../poker/tableEngine';
 import { BOT_ROSTER, type BotId } from '../../data/botsAndVenues';
+import type { PlayArenaSettings } from '../../store/useClubStore';
 import { useLocale } from '../../i18n/LocaleContext';
 import { BotAvatar } from '../ui/BotAvatar';
 
-export interface PlayArenaSettings {
-  tableSize: ArenaSize;
-  startingStackBb: 50 | 100 | 200;
-  botDifficulty: BotDifficulty;
-  speed: BotSpeed;
-  anteBb: 0 | 0.1 | 0.25;
-  straddleEnabled: boolean;
-  runItTwiceEnabled: boolean;
-  fastFold: boolean;
-  heroPositionLock: HeroPositionLock;
-  botIds: BotId[];
-}
+export type { PlayArenaSettings };
 
 export interface TableSettingsDialogProps {
   open: boolean;

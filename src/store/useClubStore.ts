@@ -1,10 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PlayPresetId, VenueId } from '../data/botsAndVenues';
+import type {
+  ArenaSize,
+  BotDifficulty,
+  BotSpeed,
+  HeroPositionLock,
+} from '../poker/tableEngine';
+import {
+  BOT_BY_ID,
+  BOT_ROSTER,
+  PLAY_PRESET_BY_ID,
+  type BotId,
+  type PlayPresetId,
+  type VenueId,
+} from '../data/botsAndVenues';
 
 export const CLUB_STORAGE_KEY = 'turnriver_club_v1';
 export const STARTING_BANKROLL = 10000;
 export const SAFETY_TOPUP_THRESHOLD = 400;
 export const SAFETY_TOPUP_TARGET = 2500;
+
+export interface PlayArenaSettings {
+  tableSize: ArenaSize;
+  startingStackBb: 50 | 100 | 200;
+  botDifficulty: BotDifficulty;
+  speed: BotSpeed;
+  anteBb: 0 | 0.1 | 0.25;
+  straddleEnabled: boolean;
+  runItTwiceEnabled: boolean;
+  fastFold: boolean;
+  heroPositionLock: HeroPositionLock;
+  botIds: BotId[];
+}
+
+export interface SavedArenaSettings {
+  presetId: PlayPresetId;
+  settings: PlayArenaSettings;
+}
 
 export interface SavedTableResume {
   presetId: PlayPresetId;
@@ -31,6 +62,88 @@ export interface ClubProfileState {
   dailyDateKey: string;
   dailySolvedSlots: string[];
   savedTable: SavedTableResume | null;
+  savedArenaSettings: SavedArenaSettings | null;
+}
+
+const VALID_TABLE_SIZES: readonly ArenaSize[] = [2, 3, 4, 6];
+const VALID_STACKS: readonly (50 | 100 | 200)[] = [50, 100, 200];
+const VALID_DIFFICULTIES: readonly BotDifficulty[] = ['casual', 'standard', 'pro'];
+const VALID_SPEEDS: readonly BotSpeed[] = ['normal', 'fast', 'instant'];
+const VALID_ANTES: readonly (0 | 0.1 | 0.25)[] = [0, 0.1, 0.25];
+const VALID_LOCKS: readonly HeroPositionLock[] = ['ROTATE', 'BTN', 'BB', 'CO'];
+
+export function sanitizeSavedArenaSettings(raw: unknown): SavedArenaSettings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { presetId?: unknown; settings?: unknown };
+  if (
+    typeof candidate.presetId !== 'string' ||
+    !(candidate.presetId in PLAY_PRESET_BY_ID) ||
+    !candidate.settings ||
+    typeof candidate.settings !== 'object'
+  ) {
+    return null;
+  }
+
+  const presetId = candidate.presetId as PlayPresetId;
+  const preset = PLAY_PRESET_BY_ID[presetId];
+  const s = candidate.settings as Partial<PlayArenaSettings>;
+
+  const tableSize: ArenaSize = VALID_TABLE_SIZES.includes(s.tableSize as ArenaSize)
+    ? (s.tableSize as ArenaSize)
+    : preset.tableSize;
+  const startingStackBb: 50 | 100 | 200 = VALID_STACKS.includes(
+    s.startingStackBb as 50 | 100 | 200
+  )
+    ? (s.startingStackBb as 50 | 100 | 200)
+    : preset.startingStackBb;
+  const botDifficulty: BotDifficulty = VALID_DIFFICULTIES.includes(
+    s.botDifficulty as BotDifficulty
+  )
+    ? (s.botDifficulty as BotDifficulty)
+    : preset.difficulty;
+  const speed: BotSpeed = VALID_SPEEDS.includes(s.speed as BotSpeed)
+    ? (s.speed as BotSpeed)
+    : 'fast';
+  const anteBb: 0 | 0.1 | 0.25 = VALID_ANTES.includes(s.anteBb as 0 | 0.1 | 0.25)
+    ? (s.anteBb as 0 | 0.1 | 0.25)
+    : 0;
+  const straddleEnabled = tableSize >= 4 && Boolean(s.straddleEnabled);
+  const runItTwiceEnabled = Boolean(s.runItTwiceEnabled);
+  const fastFold = Boolean(s.fastFold);
+  const rawLock = VALID_LOCKS.includes(s.heroPositionLock as HeroPositionLock)
+    ? (s.heroPositionLock as HeroPositionLock)
+    : 'ROTATE';
+  const heroPositionLock: HeroPositionLock =
+    rawLock === 'CO' && tableSize < 4 ? 'ROTATE' : rawLock;
+
+  const neededBots = Math.max(1, tableSize - 1);
+  const validBots: BotId[] = Array.isArray(s.botIds)
+    ? s.botIds.filter((id): id is BotId => typeof id === 'string' && id in BOT_BY_ID).slice(0, neededBots)
+    : [];
+  const pool = BOT_ROSTER.map((b) => b.id);
+  for (const id of pool) {
+    if (validBots.length >= neededBots) break;
+    if (!validBots.includes(id)) validBots.push(id);
+  }
+  while (validBots.length < neededBots) {
+    validBots.push(pool[validBots.length % pool.length]);
+  }
+
+  return {
+    presetId,
+    settings: {
+      tableSize,
+      startingStackBb,
+      botDifficulty,
+      speed,
+      anteBb,
+      straddleEnabled,
+      runItTwiceEnabled,
+      fastFold,
+      heroPositionLock,
+      botIds: validBots,
+    },
+  };
 }
 
 export function getTodayUtcDateKey(): string {
@@ -59,6 +172,7 @@ export function createDefaultClubProfile(): ClubProfileState {
     dailyDateKey: getTodayUtcDateKey(),
     dailySolvedSlots: [],
     savedTable: null,
+    savedArenaSettings: null,
   };
 }
 
@@ -82,6 +196,7 @@ function loadClubProfile(): ClubProfileState {
       dailyDateKey: today,
       dailySolvedSlots:
         sameDay && Array.isArray(parsed.dailySolvedSlots) ? parsed.dailySolvedSlots : [],
+      savedArenaSettings: sanitizeSavedArenaSettings(parsed.savedArenaSettings),
     };
   } catch {
     return fallback;
@@ -118,6 +233,13 @@ export function useClubStore() {
 
   const setActiveVenue = useCallback((venueId: VenueId) => {
     setProfile((prev) => ({ ...prev, activeVenueId: venueId }));
+  }, []);
+
+  const setSavedArenaSettings = useCallback((next: SavedArenaSettings | null) => {
+    setProfile((prev) => ({
+      ...prev,
+      savedArenaSettings: next ? sanitizeSavedArenaSettings(next) : null,
+    }));
   }, []);
 
   const recordHandFinished = useCallback(
@@ -195,6 +317,7 @@ export function useClubStore() {
     toggleSound,
     setTableViewMode,
     setActiveVenue,
+    setSavedArenaSettings,
     recordHandFinished,
     recordCupWon,
     advanceGuidedHand,
