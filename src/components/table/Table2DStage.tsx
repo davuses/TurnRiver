@@ -191,7 +191,7 @@ export function Table2DStage({
       <div
         className={
           fillParent
-            ? 'relative z-10 w-full flex-1 min-h-0 flex flex-col justify-between px-2 sm:px-6 pt-2 pb-2 overflow-y-auto'
+            ? 'relative z-10 w-full flex-1 min-h-0 flex flex-col justify-between px-2 sm:px-6 pt-1.5 sm:pt-2 pb-1.5 sm:pb-2 overflow-hidden [@media(max-height:500px)]:[zoom:0.49]'
             : 'relative z-10 w-full min-h-[468px] sm:min-h-[494px] lg:min-h-[512px] flex flex-col justify-between px-2 sm:px-6 pt-2.5 pb-2.5'
         }
       >
@@ -199,7 +199,7 @@ export function Table2DStage({
         <div
           className={
             fillParent
-              ? 'relative flex-1 w-full max-w-[1140px] max-h-[620px] mx-auto my-auto min-h-[348px] sm:min-h-[396px]'
+              ? 'relative flex-1 min-h-0 [@media(max-height:500px)]:min-h-[356px] w-full max-w-[1140px] max-h-[620px] mx-auto my-auto'
               : 'relative flex-1 w-full max-w-[920px] mx-auto my-auto min-h-[376px] sm:min-h-[396px] lg:min-h-[410px]'
           }
         >
@@ -274,10 +274,10 @@ export function Table2DStage({
             {phase === 'SHOWDOWN' && winnerBanner && (
               <div
                 data-testid="table-winner-banner"
-                className="animate-winner-pop inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400/95 to-amber-300/95 text-[#101622] text-xs sm:text-sm font-extrabold shadow-[0_8px_24px_rgba(242,196,90,0.4)] max-w-full"
+                className="animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-400/95 to-amber-300/95 text-[#101622] text-[11px] sm:text-sm font-extrabold shadow-[0_8px_24px_rgba(242,196,90,0.4)] max-w-full"
               >
-                <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">
+                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                <span className="text-center leading-snug">
                   {winningReasonLabel ? `${winningReasonLabel} · ${winnerBanner}` : winnerBanner}
                 </span>
               </div>
@@ -395,7 +395,11 @@ export function Table2DStage({
         {heroSeat && (
           <div
             data-testid="hero-seat-zone"
-            className="relative z-30 flex items-end justify-center gap-3 sm:gap-5 pt-4 sm:pt-2"
+            className={`relative z-30 shrink-0 flex items-end justify-center gap-3 sm:gap-5 ${
+              fillParent
+                ? 'pt-2 sm:pt-2 [@media(max-height:520px)]:pt-1 [@media(max-height:520px)]:scale-90 [@media(max-height:520px)]:origin-bottom'
+                : 'pt-4 sm:pt-2'
+            }`}
           >
             {/* Hero Hole Cards */}
             <div className="flex items-center">

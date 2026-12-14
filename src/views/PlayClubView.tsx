@@ -954,13 +954,13 @@ export function PlayClubView({
               data-testid="toggle-view-2d"
               onClick={() => onSetTableViewMode('2d')}
               aria-pressed={profile.tableViewMode === '2d'}
-              className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '2d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+              <Layers className={`w-3.5 h-3.5 ${theaterMode ? 'hidden sm:inline' : ''}`} aria-hidden="true" />
               <span>2D</span>
             </button>
             <button
@@ -968,13 +968,13 @@ export function PlayClubView({
               data-testid="toggle-view-3d"
               onClick={() => onSetTableViewMode('3d')}
               aria-pressed={profile.tableViewMode === '3d'}
-              className={`min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                 profile.tableViewMode === '3d'
                   ? 'bg-[#F2C45A] text-[#111622]'
                   : 'text-[#9BAEC8] hover:text-white'
               }`}
             >
-              <Box className="w-3.5 h-3.5" aria-hidden="true" />
+              <Box className={`w-3.5 h-3.5 ${theaterMode ? 'hidden sm:inline' : ''}`} aria-hidden="true" />
               <span>3D</span>
             </button>
           </div>
@@ -1119,7 +1119,6 @@ export function PlayClubView({
             {theaterMode ? (
               <>
                 <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">{isZh ? '退出' : 'Exit'}</span>
                 <span className="hidden sm:inline">{isZh ? '退出大屏' : 'Exit'}</span>
               </>
             ) : (

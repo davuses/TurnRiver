@@ -156,25 +156,29 @@ export function TableActionDock({
             </button>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row items-stretch gap-2">
+          <div className="flex items-stretch gap-2">
             <button
               type="button"
               data-testid="dock-next-hand"
               onClick={onNextHand}
-              className="min-h-[50px] flex-1 px-6 py-2.5 rounded-xl font-bold text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)]"
+              className="min-h-[48px] sm:min-h-[50px] flex-1 px-4 sm:px-6 py-2.5 rounded-xl font-bold text-sm sm:text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)] whitespace-nowrap"
             >
               <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
             {onRabbitHunt && (
               <button
                 type="button"
                 data-testid="rabbit-hunt-btn"
                 onClick={onRabbitHunt}
-                className="min-h-[44px] sm:min-h-[50px] px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                aria-label={isZh ? '偷看剩余公共牌' : 'Peek remaining board'}
+                className="min-h-[48px] sm:min-h-[50px] px-3 sm:px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
               >
-                <Eye className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
-                <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
+                <Eye className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{isZh ? '偷看' : 'Peek'}</span>
+                <span className="hidden sm:inline">
+                  {isZh ? '偷看剩余公共牌' : 'Peek remaining board'}
+                </span>
               </button>
             )}
           </div>
@@ -214,13 +218,14 @@ export function TableActionDock({
         </div>
       ) : raiseOpen && canRaise ? (
         /* ERGONOMIC BET / RAISE SIZING DRAWER
-           On mobile/tablet (< lg), docks cleanly above the fixed bottom navigation bar so Confirm is never hidden. */
+           In Theater mode, stays in-flow inside the flex column so Hero's cards & stack stay 100% visible above it.
+           In standard mobile/tablet (< lg), docks cleanly above the fixed bottom navigation bar. */
         <div
-          className={`space-y-2.5 sm:space-y-3 max-lg:fixed max-lg:inset-x-2.5 ${
+          className={`space-y-2 sm:space-y-3 ${
             inTheater
-              ? 'max-lg:bottom-[calc(0.625rem+env(safe-area-inset-bottom,0px))] max-lg:z-[60]'
-              : 'max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50'
-          } max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md`}
+              ? ''
+              : 'max-lg:fixed max-lg:inset-x-2.5 max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50 max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md'
+          }`}
           data-testid="raise-sizing-drawer"
         >
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">

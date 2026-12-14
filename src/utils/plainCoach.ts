@@ -192,11 +192,5 @@ export function buildPlainHandRecap(
     };
   }
 
-  return {
-    badge: isZh ? '小提示' : 'Quick Tip',
-    tone: 'amber',
-    line: isZh
-      ? `这手关键时刻原本更适合“${worst.recommendedAction}”，下次遇到类似局面可以试试看。`
-      : `Next time in a spot like this, "${worst.recommendedAction}" usually works out even better.`,
-  };
+  return null;
 }

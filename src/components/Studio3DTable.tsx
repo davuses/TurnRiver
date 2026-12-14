@@ -463,13 +463,13 @@ export function Studio3DTable({
             className={`${
               isShortViewport
                 ? 'no-scrollbar flex flex-nowrap overflow-x-auto pr-8'
-                : 'flex flex-wrap'
+                : 'no-scrollbar flex flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-visible'
             } items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-3.5 sm:py-2.5`}
           >
             {/* Camera Angle Selector */}
             <div
               className={`flex ${
-                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
+                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-nowrap shrink-0 sm:flex-wrap'
               } items-center gap-1 sm:gap-1.5`}
             >
               <span className="text-[11px] font-semibold text-[#9BAEC8] inline-flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0">
@@ -504,7 +504,7 @@ export function Studio3DTable({
             {/* Right Controls: Felt Finish, Lighting, Props (+ optional SFX/Deck/Deal when standalone) */}
             <div
               className={`flex ${
-                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-wrap'
+                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-nowrap shrink-0 sm:flex-wrap'
               } items-center gap-1.5 sm:gap-2`}
             >
             <select
