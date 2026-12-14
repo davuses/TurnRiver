@@ -576,7 +576,7 @@ export function FriendsView({
               type="button"
               data-testid="friends-create-btn"
               onClick={startHosting}
-              className="min-h-[50px] w-full rounded-xl bg-[#E63E56] hover:bg-[#F14E65] text-white font-bold text-[15px] cursor-pointer shadow-[0_8px_22px_rgba(230,62,86,0.28)]"
+              className="min-h-[50px] w-full rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-bold text-[15px] cursor-pointer shadow-[0_8px_22px_rgba(200,38,65,0.28)]"
             >
               {isZh ? '创建私人牌桌' : 'Create Private Table'}
             </button>

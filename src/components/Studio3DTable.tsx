@@ -511,7 +511,7 @@ export function Studio3DTable({
               aria-label={t('studio3d.feltLabel')}
               value={feltTheme}
               onChange={(e) => setFeltTheme(e.target.value as FeltThemeId)}
-              className="bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer shrink-0 transition-colors"
+              className="club-select bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer shrink-0 transition-colors"
             >
               <option value="emerald">{t('studio3d.feltEmerald')}</option>
               <option value="navy">{t('studio3d.feltNavy')}</option>
@@ -524,7 +524,7 @@ export function Studio3DTable({
                 aria-label={t('studio3d.lightingLabel')}
                 value={lighting}
                 onChange={(e) => setLighting(e.target.value as LightingPresetId)}
-                className="bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer transition-colors"
+                className="club-select bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer transition-colors"
               >
                 <option value="studio">{t('studio3d.lightStudio')}</option>
                 <option value="daylight">{t('studio3d.lightDaylight')}</option>

@@ -260,96 +260,98 @@
 }
 
 /* Club-styled customizable <select> (progressive enhancement via base-select) */
-.club-select {
-  color-scheme: dark;
-  background-color: #131E30;
-  transition: border-color 150ms var(--ease-snappy), background-color 150ms var(--ease-snappy);
-}
-
-.club-select:hover {
-  border-color: rgba(242, 196, 90, 0.45);
-  background-color: #17243A;
-}
-
-.club-select option {
-  background-color: #0F1828;
-  color: #F4F7FB;
-}
-
-@supports (appearance: base-select) {
-  .club-select,
-  .club-select::picker(select) {
-    appearance: base-select;
-  }
-
+@layer components {
   .club-select {
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.45rem;
-    line-height: 1.25;
+    color-scheme: dark;
+    background-color: #131E30;
+    transition: border-color 150ms var(--ease-snappy), background-color 150ms var(--ease-snappy);
   }
 
-  .club-select::picker-icon {
-    color: #9BAEC8;
-    transition: transform 160ms var(--ease-snappy), color 160ms var(--ease-snappy);
-    flex-shrink: 0;
-  }
-
-  .club-select:hover::picker-icon,
-  .club-select:open::picker-icon {
-    color: #F2C45A;
-  }
-
-  .club-select:open::picker-icon {
-    transform: rotate(180deg);
-  }
-
-  .club-select::picker(select) {
-    margin-block: 0.375rem;
-    padding: 0.375rem;
-    min-width: max(anchor-size(width), 210px);
-    max-width: min(300px, calc(100vw - 1.5rem));
-    border-radius: 0.9rem;
-    border: 1px solid rgba(148, 179, 224, 0.24);
-    background: linear-gradient(180deg, rgba(22, 34, 54, 0.98) 0%, rgba(13, 21, 35, 0.99) 100%);
-    color: #F4F7FB;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 20px 44px rgba(2, 6, 14, 0.72),
-      0 0 0 1px rgba(242, 196, 90, 0.08);
+  .club-select:hover {
+    border-color: rgba(242, 196, 90, 0.45);
+    background-color: #17243A;
   }
 
   .club-select option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.65rem;
-    background: transparent;
-    color: #DCE6F5;
-    font-size: 0.84rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 120ms ease, color 120ms ease;
+    background-color: #0F1828;
+    color: #F4F7FB;
   }
 
-  .club-select option:hover,
-  .club-select option:focus-visible {
-    background-color: rgba(255, 255, 255, 0.08);
-    color: #FFFFFF;
-  }
+  @supports (appearance: base-select) {
+    .club-select,
+    .club-select::picker(select) {
+      appearance: base-select;
+    }
 
-  .club-select option:checked {
-    background-color: rgba(242, 196, 90, 0.16);
-    color: #F2C45A;
-    font-weight: 700;
-  }
+    .club-select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      line-height: 1.25;
+    }
 
-  .club-select option::checkmark {
-    color: #F2C45A;
-    font-weight: 800;
-    margin-inline-end: 0.15rem;
+    .club-select::picker-icon {
+      color: #9BAEC8;
+      transition: transform 160ms var(--ease-snappy), color 160ms var(--ease-snappy);
+      flex-shrink: 0;
+    }
+
+    .club-select:hover::picker-icon,
+    .club-select:open::picker-icon {
+      color: #F2C45A;
+    }
+
+    .club-select:open::picker-icon {
+      transform: rotate(180deg);
+    }
+
+    .club-select::picker(select) {
+      margin-block: 0.375rem;
+      padding: 0.375rem;
+      min-width: max(anchor-size(width), 210px);
+      max-width: min(300px, calc(100vw - 1.5rem));
+      border-radius: 0.9rem;
+      border: 1px solid rgba(148, 179, 224, 0.24);
+      background: linear-gradient(180deg, rgba(22, 34, 54, 0.98) 0%, rgba(13, 21, 35, 0.99) 100%);
+      color: #F4F7FB;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 20px 44px rgba(2, 6, 14, 0.72),
+        0 0 0 1px rgba(242, 196, 90, 0.08);
+    }
+
+    .club-select option {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 2.5rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.65rem;
+      background: transparent;
+      color: #DCE6F5;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .club-select option:hover,
+    .club-select option:focus-visible {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: #FFFFFF;
+    }
+
+    .club-select option:checked {
+      background-color: rgba(242, 196, 90, 0.16);
+      color: #F2C45A;
+      font-weight: 700;
+    }
+
+    .club-select option::checkmark {
+      color: #F2C45A;
+      font-weight: 800;
+      margin-inline-end: 0.15rem;
+    }
   }
 }

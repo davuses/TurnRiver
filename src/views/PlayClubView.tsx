@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   Box,
   Expand,
-  Eye,
   HelpCircle,
   Layers,
   Maximize2,
@@ -727,7 +726,11 @@ export function PlayClubView({
       const botId = idx === 0 ? null : botIds[(idx - 1) % botIds.length];
       const bot = botId ? BOT_BY_ID[botId] : null;
       const displayName = seat.isHero
-        ? profile.nickname || (isZh ? '你' : 'You')
+        ? !profile.nickname || profile.nickname === 'You'
+          ? isZh
+            ? '你'
+            : 'You'
+          : profile.nickname
         : bot
         ? isZh
           ? bot.nameZh
@@ -1254,21 +1257,6 @@ export function PlayClubView({
             </div>
           )}
 
-          {/* Optional Rabbit Hunt peek on early folds before the river */}
-          {table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                data-testid="rabbit-hunt-btn"
-                onClick={handleRabbitHunt}
-                className="min-h-[36px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
-                <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
-              </button>
-            </div>
-          )}
-
           {/* Optional Live "5 Guided Hands" Strip */}
           {guidedMode && (
             <GuidedHandsStrip
@@ -1298,6 +1286,11 @@ export function PlayClubView({
             onCheckOrCall={handleHeroCheckOrCall}
             onRaiseTo={handleHeroRaiseTo}
             onNextHand={handleNextHand}
+            onRabbitHunt={
+              table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard
+                ? handleRabbitHunt
+                : undefined
+            }
             cupFinished={
               cupStatus.isSng && cupStatus.isFinished
                 ? {

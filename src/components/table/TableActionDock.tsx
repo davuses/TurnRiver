@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Lightbulb, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowRight, Eye, Lightbulb, RotateCcw, Trophy } from 'lucide-react';
 import { useLocale } from '../../i18n/LocaleContext';
 
 export interface TableActionDockProps {
@@ -28,6 +28,7 @@ export interface TableActionDockProps {
   coachHint?: string | null;
   onRequestCoachHint?: () => void;
   handRecap?: { badge: string; tone: 'gold' | 'emerald' | 'amber'; line: string } | null;
+  onRabbitHunt?: () => void;
   inTheater?: boolean;
 }
 
@@ -57,6 +58,7 @@ export function TableActionDock({
   coachHint,
   onRequestCoachHint,
   handRecap,
+  onRabbitHunt,
   inTheater = false,
 }: TableActionDockProps) {
   const { locale } = useLocale();
@@ -154,15 +156,28 @@ export function TableActionDock({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            data-testid="dock-next-hand"
-            onClick={onNextHand}
-            className="min-h-[52px] w-full px-6 py-3 rounded-xl font-bold text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)]"
-          >
-            <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch gap-2">
+            <button
+              type="button"
+              data-testid="dock-next-hand"
+              onClick={onNextHand}
+              className="min-h-[50px] flex-1 px-6 py-2.5 rounded-xl font-bold text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)]"
+            >
+              <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+            {onRabbitHunt && (
+              <button
+                type="button"
+                data-testid="rabbit-hunt-btn"
+                onClick={onRabbitHunt}
+                className="min-h-[44px] sm:min-h-[50px] px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Eye className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+                <span>{isZh ? '偷看剩余公共牌' : 'Peek remaining board'}</span>
+              </button>
+            )}
+          </div>
         )
       ) : !isHeroTurn || isWaitingOpponent ? (
         <div className="min-h-[52px] flex items-center justify-center text-sm font-medium text-[#9BAEC8]">
@@ -187,12 +202,12 @@ export function TableActionDock({
             type="button"
             data-testid="action-allin"
             onClick={() => (canRaise ? onRaiseTo(maxRaiseToChips) : onCheckOrCall())}
-            className="min-h-[54px] rounded-xl bg-[#E63E56] hover:bg-[#F14E65] text-white flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(230,62,86,0.3)]"
+            className="min-h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
           >
             <span className="text-[15px] font-extrabold leading-tight">
               {isZh ? '全下！' : 'All-In!'}
             </span>
-            <span className="text-[12px] text-rose-100 tabular-nums leading-tight">
+            <span className="text-[12px] text-[#FFE8EC] tabular-nums leading-tight">
               {maxRaiseToChips.toLocaleString()}
             </span>
           </button>
@@ -296,7 +311,7 @@ export function TableActionDock({
               type="button"
               data-testid="confirm-raise-btn"
               onClick={handleConfirmRaise}
-              className="col-span-2 min-h-[48px] rounded-xl bg-[#E63E56] hover:bg-[#F24F66] text-white font-extrabold text-[15px] tabular-nums cursor-pointer shadow-[0_8px_20px_rgba(230,62,86,0.3)]"
+              className="col-span-2 min-h-[48px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-extrabold text-[15px] tabular-nums cursor-pointer shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
             >
               {confirmAllIn
                 ? isZh
@@ -368,12 +383,12 @@ export function TableActionDock({
                 setTargetChips(minRaiseToChips);
                 setRaiseOpen(true);
               }}
-              className="flex-1 min-h-[54px] rounded-xl bg-[#E63E56] hover:bg-[#F14E65] text-white flex flex-col items-center justify-center px-2 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(230,62,86,0.28)]"
+              className="flex-1 min-h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-2 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.28)]"
             >
               <span className="text-[15px] font-extrabold leading-tight">
                 {isBet ? (isZh ? '下注' : 'Bet') : isZh ? '加注' : 'Raise'}
               </span>
-              <span className="text-[12px] text-rose-100 leading-tight">
+              <span className="text-[12px] text-[#FFE8EC] leading-tight">
                 {isZh ? '选择金额' : 'Pick size'}
               </span>
             </button>

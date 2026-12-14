@@ -168,7 +168,7 @@ export function HomeView({
                 type="button"
                 data-testid="home-play-friends"
                 onClick={onOpenFriends}
-                className="min-h-[48px] w-full px-5 py-3 rounded-xl font-bold text-[15px] bg-[#E63E56] hover:bg-[#F05167] text-white inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_10px_24px_rgba(230,62,86,0.28)]"
+                className="min-h-[48px] w-full px-5 py-3 rounded-xl font-bold text-[15px] bg-[#C82641] hover:bg-[#D8314D] text-white inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_10px_24px_rgba(200,38,65,0.28)]"
               >
                 <span>{isZh ? '创建 / 加入房间' : 'Host or Join Room'}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
