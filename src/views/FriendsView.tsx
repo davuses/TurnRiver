@@ -515,7 +515,7 @@ export function FriendsView({
                   id="host-venue"
                   value={hostVenue}
                   onChange={(e) => setHostVenue(e.target.value as VenueId)}
-                  className="min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold"
+                  className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
                 >
                   {VENUES.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -534,7 +534,7 @@ export function FriendsView({
                     id="host-seats"
                     value={hostMaxSeats}
                     onChange={(e) => setHostMaxSeats(Number(e.target.value) as ArenaSize)}
-                    className="min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold"
+                    className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
                   >
                     <option value={2}>{isZh ? '2 人单挑' : '2 Players'}</option>
                     <option value={4}>{isZh ? '4 人桌' : '4 Players'}</option>
@@ -550,7 +550,7 @@ export function FriendsView({
                     id="host-blinds"
                     value={hostBigBlind}
                     onChange={(e) => setHostBigBlind(Number(e.target.value) as 20 | 50 | 100)}
-                    className="min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold"
+                    className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
                   >
                     <option value={20}>10 / 20</option>
                     <option value={50}>25 / 50</option>

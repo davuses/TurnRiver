@@ -896,8 +896,8 @@ export function PlayClubView({
             onChange={(e) => switchTable(presetId, e.target.value as VenueId, guidedMode)}
             className={
               theaterMode
-                ? 'min-h-[36px] w-full min-w-0 sm:w-auto sm:max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2 sm:px-2.5 text-xs font-bold text-white cursor-pointer truncate'
-                : 'min-h-[36px] sm:min-h-[40px] max-w-full sm:max-w-[195px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white cursor-pointer truncate'
+                ? 'club-select min-h-[36px] w-full min-w-0 sm:w-auto sm:max-w-[215px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs font-bold text-white cursor-pointer truncate'
+                : 'club-select min-h-[36px] sm:min-h-[40px] w-full sm:w-auto sm:max-w-[210px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white cursor-pointer truncate'
             }
           >
             {VENUES.map((v) => (
@@ -921,8 +921,8 @@ export function PlayClubView({
             }}
             className={
               theaterMode
-                ? 'hidden sm:block min-h-[36px] max-w-[195px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 text-xs font-semibold text-[#D6E3F4] cursor-pointer truncate'
-                : 'min-h-[36px] sm:min-h-[40px] max-w-full sm:max-w-[185px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#D6E3F4] cursor-pointer truncate'
+                ? 'club-select hidden sm:inline-flex min-h-[36px] max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs font-semibold text-[#D6E3F4] cursor-pointer truncate'
+                : 'club-select min-h-[36px] sm:min-h-[40px] w-full sm:w-auto sm:max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-[#D6E3F4] cursor-pointer truncate'
             }
           >
             {isCustomTableSize && <option value="__custom__">{customModeLabel}</option>}
