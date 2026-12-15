@@ -16,6 +16,7 @@ import {
   type RoomSeatMeta,
 } from './multiplayer/friendsEngine';
 import { sanitizeSavedActiveTable, sanitizeSavedArenaSettings } from './store/useClubStore';
+import { isChunkLoadError } from './utils/chunkRecovery';
 import {
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
@@ -350,5 +351,22 @@ describe('TurnRiver Eval Gate 4: Persisted Table & Bot Settings Sanitization', (
       }),
       null
     );
+  });
+
+  it('detects stale dynamic-import chunk errors across browsers without false positives', () => {
+    assert.equal(
+      isChunkLoadError(
+        new TypeError(
+          'Failed to fetch dynamically imported module: https://davuses.github.io/TurnRiver/assets/PlayClubView-OLD.js'
+        )
+      ),
+      true
+    );
+    assert.equal(isChunkLoadError(new Error('Importing a module script failed.')), true);
+    assert.equal(isChunkLoadError(new Error('error loading dynamically imported module')), true);
+    assert.equal(isChunkLoadError(new Error('Unable to preload CSS for assets/index.css')), true);
+    assert.equal(isChunkLoadError({ name: 'ChunkLoadError', message: 'Loading chunk 4 failed.' }), true);
+    assert.equal(isChunkLoadError(new TypeError("Cannot read properties of undefined (reading 'stackBb')")), false);
+    assert.equal(isChunkLoadError(null), false);
   });
 });

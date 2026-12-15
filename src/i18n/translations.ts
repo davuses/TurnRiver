@@ -680,7 +680,10 @@ const en = {
   // Error Boundary
   'error.title': 'Session Interrupted',
   'error.desc': 'Something went wrong while rendering the table. Your saved local progress is intact.',
+  'error.chunkDesc': 'A newer version of TurnRiver was just published. Reload to refresh the table — your saved progress is intact.',
   'error.retry': 'Return to Table',
+  'error.reload': 'Reload Page',
+  'error.details': 'Technical details',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -1358,7 +1361,10 @@ const zhCN: Record<TranslationKey, string> = {
   // Error Boundary
   'error.title': '本次训练已中断',
   'error.desc': '渲染当前牌桌时遇到异常，你已保存的本地训练记录不受影响。',
+  'error.chunkDesc': 'TurnRiver 刚刚发布了新版本，请刷新页面加载最新牌桌，你已保存的本地记录不受影响。',
   'error.retry': '返回牌桌',
+  'error.reload': '刷新页面',
+  'error.details': '查看异常详情',
 };
 
 export const TRANSLATIONS: Record<Locale, Record<TranslationKey, string>> = {
