@@ -25,6 +25,59 @@ export interface Table2DSeatView {
   revealCards: boolean;
   statusTag?: string; // e.g., "Check", "Call 40", "Raise 120", "Folded"
   subtitleTag?: string; // e.g., "Small Blind", "Big Blind"
+  position?: string; // e.g., "BTN", "SB", "BB", "UTG", "HJ", "CO"
+}
+
+function getPositionBadgeMeta(
+  position: string | undefined,
+  isZh: boolean
+): { short: string; title: string; tone: string } | null {
+  switch (position) {
+    case 'BTN':
+      return {
+        short: isZh ? '庄' : 'BTN',
+        title: isZh
+          ? '庄家位 (BTN)：翻牌后最后行动'
+          : 'Button / Dealer (BTN): acts last after the flop',
+        tone: 'bg-amber-400/20 text-amber-200 border-amber-300/40',
+      };
+    case 'SB':
+      return {
+        short: isZh ? '小盲' : 'SB',
+        title: isZh ? '小盲位 (SB)：先下小盲注' : 'Small Blind (SB): posts the small blind',
+        tone: 'bg-sky-400/20 text-sky-200 border-sky-300/40',
+      };
+    case 'BB':
+      return {
+        short: isZh ? '大盲' : 'BB',
+        title: isZh ? '大盲位 (BB)：先下大盲注' : 'Big Blind (BB): posts the big blind',
+        tone: 'bg-emerald-400/20 text-emerald-200 border-emerald-300/40',
+      };
+    case 'UTG':
+      return {
+        short: isZh ? '枪口' : 'UTG',
+        title: isZh
+          ? '枪口位 (UTG)：翻牌前第一个行动'
+          : 'Under the Gun (UTG): acts first before the flop',
+        tone: 'bg-white/10 text-[#C7D5E8] border-white/15',
+      };
+    case 'HJ':
+      return {
+        short: isZh ? '劫持' : 'HJ',
+        title: isZh ? '劫持位 (HJ)：中后位' : 'Hijack (HJ): middle-late position',
+        tone: 'bg-white/10 text-[#C7D5E8] border-white/15',
+      };
+    case 'CO':
+      return {
+        short: isZh ? '关煞' : 'CO',
+        title: isZh
+          ? '关煞位 (CO)：庄家右侧的有利位置'
+          : 'Cutoff (CO): late position right of the Button',
+        tone: 'bg-white/10 text-[#C7D5E8] border-white/15',
+      };
+    default:
+      return null;
+  }
 }
 
 export interface Table2DStageProps {
@@ -288,6 +341,7 @@ export function Table2DStage({
           {opponents.map((seat, idx) => {
             const slot = slots[idx] ?? slots[0];
             const clickable = Boolean(onSelectBotSeat && seat.avatarId !== 'friend');
+            const posMeta = getPositionBadgeMeta(seat.position, isZh);
 
             return (
               <div
@@ -360,9 +414,20 @@ export function Table2DStage({
                     <p className="text-[11px] sm:text-xs font-bold leading-tight truncate max-w-[92px] mx-auto">
                       {seat.name}
                     </p>
-                    <p className="text-[11px] sm:text-xs font-semibold text-amber-200/95 tabular-nums leading-tight">
-                      {seat.stackChips.toLocaleString()}
-                    </p>
+                    <div className="flex items-center justify-center gap-1 mt-0.5">
+                      {posMeta && (
+                        <span
+                          data-testid={`seat-position-${seat.seatIndex}`}
+                          title={posMeta.title}
+                          className={`px-1 py-px rounded border text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight shrink-0 ${posMeta.tone}`}
+                        >
+                          {posMeta.short}
+                        </span>
+                      )}
+                      <p className="text-[11px] sm:text-xs font-semibold text-amber-200/95 tabular-nums leading-tight">
+                        {seat.stackChips.toLocaleString()}
+                      </p>
+                    </div>
                   </div>
                 </button>
 
@@ -457,15 +522,29 @@ export function Table2DStage({
               </div>
 
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[110px]">
                     {heroSeat.name}
                   </span>
-                  {heroSeat.subtitleTag && (
-                    <span className="text-[11px] font-semibold text-amber-300">
-                      {heroSeat.subtitleTag}
-                    </span>
-                  )}
+                  {(() => {
+                    const heroPosMeta = getPositionBadgeMeta(heroSeat.position, isZh);
+                    if (heroPosMeta) {
+                      return (
+                        <span
+                          data-testid={`seat-position-${heroSeat.seatIndex}`}
+                          title={heroPosMeta.title}
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-extrabold leading-none tracking-tight shrink-0 ${heroPosMeta.tone}`}
+                        >
+                          {heroPosMeta.short}
+                        </span>
+                      );
+                    }
+                    return heroSeat.subtitleTag ? (
+                      <span className="text-[11px] font-semibold text-amber-300">
+                        {heroSeat.subtitleTag}
+                      </span>
+                    ) : null;
+                  })()}
                 </div>
                 <p className="text-sm sm:text-base font-extrabold text-amber-200 tabular-nums leading-tight">
                   {heroSeat.stackChips.toLocaleString()}

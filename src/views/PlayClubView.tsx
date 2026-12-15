@@ -766,6 +766,22 @@ export function PlayClubView({
           ? isZh
             ? '大盲'
             : 'Big Blind'
+          : seat.position === 'BTN'
+          ? isZh
+            ? '庄家位'
+            : 'Button'
+          : seat.position === 'UTG'
+          ? isZh
+            ? '枪口位'
+            : 'UTG'
+          : seat.position === 'HJ'
+          ? isZh
+            ? '劫持位'
+            : 'Hijack'
+          : seat.position === 'CO'
+          ? isZh
+            ? '关煞位'
+            : 'Cutoff'
           : undefined;
 
       return {
@@ -786,6 +802,7 @@ export function PlayClubView({
         revealCards: seat.isHero || (anyOpponentRevealed && !seat.folded),
         statusTag,
         subtitleTag,
+        position: seat.position,
       };
     });
   }, [table, botIds, profile.nickname, isZh, bbToChips]);

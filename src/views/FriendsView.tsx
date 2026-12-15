@@ -662,6 +662,7 @@ export function FriendsView({
       accentColor: bot?.accentColor,
       isHero: isMe,
       isDealer: publicSnap?.buttonSeatIndex === s.seatIndex,
+      position: s.position || undefined,
       isActiveTurn: Boolean(isPlaying && publicSnap?.phase !== 'SHOWDOWN' && publicSnap?.actingSeatIndex === s.seatIndex),
       isWinner: Boolean(publicSnap?.phase === 'SHOWDOWN' && publicSnap.winnerSeatIndices.includes(s.seatIndex)),
       folded: s.folded,
