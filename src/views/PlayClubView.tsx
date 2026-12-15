@@ -379,9 +379,12 @@ export function PlayClubView({
       if (e.key === 'Escape' && theaterMode) {
         e.preventDefault();
         toggleTheaterMode();
-      } else if (e.key.toLowerCase() === 't') {
+      } else if (e.key.toLowerCase() === 't' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         toggleTheaterMode();
+      } else if (e.key.toLowerCase() === 'z' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        handleRewindRef.current();
       }
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -392,9 +395,14 @@ export function PlayClubView({
     };
   }, [theaterMode, settingsOpen, selectedBot, toggleTheaterMode]);
 
-  const [{ table, botIds }, setSession] = useState(() => ({
+  const [{ table, botIds, rewindStack }, setSession] = useState<{
+    table: PokerTableState;
+    botIds: BotId[];
+    rewindStack: PokerTableState[];
+  }>(() => ({
     table: initialSession.table,
     botIds: initialSession.botIds,
+    rewindStack: [],
   }));
 
   const handStartHeroBbRef = useRef<number>(initialSession.handStartHeroBb);
@@ -478,7 +486,7 @@ export function PlayClubView({
       setArenaSettings(nextSettings);
       handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
       settledHandNumberRef.current = 0;
-      setSession({ table: boot.state, botIds: boot.botIds });
+      setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
       if (!nextGuided) {
         onSaveArenaSettings({ presetId: nextPreset, settings: nextSettings });
       }
@@ -497,7 +505,7 @@ export function PlayClubView({
         const boot = createBootstrappedTable(presetId, nextSettings);
         handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
         settledHandNumberRef.current = 0;
-        setSession({ table: boot.state, botIds: boot.botIds });
+        setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
         playPokerSound('card', profile.soundEnabled);
       } else {
         setSession((prev) => ({
@@ -636,6 +644,7 @@ export function PlayClubView({
     setCoachHint(null);
     playPokerSound('card', profile.soundEnabled);
     setSession((prev) => {
+      const nextStack = [...prev.rewindStack.slice(-19), structuredClone(prev.table)];
       const folded = applyPlayerAction(prev.table, 0, 'fold');
       if (arenaSettings.fastFold && !isSngFormat(folded.config.arenaFormat)) {
         let prepared = folded;
@@ -645,9 +654,9 @@ export function PlayClubView({
         const next = startNewHand(prepared);
         handStartHeroBbRef.current = next.seats[0]?.stackBb ?? arenaSettings.startingStackBb;
         settledHandNumberRef.current = 0;
-        return { ...prev, table: next };
+        return { ...prev, table: next, rewindStack: nextStack };
       }
-      return { ...prev, table: folded };
+      return { ...prev, table: folded, rewindStack: nextStack };
     });
   };
 
@@ -674,6 +683,7 @@ export function PlayClubView({
     setSession((prev) => ({
       ...prev,
       table: applyPlayerAction(prev.table, 0, legal.canCheck ? 'check' : 'call'),
+      rewindStack: [...prev.rewindStack.slice(-19), structuredClone(prev.table)],
     }));
   };
 
@@ -688,8 +698,25 @@ export function PlayClubView({
     setSession((prev) => ({
       ...prev,
       table: applyPlayerAction(prev.table, 0, 'raise', totalBb),
+      rewindStack: [...prev.rewindStack.slice(-19), structuredClone(prev.table)],
     }));
   };
+
+  const handleRewind = useCallback(() => {
+    setCoachHint(null);
+    setSession((prev) => {
+      if (prev.rewindStack.length === 0) return prev;
+      const previousTable = prev.rewindStack[prev.rewindStack.length - 1];
+      playPokerSound('card', profile.soundEnabled);
+      return {
+        ...prev,
+        table: previousTable,
+        rewindStack: prev.rewindStack.slice(0, -1),
+      };
+    });
+  }, [profile.soundEnabled]);
+  const handleRewindRef = useRef(handleRewind);
+  handleRewindRef.current = handleRewind;
 
   const handleNextHand = () => {
     setCoachHint(null);
@@ -708,7 +735,7 @@ export function PlayClubView({
       }
       const next = startNewHand(prepared);
       handStartHeroBbRef.current = next.seats[0]?.stackBb ?? 100;
-      return { ...prev, table: next };
+      return { ...prev, table: next, rewindStack: [] };
     });
   };
 
@@ -1302,6 +1329,8 @@ export function PlayClubView({
             onCheckOrCall={handleHeroCheckOrCall}
             onRaiseTo={handleHeroRaiseTo}
             onNextHand={handleNextHand}
+            canRewind={rewindStack.length > 0}
+            onRewind={handleRewind}
             onRabbitHunt={
               table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard
                 ? handleRabbitHunt

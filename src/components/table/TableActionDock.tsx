@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Eye, Lightbulb, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowRight, Eye, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { useLocale } from '../../i18n/LocaleContext';
 
 export interface TableActionDockProps {
@@ -29,6 +29,8 @@ export interface TableActionDockProps {
   onRequestCoachHint?: () => void;
   handRecap?: { badge: string; tone: 'gold' | 'emerald' | 'amber'; line: string } | null;
   onRabbitHunt?: () => void;
+  canRewind?: boolean;
+  onRewind?: () => void;
   inTheater?: boolean;
 }
 
@@ -59,6 +61,8 @@ export function TableActionDock({
   onRequestCoachHint,
   handRecap,
   onRabbitHunt,
+  canRewind = false,
+  onRewind,
   inTheater = false,
 }: TableActionDockProps) {
   const { locale } = useLocale();
@@ -166,6 +170,20 @@ export function TableActionDock({
               <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
+            {onRewind && (
+              <button
+                type="button"
+                data-testid="action-rewind"
+                onClick={onRewind}
+                disabled={!canRewind}
+                aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+                title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+                className="min-h-[48px] sm:min-h-[50px] px-3 sm:px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
+              >
+                <Undo2 className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                <span>{isZh ? '撤回' : 'Rewind'}</span>
+              </button>
+            )}
             {onRabbitHunt && (
               <button
                 type="button"
@@ -184,18 +202,33 @@ export function TableActionDock({
           </div>
         )
       ) : !isHeroTurn || isWaitingOpponent ? (
-        <div className="min-h-[52px] flex items-center justify-center text-sm font-medium text-[#9BAEC8]">
-          {waitingText ?? (isZh ? '等待对手行动…' : 'Waiting for opponents…')}
+        <div className="min-h-[52px] flex items-center justify-between gap-3 px-1">
+          <span className="flex-1 text-center text-sm font-medium text-[#9BAEC8]">
+            {waitingText ?? (isZh ? '等待对手行动…' : 'Waiting for opponents…')}
+          </span>
+          {onRewind && canRewind && (
+            <button
+              type="button"
+              data-testid="action-rewind"
+              onClick={onRewind}
+              aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+              title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+              className="min-h-[42px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
+            >
+              <Undo2 className="w-3.5 h-3.5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+              <span>{isZh ? '撤回' : 'Rewind'}</span>
+            </button>
+          )}
         </div>
       ) : allInOrFoldOnly ? (
         /* ALL-IN OR FOLD MODE */
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex items-stretch gap-2">
           <button
             type="button"
             data-testid="action-fold"
             onClick={onFold}
             disabled={!canFold}
-            className="min-h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors"
+            className="flex-1 min-h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors"
           >
             <span className="text-[15px] font-bold leading-tight">{isZh ? '弃牌' : 'Fold'}</span>
             <span className="text-[12px] text-[#9BAEC8] leading-tight">
@@ -206,7 +239,7 @@ export function TableActionDock({
             type="button"
             data-testid="action-allin"
             onClick={() => (canRaise ? onRaiseTo(maxRaiseToChips) : onCheckOrCall())}
-            className="min-h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
+            className="flex-1 min-h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-3 py-2 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
           >
             <span className="text-[15px] font-extrabold leading-tight">
               {isZh ? '全下！' : 'All-In!'}
@@ -215,6 +248,22 @@ export function TableActionDock({
               {maxRaiseToChips.toLocaleString()}
             </span>
           </button>
+          {onRewind && (
+            <button
+              type="button"
+              data-testid="action-rewind"
+              onClick={onRewind}
+              disabled={!canRewind}
+              aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+              title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+              className="min-h-[54px] min-w-[46px] px-2.5 rounded-xl bg-[#162338] hover:bg-[#213352] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-[#C7D5E8] hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+            >
+              <Undo2 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <span className="text-[11px] font-semibold leading-none">
+                {isZh ? '撤回' : 'Rewind'}
+              </span>
+            </button>
+          )}
         </div>
       ) : raiseOpen && canRaise ? (
         /* ERGONOMIC BET / RAISE SIZING DRAWER
@@ -338,7 +387,7 @@ export function TableActionDock({
         </div>
       ) : (
         /* PRIMARY 3-BUTTON ANTI-ANXIETY ACTION BAR */
-        <div className="flex items-stretch gap-2.5">
+        <div className="flex items-stretch gap-2 sm:gap-2.5">
           <button
             type="button"
             data-testid="action-fold"
@@ -399,6 +448,23 @@ export function TableActionDock({
             </button>
           )}
 
+          {onRewind && (
+            <button
+              type="button"
+              data-testid="action-rewind"
+              onClick={onRewind}
+              disabled={!canRewind}
+              aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+              title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+              className="min-h-[54px] min-w-[44px] sm:min-w-[48px] px-2 sm:px-3 rounded-xl bg-[#162338] hover:bg-[#213352] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-[#C7D5E8] hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+            >
+              <Undo2 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <span className="text-[11px] font-semibold leading-none">
+                {isZh ? '撤回' : 'Rewind'}
+              </span>
+            </button>
+          )}
+
           {onRequestCoachHint && (
             <button
               type="button"
@@ -406,7 +472,7 @@ export function TableActionDock({
               onClick={onRequestCoachHint}
               aria-label={isZh ? '获取一句教练提示' : 'Get a quick coach tip'}
               title={isZh ? '教练提示' : 'Coach hint'}
-              className="min-h-[54px] min-w-[48px] px-3 rounded-xl bg-[#162338] hover:bg-[#213352] border border-amber-300/35 text-amber-200 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+              className="min-h-[54px] min-w-[44px] sm:min-w-[48px] px-2 sm:px-3 rounded-xl bg-[#162338] hover:bg-[#213352] border border-amber-300/35 text-amber-200 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
             >
               <Lightbulb className="w-4 h-4" aria-hidden="true" />
               <span className="text-[11px] font-semibold leading-none">
