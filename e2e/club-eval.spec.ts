@@ -355,4 +355,87 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(bannerZh).toContainText('所有人弃牌');
     await expect(bannerZh).not.toContainText('一对');
   });
+
+  test('Gate 7: Solo Rewind (button + Z shortcut) and all-seat position badges (EN, zh-CN & Friends)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    // 1. Classic 6-Max EN: all 6 seats render unique position badges (BTN, SB, BB, UTG, HJ, CO)
+    const positionBadges = page.locator('[data-testid^="seat-position-"]');
+    await expect(positionBadges).toHaveCount(6);
+    await expect(page.getByTestId('hero-seat-zone').getByTestId('seat-position-0')).toBeVisible();
+    const en6MaxLabels = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
+    expect(en6MaxLabels).toEqual(['BB', 'BTN', 'CO', 'HJ', 'SB', 'UTG']);
+
+    // 2. Switch to Heads-Up (2-Max): 2 position badges (BTN, BB) and deterministic Solo Rewind flow
+    await page.getByTestId('preset-select').selectOption('heads_up');
+    await expect(positionBadges).toHaveCount(2);
+    const enHeadsUpLabels = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
+    expect(enHeadsUpLabels).toEqual(['BB', 'BTN']);
+
+    const foldBtn = page.getByTestId('action-fold');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    const rewindBtn = page.getByTestId('action-rewind');
+
+    // Wait for a hand where Hero actually gets a turn (in Heads-Up, bot on BTN might fold preflop)
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10_000 });
+      if (await foldBtn.isVisible()) break;
+      await nextHandBtn.click();
+    }
+    await expect(foldBtn).toBeVisible({ timeout: 10_000 });
+
+    // Before Hero acts: Rewind is visible and disabled
+    await expect(rewindBtn).toBeVisible();
+    await expect(rewindBtn).toBeDisabled();
+
+    const potBeforeFold = (await page.getByTestId('table-pot-pill').textContent()) ?? '';
+
+    // Hero folds -> immediate Heads-Up showdown; Rewind becomes enabled
+    await foldBtn.click();
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+    await expect(rewindBtn).toBeEnabled();
+
+    // Click Rewind button -> restores Hero's exact decision point and empties rewind stack
+    await rewindBtn.click();
+    await expect(foldBtn).toBeVisible({ timeout: 5_000 });
+    await expect(nextHandBtn).not.toBeVisible();
+    await expect(rewindBtn).toBeDisabled();
+    await expect(page.getByTestId('table-pot-pill')).toHaveText(potBeforeFold);
+
+    // Fold again and test Z keyboard shortcut -> restores Hero's decision point cleanly
+    await foldBtn.click();
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+    await expect(rewindBtn).toBeEnabled();
+    await page.keyboard.press('z');
+    await expect(foldBtn).toBeVisible({ timeout: 5_000 });
+    await expect(nextHandBtn).not.toBeVisible();
+    await expect(rewindBtn).toBeDisabled();
+
+    // Dealing next hand clears the rewind stack (Rewind disabled before Hero acts)
+    await foldBtn.click();
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+    await nextHandBtn.click();
+    await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10_000 });
+    await expect(rewindBtn).toBeDisabled();
+
+    // 3. zh-CN 6-Max: all 6 localized position badges render cleanly
+    await page.goto('/?lang=zh-CN&view=play&preset=welcome_6max');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(positionBadges).toHaveCount(6);
+    const zh6MaxLabels = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
+    expect(zh6MaxLabels).toEqual(['关煞', '劫持', '大盲', '小盲', '庄', '枪口'].sort());
+
+    // 4. Friends mode: position badges render, but Rewind is Solo-only (omitted in Friends)
+    await page.goto('/?view=friends');
+    await page.getByTestId('friends-create-btn').click();
+    await page.getByTestId('friends-start-deal-btn').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.getByTestId('hero-seat-zone').getByTestId('seat-position-0')).toBeVisible();
+    expect(await positionBadges.count()).toBeGreaterThanOrEqual(2);
+    await expect(page.getByTestId('action-rewind')).toHaveCount(0);
+  });
 });
