@@ -565,4 +565,94 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
     assertZeroShift(baseline, await snapshotGeometry(), 'next-hand');
   });
+
+  test('Gate 9: 4-tier Bot AI (Sharp & Expert Web Worker), lazy solver assets, and Rewind safety', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const failedAssetUrls: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    page.on('response', (res) => {
+      if (res.url().includes('/solver/') && res.status() >= 400) {
+        failedAssetUrls.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play&preset=heads_up');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    // Open Table Settings -> verify all 4 difficulty tiers exist in EN
+    await page.getByTestId('open-table-settings').click();
+    await expect(page.getByTestId('table-settings-dialog')).toBeVisible();
+    for (const tier of ['relaxed', 'balanced', 'sharp', 'expert']) {
+      await expect(page.getByTestId(`setting-difficulty-${tier}`)).toBeVisible();
+    }
+
+    // Select Sharp + Fast pace -> apply immediately and play an action
+    await page.getByTestId('setting-difficulty-sharp').click();
+    await page.getByTestId('setting-speed-fast').click();
+    await page.getByTestId('table-settings-apply').click();
+    await expect(page.getByTestId('table-settings-dialog')).toBeHidden();
+
+    const foldBtn = page.getByTestId('action-fold');
+    const checkBtn = page.getByTestId('action-check');
+    const callBtn = page.getByTestId('action-call');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    const rewindBtn = page.getByTestId('action-rewind');
+
+    await expect(foldBtn.or(checkBtn).or(callBtn).or(nextHandBtn)).toBeVisible({
+      timeout: 10_000,
+    });
+    if (await callBtn.isVisible()) {
+      await callBtn.click();
+    } else if (await checkBtn.isVisible()) {
+      await checkBtn.click();
+    } else if (await foldBtn.isVisible()) {
+      await foldBtn.click();
+    }
+    // Wait for Sharp Web Worker bot to respond cleanly
+    await expect(foldBtn.or(checkBtn).or(callBtn).or(nextHandBtn)).toBeVisible({
+      timeout: 12_000,
+    });
+
+    // Switch to Expert -> verifies lazy solver asset fetch + Worker execution + Rewind safety
+    await page.getByTestId('open-table-settings').click();
+    await page.getByTestId('setting-difficulty-expert').click();
+    await page.getByTestId('table-settings-apply').click();
+    await expect(page.getByTestId('table-settings-dialog')).toBeHidden();
+
+    if (await nextHandBtn.isVisible()) {
+      await nextHandBtn.click();
+      await expect(foldBtn.or(checkBtn).or(callBtn)).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Take an action under Expert, wait for bot turn/showdown, then Rewind safely
+    if (await foldBtn.isVisible()) {
+      await foldBtn.click();
+    } else if (await checkBtn.isVisible()) {
+      await checkBtn.click();
+    }
+    await expect(nextHandBtn.or(foldBtn).or(checkBtn).or(callBtn)).toBeVisible({
+      timeout: 12_000,
+    });
+
+    if (await rewindBtn.isVisible() && (await rewindBtn.isEnabled())) {
+      await rewindBtn.click();
+      await expect(foldBtn.or(checkBtn).or(callBtn)).toBeVisible({ timeout: 6_000 });
+    }
+
+    // Verify zh-CN labels in settings dialog contain all 4 tiers cleanly
+    await page.goto('/?view=play&preset=heads_up&lang=zh-CN');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await page.getByTestId('open-table-settings').click();
+    await expect(page.getByTestId('setting-difficulty-expert')).toContainText('大师');
+    await expect(page.getByTestId('setting-difficulty-sharp')).toContainText('进阶');
+
+    expect(failedAssetUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

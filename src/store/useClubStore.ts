@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { normalizeAiDifficulty, type AiDifficulty } from '../ai/types';
 import type {
   ArenaSize,
   BotDifficulty,
@@ -85,7 +86,15 @@ export interface ClubProfileState {
 
 const VALID_TABLE_SIZES: readonly ArenaSize[] = [2, 3, 4, 6];
 const VALID_STACKS: readonly (50 | 100 | 200)[] = [50, 100, 200];
-const VALID_DIFFICULTIES: readonly BotDifficulty[] = ['casual', 'standard', 'pro'];
+const VALID_RAW_DIFFICULTIES: readonly BotDifficulty[] = [
+  'relaxed',
+  'balanced',
+  'sharp',
+  'expert',
+  'casual',
+  'standard',
+  'pro',
+];
 const VALID_SPEEDS: readonly BotSpeed[] = ['normal', 'fast', 'instant'];
 const VALID_ANTES: readonly (0 | 0.1 | 0.25)[] = [0, 0.1, 0.25];
 const VALID_LOCKS: readonly HeroPositionLock[] = ['ROTATE', 'BTN', 'BB', 'CO'];
@@ -226,11 +235,11 @@ export function sanitizeSavedArenaSettings(raw: unknown): SavedArenaSettings | n
   )
     ? (s.startingStackBb as 50 | 100 | 200)
     : preset.startingStackBb;
-  const botDifficulty: BotDifficulty = VALID_DIFFICULTIES.includes(
+  const botDifficulty: AiDifficulty = VALID_RAW_DIFFICULTIES.includes(
     s.botDifficulty as BotDifficulty
   )
-    ? (s.botDifficulty as BotDifficulty)
-    : preset.difficulty;
+    ? normalizeAiDifficulty(s.botDifficulty)
+    : normalizeAiDifficulty(preset.difficulty);
   const speed: BotSpeed = VALID_SPEEDS.includes(s.speed as BotSpeed)
     ? (s.speed as BotSpeed)
     : 'fast';

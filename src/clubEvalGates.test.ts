@@ -275,10 +275,24 @@ describe('TurnRiver Eval Gate 4: Persisted Table & Bot Settings Sanitization', (
     assert.equal(valid.presetId, 'welcome_6max');
     assert.equal(valid.settings.tableSize, 4);
     assert.equal(valid.settings.startingStackBb, 200);
+    assert.equal(valid.settings.botDifficulty, 'sharp'); // legacy 'pro' migrates cleanly to 'sharp'
     assert.equal(valid.settings.anteBb, 0.25);
     assert.equal(valid.settings.straddleEnabled, true);
     assert.equal(valid.settings.heroPositionLock, 'CO');
     assert.deepEqual(valid.settings.botIds, ['ace', 'viktor', 'mei']);
+
+    // Verify legacy casual/standard and new expert difficulty migration
+    const legacyCasual = sanitizeSavedArenaSettings({
+      presetId: 'welcome_6max',
+      settings: { botDifficulty: 'casual' },
+    });
+    assert.equal(legacyCasual?.settings.botDifficulty, 'relaxed');
+
+    const expertSaved = sanitizeSavedArenaSettings({
+      presetId: 'heads_up',
+      settings: { botDifficulty: 'expert', tableSize: 2, startingStackBb: 100 },
+    });
+    assert.equal(expertSaved?.settings.botDifficulty, 'expert');
 
     // For 2-Max, CO lock & straddle must safely degrade and botIds resize to 1
     const twoMax = sanitizeSavedArenaSettings({

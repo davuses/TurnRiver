@@ -48,7 +48,14 @@ export type PoolPresetId =
 
 export type HeroPositionLock = 'ROTATE' | 'BTN' | 'BB' | 'CO';
 export type BotSpeed = 'instant' | 'fast' | 'normal';
-export type BotDifficulty = 'casual' | 'standard' | 'pro';
+export type BotDifficulty =
+  | 'relaxed'
+  | 'balanced'
+  | 'sharp'
+  | 'expert'
+  | 'casual'
+  | 'standard'
+  | 'pro';
 export type ArenaFormat = 'cash' | 'sng_turbo_3' | 'sng_6max';
 
 /**

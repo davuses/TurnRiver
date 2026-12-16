@@ -7,6 +7,7 @@ import type {
 import { BOT_ROSTER, type BotId } from '../../data/botsAndVenues';
 import type { PlayArenaSettings } from '../../store/useClubStore';
 import { useLocale } from '../../i18n/LocaleContext';
+import { normalizeAiDifficulty } from '../../ai/types';
 import { BotAvatar } from '../ui/BotAvatar';
 
 export type { PlayArenaSettings };
@@ -209,26 +210,53 @@ export function TableSettingsDialog({
                   <p className="text-xs font-semibold text-[#C7D5E8]">
                     {isZh ? '电脑难度' : 'Bot Skill'}
                   </p>
-                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '电脑难度' : 'Bot Skill'}>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label={isZh ? '电脑难度' : 'Bot Skill'}>
                     {(
                       [
-                        { id: 'casual', en: 'Relaxed', zh: '休闲' },
-                        { id: 'standard', en: 'Balanced', zh: '标准' },
-                        { id: 'pro', en: 'Sharp', zh: '高手' },
+                        { id: 'relaxed', en: 'Relaxed', zh: '休闲' },
+                        { id: 'balanced', en: 'Balanced', zh: '标准' },
+                        { id: 'sharp', en: 'Sharp', zh: '进阶' },
+                        { id: 'expert', en: 'Expert', zh: '大师' },
                       ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`setting-difficulty-${opt.id}`}
-                        aria-pressed={draft.botDifficulty === opt.id}
-                        onClick={() => setDraft((p) => ({ ...p, botDifficulty: opt.id }))}
-                        className={pillClass(draft.botDifficulty === opt.id)}
-                      >
-                        {isZh ? opt.zh : opt.en}
-                      </button>
-                    ))}
+                    ).map((opt) => {
+                      const active = normalizeAiDifficulty(draft.botDifficulty) === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`setting-difficulty-${opt.id}`}
+                          aria-pressed={active}
+                          onClick={() => setDraft((p) => ({ ...p, botDifficulty: opt.id }))}
+                          className={pillClass(active)}
+                        >
+                          {isZh ? opt.zh : opt.en}
+                        </button>
+                      );
+                    })}
                   </div>
+                  <p className="text-[11px] text-[#9BAEC8]">
+                    {(() => {
+                      const d = normalizeAiDifficulty(draft.botDifficulty);
+                      if (d === 'relaxed') {
+                        return isZh
+                          ? '轻松上手，减少高压加注与诈唬'
+                          : 'Friendly pace with lighter pressure and fewer bluffs';
+                      }
+                      if (d === 'balanced') {
+                        return isZh
+                          ? '经典俱乐部常客风格，保留各自鲜明性格'
+                          : 'Classic club regulars with distinct table personalities';
+                      }
+                      if (d === 'sharp') {
+                        return isZh
+                          ? '根据牌面与你的下注线索推算范围，攻守更有纪律'
+                          : 'Tracks hand ranges across streets for tougher value and bluff calls';
+                      }
+                      return isZh
+                        ? '俱乐部最高强度，采用均衡策略对抗，不再手下留情'
+                        : 'Top club strength playing disciplined, hard-to-exploit poker';
+                    })()}
+                  </p>
                 </div>
 
                 <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">

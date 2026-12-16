@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   applyPlayerAction,
-  chooseBotAction,
   computeBotThinkDelayMs,
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
@@ -28,6 +27,8 @@ import {
   type ArenaConfig,
   type PokerTableState,
 } from '../poker/tableEngine';
+import { normalizeAiDifficulty } from '../ai/types';
+import { sharedBotAiClient } from '../workers/botAiClient';
 import {
   BOT_BY_ID,
   PLAY_PRESET_BY_ID,
@@ -544,9 +545,17 @@ export function PlayClubView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialGuided, initialPreset, initialVenue]);
 
-  // Bot turn runner
+  // Lazily preload Expert solver assets off the main thread when Expert difficulty is active
+  useEffect(() => {
+    if (normalizeAiDifficulty(arenaSettings.botDifficulty) === 'expert') {
+      sharedBotAiClient.preloadExpertAssets();
+    }
+  }, [arenaSettings.botDifficulty]);
+
+  // Bot turn runner (runs Sharp/Expert off the main thread in Web Worker with monotonic cancellation)
   useEffect(() => {
     if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE' || table.awaitingRunItTwiceChoice) {
+      sharedBotAiClient.cancelPending();
       return;
     }
     const actingIdx = table.actingSeatIndex;
@@ -554,31 +563,61 @@ export function PlayClubView({
     const actingSeat = table.seats[actingIdx];
     if (!actingSeat || actingSeat.isHero) return;
 
+    const snapHandNumber = table.handNumber;
+    const snapLogLen = table.actionLog.length;
+    const snapPhase = table.phase;
+    const normDifficulty = normalizeAiDifficulty(arenaSettings.botDifficulty);
+    const token = `solo:${presetId}:${venueId}:${snapHandNumber}:${snapLogLen}:${actingIdx}:${normDifficulty}`;
+
     const delay = computeBotThinkDelayMs(arenaSettings.speed, {
-      isFreshStreetOrDeal: table.actionLog.length <= 3,
-      isLateStreet: table.phase === 'TURN' || table.phase === 'RIVER',
+      isFreshStreetOrDeal: snapLogLen <= 3,
+      isLateStreet: snapPhase === 'TURN' || snapPhase === 'RIVER',
       isBigSpot: table.potBb >= 18,
     });
 
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    let cleanupTimer: (() => void) | null = null;
+    const delayPromise = new Promise<void>((resolve) => {
+      const id = window.setTimeout(resolve, delay);
+      cleanupTimer = () => window.clearTimeout(id);
+    });
+
+    const decisionPromise = sharedBotAiClient.decide(table, actingIdx, {
+      token,
+      difficulty: normDifficulty,
+      speed: arenaSettings.speed,
+    });
+
+    void Promise.all([delayPromise, decisionPromise]).then(([, policyDecision]) => {
+      if (cancelled || !policyDecision) return;
+      const botDecision = policyDecision.action;
       setSession((prev) => {
         const cur = prev.table;
-        if (cur.phase === 'SHOWDOWN' || cur.phase === 'IDLE' || cur.awaitingRunItTwiceChoice) {
+        if (
+          cur.phase !== snapPhase ||
+          cur.handNumber !== snapHandNumber ||
+          cur.actionLog.length !== snapLogLen ||
+          cur.actingSeatIndex !== actingIdx ||
+          cur.awaitingRunItTwiceChoice
+        ) {
+          // Stale decision after Rewind, Fast-Fold, New Hand, or table switch — discard safely!
           return prev;
         }
-        const idx = cur.actingSeatIndex;
-        if (idx === null || cur.seats[idx]?.isHero) return prev;
-        const botDecision = chooseBotAction(cur, idx);
-        const next = applyPlayerAction(cur, idx, botDecision.type, botDecision.raiseToBb);
+        if (cur.seats[actingIdx]?.isHero) return prev;
+        const next = applyPlayerAction(cur, actingIdx, botDecision.type, botDecision.raiseToBb);
         if (botDecision.type === 'raise' || botDecision.type === 'call') {
           playPokerSound('chip', profile.soundEnabled);
         }
         return { ...prev, table: next };
       });
-    }, delay);
+    });
 
-    return () => window.clearTimeout(timer);
-  }, [table, arenaSettings.speed, profile.soundEnabled]);
+    return () => {
+      cancelled = true;
+      if (cleanupTimer) cleanupTimer();
+      sharedBotAiClient.cancelPending();
+    };
+  }, [table, presetId, venueId, arenaSettings.botDifficulty, arenaSettings.speed, profile.soundEnabled]);
 
   // Record finished hand once per showdown
   const cupStatus = useMemo(() => getSngTournamentStatus(table), [table]);

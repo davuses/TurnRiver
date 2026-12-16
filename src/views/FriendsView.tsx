@@ -13,11 +13,11 @@ import {
 } from 'lucide-react';
 import {
   applyPlayerAction,
-  chooseBotAction,
   startNewHand,
   type ArenaSize,
   type PokerTableState,
 } from '../poker/tableEngine';
+import { sharedBotAiClient } from '../workers/botAiClient';
 import type { Card } from '../poker/types';
 import {
   buildPublicRoomSnapshot,
@@ -206,7 +206,7 @@ export function FriendsView({
     };
   }, []);
 
-  // Host Bot Turn Automation
+  // Host Bot Turn Automation (off-main-thread Web Worker + monotonic stale-state guard)
   useEffect(() => {
     if (role !== 'host' || !publicSnap || publicSnap.status !== 'playing') return;
     const table = hostTableRef.current;
@@ -216,16 +216,48 @@ export function FriendsView({
     const meta = hostSeatMetaRef.current[actingIdx];
     if (!meta || meta.kind !== 'bot') return;
 
-    const timer = window.setTimeout(() => {
-      const cur = hostTableRef.current;
-      if (!cur || cur.phase === 'SHOWDOWN' || cur.actingSeatIndex !== actingIdx) return;
-      const decision = chooseBotAction(cur, actingIdx);
-      hostTableRef.current = applyPlayerAction(cur, actingIdx, decision.type, decision.raiseToBb);
-      playPokerSound(decision.type === 'raise' || decision.type === 'call' ? 'chip' : 'card', profile.soundEnabled);
-      broadcastHostState();
-    }, 450);
+    const snapHand = table.handNumber;
+    const snapLogLen = table.actionLog.length;
+    const snapPhase = table.phase;
+    const token = `friends:${publicSnap.settings.roomCode}:${snapHand}:${snapLogLen}:${actingIdx}`;
 
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let timerId: number | null = null;
+    const delayPromise = new Promise<void>((resolve) => {
+      timerId = window.setTimeout(resolve, 450);
+    });
+    const decisionPromise = sharedBotAiClient.decide(table, actingIdx, {
+      token,
+      difficulty: table.config.botDifficulty ?? 'balanced',
+      speed: 'fast',
+    });
+
+    void Promise.all([delayPromise, decisionPromise]).then(([, policyDecision]) => {
+      if (cancelled || !policyDecision) return;
+      const cur = hostTableRef.current;
+      if (
+        !cur ||
+        cur.phase !== snapPhase ||
+        cur.handNumber !== snapHand ||
+        cur.actionLog.length !== snapLogLen ||
+        cur.actingSeatIndex !== actingIdx
+      ) {
+        return;
+      }
+      const decision = policyDecision.action;
+      hostTableRef.current = applyPlayerAction(cur, actingIdx, decision.type, decision.raiseToBb);
+      playPokerSound(
+        decision.type === 'raise' || decision.type === 'call' ? 'chip' : 'card',
+        profile.soundEnabled
+      );
+      broadcastHostState();
+    });
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      sharedBotAiClient.cancelPending();
+    };
   }, [role, publicSnap, broadcastHostState, profile.soundEnabled]);
 
   const startHosting = () => {

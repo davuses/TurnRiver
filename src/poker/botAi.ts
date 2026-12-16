@@ -1846,6 +1846,12 @@ export function getProBotGear(
   return 'balanced';
 }
 
+function toLegacyDifficulty(difficulty: BotDifficulty): 'casual' | 'standard' | 'pro' {
+  if (difficulty === 'relaxed' || difficulty === 'casual') return 'casual';
+  if (difficulty === 'balanced' || difficulty === 'standard') return 'standard';
+  return 'pro';
+}
+
 function applyDifficultyPreflopAdjustments(
   freqs: PreflopFreqs,
   ctx: PreflopSpotContext,
@@ -1853,10 +1859,11 @@ function applyDifficultyPreflopAdjustments(
   difficulty: BotDifficulty,
   state: PokerTableState
 ): PreflopFreqs {
-  if (difficulty === 'standard') return freqs;
+  const normDiff = toLegacyDifficulty(difficulty);
+  if (normDiff === 'standard') return freqs;
 
   const rawStr = preflopStrengthFromKey(ctx.handKey);
-  if (difficulty === 'casual') {
+  if (normDiff === 'casual') {
     // Casual: fewer aggressive 3-bets/4-bets with marginal hands -> friendlier for beginners
     if (ctx.preflopRaiseCount >= 1 && rawStr < 0.78 && freqs.raise > 0) {
       const reducedRaise = Math.round(freqs.raise * 0.65);
@@ -1938,7 +1945,8 @@ function decidePostflopBotAction(
   let proStreetTightenMult = 1;
   let proStreetTightenAdd = 0;
 
-  if (difficulty === 'casual') {
+  const normPostDiff = toLegacyDifficulty(difficulty);
+  if (normPostDiff === 'casual') {
     cfg = {
       ...baseCfg,
       cbetBias: baseCfg.cbetBias - 0.04,
@@ -1947,7 +1955,7 @@ function decidePostflopBotAction(
       riverBluffScale: baseCfg.riverBluffScale * 0.42,
       callEquitySlack: baseCfg.callEquitySlack - 0.045,
     };
-  } else if (difficulty === 'pro' && ADAPTIVE_ARCHETYPES.has(archetype)) {
+  } else if (normPostDiff === 'pro' && ADAPTIVE_ARCHETYPES.has(archetype)) {
     const gear = getProBotGear(state.handNumber, seat.seatIndex, archetype);
     const heroRead = inferHeroTendencies(state);
     const conf = heroRead.sampleConfidence;
