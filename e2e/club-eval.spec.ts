@@ -438,4 +438,131 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     expect(await positionBadges.count()).toBeGreaterThanOrEqual(2);
     await expect(page.getByTestId('action-rewind')).toHaveCount(0);
   });
+
+  test('Gate 8: Mobile Theater (390x844) keeps table & all bot/player avatars pixel-locked across every dock state', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?view=play');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    // Enter Mobile Theater Mode
+    await page.getByTestId('toggle-theater-mode').click();
+    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    const foldBtn = page.getByTestId('action-fold');
+    const raiseBtn = page.getByTestId('action-raise');
+    const hintBtn = page.getByTestId('action-coach-hint');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    const rewindBtn = page.getByTestId('action-rewind');
+
+    // Wait for Hero's turn in 6-Max
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10_000 });
+      if (await foldBtn.isVisible()) break;
+      await nextHandBtn.click();
+    }
+    await expect(foldBtn).toBeVisible({ timeout: 10_000 });
+
+    type Rect = { x: number; y: number; width: number; height: number };
+    const snapshotGeometry = async (): Promise<Record<string, Rect>> => {
+      const stage = await page.getByTestId('table-2d-stage').boundingBox();
+      const pot = await page.getByTestId('table-pot-pill').boundingBox();
+      const board = await page.getByTestId('table-board-cards').boundingBox();
+      const heroZone = await page.getByTestId('hero-seat-zone').boundingBox();
+      const heroAvatar = await page
+        .getByTestId('hero-seat-zone')
+        .getByRole('img')
+        .first()
+        .boundingBox();
+      expect(stage && pot && board && heroZone && heroAvatar).toBeTruthy();
+
+      const rects: Record<string, Rect> = {
+        stage: stage!,
+        pot: pot!,
+        board: board!,
+        heroZone: heroZone!,
+        heroAvatar: heroAvatar!,
+      };
+      const oppSeats = page.locator('[data-testid^="opponent-seat-"]');
+      const count = await oppSeats.count();
+      expect(count).toBe(5);
+      for (let i = 0; i < count; i++) {
+        const av = await oppSeats.nth(i).getByRole('img').first().boundingBox();
+        expect(av, `opponent ${i} avatar boundingBox`).not.toBeNull();
+        rects[`oppAvatar-${i}`] = av!;
+      }
+      return rects;
+    };
+
+    const assertZeroShift = (baseline: Record<string, Rect>, current: Record<string, Rect>, label: string) => {
+      for (const key of Object.keys(baseline)) {
+        const a = baseline[key];
+        const b = current[key];
+        if (key === 'pot') {
+          const aCenter = a.x + a.width / 2;
+          const bCenter = b.x + b.width / 2;
+          expect(
+            Math.abs(aCenter - bCenter),
+            `${label}: pot centerX shifted (${aCenter} -> ${bCenter})`
+          ).toBeLessThanOrEqual(1);
+        } else {
+          expect(Math.abs(a.x - b.x), `${label}: ${key}.x shifted (${a.x} -> ${b.x})`).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(a.width - b.width),
+            `${label}: ${key}.width changed (${a.width} -> ${b.width})`
+          ).toBeLessThanOrEqual(1);
+        }
+        expect(Math.abs(a.y - b.y), `${label}: ${key}.y shifted (${a.y} -> ${b.y})`).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.height - b.height),
+          `${label}: ${key}.height changed (${a.height} -> ${b.height})`
+        ).toBeLessThanOrEqual(1);
+      }
+    };
+
+    const baseline = await snapshotGeometry();
+
+    // 1. Open Raise sizing drawer -> table & all 6 avatars must stay locked
+    if (await raiseBtn.isVisible()) {
+      await raiseBtn.click();
+      await expect(page.getByTestId('raise-sizing-drawer')).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+      assertZeroShift(baseline, await snapshotGeometry(), 'raise-drawer-open');
+
+      // Close Raise drawer
+      await page.getByTestId('raise-sizing-drawer').getByRole('button', { name: /Cancel/i }).click();
+      await expect(foldBtn).toBeVisible();
+      assertZeroShift(baseline, await snapshotGeometry(), 'raise-drawer-closed');
+    }
+
+    // 2. Open Coach Hint banner -> table & all 6 avatars must stay locked
+    if (await hintBtn.isVisible()) {
+      await hintBtn.click();
+      await expect(page.getByTestId('coach-hint-banner')).toBeVisible();
+      assertZeroShift(baseline, await snapshotGeometry(), 'coach-hint-open');
+    }
+
+    // 3. Fold -> wait for bots / Showdown (Deal Next Hand) -> table & all 6 avatars stay locked
+    await foldBtn.click();
+    // Check intermediate waiting state if visible before showdown
+    if (!(await nextHandBtn.isVisible())) {
+      assertZeroShift(baseline, await snapshotGeometry(), 'waiting-for-opponents');
+    }
+    await expect(nextHandBtn).toBeVisible({ timeout: 12_000 });
+    assertZeroShift(baseline, await snapshotGeometry(), 'showdown');
+
+    // 4. Rewind back to Hero's turn -> table & all 6 avatars stay locked
+    await rewindBtn.click();
+    await expect(foldBtn).toBeVisible({ timeout: 5_000 });
+    assertZeroShift(baseline, await snapshotGeometry(), 'after-rewind');
+
+    // 5. Fold -> Deal Next Hand -> table & all 6 avatars stay locked on the next hand
+    await foldBtn.click();
+    await expect(nextHandBtn).toBeVisible({ timeout: 12_000 });
+    await nextHandBtn.click();
+    await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
+    assertZeroShift(baseline, await snapshotGeometry(), 'next-hand');
+  });
 });

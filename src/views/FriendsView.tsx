@@ -865,11 +865,11 @@ export function FriendsView({
           <div
             className={
               inFriendsTheater
-                ? 'shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
+                ? 'relative z-40 shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
                 : ''
             }
           >
-            <div className={inFriendsTheater ? 'max-w-[1140px] mx-auto' : ''}>
+            <div className={inFriendsTheater ? 'relative max-w-[1140px] mx-auto' : ''}>
               <TableActionDock
                 isHeroTurn={isMyTurn}
                 isShowdown={publicSnap.phase === 'SHOWDOWN'}
@@ -904,12 +904,12 @@ export function FriendsView({
         </>
       )}
 
-      {/* Collapsible Table Chat */}
+      {/* Collapsible Table Chat (overlays above dock in Theater so table/avatars never shift) */}
       {chatOpen && (
         <div
           className={
             inFriendsTheater
-              ? 'shrink-0 border-t border-white/10 bg-[#0D1626] px-3 py-2.5'
+              ? 'fixed inset-x-0 bottom-[91px] z-50 border-t border-b border-white/15 bg-[#0D1626]/98 px-3 py-2.5 shadow-2xl backdrop-blur-md'
               : 'club-panel rounded-2xl p-4 space-y-3'
           }
         >

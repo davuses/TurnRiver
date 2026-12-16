@@ -135,8 +135,8 @@ export function BotAvatar({
 
   return (
     <div
-      className={`${SIZE_MAP[size]} rounded-full relative shrink-0 overflow-hidden select-none transition-[transform,opacity,box-shadow] duration-200 ${
-        active ? 'animate-turn-halo scale-105' : 'ring-2 ring-white/20 shadow-md'
+      className={`${SIZE_MAP[size]} rounded-full relative shrink-0 overflow-hidden select-none transition-[opacity,box-shadow] duration-200 ${
+        active ? 'animate-turn-halo' : 'ring-2 ring-white/20 shadow-md'
       } ${folded ? 'opacity-45 grayscale-[60%]' : ''} ${className}`}
       style={active ? undefined : { boxShadow: `0 0 0 2px ${ringColor}55, 0 6px 14px rgba(0,0,0,0.45)` }}
       aria-label={name}

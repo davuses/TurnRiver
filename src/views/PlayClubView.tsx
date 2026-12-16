@@ -1233,20 +1233,24 @@ export function PlayClubView({
         )}
       </div>
 
-      {/* Pinned Action & Prompts Area (docked cleanly at bottom in Theater Mode) */}
+      {/* Pinned Action & Prompts Area (fixed-height bottom bar in Theater Mode so table/avatars never shift) */}
       <div
         className={
           theaterMode
-            ? 'shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
+            ? 'relative z-40 shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
             : 'space-y-3'
         }
       >
-        <div className={theaterMode ? 'max-w-[1140px] mx-auto space-y-2' : 'space-y-3'}>
-          {/* Run It Twice All-In Choice Prompt */}
+        <div className={theaterMode ? 'relative max-w-[1140px] mx-auto' : 'space-y-3'}>
+          {/* Run It Twice All-In Choice Prompt (overlays above dock in Theater so table never shifts) */}
           {table.awaitingRunItTwiceChoice && (
             <div
               data-testid="run-it-twice-prompt"
-              className="rounded-2xl bg-[#111B2B] border border-[#F2C45A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg"
+              className={`${
+                theaterMode
+                  ? 'absolute inset-x-0 bottom-[calc(100%+8px)] z-40 backdrop-blur-md bg-[#111B2B]/96 shadow-2xl'
+                  : 'bg-[#111B2B] shadow-lg'
+              } rounded-2xl border border-[#F2C45A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3`}
             >
               <div>
                 <p className="text-sm font-bold text-[#F2C45A]">
@@ -1277,9 +1281,15 @@ export function PlayClubView({
             </div>
           )}
 
-          {/* Dual-Board Summary after Run It Twice settles */}
+          {/* Dual-Board Summary after Run It Twice settles (overlays above dock in Theater) */}
           {table.phase === 'SHOWDOWN' && table.runItTwiceBoards && (
-            <div className="rounded-2xl bg-[#111B2B] border border-white/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div
+              className={`${
+                theaterMode
+                  ? 'absolute inset-x-0 bottom-[calc(100%+8px)] z-40 backdrop-blur-md bg-[#111B2B]/96 shadow-2xl'
+                  : 'bg-[#111B2B]'
+              } rounded-2xl border border-white/12 px-4 py-3 flex flex-wrap items-center justify-between gap-3`}
+            >
               {table.runItTwiceBoards.map((ritBoard, idx) => (
                 <div key={idx} className="flex items-center gap-2">
                   <span className="text-xs font-bold text-[#F2C45A]">

@@ -281,7 +281,7 @@ export function Table2DStage({
             {/* Pot Display */}
             <div
               data-testid="table-pot-pill"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#09121F]/88 border border-amber-300/35 shadow-lg backdrop-blur-sm"
+              className="inline-flex items-center justify-center min-w-[120px] gap-1.5 px-3.5 py-1 rounded-full bg-[#09121F]/88 border border-amber-300/35 shadow-lg backdrop-blur-sm"
             >
               <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#F2C45A]" aria-hidden="true" />
               <span className="text-[12px] font-semibold text-[#C8D6EA]">
@@ -378,27 +378,32 @@ export function Table2DStage({
                         </span>
                       )}
                     </div>
-                    {/* Opponent Hole Cards */}
-                    {seat.cards && !seat.folded && (
-                      <div className="flex items-center -ml-2 z-10">
-                        <PokerCard
-                          card={seat.cards[0]}
-                          faceDown={!seat.revealCards}
-                          fourColor={fourColorDeck}
-                          size="xs"
-                          winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[0]))}
-                          className="-rotate-6"
-                        />
-                        <PokerCard
-                          card={seat.cards[1]}
-                          faceDown={!seat.revealCards}
-                          fourColor={fourColorDeck}
-                          size="xs"
-                          winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[1]))}
-                          className="-ml-3 rotate-6"
-                        />
-                      </div>
-                    )}
+                    {/* Opponent Hole Cards (fixed footprint prevents avatar shift when folding) */}
+                    <div
+                      className="flex items-center -ml-2 z-10 w-[60px] h-[52px] shrink-0"
+                      aria-hidden={!seat.cards || seat.folded}
+                    >
+                      {seat.cards && !seat.folded && (
+                        <>
+                          <PokerCard
+                            card={seat.cards[0]}
+                            faceDown={!seat.revealCards}
+                            fourColor={fourColorDeck}
+                            size="xs"
+                            winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[0]))}
+                            className="-rotate-6"
+                          />
+                          <PokerCard
+                            card={seat.cards[1]}
+                            faceDown={!seat.revealCards}
+                            fourColor={fourColorDeck}
+                            size="xs"
+                            winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[1]))}
+                            className="-ml-3 rotate-6"
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   {/* Compact Name & Stack Plate */}
@@ -414,7 +419,7 @@ export function Table2DStage({
                     <p className="text-[11px] sm:text-xs font-bold leading-tight truncate max-w-[92px] mx-auto">
                       {seat.name}
                     </p>
-                    <div className="flex items-center justify-center gap-1 mt-0.5">
+                    <div className="flex items-center justify-center gap-1 mt-0.5 whitespace-nowrap">
                       {posMeta && (
                         <span
                           data-testid={`seat-position-${seat.seatIndex}`}
@@ -456,18 +461,18 @@ export function Table2DStage({
           })}
         </div>
 
-        {/* HERO ZONE (Bottom-Center, cleanly anchored below the oval so zero overlap occurs) */}
+        {/* HERO ZONE (Bottom-Center, fixed height & plate width so table/avatars never shift) */}
         {heroSeat && (
           <div
             data-testid="hero-seat-zone"
-            className={`relative z-30 shrink-0 flex items-end justify-center gap-3 sm:gap-5 ${
+            className={`relative z-30 shrink-0 flex justify-center gap-3 sm:gap-5 ${
               fillParent
-                ? 'pt-2 sm:pt-2 [@media(max-height:520px)]:pt-1 [@media(max-height:520px)]:scale-90 [@media(max-height:520px)]:origin-bottom'
-                : 'pt-4 sm:pt-2'
+                ? 'h-[92px] sm:h-[104px] items-center pt-1 [@media(max-height:520px)]:h-[86px] [@media(max-height:520px)]:scale-90 [@media(max-height:520px)]:origin-bottom'
+                : 'items-end pt-4 sm:pt-2'
             }`}
           >
             {/* Hero Hole Cards */}
-            <div className="flex items-center">
+            <div className="flex items-center shrink-0">
               {heroSeat.cards ? (
                 <>
                   <PokerCard
@@ -501,8 +506,8 @@ export function Table2DStage({
             </div>
 
             {/* Hero Stack, Avatar & Live Hand Strength */}
-            <div className="flex items-center gap-2.5 club-panel rounded-2xl px-3.5 py-2 border border-white/15">
-              <div className="relative">
+            <div className="w-[208px] sm:w-[236px] h-[74px] sm:h-[78px] shrink-0 flex items-center gap-2.5 club-panel rounded-2xl px-3 sm:px-3.5 py-2 border border-white/15">
+              <div className="relative shrink-0">
                 <BotAvatar
                   id="hero"
                   name={heroSeat.name}
@@ -521,8 +526,8 @@ export function Table2DStage({
                 )}
               </div>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 h-5">
                   <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[110px]">
                     {heroSeat.name}
                   </span>
@@ -540,25 +545,23 @@ export function Table2DStage({
                       );
                     }
                     return heroSeat.subtitleTag ? (
-                      <span className="text-[11px] font-semibold text-amber-300">
+                      <span className="text-[11px] font-semibold text-amber-300 shrink-0">
                         {heroSeat.subtitleTag}
                       </span>
                     ) : null;
                   })()}
                 </div>
-                <p className="text-sm sm:text-base font-extrabold text-amber-200 tabular-nums leading-tight">
+                <p className="text-sm sm:text-base font-extrabold text-amber-200 tabular-nums leading-5 h-5 whitespace-nowrap truncate">
                   {heroSeat.stackChips.toLocaleString()}
                   {heroSeat.streetBetChips > 0 && (
-                    <span className="ml-2 text-xs font-semibold text-emerald-300">
+                    <span className="ml-1.5 text-[11px] sm:text-xs font-semibold text-emerald-300">
                       {isZh ? `已投 ${heroSeat.streetBetChips}` : `In pot ${heroSeat.streetBetChips}`}
                     </span>
                   )}
                 </p>
-                {heroHandLabel && !heroSeat.folded && (
-                  <p className="text-xs font-semibold text-emerald-300 mt-0.5">
-                    {heroHandLabel}
-                  </p>
-                )}
+                <p className="text-xs font-semibold text-emerald-300 mt-0.5 h-4 leading-4 truncate">
+                  {heroHandLabel && !heroSeat.folded ? heroHandLabel : '\u00A0'}
+                </p>
               </div>
             </div>
           </div>
