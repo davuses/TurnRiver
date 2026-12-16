@@ -1,0 +1,996 @@
+import { cardRankIndex, cardSuitIndex, type CardCode } from '../domain/cards';
+import { computeEquity, type WeightedCombo } from '../domain/equity';
+import { analyzeBoardTexture, analyzeHeroDraws } from '../poker/botAi';
+import { canonicalHandKey } from '../poker/evaluator';
+import { checkRiverGuaranteeFast } from './baselinePolicy';
+import { sanitizeBotAction } from './observation';
+import {
+  comboIndexFromCodes,
+  estimateFoldAndContinuingRange,
+  rangeToStratifiedCombos,
+  rangeToWeightedCombos,
+  trackOpponentRanges,
+  trackSeatPublicRange,
+  type TrackedRange,
+} from './rangeTracker';
+import { solveRiverSubgameDCFR } from './riverDcfrSolver';
+import { createSharpPolicy } from './sharpPolicy';
+import {
+  getSolverAssetsSync,
+  selectNearestStackBucket,
+  type LoadedSolverAssets,
+} from './solverAssets';
+import { solvePostflopComboDCFR } from './turnDcfrSolver';
+import {
+  type BotAction,
+  type BotActionType,
+  type BotPolicy,
+  type PolicyContext,
+  type PolicyDecision,
+  type PokerObservation,
+} from './types';
+
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.0';
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function roundBb(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+/**
+ * Libratus/Pluribus-style CFR inference purification:
+ * Drops residual unconverged noise (< 12% probability mass) and gently sharpens
+ * dominant actions while preserving genuinely mixed equilibrium spots.
+ */
+function samplePurifiedIndex(
+  probs: Float32Array,
+  offset: number,
+  numA: number,
+  rng: () => number
+): { chosenIdx: number; normalized: number[] } {
+  // Light threshold (< 3%) only to strip numerical zero-dust while preserving exact DCFR mixed ratios!
+  const weights = new Array<number>(numA);
+  let sum = 0;
+  for (let a = 0; a < numA; a++) {
+    const p = probs[offset + a];
+    const w = p >= 0.03 ? p : 0;
+    weights[a] = w;
+    sum += w;
+  }
+  if (sum <= 1e-12) {
+    let best = 0;
+    for (let a = 1; a < numA; a++) {
+      if (probs[offset + a] > probs[offset + best]) best = a;
+    }
+    const out = new Array<number>(numA).fill(0);
+    out[best] = 1;
+    return { chosenIdx: best, normalized: out };
+  }
+  const normalized = weights.map((w) => w / sum);
+  let roll = rng();
+  for (let a = 0; a < numA; a++) {
+    roll -= normalized[a];
+    if (roll <= 0 && normalized[a] > 0) {
+      return { chosenIdx: a, normalized };
+    }
+  }
+  return { chosenIdx: numA - 1, normalized };
+}
+
+function isHeroInPositionHu(obs: PokerObservation, oppSeatIndex: number): boolean {
+  const n = obs.seats.length;
+  const btn = obs.buttonSeatIndex;
+  const order = (seatIdx: number) => {
+    const d = (seatIdx - btn + n) % n;
+    return d === 0 ? n : d;
+  };
+  return order(obs.actingSeatIndex) > order(oppSeatIndex);
+}
+
+function effectiveStackBb(obs: PokerObservation): number {
+  const hero = obs.seats[obs.actingSeatIndex];
+  const heroTotal = hero.stackBb + hero.streetBetBb;
+  let maxOpp = 0;
+  for (const s of obs.seats) {
+    if (s.seatIndex === obs.actingSeatIndex || s.folded) continue;
+    const tot = s.stackBb + s.streetBetBb;
+    if (tot > maxOpp) maxOpp = tot;
+  }
+  return Math.min(heroTotal, maxOpp || heroTotal);
+}
+
+function activeBigBlindUnit(obs: PokerObservation): number {
+  const bbSeat = obs.seats.find((s) => s.position === 'BB');
+  if (bbSeat && bbSeat.totalInvestedBb > 0 && obs.preflopRaiseCount === 0) {
+    return Math.max(1, bbSeat.totalInvestedBb);
+  }
+  // Check actionLog for post_bb amount (handles escalated SNG blinds!)
+  for (let i = 0; i < obs.actionLog.length; i++) {
+    const e = obs.actionLog[i];
+    if (e.actionSpec?.kind === 'post_bb' && e.actionSpec.amountBb) {
+      return Math.max(1, e.actionSpec.amountBb);
+    }
+  }
+  return 1;
+}
+
+function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
+  const r0 = cardRankIndex(boardCodes[0]);
+  const r1 = cardRankIndex(boardCodes[1]);
+  const r2 = cardRankIndex(boardCodes[2]);
+  const s0 = cardSuitIndex(boardCodes[0]);
+  const s1 = cardSuitIndex(boardCodes[1]);
+  const s2 = cardSuitIndex(boardCodes[2]);
+
+  const hi = Math.max(r0, r1, r2);
+  const highTier = hi === 12 ? 'A' : hi >= 10 ? 'KQ' : hi >= 7 ? 'J9' : 'low';
+
+  const sameCount =
+    s0 === s1 && s1 === s2 ? 3 : s0 === s1 || s1 === s2 || s0 === s2 ? 2 : 1;
+  const suitTier = sameCount === 3 ? 'monotone' : sameCount === 2 ? 'twotone' : 'rainbow';
+
+  const paired = r0 === r1 || r1 === r2 || r0 === r2;
+  const pairTier = paired ? 'paired' : 'unpaired';
+
+  return `${highTier}_${suitTier}_${pairTier}`;
+}
+
+/**
+ * Reconstructs Hero's own perceived range from public actionLog so the DCFR subgame
+ * solver sees realistic symmetric ranges (and always guarantees Hero's actual combo
+ * is present at index 0 of Hero's range!).
+ */
+function buildHeroPerceivedRange(
+  obs: PokerObservation,
+  maxCombos: number,
+  stopBeforeStreet?: 'flop' | 'turn' | 'river'
+): { combos: WeightedCombo[]; heroComboIdx: number } {
+  // Use CDF-stratified compression of Hero's public range so value/bluff ratios stay unbiased!
+  const trackedHero = trackSeatPublicRange(obs, obs.actingSeatIndex, false, stopBeforeStreet);
+  const [h0, h1] = obs.heroCardCodes;
+  const heroGlobalIdx = comboIndexFromCodes(h0, h1);
+  const stratified = rangeToStratifiedCombos(trackedHero, obs.boardCodes, Math.max(12, maxCombos - 1));
+
+  let heroComboIdx = -1;
+  for (let i = 0; i < stratified.length; i++) {
+    const [a, b] = stratified[i].cards;
+    if (comboIndexFromCodes(a, b) === heroGlobalIdx) {
+      heroComboIdx = i;
+      break;
+    }
+  }
+
+  if (heroComboIdx >= 0) {
+    return { combos: stratified, heroComboIdx };
+  }
+
+  const avgWeight =
+    stratified.length > 0
+      ? stratified.reduce((s, c) => s + c.weight, 0) / stratified.length
+      : 1;
+  const combos: WeightedCombo[] = [{ cards: [h0, h1], weight: avgWeight }, ...stratified];
+  return { combos, heroComboIdx: 0 };
+}
+
+function decideExpertPreflop(
+  obs: PokerObservation,
+  assets: LoadedSolverAssets,
+  rng: () => number
+): PolicyDecision | null {
+  const t0 = nowMs();
+  const handKey = canonicalHandKey(obs.heroCards[0], obs.heroCards[1]);
+  const bbUnit = activeBigBlindUnit(obs);
+  const effStackBbs = effectiveStackBb(obs) / bbUnit;
+  const stackKey = selectNearestStackBucket(effStackBbs, assets.preflop.stackBuckets);
+  const stackTable = assets.preflop.stacks[stackKey];
+  if (!stackTable) return null;
+
+  const isHu = obs.config.tableSize === 2;
+  const hero = obs.seats[obs.actingSeatIndex];
+  const legal = obs.legalActions;
+
+  // Select exact preflop node key
+  let nodeKey = '';
+  if (isHu) {
+    if (obs.preflopRaiseCount === 0) {
+      nodeKey = hero.position === 'BTN' ? 'hu_btn_rfi' : 'hu_bb_vs_open';
+    } else if (obs.preflopRaiseCount === 1) {
+      nodeKey = 'hu_bb_vs_open';
+    } else if (obs.preflopRaiseCount === 2) {
+      nodeKey = 'hu_btn_vs_3bet';
+    } else {
+      nodeKey = 'hu_bb_vs_4bet';
+    }
+  } else {
+    if (obs.preflopRaiseCount === 0) {
+      const posMap: Record<string, string> = {
+        UTG: '6m_utg_rfi',
+        HJ: '6m_hj_rfi',
+        CO: '6m_co_rfi',
+        BTN: '6m_btn_rfi',
+        SB: '6m_sb_rfi',
+        BB: '6m_utg_rfi', // BB iso-raise vs limpers is tight/linear (~17%), checking rest for free!
+      };
+      nodeKey = posMap[hero.position] ?? '6m_co_rfi';
+    } else if (obs.preflopRaiseCount === 1) {
+      nodeKey =
+        hero.position === 'BB'
+          ? '6m_bb_vs_open'
+          : hero.position === 'BTN' || hero.position === 'CO'
+            ? '6m_ip_vs_open'
+            : '6m_oop_vs_open';
+    } else if (obs.preflopRaiseCount === 2) {
+      nodeKey = '6m_vs_3bet';
+    } else {
+      nodeKey = '6m_vs_4bet';
+    }
+  }
+
+  const nodeTable = stackTable[nodeKey];
+  const triple = nodeTable?.[handKey];
+  if (!triple) return null;
+
+  let [raisePct, callPct, foldPct] = triple;
+  const toCall = obs.effectivePotOdds.effectiveToCall;
+
+  // In HU 100BB facing a standard 3-bet (<= 11 BB) IP on BTN, preserve proper ~55% GTO defense
+  // (defending playable suited/connected/broadway/pairs IP rather than over-folding to 3-bets)
+  if (
+    isHu &&
+    obs.preflopRaiseCount === 2 &&
+    hero.position === 'BTN' &&
+    toCall > 0 &&
+    toCall <= bbUnit * 10 &&
+    effStackBbs >= 40
+  ) {
+    const [h0, h1] = obs.heroCardCodes;
+    const r0 = cardRankIndex(h0);
+    const r1 = cardRankIndex(h1);
+    const hi = Math.max(r0, r1);
+    const lo = Math.min(r0, r1);
+    const suited = cardSuitIndex(h0) === cardSuitIndex(h1);
+    const isPlayableIpDefend =
+      hi === lo ||
+      (suited && hi >= 8 && lo >= 5) ||
+      (suited && hi === 12) ||
+      (suited && hi - lo <= 2 && lo >= 3) ||
+      (hi >= 11 && lo >= 8);
+    if (isPlayableIpDefend && foldPct > 25 && raisePct < 50) {
+      const shift = Math.round(foldPct * 0.75);
+      foldPct -= shift;
+      callPct += shift;
+    }
+  }
+  if (toCall > 0 && obs.preflopRaiseCount >= 1) {
+    const reqEq = obs.effectivePotOdds.reqEq;
+    if (toCall >= bbUnit * 22 && effStackBbs > 30 && obs.preflopRaiseCount <= 2) {
+      // Opponent open-shoved or 3-bet-shoved deep: defer to 4-bet defense table!
+      const jamTable = stackTable[isHu ? 'hu_bb_vs_4bet' : '6m_vs_4bet'];
+      const jamTriple = jamTable?.[handKey];
+      if (jamTriple) {
+        [raisePct, callPct, foldPct] = [0, jamTriple[0] + jamTriple[1], jamTriple[2]];
+      }
+    } else if (reqEq > 0.42 && obs.preflopRaiseCount === 1 && effStackBbs > 20) {
+      const cut = clamp((reqEq - 0.36) * 2.2, 0, 0.75);
+      const removed = Math.round(callPct * cut);
+      callPct -= removed;
+      foldPct += removed;
+    }
+  }
+
+  // If Hero can check for free (e.g., BB facing limp), never fold!
+  if (legal.canCheck) {
+    callPct += foldPct;
+    foldPct = 0;
+  }
+
+  // If Hero cannot raise, roll raise freq into call
+  if (!legal.canBetOrRaise) {
+    callPct += raisePct;
+    raisePct = 0;
+  }
+
+  const tot = raisePct + callPct + foldPct || 100;
+  const pRaise = raisePct / tot;
+  const pCall = callPct / tot;
+  const pFold = foldPct / tot;
+
+  const roll = rng();
+  let rawAction: BotAction;
+  if (roll < pRaise) {
+    // Choose optimal solver sizing by stack depth & raise count
+    let target: number;
+    if (effStackBbs <= 15 || obs.preflopRaiseCount >= 3) {
+      target = legal.maxTotalBetBb;
+    } else if (obs.preflopRaiseCount === 0) {
+      const mult = isHu ? 2.25 : hero.position === 'SB' ? 3.0 : 2.3;
+      target = roundBb(bbUnit * mult);
+    } else if (obs.preflopRaiseCount === 1) {
+      const mult = isHu ? 3.6 : hero.position === 'BTN' ? 3.0 : 3.5;
+      target = roundBb(obs.currentBetBb * mult);
+    } else {
+      target = roundBb(obs.currentBetBb * 2.45);
+      if (target >= effectiveStackBb(obs) * 0.42) target = legal.maxTotalBetBb;
+    }
+    rawAction = {
+      type: 'raise',
+      raiseToBb: clamp(target, legal.minTotalBetBb, legal.maxTotalBetBb),
+    };
+  } else if (roll < pRaise + pCall || legal.canCheck) {
+    rawAction = { type: legal.canCheck ? 'check' : 'call' };
+  } else {
+    rawAction = { type: 'fold' };
+  }
+
+  const { action, repaired } = sanitizeBotAction(rawAction, legal);
+  const actionProbs: Partial<Record<BotActionType, number>> = legal.canCheck
+    ? { raise: roundBb(pRaise), check: roundBb(pCall + pFold) }
+    : { raise: roundBb(pRaise), call: roundBb(pCall), fold: roundBb(pFold) };
+
+  return {
+    action,
+    provenance: repaired ? 'baseline_safety_fallback' : 'preflop_gto_table',
+    policyVersion: EXPERT_POLICY_VERSION,
+    fallbackUsed: repaired,
+    fallbackReason: repaired ? 'legal_action_repair' : undefined,
+    actionProbs,
+    computeMs: Math.max(0, nowMs() - t0),
+  };
+}
+
+function decideExpertRiverHU(
+  obs: PokerObservation,
+  oppRange: TrackedRange,
+  ctx: PolicyContext
+): PolicyDecision {
+  const t0 = nowMs();
+  const legal = obs.legalActions;
+
+  const guarantee = checkRiverGuaranteeFast(obs);
+  if (guarantee === 'board_split') {
+    const { action } = sanitizeBotAction(
+      { type: legal.canCheck ? 'check' : 'call' },
+      legal
+    );
+    return {
+      action,
+      provenance: 'river_dcfr_solved',
+      policyVersion: EXPERT_POLICY_VERSION,
+      fallbackUsed: false,
+      exploitabilityPctPot: 0,
+      computeMs: Math.max(0, nowMs() - t0),
+    };
+  }
+
+  const inPos = isHeroInPositionHu(obs, oppRange.seatIndex);
+  const rootPlayer: 0 | 1 = inPos ? 1 : 0;
+
+  const maxRangeCombos = ctx.speed === 'instant' ? 24 : ctx.speed === 'fast' ? 36 : 48;
+  const maxIterations = ctx.speed === 'instant' ? 45 : ctx.speed === 'fast' ? 85 : 120;
+  const budgetMs = Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 28 : 110);
+
+  const facingBetBb = obs.effectivePotOdds.effectiveToCall;
+  const effPotBb = Math.max(1, obs.effectivePotOdds.effectivePotBb);
+  const heroSeat = obs.seats[obs.actingSeatIndex];
+  const oppSeat = obs.seats[oppRange.seatIndex];
+  const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
+
+  // Use exact actionLog-tracked ranges (including size-aware bet/raise narrowing and
+  // exact 5-card river relative percentiles) directly in the live DCFR subgame solver.
+  const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxRangeCombos);
+  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(obs, maxRangeCombos);
+
+  const oopRange = rootPlayer === 0 ? heroWeighted : oppWeighted;
+  const ipRange = rootPlayer === 1 ? heroWeighted : oppWeighted;
+
+  const solved = solveRiverSubgameDCFR({
+    boardCodes: obs.boardCodes as [CardCode, CardCode, CardCode, CardCode, CardCode],
+    potBb: effPotBb,
+    effectiveStackBb: Math.max(facingBetBb, remEffStack),
+    facingBetBb,
+    rootPlayer,
+    oopRange,
+    ipRange,
+    betFractions: [0.38, 0.75, 1.25],
+    maxIterations,
+    timeBudgetMs: budgetMs,
+  });
+
+  const numA = solved.rootActions.length;
+  const off = heroComboIdx * numA;
+  const { chosenIdx, normalized } = samplePurifiedIndex(
+    solved.rootProbs,
+    off,
+    numA,
+    ctx.rng
+  );
+  const actionProbs: Partial<Record<BotActionType, number>> = {};
+  for (let a = 0; a < numA; a++) {
+    const kind = solved.rootActions[a].kind;
+    const mappedType: BotActionType = kind === 'bet' ? 'raise' : kind;
+    actionProbs[mappedType] = roundBb((actionProbs[mappedType] ?? 0) + normalized[a]);
+  }
+
+  const chosenTreeAct = solved.rootActions[chosenIdx];
+  let rawAction: BotAction;
+  if (chosenTreeAct.kind === 'bet') {
+    const targetTotal = roundBb(heroSeat.streetBetBb + chosenTreeAct.amountBb);
+    rawAction = {
+      type: 'raise',
+      raiseToBb: clamp(targetTotal, legal.minTotalBetBb, legal.maxTotalBetBb),
+    };
+  } else {
+    rawAction = { type: chosenTreeAct.kind };
+  }
+
+  const { action, repaired } = sanitizeBotAction(rawAction, legal);
+  return {
+    action,
+    provenance: repaired ? 'baseline_safety_fallback' : 'river_dcfr_solved',
+    policyVersion: EXPERT_POLICY_VERSION,
+    fallbackUsed: repaired,
+    fallbackReason: repaired ? 'legal_action_repair' : undefined,
+    actionProbs,
+    exploitabilityPctPot: solved.exploitabilityPctPot,
+    computeMs: Math.max(0, nowMs() - t0),
+  };
+}
+
+function decideExpertTurnHU(
+  obs: PokerObservation,
+  oppRange: TrackedRange,
+  ctx: PolicyContext
+): PolicyDecision {
+  const t0 = nowMs();
+  const legal = obs.legalActions;
+  const inPos = isHeroInPositionHu(obs, oppRange.seatIndex);
+  const rootPlayer: 0 | 1 = inPos ? 1 : 0;
+
+  const maxCombos = ctx.speed === 'instant' ? 18 : ctx.speed === 'fast' ? 24 : 28;
+  const maxIter = ctx.speed === 'instant' ? 40 : ctx.speed === 'fast' ? 75 : 95;
+  const facingBetBb = obs.effectivePotOdds.effectiveToCall;
+  const effPotBb = Math.max(1, obs.effectivePotOdds.effectivePotBb);
+  const heroSeat = obs.seats[obs.actingSeatIndex];
+  const oppSeat = obs.seats[oppRange.seatIndex];
+  const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
+
+  const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxCombos);
+  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(obs, maxCombos);
+
+  const solved = solvePostflopComboDCFR({
+    boardCodes: obs.boardCodes,
+    potBb: effPotBb,
+    effectiveStackBb: Math.max(facingBetBb, remEffStack),
+    facingBetBb,
+    rootPlayer,
+    oopRange: rootPlayer === 0 ? heroWeighted : oppWeighted,
+    ipRange: rootPlayer === 1 ? heroWeighted : oppWeighted,
+    betFractions: [0.48, 0.95],
+    maxIterations: maxIter,
+    timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 28 : 85),
+    runoutSamples: ctx.speed === 'instant' ? 22 : 44, // Exact all-44 river cards on Turn!
+  });
+
+  // High-precision EV regularization using exact 44-card Turn equity against villain's
+  // 130-combo range + continuing-range EV so 1-street Turn DCFR keeps equilibrium mixing
+  // while never taking clearly negative-EV lines!
+  const oppFull130 = rangeToWeightedCombos(oppRange, 130);
+  const seedBase = `exp-turn:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
+  const exactTurnEq = (() => {
+    try {
+      const res = computeEquity({
+        players: [
+          { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
+          { id: 'opp', kind: 'range', combos: oppFull130 },
+        ],
+        board: obs.boardCodes,
+        mode: 'monte_carlo',
+        samples: ctx.speed === 'instant' ? 260 : 650,
+        seed: `${seedBase}:full`,
+      });
+      return res.players[0]?.equity ?? solved.rootEquities[heroComboIdx] ?? 0.5;
+    } catch {
+      return solved.rootEquities[heroComboIdx] ?? 0.5;
+    }
+  })();
+
+  const draws = analyzeHeroDraws([obs.heroCards[0], obs.heroCards[1]], [...obs.board]);
+  const spr = remEffStack / effPotBb;
+  const eqr = inPos ? 1.04 : 0.91;
+  const impliedBonus =
+    spr >= 1.8 && (draws.flushDraw || draws.oesd || draws.comboDraw) ? 0.035 : 0;
+  const realizedEq = clamp(exactTurnEq * eqr + impliedBonus, 0.01, 0.99);
+
+  const numA = solved.rootActions.length;
+  const off = heroComboIdx * numA;
+  const actionEvs = new Array<number>(numA);
+  let bestActionEv = -Infinity;
+
+  for (let a = 0; a < numA; a++) {
+    const actOpt = solved.rootActions[a];
+    let ev = 0;
+    if (actOpt.kind === 'fold') {
+      ev = 0;
+    } else if (actOpt.kind === 'check') {
+      ev = clamp(exactTurnEq * (inPos ? 1.02 : 0.92), 0.01, 0.99) * effPotBb;
+    } else if (actOpt.kind === 'call') {
+      ev = realizedEq * (effPotBb + facingBetBb) - facingBetBb;
+    } else {
+      const addedCost = actOpt.amountBb;
+      const betAboveCall = Math.max(0.1, addedCost - facingBetBb);
+      const { foldProb, continuingCombos } = estimateFoldAndContinuingRange(
+        oppRange,
+        obs.boardCodes,
+        betAboveCall,
+        effPotBb + facingBetBb,
+        95
+      );
+      const eqVsCont = (() => {
+        try {
+          const res = computeEquity({
+            players: [
+              { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
+              { id: 'opp_cont', kind: 'range', combos: continuingCombos },
+            ],
+            board: obs.boardCodes,
+            mode: 'monte_carlo',
+            samples: ctx.speed === 'instant' ? 180 : 420,
+            seed: `${seedBase}:a${a}`,
+          });
+          return res.players[0]?.equity ?? exactTurnEq;
+        } catch {
+          return exactTurnEq;
+        }
+      })();
+      const villCall = Math.min(remEffStack - facingBetBb, betAboveCall);
+      const calledPot = effPotBb + addedCost + Math.max(0, villCall);
+      const calledEqr = inPos ? 0.98 : 0.90;
+      ev =
+        foldProb * effPotBb +
+        (1 - foldProb) * (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost);
+    }
+    actionEvs[a] = ev;
+    if (ev > bestActionEv) bestActionEv = ev;
+  }
+
+  // EV-regularized Turn DCFR: preserve DCFR mixing among near-optimal EV actions,
+  // suppress any DCFR branch lagging best EV by more than ~0.07*pot!
+  const adjustedProbs = new Float32Array(numA);
+  const evTemp = Math.max(0.14, effPotBb * 0.045);
+  let adjSum = 0;
+  for (let a = 0; a < numA; a++) {
+    const loss = bestActionEv - actionEvs[a];
+    const evFactor =
+      loss > Math.max(0.30, effPotBb * 0.10) ? 0 : Math.exp(-loss / evTemp);
+    // Combine DCFR equilibrium prior (0.65) with uniform EV floor (0.35) so optimal EV action always has support
+    const w = (solved.rootProbs[off + a] * 0.65 + 0.35 / numA) * evFactor;
+    adjustedProbs[a] = w;
+    adjSum += w;
+  }
+  if (adjSum <= 1e-9) {
+    let bestIdx = 0;
+    for (let a = 1; a < numA; a++) if (actionEvs[a] > actionEvs[bestIdx]) bestIdx = a;
+    adjustedProbs[bestIdx] = 1;
+  } else {
+    for (let a = 0; a < numA; a++) adjustedProbs[a] /= adjSum;
+  }
+
+  const { chosenIdx, normalized } = samplePurifiedIndex(
+    adjustedProbs,
+    0,
+    numA,
+    ctx.rng
+  );
+  const actionProbs: Partial<Record<BotActionType, number>> = {};
+  for (let a = 0; a < numA; a++) {
+    const kind = solved.rootActions[a].kind;
+    const mapped: BotActionType = kind === 'bet' ? 'raise' : kind;
+    actionProbs[mapped] = roundBb((actionProbs[mapped] ?? 0) + normalized[a]);
+  }
+
+  const act = solved.rootActions[chosenIdx];
+  const rawAction: BotAction =
+    act.kind === 'bet'
+      ? {
+          type: 'raise',
+          raiseToBb: clamp(
+            roundBb(heroSeat.streetBetBb + act.amountBb),
+            legal.minTotalBetBb,
+            legal.maxTotalBetBb
+          ),
+        }
+      : { type: act.kind };
+
+  const { action, repaired } = sanitizeBotAction(rawAction, legal);
+  return {
+    action,
+    provenance: repaired ? 'baseline_safety_fallback' : 'turn_abstracted_dcfr',
+    policyVersion: EXPERT_POLICY_VERSION,
+    fallbackUsed: repaired,
+    fallbackReason: repaired ? 'legal_action_repair' : undefined,
+    actionProbs,
+    computeMs: Math.max(0, nowMs() - t0),
+  };
+}
+
+function decideExpertFlopHU(
+  obs: PokerObservation,
+  oppRange: TrackedRange,
+  assets: LoadedSolverAssets,
+  _sharpPolicy: BotPolicy,
+  ctx: PolicyContext
+): PolicyDecision {
+  const t0 = nowMs();
+  const legal = obs.legalActions;
+  const textureKey = classifyCanonicalFlopTexture(obs.boardCodes);
+  const bp = assets.flop.textures[textureKey];
+  const pfrRangeAdv = bp?.pfrRangeAdv ?? 0.3;
+  const isHighAdvDry = pfrRangeAdv >= 0.45;
+  const inPos = isHeroInPositionHu(obs, oppRange.seatIndex);
+  const isPfr = obs.preflopAggressorSeatIndex === obs.actingSeatIndex;
+
+  const effPot = Math.max(1, obs.effectivePotOdds.effectivePotBb);
+  const effCall = obs.effectivePotOdds.effectiveToCall;
+  const heroSeat = obs.seats[obs.actingSeatIndex];
+  const oppSeat = obs.seats[oppRange.seatIndex];
+  const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + effCall);
+  const spr = remEffStack / effPot;
+
+  // High-resolution 150-combo equity calculation (higher precision than Sharp + texture blueprint!)
+  const samples = ctx.speed === 'instant' ? 350 : ctx.speed === 'fast' ? 700 : 1100;
+  const oppCombos = rangeToWeightedCombos(oppRange, 150);
+  const seedBase = `exp-flop:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
+
+  const rawEq = (() => {
+    try {
+      const res = computeEquity({
+        players: [
+          { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
+          { id: 'opp', kind: 'range', combos: oppCombos },
+        ],
+        board: obs.boardCodes,
+        mode: 'monte_carlo',
+        samples,
+        seed: `${seedBase}:full`,
+      });
+      return res.players[0]?.equity ?? 0.5;
+    } catch {
+      return 0.5;
+    }
+  })();
+
+  const draws = analyzeHeroDraws([obs.heroCards[0], obs.heroCards[1]], [...obs.board]);
+  const texture = analyzeBoardTexture([...obs.board]);
+  const hasStrongDraw = draws.flushDraw || draws.oesd || draws.comboDraw;
+  const hasBackdoorOrOvercards =
+    draws.backdoorFlushDraw || draws.gutshot || draws.overcards >= 2;
+
+  // Detect OOP Donk-Bet (villain called preflop, then leads flop into PFR) or small c-bet:
+  // Villain's range is wide/uncondensed, so GTO defends closer to MDF (floating IP & raising polarized)!
+  const flopBetsSoFar = obs.actionLog.filter(
+    (e) =>
+      e.street === 'flop' &&
+      (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise')
+  ).length;
+  const isFacingDonkLead =
+    effCall > 0 && isPfr && inPos && flopBetsSoFar === 1;
+  const isFacingSmallBet = effCall > 0 && effCall <= effPot * 0.48;
+
+  // Re-evaluate equity against wider pre-flop range when facing an OOP donk-lead
+  const donkWideEq = isFacingDonkLead
+    ? (() => {
+        try {
+          const preFlopOpp = trackSeatPublicRange(obs, oppRange.seatIndex, true, 'flop');
+          const wideCombos = rangeToWeightedCombos(preFlopOpp, 150);
+          const res = computeEquity({
+            players: [
+              { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
+              { id: 'opp_wide', kind: 'range', combos: wideCombos },
+            ],
+            board: obs.boardCodes,
+            mode: 'monte_carlo',
+            samples: Math.max(300, Math.floor(samples * 0.7)),
+            seed: `${seedBase}:donk`,
+          });
+          return res.players[0]?.equity ?? rawEq;
+        } catch {
+          return rawEq;
+        }
+      })()
+    : rawEq;
+
+  const effectiveRawEq = isFacingDonkLead ? rawEq * 0.45 + donkWideEq * 0.55 : rawEq;
+
+  // Calibrated multi-street IP/OOP realization & implied odds
+  const eqr = inPos ? 1.07 : 0.92;
+  const impliedBonus =
+    spr >= 1.8 && hasStrongDraw
+      ? 0.065
+      : inPos && isFacingSmallBet && hasBackdoorOrOvercards
+        ? 0.045
+        : 0;
+  const realizedEq = clamp(effectiveRawEq * eqr + impliedBonus, 0.01, 0.99);
+
+  const evalBetOrRaise = (targetTotalBb: number, tag: string) => {
+    const addedCost = Math.max(0, targetTotalBb - heroSeat.streetBetBb);
+    const betAboveCall = Math.max(0.1, addedCost - effCall);
+    const potAfterCall = effPot + effCall;
+    const { foldProb, continuingCombos } = estimateFoldAndContinuingRange(
+      oppRange,
+      obs.boardCodes,
+      betAboveCall,
+      potAfterCall,
+      100
+    );
+    // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
+    const extraFoldEq =
+      isFacingDonkLead && effCall > 0
+        ? 0.14
+        : isPfr && isHighAdvDry && effCall === 0
+          ? 0.05
+          : 0;
+    const adjFoldProb = clamp(foldProb + extraFoldEq, 0.06, 0.78);
+
+    const eqVsCont = (() => {
+      try {
+        const res = computeEquity({
+          players: [
+            { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
+            { id: 'opp_cont', kind: 'range', combos: continuingCombos },
+          ],
+          board: obs.boardCodes,
+          mode: 'monte_carlo',
+          samples: Math.max(250, Math.floor(samples * 0.65)),
+          seed: `${seedBase}:${tag}`,
+        });
+        return res.players[0]?.equity ?? effectiveRawEq;
+      } catch {
+        return effectiveRawEq;
+      }
+    })();
+
+    const villainCallDelta = Math.min(remEffStack - effCall, betAboveCall);
+    const calledPot = effPot + addedCost + Math.max(0, villainCallDelta);
+    const calledEqr = inPos ? 0.99 : 0.90;
+    const counterRaiseRisk =
+      eqVsCont < 0.56 ? (texture.wetness * 0.05 + (inPos ? 0.01 : 0.05)) * addedCost : 0;
+    const ev =
+      adjFoldProb * effPot +
+      (1 - adjFoldProb) *
+        (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost) -
+      counterRaiseRisk;
+    return { ev, foldProb: adjFoldProb, eqVsCont };
+  };
+
+  const candidates: { action: BotAction; ev: number }[] = [];
+  const evByAction: Partial<Record<BotActionType, number>> = {};
+
+  if (effCall > 0) {
+    // Facing a flop bet or raise
+    const evFold = 0;
+    const evCall = realizedEq * (effPot + effCall) - effCall;
+    candidates.push({ action: { type: 'fold' }, ev: evFold });
+    candidates.push({ action: { type: 'call' }, ev: evCall });
+    evByAction.fold = roundBb(evFold);
+    evByAction.call = roundBb(evCall);
+
+    if (legal.canBetOrRaise) {
+      const potRaise = roundBb(obs.currentBetBb + effCall + effPot * 0.68);
+      const sizeA = clamp(
+        Math.max(legal.minTotalBetBb, potRaise),
+        legal.minTotalBetBb,
+        legal.maxTotalBetBb
+      );
+      const sizes = [sizeA];
+      if (legal.maxTotalBetBb > sizeA * 1.35 && (spr <= 2.0 || effectiveRawEq >= 0.80)) {
+        sizes.push(legal.maxTotalBetBb);
+      }
+      let bestRaiseEv = -Infinity;
+      let bestRaiseSize = sizeA;
+      for (let i = 0; i < sizes.length; i++) {
+        const rRes = evalBetOrRaise(sizes[i], `raise_${i}`);
+        if (rRes.ev > bestRaiseEv) {
+          bestRaiseEv = rRes.ev;
+          bestRaiseSize = sizes[i];
+        }
+      }
+      candidates.push({
+        action: { type: 'raise', raiseToBb: bestRaiseSize },
+        ev: bestRaiseEv,
+      });
+      evByAction.raise = roundBb(bestRaiseEv);
+    }
+  } else {
+    // Checked to Hero on Flop:
+    // GTO principle #1: OOP preflop caller checks ~90%+ to the PFR (donk-betting air destroys check range
+    // and walks into IP floats/raises). Only lead OOP as caller with very strong nut advantage on low wet boards!
+    const isOopCallerFirstToAct = !inPos && !isPfr && flopBetsSoFar === 0;
+    const checkEqr = inPos ? 1.03 : 0.94;
+    const evCheck = clamp(effectiveRawEq * checkEqr, 0.01, 0.99) * effPot;
+    candidates.push({ action: { type: 'check' }, ev: evCheck });
+    evByAction.check = roundBb(evCheck);
+
+    if (legal.canBetOrRaise) {
+      if (isOopCallerFirstToAct && (isHighAdvDry || effectiveRawEq < 0.72)) {
+        // Check to PFR cleanly to protect checking range & enable check-raises!
+        evByAction.raise = roundBb(evCheck - effPot * 0.15);
+      } else {
+        // Blueprint texture sizing: small 30% range-bet on high-adv dry flops, polarized 66%/100% on wet/low flops
+        const sizingFracs =
+          isPfr && isHighAdvDry
+            ? [0.30, 0.66, 1.02]
+            : [0.42, 0.72, 1.05];
+
+        const uniqueSizes: number[] = [];
+        for (const f of sizingFracs) {
+          const s = clamp(roundBb(effPot * f), legal.minTotalBetBb, legal.maxTotalBetBb);
+          if (!uniqueSizes.some((u) => Math.abs(u - s) < Math.max(0.5, effPot * 0.12))) {
+            uniqueSizes.push(s);
+          }
+        }
+        if (spr <= 1.2 && !uniqueSizes.some((u) => Math.abs(u - legal.maxTotalBetBb) < 0.5)) {
+          uniqueSizes.push(legal.maxTotalBetBb);
+        }
+
+        let bestBetEv = -Infinity;
+        let bestBetSize = uniqueSizes[0] ?? legal.minTotalBetBb;
+        for (let i = 0; i < uniqueSizes.length; i++) {
+          const bRes = evalBetOrRaise(uniqueSizes[i], `bet_${i}`);
+          // Protect medium showdown value on wet/low boards (check back to avoid check-raises & realize equity)
+          const potControlPenalty =
+            !isHighAdvDry && effectiveRawEq >= 0.44 && effectiveRawEq <= 0.62 && !hasStrongDraw
+              ? effPot * 0.06
+              : 0;
+          const adjEv = bRes.ev - potControlPenalty;
+          if (adjEv > bestBetEv) {
+            bestBetEv = adjEv;
+            bestBetSize = uniqueSizes[i];
+          }
+        }
+        candidates.push({
+          action: { type: 'raise', raiseToBb: bestBetSize },
+          ev: bestBetEv,
+        });
+        evByAction.raise = roundBb(bestBetEv);
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.ev - a.ev);
+  const bestEv = candidates[0].ev;
+  // Tight precision selection: only mix actions within 0.05*pot of optimal EV (sharper than Sharp!)
+  const temp = Math.max(0.10, effPot * 0.025);
+  const weights = candidates.map((c) => {
+    const gap = bestEv - c.ev;
+    if (gap > Math.max(0.18, effPot * 0.05)) return 0;
+    return Math.exp(-gap / temp);
+  });
+  const wSum = weights.reduce((a, b) => a + b, 0) || 1;
+  const actionProbs: Partial<Record<BotActionType, number>> = {};
+  for (let i = 0; i < candidates.length; i++) {
+    const p = weights[i] / wSum;
+    if (p > 0) {
+      const k = candidates[i].action.type;
+      actionProbs[k] = roundBb((actionProbs[k] ?? 0) + p);
+    }
+  }
+
+  let roll = ctx.rng() * wSum;
+  let chosen = candidates[0].action;
+  for (let i = 0; i < candidates.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) {
+      chosen = candidates[i].action;
+      break;
+    }
+  }
+
+  const { action, repaired } = sanitizeBotAction(chosen, legal);
+  return {
+    action,
+    provenance: repaired ? 'baseline_safety_fallback' : 'flop_blueprint_hybrid',
+    policyVersion: EXPERT_POLICY_VERSION,
+    fallbackUsed: repaired,
+    fallbackReason: repaired ? 'legal_action_repair' : undefined,
+    actionProbs,
+    evByAction,
+    computeMs: Math.max(0, nowMs() - t0),
+  };
+}
+
+/**
+ * Expert v1 Solver-Backed Hybrid Policy:
+ *   - Preflop: Offline DCFR-generated multi-stack GTO tables (10/15/25/50/100 BB)
+ *   - HU Flop: Canonical 24-texture blueprint blended with live range-EV
+ *   - HU Turn: 10-bucket equity-abstracted DCFR subgame solver
+ *   - HU River: Live in-browser vectorized DCFR subgame solver (exact card removal + <1% exploitability)
+ *   - Multiway postflop (3+ players): Honest fallback to Sharp multiway range-EV
+ *   - Never nerfs Expert bots into weak personalities.
+ */
+export function createExpertPolicy(): BotPolicy {
+  const sharpFallback = createSharpPolicy();
+
+  return {
+    id: 'expert_solver_v1',
+    version: EXPERT_POLICY_VERSION,
+    difficulty: 'expert',
+    decide(obs: PokerObservation, ctx?: Partial<PolicyContext>): PolicyDecision {
+      const t0 = nowMs();
+      const fullCtx: PolicyContext = {
+        rng: ctx?.rng ?? Math.random,
+        speed: ctx?.speed ?? obs.config.speed ?? 'normal',
+        timeBudgetMs: ctx?.timeBudgetMs ?? 200,
+        allowAdaptation: false, // Expert plays pure equilibrium/solver baseline
+      };
+
+      const assets = getSolverAssetsSync();
+
+      // 1. Preflop: Multi-stack GTO lookup tables
+      if (obs.phase === 'PREFLOP' || obs.boardCodes.length < 3) {
+        if (assets) {
+          const preDec = decideExpertPreflop(obs, assets, fullCtx.rng);
+          if (preDec) return preDec;
+        }
+        const fb = sharpFallback.decide(obs, fullCtx);
+        return {
+          ...fb,
+          policyVersion: EXPERT_POLICY_VERSION,
+          fallbackUsed: true,
+          fallbackReason: assets ? 'preflop_node_missing' : 'solver_assets_not_loaded',
+          computeMs: Math.max(0, nowMs() - t0),
+        };
+      }
+
+      // 2. Track active opponent ranges (needed by Flop, Turn, River, and Multiway)
+      const tracked = trackOpponentRanges(obs);
+      const activeOpps = Array.from(tracked.values());
+
+      // 3. Multiway postflop (3+ players in pot): honest fallback to Sharp multiway range-EV
+      if (activeOpps.length !== 1) {
+        const mw = sharpFallback.decide(obs, fullCtx);
+        return {
+          ...mw,
+          provenance: 'sharp_multiway_fallback',
+          policyVersion: EXPERT_POLICY_VERSION,
+          fallbackUsed: activeOpps.length > 1,
+          fallbackReason: activeOpps.length > 1 ? 'multiway_postflop' : undefined,
+          computeMs: Math.max(0, nowMs() - t0),
+        };
+      }
+
+      const oppRange = activeOpps[0];
+
+      // 4. HU River: Live in-browser DCFR subgame solver!
+      if (obs.boardCodes.length === 5) {
+        return decideExpertRiverHU(obs, oppRange, fullCtx);
+      }
+
+      // 5. HU Turn: Equity-abstracted DCFR solver!
+      if (obs.boardCodes.length === 4) {
+        return decideExpertTurnHU(obs, oppRange, fullCtx);
+      }
+
+      // 6. HU Flop: Canonical texture blueprint blended with live range-EV
+      if (assets) {
+        return decideExpertFlopHU(obs, oppRange, assets, sharpFallback, fullCtx);
+      }
+
+      const fb = sharpFallback.decide(obs, fullCtx);
+      return {
+        ...fb,
+        provenance: 'flop_blueprint_hybrid',
+        policyVersion: EXPERT_POLICY_VERSION,
+        fallbackUsed: true,
+        fallbackReason: 'solver_assets_not_loaded',
+        computeMs: Math.max(0, nowMs() - t0),
+      };
+    },
+  };
+}

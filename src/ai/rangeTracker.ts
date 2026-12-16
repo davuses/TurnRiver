@@ -336,15 +336,21 @@ function applySmoothingFloor(weights: Float32Array, blockedLo: number, blockedHi
 }
 
 /**
- * Estimates a weighted 1,326-combo range for every active (non-folded) opponent
- * using ONLY public information from PokerObservation (position, stack depth,
- * board cards, hero blockers, and chronological actionLog).
+ * Tracks a single seat's public 1,326-combo range from `obs.actionLog`.
+ * When `excludeHeroCards` is true (tracking an opponent), removes Hero's hole cards too.
+ * When `excludeHeroCards` is false (tracking Hero's own public perceived range for DCFR),
+ * removes only board cards so Hero's own hole cards remain in the perceived range.
  */
-export function trackOpponentRanges(obs: PokerObservation): Map<number, TrackedRange> {
-  const result = new Map<number, TrackedRange>();
-  const blocked = cardsToMask([...obs.heroCardCodes, ...obs.boardCodes]);
+export function trackSeatPublicRange(
+  obs: PokerObservation,
+  targetSeatIndex: number,
+  excludeHeroCards = true,
+  stopBeforeStreet?: Street
+): TrackedRange {
+  const blocked = cardsToMask(
+    excludeHeroCards ? [...obs.heroCardCodes, ...obs.boardCodes] : [...obs.boardCodes]
+  );
 
-  // Precompute per-street board slices available in obs.boardCodes
   const boardByStreet: Record<Street, readonly CardCode[]> = {
     preflop: [],
     flop: obs.boardCodes.slice(0, Math.min(3, obs.boardCodes.length)),
@@ -352,7 +358,6 @@ export function trackOpponentRanges(obs: PokerObservation): Map<number, TrackedR
     river: obs.boardCodes.slice(0, Math.min(5, obs.boardCodes.length)),
   };
 
-  // Pre-cache board strengths only for streets that actually had actions by opponents
   const strengthCache = new Map<Street, Float32Array>();
   const drawCache = new Map<Street, Uint8Array>();
 
@@ -362,170 +367,334 @@ export function trackOpponentRanges(obs: PokerObservation): Map<number, TrackedR
     if (b.length < 3) return;
     const strengths = new Float32Array(COMBO_COUNT);
     const draws = new Uint8Array(COMBO_COUNT);
-    for (let i = 0; i < COMBO_COUNT; i++) {
-      const c = ALL_COMBOS[i];
-      if ((c.maskLo & blocked.lo) !== 0 || (c.maskHi & blocked.hi) !== 0) continue;
-      const ev = evaluateComboBoardStrength(c.c0, c.c1, b);
-      strengths[i] = ev.strength;
-      draws[i] = ev.hasDraw ? 1 : 0;
+
+    if (b.length === 5) {
+      // Exact relative showdown-rank percentile across all unblocked combos on this 5-card river!
+      // Eliminates paired/flush/straight board inflation (e.g., board-playing trash gets 0.0, not 0.95).
+      const scored: { idx: number; score: number }[] = [];
+      const [b0, b1, b2, b3, b4] = b;
+      for (let i = 0; i < COMBO_COUNT; i++) {
+        const c = ALL_COMBOS[i];
+        if ((c.maskLo & blocked.lo) !== 0 || (c.maskHi & blocked.hi) !== 0) continue;
+        scored.push({
+          idx: i,
+          score: evaluateSevenScoreFast(c.c0, c.c1, b0, b1, b2, b3, b4),
+        });
+      }
+      scored.sort((a, bItem) => a.score - bItem.score);
+      const total = scored.length;
+      if (total > 1) {
+        // Assign exact lower-tie percentile so board-playing hands tied for last score 0.0!
+        let runStart = 0;
+        for (let k = 0; k < total; k++) {
+          if (k > 0 && scored[k].score !== scored[k - 1].score) {
+            runStart = k;
+          }
+          strengths[scored[k].idx] = runStart / (total - 1);
+        }
+      }
+    } else {
+      // Flop/Turn: use calibrated raw hand/draw strength scale (matches estimateFoldAndContinuingRange)
+      for (let i = 0; i < COMBO_COUNT; i++) {
+        const c = ALL_COMBOS[i];
+        if ((c.maskLo & blocked.lo) !== 0 || (c.maskHi & blocked.hi) !== 0) continue;
+        const ev = evaluateComboBoardStrength(c.c0, c.c1, b);
+        strengths[i] = ev.strength;
+        draws[i] = ev.hasDraw ? 1 : 0;
+      }
     }
     strengthCache.set(street, strengths);
     drawCache.set(street, draws);
   };
 
-  // Map seat name -> seatIndex for actionLog matching
+  const seat = obs.seats[targetSeatIndex];
+  const weights = new Float32Array(COMBO_COUNT);
+  for (let i = 0; i < COMBO_COUNT; i++) {
+    const c = ALL_COMBOS[i];
+    weights[i] = (c.maskLo & blocked.lo) !== 0 || (c.maskHi & blocked.hi) !== 0 ? 0 : 1;
+  }
+
+  if (!seat) {
+    const { totalWeight, activeCombos } = applySmoothingFloor(weights, blocked.lo, blocked.hi);
+    return { seatIndex: targetSeatIndex, weights, totalWeight, activeCombos };
+  }
+
+  let preflopRaisesSeen = 0;
+  let runningPotBb = 0;
+  const streetAggSeen: Record<Street, number> = {
+    preflop: 0,
+    flop: 0,
+    turn: 0,
+    river: 0,
+  };
+  for (let eIdx = 0; eIdx < obs.actionLog.length; eIdx++) {
+    const entry = obs.actionLog[eIdx];
+    if (stopBeforeStreet && entry.street === stopBeforeStreet) {
+      break;
+    }
+    const kind = entry.actionSpec?.kind;
+    const amt = entry.actionSpec?.amountBb ?? 0;
+    if (
+      !kind ||
+      kind === 'post_ante' ||
+      kind === 'post_sb' ||
+      kind === 'post_bb' ||
+      kind === 'post_straddle' ||
+      kind === 'blind'
+    ) {
+      runningPotBb += amt;
+      continue;
+    }
+    const potBeforeAction = Math.max(1.5, runningPotBb);
+    runningPotBb += amt;
+    const betToPot = amt > 0 ? amt / potBeforeAction : 0.5;
+    const isRaiseLike =
+      kind === 'raise' ||
+      kind === 'three_bet' ||
+      kind === 'four_bet' ||
+      kind === 'n_bet' ||
+      kind === 'all_in';
+
+    if (entry.street === 'preflop' && isRaiseLike) {
+      preflopRaisesSeen++;
+    }
+    if (entry.street !== 'preflop' && (kind === 'bet' || isRaiseLike)) {
+      streetAggSeen[entry.street]++;
+    }
+    if (entry.seatName !== seat.name || entry.position !== seat.position) {
+      continue;
+    }
+
+    if (entry.street === 'preflop') {
+      const cutoff = rfiCutoffByPosition(seat.position, obs.config.tableSize);
+      if (kind === 'raise') {
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const s = ALL_COMBOS[i].preflopStrength;
+          weights[i] *= 0.04 + 0.96 * sigmoid((s - cutoff) * 14);
+        }
+      } else if (kind === 'three_bet') {
+        const valCut = obs.config.tableSize === 2 ? 0.66 : 0.76;
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const c = ALL_COMBOS[i];
+          const valLike = sigmoid((c.preflopStrength - valCut) * 16);
+          const blockerBluff =
+            c.isSuited && (c.highRank === 12 || c.highRank === 11) && c.preflopStrength > 0.42
+              ? 0.30
+              : 0;
+          weights[i] *= 0.03 + 0.97 * Math.max(valLike, blockerBluff);
+        }
+      } else if (kind === 'four_bet' || kind === 'n_bet' || kind === 'all_in') {
+        const effStack = Math.min(
+          seat.stackBb + seat.totalInvestedBb,
+          obs.seats[obs.actingSeatIndex].stackBb +
+            obs.seats[obs.actingSeatIndex].totalInvestedBb
+        );
+        const jamCut = effStack <= 20 ? 0.56 : effStack <= 40 ? 0.72 : 0.84;
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const c = ALL_COMBOS[i];
+          const valLike = sigmoid((c.preflopStrength - jamCut) * 18);
+          const a5Bluff = c.isSuited && c.highRank === 12 && c.lowRank <= 3 ? 0.18 : 0;
+          weights[i] *= 0.02 + 0.98 * Math.max(valLike, a5Bluff);
+        }
+      } else if (kind === 'call' || kind === 'call_allin') {
+        const defendFloor =
+          preflopRaisesSeen <= 1
+            ? seat.position === 'BB'
+              ? obs.config.tableSize === 2
+                ? 0.22
+                : 0.34
+              : 0.46
+            : 0.62;
+        const capCeiling = preflopRaisesSeen <= 1 ? 0.88 : 0.93;
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const s = ALL_COMBOS[i].preflopStrength;
+          const aboveFloor = sigmoid((s - defendFloor) * 12);
+          const belowCap = s > capCeiling ? 0.45 : 1.0;
+          weights[i] *= 0.05 + 0.95 * aboveFloor * belowCap;
+        }
+      }
+    } else {
+      ensureStreetCache(entry.street);
+      const strengths = strengthCache.get(entry.street);
+      const draws = drawCache.get(entry.street);
+      if (!strengths || !draws) continue;
+
+      const isRiver = entry.street === 'river';
+      if (kind === 'check') {
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const s = strengths[i];
+          const like = s > 0.78 ? 0.38 : s > 0.42 ? 0.88 : 0.95;
+          weights[i] *= like;
+        }
+      } else if (kind === 'bet' || isRaiseLike) {
+        // Calibrated per-combo likelihoods accounting for the ~4.5x combo-count asymmetry
+        // between air (~700 combos) and strong value (~150 combos):
+        //   - 1st bet: ~25-30% aggregate bluffs / ~70-75% value+draws
+        //   - 2nd raise: ~12-16% aggregate bluffs / ~84-88% value+draws
+        //   - 3rd+ re-raise / jam: ~5% aggregate bluffs / ~95% top value
+        const aggLevel = streetAggSeen[entry.street];
+        const isHugeOverbet = betToPot >= 1.5 || kind === 'all_in';
+        const overbetTighten = isHugeOverbet
+          ? Math.min(0.20, Math.max(0.06, (betToPot - 1.2) * 0.05))
+          : 0;
+        const valCut = Math.min(
+          0.95,
+          (aggLevel >= 3
+            ? isRiver
+              ? 0.93
+              : 0.78
+            : aggLevel === 2
+              ? isRiver
+                ? 0.86
+                : 0.64
+              : isRiver
+                ? 0.74
+                : 0.48) + overbetTighten
+        );
+        const bluffFloor =
+          aggLevel >= 3
+            ? 0.02
+            : aggLevel === 2
+              ? isRiver
+                ? 0.05
+                : 0.09
+              : isHugeOverbet
+                ? 0.07
+                : isRiver
+                  ? 0.14
+                  : 0.18;
+        const drawWeight = aggLevel >= 3 ? 0.50 : aggLevel === 2 ? 0.75 : 0.85;
+        const baseFloor =
+          aggLevel >= 3 || (isHugeOverbet && aggLevel >= 2)
+            ? 0.008
+            : aggLevel === 2
+              ? 0.025
+              : 0.055;
+        const airCut = isRiver ? 0.45 : 0.26;
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const s = strengths[i];
+          const valLike = sigmoid((s - valCut) * (aggLevel >= 2 || isHugeOverbet ? 15 : 11));
+          const drawLike = !isRiver && draws[i] === 1 ? drawWeight : 0;
+          const bluffLike = s < airCut ? bluffFloor : 0;
+          weights[i] *= baseFloor + (1 - baseFloor) * Math.max(valLike, drawLike, bluffLike);
+        }
+      } else if (kind === 'call' || kind === 'call_allin') {
+        const callCut = isRiver ? 0.56 : 0.32;
+        for (let i = 0; i < COMBO_COUNT; i++) {
+          if (weights[i] === 0) continue;
+          const s = strengths[i];
+          const above = sigmoid((s - callCut) * 10);
+          const drawStay = !isRiver && draws[i] === 1 ? 0.85 : 0;
+          const cap = s > 0.84 ? 0.55 : 1.0;
+          weights[i] *= 0.05 + 0.95 * Math.max(above * cap, drawStay);
+        }
+      }
+    }
+  }
+
+  const { totalWeight, activeCombos } = applySmoothingFloor(weights, blocked.lo, blocked.hi);
+  return { seatIndex: targetSeatIndex, weights, totalWeight, activeCombos };
+}
+
+/**
+ * Estimates a weighted 1,326-combo range for every active (non-folded) opponent
+ * using ONLY public information from PokerObservation (position, stack depth,
+ * board cards, hero blockers, and chronological actionLog).
+ */
+export function trackOpponentRanges(obs: PokerObservation): Map<number, TrackedRange> {
+  const result = new Map<number, TrackedRange>();
   const activeOpponents = obs.seats.filter(
     (s) => s.seatIndex !== obs.actingSeatIndex && !s.folded && s.hasCards
   );
-
   for (const opp of activeOpponents) {
-    const weights = new Float32Array(COMBO_COUNT);
-    for (let i = 0; i < COMBO_COUNT; i++) {
-      const c = ALL_COMBOS[i];
-      weights[i] = (c.maskLo & blocked.lo) !== 0 || (c.maskHi & blocked.hi) !== 0 ? 0 : 1;
-    }
+    result.set(opp.seatIndex, trackSeatPublicRange(obs, opp.seatIndex, true));
+  }
+  return result;
+}
 
-    let preflopRaisesSeen = 0;
-
-    for (let eIdx = 0; eIdx < obs.actionLog.length; eIdx++) {
-      const entry = obs.actionLog[eIdx];
-      const kind = entry.actionSpec?.kind;
-      if (
-        !kind ||
-        kind === 'post_ante' ||
-        kind === 'post_sb' ||
-        kind === 'post_bb' ||
-        kind === 'post_straddle' ||
-        kind === 'blind'
-      ) {
-        continue;
-      }
-
-      const isRaiseLike =
-        kind === 'raise' ||
-        kind === 'three_bet' ||
-        kind === 'four_bet' ||
-        kind === 'n_bet' ||
-        kind === 'all_in';
-
-      if (entry.street === 'preflop' && isRaiseLike) {
-        preflopRaisesSeen++;
-      }
-
-      if (entry.seatName !== opp.name || entry.position !== opp.position) {
-        continue;
-      }
-
-      if (entry.street === 'preflop') {
-        const cutoff = rfiCutoffByPosition(opp.position, obs.config.tableSize);
-        if (kind === 'raise') {
-          // Open raise (RFI)
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const s = ALL_COMBOS[i].preflopStrength;
-            weights[i] *= 0.04 + 0.96 * sigmoid((s - cutoff) * 14);
-          }
-        } else if (kind === 'three_bet') {
-          // 3-bet: polarized top value + suited blocker bluffs
-          const valCut = obs.config.tableSize === 2 ? 0.66 : 0.76;
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const c = ALL_COMBOS[i];
-            const valLike = sigmoid((c.preflopStrength - valCut) * 16);
-            const blockerBluff =
-              c.isSuited && (c.highRank === 12 || c.highRank === 11) && c.preflopStrength > 0.42
-                ? 0.30
-                : 0;
-            weights[i] *= 0.03 + 0.97 * Math.max(valLike, blockerBluff);
-          }
-        } else if (kind === 'four_bet' || kind === 'n_bet' || kind === 'all_in') {
-          // 4-bet / preflop jam: stack-aware narrowness
-          const effStack = Math.min(
-            opp.stackBb + opp.totalInvestedBb,
-            obs.seats[obs.actingSeatIndex].stackBb +
-              obs.seats[obs.actingSeatIndex].totalInvestedBb
-          );
-          const jamCut = effStack <= 20 ? 0.56 : effStack <= 40 ? 0.72 : 0.84;
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const c = ALL_COMBOS[i];
-            const valLike = sigmoid((c.preflopStrength - jamCut) * 18);
-            const a5Bluff = c.isSuited && c.highRank === 12 && c.lowRank <= 3 ? 0.18 : 0;
-            weights[i] *= 0.02 + 0.98 * Math.max(valLike, a5Bluff);
-          }
-        } else if (kind === 'call' || kind === 'call_allin') {
-          // Cold call / BB defend: removes trash AND trims top 3-bet/4-bet premiums slightly
-          const defendFloor =
-            preflopRaisesSeen <= 1
-              ? opp.position === 'BB'
-                ? obs.config.tableSize === 2
-                  ? 0.22
-                  : 0.34
-                : 0.46
-              : 0.62;
-          const capCeiling = preflopRaisesSeen <= 1 ? 0.88 : 0.93;
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const s = ALL_COMBOS[i].preflopStrength;
-            const aboveFloor = sigmoid((s - defendFloor) * 12);
-            const belowCap = s > capCeiling ? 0.45 : 1.0;
-            weights[i] *= 0.05 + 0.95 * aboveFloor * belowCap;
-          }
-        }
-      } else {
-        // Postflop update
-        ensureStreetCache(entry.street);
-        const strengths = strengthCache.get(entry.street);
-        const draws = drawCache.get(entry.street);
-        if (!strengths || !draws) continue;
-
-        const isRiver = entry.street === 'river';
-        if (kind === 'check') {
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const s = strengths[i];
-            // Checks skew away from very strongest hands slightly (keep trap weight!)
-            const like = s > 0.78 ? 0.38 : s > 0.42 ? 0.88 : 0.95;
-            weights[i] *= like;
-          }
-        } else if (kind === 'bet' || isRaiseLike) {
-          const raiseBoost = isRaiseLike ? 0.10 : 0;
-          const valCut = (isRiver ? 0.54 : 0.46) + raiseBoost;
-          const bluffFloor = isRiver ? 0.20 : 0.16;
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const s = strengths[i];
-            const valLike = sigmoid((s - valCut) * 11);
-            const drawLike = !isRiver && draws[i] === 1 ? 0.72 : 0;
-            // Polarized bluffs on river / air c-bets on flop
-            const bluffLike = s < 0.26 ? bluffFloor : 0;
-            weights[i] *= 0.06 + 0.94 * Math.max(valLike, drawLike, bluffLike);
-          }
-        } else if (kind === 'call' || kind === 'call_allin') {
-          const callCut = isRiver ? 0.42 : 0.32;
-          for (let i = 0; i < COMBO_COUNT; i++) {
-            if (weights[i] === 0) continue;
-            const s = strengths[i];
-            const above = sigmoid((s - callCut) * 10);
-            const drawStay = !isRiver && draws[i] === 1 ? 0.85 : 0;
-            // Very top monsters often raise, so mild capping on flop/turn
-            const cap = s > 0.84 ? 0.55 : 1.0;
-            weights[i] *= 0.05 + 0.95 * Math.max(above * cap, drawStay);
-          }
-        }
-      }
-    }
-
-    const { totalWeight, activeCombos } = applySmoothingFloor(weights, blocked.lo, blocked.hi);
-    result.set(opp.seatIndex, {
-      seatIndex: opp.seatIndex,
-      weights,
-      totalWeight,
-      activeCombos,
-    });
+/**
+ * Deterministic CDF-stratified range compression for DCFR subgame solving.
+ * Unlike top-K weight truncation (which deletes bluffs and medium hands!),
+ * sorts all active combos by board strength and picks `maxCombos` evenly
+ * spaced quantile representatives across the full probability mass CDF,
+ * preserving the exact value/bluff/draw distribution of the full range.
+ */
+export function rangeToStratifiedCombos(
+  range: TrackedRange,
+  boardCodes: readonly CardCode[],
+  maxCombos = 40
+): WeightedCombo[] {
+  const items: { idx: number; w: number; s: number }[] = [];
+  let totalW = 0;
+  const isRiver = boardCodes.length === 5;
+  for (let i = 0; i < COMBO_COUNT; i++) {
+    const w = range.weights[i];
+    if (w <= 0) continue;
+    const c = ALL_COMBOS[i];
+    const s = isRiver
+      ? evaluateSevenScoreFast(
+          c.c0,
+          c.c1,
+          boardCodes[0],
+          boardCodes[1],
+          boardCodes[2],
+          boardCodes[3],
+          boardCodes[4]
+        )
+      : boardCodes.length >= 3
+        ? evaluateComboBoardStrength(c.c0, c.c1, boardCodes).strength
+        : c.preflopStrength;
+    items.push({ idx: i, w, s });
+    totalW += w;
   }
 
-  return result;
+  if (items.length === 0 || totalW <= 0) return [];
+  if (items.length <= maxCombos) {
+    return items.map((it) => ({
+      cards: [ALL_COMBOS[it.idx].c0, ALL_COMBOS[it.idx].c1] as const,
+      weight: it.w,
+    }));
+  }
+
+  items.sort((a, b) => a.s - b.s);
+
+  const sliceW = totalW / maxCombos;
+  const out: WeightedCombo[] = [];
+  const usedIdx = new Set<number>();
+  let cum = 0;
+  let ptr = 0;
+
+  for (let k = 0; k < maxCombos; k++) {
+    const target = (k + 0.5) * sliceW;
+    while (ptr < items.length - 1 && cum + items[ptr].w < target) {
+      cum += items[ptr].w;
+      ptr++;
+    }
+    // Avoid picking exact duplicate combo if one huge-weight combo spans two quantiles
+    let pick = ptr;
+    while (pick < items.length - 1 && usedIdx.has(items[pick].idx)) pick++;
+    while (pick > 0 && usedIdx.has(items[pick].idx)) pick--;
+    const chosen = items[pick];
+    if (!usedIdx.has(chosen.idx)) {
+      usedIdx.add(chosen.idx);
+      out.push({
+        cards: [ALL_COMBOS[chosen.idx].c0, ALL_COMBOS[chosen.idx].c1] as const,
+        weight: sliceW,
+      });
+    } else if (out.length > 0) {
+      // Accumulate weight onto last picked combo
+      const last = out[out.length - 1];
+      out[out.length - 1] = { cards: last.cards, weight: last.weight + sliceW };
+    }
+  }
+
+  return out;
 }
 
 /**

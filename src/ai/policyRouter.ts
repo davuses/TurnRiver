@@ -1,5 +1,6 @@
 import type { PokerTableState } from '../poker/tableEngine';
 import { createBaselinePolicy } from './baselinePolicy';
+import { createExpertPolicy } from './expertPolicy';
 import { createPokerObservation, isActionLegal, sanitizeBotAction } from './observation';
 import { createSharpPolicy } from './sharpPolicy';
 import {
@@ -20,7 +21,7 @@ const DEFAULT_POLICIES: Record<AiDifficulty, BotPolicy> = {
   relaxed: createBaselinePolicy('relaxed'),
   balanced: createBaselinePolicy('balanced'),
   sharp: createSharpPolicy(),
-  expert: createSharpPolicy(),
+  expert: createExpertPolicy(),
 };
 
 const policyRegistry: Record<AiDifficulty, BotPolicy> = { ...DEFAULT_POLICIES };

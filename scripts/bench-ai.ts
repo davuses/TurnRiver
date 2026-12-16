@@ -1,6 +1,7 @@
 import { createBaselinePolicy } from '../src/ai/baselinePolicy';
 import { runHeadlessBenchmark, type BenchmarkMode, type BenchmarkReport } from '../src/ai/benchmark';
 import { getPolicyForDifficulty } from '../src/ai/policyRouter';
+import { ensureSolverAssetsLoaded } from '../src/ai/solverAssets';
 import { normalizeAiDifficulty, type BotPolicy } from '../src/ai/types';
 
 function resolvePolicyByName(name: string): BotPolicy {
@@ -67,31 +68,36 @@ const sixmaxSets = Number(parseArg('--sixmax-sets', '50'));
 const cupSets = Number(parseArg('--cup-sets', '20'));
 const jsonOut = process.argv.includes('--json');
 
-const candidate = resolvePolicyByName(candidateArg);
-const opponent = resolvePolicyByName(opponentArg);
+async function runCli() {
+  await ensureSolverAssetsLoaded();
+  const candidate = resolvePolicyByName(candidateArg);
+  const opponent = resolvePolicyByName(opponentArg);
 
-const modes: BenchmarkMode[] =
-  modeArg === 'all'
-    ? ['hu_100bb', 'sixmax_100bb', 'cup_3seat']
-    : [modeArg as BenchmarkMode];
+  const modes: BenchmarkMode[] =
+    modeArg === 'all'
+      ? ['hu_100bb', 'sixmax_100bb', 'cup_3seat']
+      : [modeArg as BenchmarkMode];
 
-const reports: BenchmarkReport[] = [];
-for (const mode of modes) {
-  const dealSets =
-    mode === 'hu_100bb' ? huSets : mode === 'sixmax_100bb' ? sixmaxSets : cupSets;
-  const report = runHeadlessBenchmark({
-    mode,
-    candidate,
-    opponent,
-    dealSets,
-    seed: `${seedArg}:${mode}`,
-  });
-  reports.push(report);
-  if (!jsonOut) {
-    console.log(formatReport(report));
+  const reports: BenchmarkReport[] = [];
+  for (const mode of modes) {
+    const dealSets =
+      mode === 'hu_100bb' ? huSets : mode === 'sixmax_100bb' ? sixmaxSets : cupSets;
+    const report = runHeadlessBenchmark({
+      mode,
+      candidate,
+      opponent,
+      dealSets,
+      seed: `${seedArg}:${mode}`,
+    });
+    reports.push(report);
+    if (!jsonOut) {
+      console.log(formatReport(report));
+    }
+  }
+
+  if (jsonOut) {
+    console.log(JSON.stringify(reports, null, 2));
   }
 }
 
-if (jsonOut) {
-  console.log(JSON.stringify(reports, null, 2));
-}
+runCli();
