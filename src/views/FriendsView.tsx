@@ -84,6 +84,8 @@ export interface FriendsViewProps {
   onUpdateNickname: (name: string) => void;
   onSyncRoomUrl: (roomCode?: string) => void;
   onOpenTerms: () => void;
+  onTableActiveChange?: (active: boolean) => void;
+  onBackToLobby?: () => void;
 }
 
 const BOT_TIERS: { id: AiDifficulty; en: string; zh: string }[] = [
@@ -118,6 +120,7 @@ export function FriendsView({
   onUpdateNickname,
   onSyncRoomUrl,
   onOpenTerms,
+  onTableActiveChange,
 }: FriendsViewProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -160,6 +163,17 @@ export function FriendsView({
 
   // Authoritative & session refs
   const channelRef = useRef<FriendsP2PChannel | null>(null);
+
+  const isLiveFriendsTable = role !== 'none' && publicSnap?.status === 'playing';
+  useEffect(() => {
+    onTableActiveChange?.(isLiveFriendsTable);
+  }, [isLiveFriendsTable, onTableActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onTableActiveChange?.(false);
+    };
+  }, [onTableActiveChange]);
   const hostSettingsRef = useRef<NormalizedFriendRoomSettings | null>(null);
   const hostPendingSettingsRef = useRef<NormalizedFriendRoomSettings | null>(null);
   const hostKickedPeersRef = useRef<KickedPeerRecord[]>([]);

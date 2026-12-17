@@ -60,7 +60,7 @@ function ViewLoadingFallback({ isZh }: { isZh: boolean }) {
       role="status"
       aria-busy="true"
       aria-live="polite"
-      className="max-w-[1100px] mx-auto px-4 pt-12 text-center text-sm text-[#9BAEC8]"
+      className="max-w-[1100px] mx-auto px-4 pt-12 text-center text-sm text-[#B8ABA0]"
     >
       {isZh ? '正在准备牌桌…' : 'Setting up the table…'}
     </div>
@@ -77,6 +77,7 @@ function getInitialRoute(): AppRouteState {
 function TurnRiverClubShell() {
   const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
+  const [friendsTableActive, setFriendsTableActive] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountInitialTab, setAccountInitialTab] = useState<AccountAuthTabMode>('signin');
@@ -105,6 +106,9 @@ function TurnRiverClubShell() {
         roomCode: next.view === 'friends' ? next.roomCode : undefined,
         puzzleId: next.view === 'puzzles' ? next.puzzleId : undefined,
       };
+      if (next.view !== 'friends') {
+        setFriendsTableActive(false);
+      }
       setRoute(nextRoute);
 
       if (typeof window !== 'undefined' && window.history?.pushState) {
@@ -136,7 +140,13 @@ function TurnRiverClubShell() {
   }, [cloud.passwordRecoveryRequired]);
 
   useEffect(() => {
-    const onPopState = () => setRoute(parseRouteFromSearch(window.location.search));
+    const onPopState = () => {
+      const next = parseRouteFromSearch(window.location.search);
+      if (next.view !== 'friends') {
+        setFriendsTableActive(false);
+      }
+      setRoute(next);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -205,168 +215,175 @@ function TurnRiverClubShell() {
   ];
 
   const isHeroView = activeView === 'home';
+  const isFullViewportTable =
+    activeView === 'play' || (activeView === 'friends' && friendsTableActive);
+
   const headerSurface =
     isHeroView && !scrolled
       ? 'bg-transparent border-transparent'
-      : 'bg-[#0B111B]/95 border-[#203049] backdrop-blur-md';
+      : 'bg-[#0D0B0A]/92 border-[#D9B36C]/20 backdrop-blur-md shadow-[0_10px_30px_rgba(4,3,2,0.5)]';
 
   return (
-    <div className="min-h-[100dvh] bg-[#0B111B] text-[#F4F7FB] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#0D0B0A] text-[#F5EFE6] flex flex-col">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#F2C45A] focus:text-[#111622] focus:text-sm focus:font-bold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#D9B36C] focus:text-[#0D0B0A] focus:text-sm focus:font-bold"
       >
         {isZh ? '跳到主要内容' : 'Skip to main content'}
       </a>
 
-      {/* Compact Single-Row Club Header */}
-      <header
-        className={`sticky top-0 z-40 border-b pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color] duration-200 ${headerSurface}`}
-      >
-        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-          {/* Brand Wordmark */}
-          <a
-            href={hrefForView('home')}
-            onClick={handleLinkClick('home')}
-            className="inline-flex items-center gap-2 font-display text-[20px] sm:text-[23px] font-extrabold tracking-[-0.03em] text-white hover:text-[#F2C45A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="w-5 h-5 text-[#F2C45A] shrink-0"
-              fill="currentColor"
+      {/* Editorial Private Members' Club Header (auto-hidden on full-viewport live tables) */}
+      {!isFullViewportTable && (
+        <header
+          className={`sticky top-0 z-40 border-b pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color,box-shadow] duration-200 ${headerSurface}`}
+        >
+          <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            {/* Brand Wordmark */}
+            <a
+              href={hrefForView('home')}
+              onClick={handleLinkClick('home')}
+              className="inline-flex items-center gap-2.5 font-display text-[21px] sm:text-[24px] font-bold tracking-[-0.02em] text-[#F5EFE6] hover:text-[#E7C787] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <path d="M12 2.5C7.6 8 3 11.4 3 15.6c0 2.9 2.2 5 5 5 1.6 0 2.9-.7 3.6-1.8-.2 1.8-.8 3.2-2.2 4.2h5.2c-1.4-1-2-2.4-2.2-4.2.7 1.1 2 1.8 3.6 1.8 2.8 0 5-2.1 5-5 0-4.2-4.6-7.6-9-13.1z" />
-            </svg>
-            <span>TurnRiver</span>
-          </a>
-
-          {/* Primary 4-Pillar Desktop Navigation */}
-          <nav
-            aria-label={isZh ? '主导航' : 'Primary navigation'}
-            className="hidden lg:flex items-center gap-7 text-[15px] font-semibold"
-          >
-            {navItems.map((item) => {
-              const isActive = activeView === item.id;
-              return (
-                <a
-                  key={item.id}
-                  href={hrefForView(item.id)}
-                  onClick={handleLinkClick(item.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`py-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'text-white border-[#F2C45A]'
-                      : 'text-[#9BAEC8] border-transparent hover:text-white'
-                  }`}
+              <span className="w-7 h-7 rounded-lg bg-[#161210] border border-[#D9B36C]/35 inline-flex items-center justify-center shadow-[inset_0_1px_0_rgba(245,239,230,0.1)]">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="w-4 h-4 text-[#D9B36C] shrink-0"
+                  fill="currentColor"
                 >
-                  {isZh ? item.labelZh : item.labelEn}
-                </a>
-              );
-            })}
-          </nav>
-
-          {/* Right Controls: Bankroll Pill, Optional Sync, Quick Words, Locale */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              data-testid="header-bankroll"
-              onClick={club.claimTopUp}
-              title={isZh ? '你的免费筹码余额' : 'Your free play-chip bankroll'}
-              className="min-h-[38px] px-2.5 sm:px-3 rounded-full bg-[#131F32]/90 border border-amber-300/35 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-amber-300/60 transition-colors"
-            >
-              <Coins className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
-              <span>{club.profile.bankrollChips.toLocaleString()}</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="header-cloud-sync"
-              onClick={() => openAccountDialog('signin')}
-              title={
-                cloud.session
-                  ? isZh
-                    ? `云同步已登录：${cloud.session.email}`
-                    : `Cloud sync signed in: ${cloud.session.email}`
-                  : isZh
-                    ? '可选跨设备云同步与备份'
-                    : 'Optional cross-device cloud sync & backup'
-              }
-              className={`min-h-[38px] min-w-[38px] px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                cloud.session
-                  ? cloud.status === 'offline'
-                    ? 'bg-amber-400/12 border-amber-300/40 text-amber-200'
-                    : cloud.status === 'error'
-                      ? 'bg-rose-500/12 border-rose-400/40 text-rose-200'
-                      : 'bg-emerald-500/12 border-emerald-400/40 text-emerald-200 hover:border-emerald-300/65'
-                  : 'bg-[#131F32]/85 border-white/15 hover:border-amber-300/50 text-[#DCE6F5]'
-              }`}
-            >
-              {cloud.status === 'syncing' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-300 shrink-0" aria-hidden="true" />
-              ) : cloud.status === 'offline' ? (
-                <CloudOff className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-              ) : (
-                <span className="relative inline-flex items-center shrink-0">
-                  <Cloud
-                    className={`w-3.5 h-3.5 ${
-                      cloud.session ? 'text-emerald-300' : 'text-[#9BAEC8]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {cloud.session && cloud.status === 'synced' && (
-                    <span
-                      aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute -top-0.5 -right-0.5"
-                    />
-                  )}
-                </span>
-              )}
-              <span className="sr-only sm:not-sr-only whitespace-nowrap">
-                {cloud.status === 'syncing'
-                  ? isZh
-                    ? '同步中'
-                    : 'Syncing'
-                  : cloud.session
-                    ? cloud.status === 'offline'
-                      ? isZh
-                        ? '离线'
-                        : 'Offline'
-                      : isZh
-                        ? '已同步'
-                        : 'Synced'
-                    : isZh
-                      ? '云同步'
-                      : 'Sync'}
+                  <path d="M12 2.5C7.6 8 3 11.4 3 15.6c0 2.9 2.2 5 5 5 1.6 0 2.9-.7 3.6-1.8-.2 1.8-.8 3.2-2.2 4.2h5.2c-1.4-1-2-2.4-2.2-4.2.7 1.1 2 1.8 3.6 1.8 2.8 0 5-2.1 5-5 0-4.2-4.6-7.6-9-13.1z" />
+                </svg>
               </span>
-            </button>
+              <span>TurnRiver</span>
+            </a>
 
-            <button
-              type="button"
-              onClick={() => setTermsOpen(true)}
-              aria-label={isZh ? '打开牌桌常用词速查' : 'Open quick poker words guide'}
-              className="hidden sm:inline-flex min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-[#131F32]/85 border border-white/12 text-[#C7D5E8] hover:text-amber-200 items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+            {/* Primary Club Desktop Navigation */}
+            <nav
+              aria-label={isZh ? '主导航' : 'Primary navigation'}
+              className="hidden lg:flex items-center gap-7 text-[15px] font-semibold"
             >
-              <HelpCircle className="w-4 h-4" aria-hidden="true" />
-            </button>
+              {navItems.map((item) => {
+                const isActive = activeView === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={hrefForView(item.id)}
+                    onClick={handleLinkClick(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`py-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                      isActive
+                        ? 'text-[#F5EFE6] border-[#D9B36C]'
+                        : 'text-[#B8ABA0] border-transparent hover:text-[#F5EFE6]'
+                    }`}
+                  >
+                    {isZh ? item.labelZh : item.labelEn}
+                  </a>
+                );
+              })}
+            </nav>
 
-            <button
-              type="button"
-              onClick={toggleLocale}
-              data-testid="locale-toggle"
-              aria-label={
-                locale === 'en'
-                  ? '中文 — Switch language to Simplified Chinese'
-                  : 'EN — 切换语言为英文'
-              }
-              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#131F32]/85 border border-white/15 hover:border-amber-300/50 text-xs sm:text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Globe className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
-              <span>{locale === 'en' ? '中文' : 'EN'}</span>
-            </button>
+            {/* Right Controls: Bankroll Pill, Optional Sync, Quick Words, Locale */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="header-bankroll"
+                onClick={club.claimTopUp}
+                title={isZh ? '你的免费筹码余额' : 'Your free play-chip bankroll'}
+                className="min-h-[38px] px-2.5 sm:px-3.5 rounded-full bg-[#161210]/92 border border-[#D9B36C]/35 text-xs sm:text-sm font-mono font-semibold text-[#E7C787] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-[#D9B36C]/65 hover:bg-[#1F1915] transition-colors"
+              >
+                <Coins className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                <span>{club.profile.bankrollChips.toLocaleString()}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="header-cloud-sync"
+                onClick={() => openAccountDialog('signin')}
+                title={
+                  cloud.session
+                    ? isZh
+                      ? `云同步已登录：${cloud.session.email}`
+                      : `Cloud sync signed in: ${cloud.session.email}`
+                    : isZh
+                      ? '可选跨设备云同步与备份'
+                      : 'Optional cross-device cloud sync & backup'
+                }
+                className={`min-h-[38px] min-w-[38px] px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  cloud.session
+                    ? cloud.status === 'offline'
+                      ? 'bg-[#D9B36C]/12 border-[#D9B36C]/40 text-[#E7C787]'
+                      : cloud.status === 'error'
+                        ? 'bg-[#D94254]/14 border-[#D94254]/45 text-rose-200'
+                        : 'bg-[#0E4D3A]/35 border-emerald-400/40 text-emerald-200 hover:border-emerald-300/65'
+                    : 'bg-[#161210]/90 border-[#D9B36C]/22 hover:border-[#D9B36C]/50 hover:bg-[#1F1915] text-[#F5EFE6]'
+                }`}
+              >
+                {cloud.status === 'syncing' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D9B36C] shrink-0" aria-hidden="true" />
+                ) : cloud.status === 'offline' ? (
+                  <CloudOff className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                ) : (
+                  <span className="relative inline-flex items-center shrink-0">
+                    <Cloud
+                      className={`w-3.5 h-3.5 ${
+                        cloud.session ? 'text-emerald-300' : 'text-[#B8ABA0]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {cloud.session && cloud.status === 'synced' && (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute -top-0.5 -right-0.5"
+                      />
+                    )}
+                  </span>
+                )}
+                <span className="sr-only sm:not-sr-only whitespace-nowrap">
+                  {cloud.status === 'syncing'
+                    ? isZh
+                      ? '同步中'
+                      : 'Syncing'
+                    : cloud.session
+                      ? cloud.status === 'offline'
+                        ? isZh
+                          ? '离线'
+                          : 'Offline'
+                        : isZh
+                          ? '已同步'
+                          : 'Synced'
+                      : isZh
+                        ? '云同步'
+                        : 'Sync'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTermsOpen(true)}
+                aria-label={isZh ? '打开牌桌常用词速查' : 'Open quick poker words guide'}
+                className="hidden sm:inline-flex min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/20 text-[#B8ABA0] hover:text-[#E7C787] hover:border-[#D9B36C]/45 hover:bg-[#1F1915] items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors"
+              >
+                <HelpCircle className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleLocale}
+                data-testid="locale-toggle"
+                aria-label={
+                  locale === 'en'
+                    ? '中文 — Switch language to Simplified Chinese'
+                    : 'EN — 切换语言为英文'
+                }
+                className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/22 hover:border-[#D9B36C]/50 hover:bg-[#1F1915] text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                <span>{locale === 'en' ? '中文' : 'EN'}</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* URL Auth Callback Error Banner (e.g. expired or already-used email link) */}
       {cloud.authCallbackError &&
@@ -380,16 +397,16 @@ function TurnRiverClubShell() {
               <div
                 role="alert"
                 data-testid="auth-callback-error-banner"
-                className="rounded-2xl bg-[#1A1320]/96 backdrop-blur-md border border-rose-400/45 px-4 py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-2xl bg-[#1B1112]/96 backdrop-blur-md border border-[#D94254]/45 px-4 py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <AlertTriangle
-                    className="w-5 h-5 text-rose-300 shrink-0 mt-0.5"
+                    className="w-5 h-5 text-[#F08C98] shrink-0 mt-0.5"
                     aria-hidden="true"
                   />
                   <div className="space-y-0.5 min-w-0">
-                    <p className="text-sm font-bold text-rose-100">{formatted.title}</p>
-                    <p className="text-xs text-rose-200/90 leading-relaxed">{formatted.detail}</p>
+                    <p className="text-sm font-bold text-[#F5EFE6]">{formatted.title}</p>
+                    <p className="text-xs text-[#E8C5C9] leading-relaxed">{formatted.detail}</p>
                   </div>
                 </div>
 
@@ -401,7 +418,7 @@ function TurnRiverClubShell() {
                       cloud.dismissAuthCallbackError();
                       openAccountDialog('signin');
                     }}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-extrabold cursor-pointer"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#0D0B0A] text-xs font-extrabold cursor-pointer transition-colors"
                   >
                     {isZh ? '前往登录' : 'Open Sign In'}
                   </button>
@@ -413,7 +430,7 @@ function TurnRiverClubShell() {
                         cloud.dismissAuthCallbackError();
                         openAccountDialog('reset');
                       }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-[#19273E] hover:bg-[#233554] border border-white/15 text-xs font-semibold text-[#F4F7FB] cursor-pointer"
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/25 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
                     >
                       {isZh ? '重置密码' : 'Reset Password'}
                     </button>
@@ -423,7 +440,7 @@ function TurnRiverClubShell() {
                     data-testid="auth-error-dismiss"
                     onClick={cloud.dismissAuthCallbackError}
                     aria-label={isZh ? '关闭此提示' : 'Dismiss sign-in notice'}
-                    className="min-h-[40px] min-w-[40px] rounded-xl bg-white/8 hover:bg-white/15 border border-white/12 text-rose-200 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] rounded-xl bg-white/8 hover:bg-white/15 border border-white/12 text-rose-200 hover:text-white inline-flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -481,6 +498,7 @@ function TurnRiverClubShell() {
                   )
                 }
                 onOpenTerms={() => setTermsOpen(true)}
+                onBackToLobby={() => navigateTo({ view: 'home' })}
               />
             )}
 
@@ -493,6 +511,8 @@ function TurnRiverClubShell() {
                   navigateTo({ view: 'friends', roomCode }, { replace: true })
                 }
                 onOpenTerms={() => setTermsOpen(true)}
+                onTableActiveChange={setFriendsTableActive}
+                onBackToLobby={() => navigateTo({ view: 'home' })}
               />
             )}
 
@@ -532,48 +552,56 @@ function TurnRiverClubShell() {
         )}
       </main>
 
-      {/* Mobile Thumb-Zone Bottom Navigation Bar */}
-      <nav
-        aria-label={isZh ? '移动端底部导航' : 'Mobile navigation'}
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B111B]/96 border-t border-[#203049] backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)]"
-      >
-        <div className="grid grid-cols-6 h-16 max-w-lg mx-auto">
-          {(
-            [
-              {
-                id: 'home' as const,
-                labelEn: 'Home',
-                labelZh: '首页',
-                mobileLabelEn: 'Home',
-                mobileLabelZh: '首页',
-                icon: Home,
-              },
-              ...navItems,
-            ]
-          ).map((item) => {
-            const Icon = item.icon;
-            const isActive = activeView === item.id;
-            return (
-              <a
-                key={item.id}
-                href={hrefForView(item.id)}
-                onClick={handleLinkClick(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  isActive ? 'text-[#F2C45A]' : 'text-[#9BAEC8] hover:text-white'
-                }`}
-              >
-                <Icon className="w-5 h-5" aria-hidden="true" />
-                <span>
-                  {isZh
-                    ? (item.mobileLabelZh ?? item.labelZh)
-                    : (item.mobileLabelEn ?? item.labelEn)}
-                </span>
-              </a>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Mobile Thumb-Zone Bottom Navigation Bar (auto-hidden on full-viewport live tables) */}
+      {!isFullViewportTable && (
+        <nav
+          aria-label={isZh ? '移动端底部导航' : 'Mobile navigation'}
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#110D0B]/96 border-t border-[#D9B36C]/22 backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)]"
+        >
+          <div className="grid grid-cols-6 h-16 max-w-lg mx-auto">
+            {(
+              [
+                {
+                  id: 'home' as const,
+                  labelEn: 'Home',
+                  labelZh: '首页',
+                  mobileLabelEn: 'Home',
+                  mobileLabelZh: '首页',
+                  icon: Home,
+                },
+                ...navItems,
+              ]
+            ).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={hrefForView(item.id)}
+                  onClick={handleLinkClick(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    isActive ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+                  }`}
+                >
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 inset-x-3 h-[2px] rounded-full bg-[#D9B36C]"
+                    />
+                  )}
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  <span>
+                    {isZh
+                      ? (item.mobileLabelZh ?? item.labelZh)
+                      : (item.mobileLabelEn ?? item.labelEn)}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       <PokerTermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} />
 
