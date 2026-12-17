@@ -93,29 +93,29 @@ const AVATAR_SPECS: Record<BotId | 'hero' | 'friend', AvatarVisualSpec> = {
   },
   ace: {
     bgFrom: '#463518',
-    bgTo: '#19130B',
+    bgTo: '#161210',
     skin: '#E8B896',
     hair: '#CBD5E1',
-    shirt: '#141923',
-    accent: '#F2C45A',
+    shirt: '#161210',
+    accent: '#D9B36C',
     accessory: 'tux',
   },
   hero: {
-    bgFrom: '#1D4258',
-    bgTo: '#0D1E2E',
+    bgFrom: '#2F241A',
+    bgTo: '#161210',
     skin: '#F2C29E',
     hair: '#3A281E',
-    shirt: '#E63E56',
-    accent: '#F2C45A',
+    shirt: '#C82337',
+    accent: '#D9B36C',
     accessory: 'hero',
   },
   friend: {
-    bgFrom: '#243656',
-    bgTo: '#111A2B',
+    bgFrom: '#26211D',
+    bgTo: '#161210',
     skin: '#EAB996',
     hair: '#2D2733',
-    shirt: '#2563EB',
-    accent: '#60A5FA',
+    shirt: '#2E4C7D',
+    accent: '#D9B36C',
     accessory: 'friend',
   },
 };
@@ -135,10 +135,10 @@ export function BotAvatar({
 
   return (
     <div
-      className={`${SIZE_MAP[size]} rounded-full relative shrink-0 overflow-hidden select-none transition-[opacity,box-shadow] duration-200 ${
-        active ? 'animate-turn-halo' : 'ring-2 ring-white/20 shadow-md'
+      className={`${SIZE_MAP[size]} rounded-full relative shrink-0 overflow-hidden select-none transition-[opacity,box-shadow] duration-200 bg-[#161210] ${
+        active ? 'animate-turn-halo' : 'ring-1 ring-[#D9B36C]/35 shadow-md'
       } ${folded ? 'opacity-45 grayscale-[60%]' : ''} ${className}`}
-      style={active ? undefined : { boxShadow: `0 0 0 2px ${ringColor}55, 0 6px 14px rgba(0,0,0,0.45)` }}
+      style={active ? undefined : { boxShadow: `0 0 0 2px ${ringColor}55, 0 6px 14px rgba(5,3,2,0.55)` }}
       aria-label={name}
       role="img"
     >
@@ -158,8 +158,8 @@ export function BotAvatar({
         <path d="M12 96 C14 72 28 64 48 64 C68 64 82 72 84 96 Z" fill={spec.shirt} />
         {spec.accessory === 'tux' && (
           <>
-            <path d="M38 66 L48 84 L58 66 Z" fill="#F8FAFC" />
-            <path d="M44 72 L48 76 L52 72 L48 68 Z" fill="#F2C45A" />
+            <path d="M38 66 L48 84 L58 66 Z" fill="#F5EFE6" />
+            <path d="M44 72 L48 76 L52 72 L48 68 Z" fill="#D9B36C" />
           </>
         )}
         {spec.accessory === 'headphones' && (
@@ -175,8 +175,8 @@ export function BotAvatar({
         {id === 'nora' && (
           <>
             <circle cx="48" cy="20" r="13" fill={spec.hair} />
-            <circle cx="29" cy="48" r="5" fill="none" stroke="#F2C45A" strokeWidth="2.5" />
-            <circle cx="67" cy="48" r="5" fill="none" stroke="#F2C45A" strokeWidth="2.5" />
+            <circle cx="29" cy="48" r="5" fill="none" stroke="#D9B36C" strokeWidth="2.5" />
+            <circle cx="67" cy="48" r="5" fill="none" stroke="#D9B36C" strokeWidth="2.5" />
           </>
         )}
 
@@ -253,7 +253,7 @@ export function BotAvatar({
 
         {/* Hero golden star badge */}
         {spec.accessory === 'hero' && (
-          <circle cx="76" cy="76" r="10" fill="#F2C45A" stroke="#0B111B" strokeWidth="2" />
+          <circle cx="76" cy="76" r="10" fill="#D9B36C" stroke="#0D0B0A" strokeWidth="2" />
         )}
       </svg>
     </div>

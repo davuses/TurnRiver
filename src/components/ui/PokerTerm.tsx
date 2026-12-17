@@ -53,7 +53,7 @@ export function PokerTerm({ term, children, className = '' }: PokerTermProps) {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="inline-flex items-center gap-0.5 underline decoration-dotted decoration-amber-300/75 underline-offset-4 text-amber-200 hover:text-amber-100 cursor-pointer font-medium transition-colors"
+        className="inline-flex items-center gap-0.5 underline decoration-dotted decoration-[#D9B36C]/75 underline-offset-4 text-[#E7C787] hover:text-[#F5EFE6] cursor-pointer font-medium transition-colors"
       >
         <span>{children ?? text.label}</span>
         <HelpCircle className="w-3 h-3 opacity-80 shrink-0" aria-hidden="true" />
@@ -64,21 +64,21 @@ export function PokerTerm({ term, children, className = '' }: PokerTermProps) {
           id={popId}
           role="region"
           aria-label={text.label}
-          className="absolute z-50 left-1/2 -translate-x-1/2 bottom-full mb-2 w-64 max-w-[85vw] rounded-xl p-3.5 text-left club-panel border border-amber-300/35 shadow-2xl"
+          className="absolute z-50 left-1/2 -translate-x-1/2 bottom-full mb-2 w-64 max-w-[85vw] rounded-xl p-3.5 text-left club-panel border border-[#D9B36C]/35 shadow-2xl"
         >
           <div className="flex items-start justify-between gap-2 mb-1.5">
-            <span className="text-sm font-bold text-amber-200">{text.label}</span>
+            <span className="text-sm font-bold text-[#D9B36C]">{text.label}</span>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label={locale === 'zh-CN' ? '关闭解释' : 'Close explanation'}
-              className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
+              className="text-[#B8ABA0] hover:text-[#F5EFE6] p-0.5 cursor-pointer transition-colors"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-          <p className="text-[13px] text-[#E6EEF8] leading-snug">{text.short}</p>
-          <p className="text-[12px] text-[#9BAEC8] mt-2 leading-snug">{text.example}</p>
+          <p className="text-[13px] text-[#F5EFE6] leading-snug">{text.short}</p>
+          <p className="text-[12px] text-[#B8ABA0] mt-2 leading-snug">{text.example}</p>
         </div>
       )}
     </span>
@@ -122,14 +122,14 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
           e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
         if (outside) onClose();
       }}
-      className="w-[540px] rounded-2xl p-0 bg-[#121B2B] text-[#F4F7FB] border border-[#2C3F5E] shadow-2xl overflow-hidden"
+      className="w-[540px] rounded-2xl p-0 bg-[#161210] text-[#F5EFE6] border border-[#D9B36C]/28 shadow-2xl overflow-hidden"
     >
-      <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#23334D] bg-[#0F1725]">
+      <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#D9B36C]/20 bg-[#110D0B]">
         <div>
-          <h1 id={titleId} className="text-lg font-bold text-white">
+          <h1 id={titleId} className="font-display text-lg font-bold text-[#F5EFE6]">
             {isZh ? '牌桌常用词速查' : 'Quick Table Words'}
           </h1>
-          <p className="text-sm text-[#9BAEC8]">
+          <p className="text-sm text-[#B8ABA0]">
             {isZh
               ? '只保留打德州真正需要的几个词，一句大白话讲明白。'
               : 'Just the handful of words you actually hear at a poker table.'}
@@ -139,7 +139,7 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
           type="button"
           onClick={onClose}
           aria-label={isZh ? '关闭' : 'Close'}
-          className="w-9 h-9 rounded-lg inline-flex items-center justify-center bg-[#18253A] hover:bg-[#223452] text-slate-200 cursor-pointer"
+          className="w-9 h-9 rounded-lg inline-flex items-center justify-center bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/20 text-[#F5EFE6] cursor-pointer transition-colors"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -151,11 +151,11 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
           return (
             <div
               key={id}
-              className="rounded-xl bg-[#0E1624] border border-[#203049] px-4 py-3 space-y-1"
+              className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-4 py-3 space-y-1"
             >
-              <p className="text-sm font-bold text-amber-200">{item.label}</p>
-              <p className="text-sm text-[#DCE6F5] leading-relaxed">{item.short}</p>
-              <p className="text-[13px] text-[#8FA4C2] leading-snug">{item.example}</p>
+              <p className="text-sm font-bold text-[#D9B36C]">{item.label}</p>
+              <p className="text-sm text-[#F5EFE6] leading-relaxed">{item.short}</p>
+              <p className="text-[13px] text-[#B8ABA0] leading-snug">{item.example}</p>
             </div>
           );
         })}

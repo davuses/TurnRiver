@@ -105,6 +105,7 @@ export interface PlayClubViewProps {
     guided: boolean;
   }) => void;
   onOpenTerms: () => void;
+  onBackToLobby?: () => void;
 }
 
 function buildDefaultArenaSettings(
