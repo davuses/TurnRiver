@@ -1,5 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { BookOpen, Coins, Globe, HelpCircle, Home, Play, Sparkles, Users } from 'lucide-react';
+import {
+  BarChart3,
+  BookOpen,
+  Coins,
+  Globe,
+  HelpCircle,
+  Home,
+  Play,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PwaStatusBar } from './components/PwaStatusBar';
@@ -28,6 +38,9 @@ const PuzzlesView = lazy(() =>
 );
 const LearnView = lazy(() =>
   import('./views/LearnView').then((m) => ({ default: m.LearnView }))
+);
+const MyGameView = lazy(() =>
+  import('./views/MyGameView').then((m) => ({ default: m.MyGameView }))
 );
 
 function ViewLoadingFallback({ isZh }: { isZh: boolean }) {
@@ -106,6 +119,7 @@ function TurnRiverClubShell() {
       friends: isZh ? '好友私局 · TurnRiver' : 'Play with Friends · TurnRiver',
       puzzles: isZh ? '扑克小谜题 · TurnRiver' : 'Poker Puzzles · TurnRiver',
       learn: isZh ? '5 手学会德州 · TurnRiver' : 'Learn Poker · TurnRiver',
+      mygame: isZh ? '我的牌局复盘 · TurnRiver' : 'My Game · TurnRiver',
     };
     document.title = titles[activeView];
   }, [activeView, isZh]);
@@ -143,12 +157,22 @@ function TurnRiverClubShell() {
     id: Exclude<AppView, 'home'>;
     labelEn: string;
     labelZh: string;
+    mobileLabelEn?: string;
+    mobileLabelZh?: string;
     icon: typeof Play;
   }[] = [
     { id: 'play', labelEn: 'Play', labelZh: '打牌', icon: Play },
     { id: 'friends', labelEn: 'Friends', labelZh: '约好友', icon: Users },
     { id: 'puzzles', labelEn: 'Puzzles', labelZh: '小谜题', icon: Sparkles },
     { id: 'learn', labelEn: 'Learn', labelZh: '轻松学', icon: BookOpen },
+    {
+      id: 'mygame',
+      labelEn: 'My Game',
+      labelZh: '我的战绩',
+      mobileLabelEn: 'My Game',
+      mobileLabelZh: '战绩',
+      icon: BarChart3,
+    },
   ];
 
   const isHeroView = activeView === 'home';
@@ -274,6 +298,7 @@ function TurnRiverClubShell() {
             onOpenFriends={() => navigateTo({ view: 'friends' })}
             onOpenPuzzles={() => navigateTo({ view: 'puzzles' })}
             onOpenLearn={() => navigateTo({ view: 'learn' })}
+            onOpenMyGame={() => navigateTo({ view: 'mygame' })}
           />
         ) : (
           <Suspense fallback={<ViewLoadingFallback isZh={isZh} />}>
@@ -331,6 +356,18 @@ function TurnRiverClubShell() {
                 onOpenPuzzles={() => navigateTo({ view: 'puzzles' })}
               />
             )}
+
+            {activeView === 'mygame' && (
+              <MyGameView
+                profile={club.profile}
+                onPlaySolo={(opts) =>
+                  navigateTo({ view: 'play', preset: opts?.preset, guided: opts?.guided })
+                }
+                onOpenPuzzle={(puzzleId) => navigateTo({ view: 'puzzles', puzzleId })}
+                onOpenLearn={() => navigateTo({ view: 'learn' })}
+                onReloadProfile={club.reloadProfileFromStorage}
+              />
+            )}
           </Suspense>
         )}
       </main>
@@ -340,10 +377,17 @@ function TurnRiverClubShell() {
         aria-label={isZh ? '移动端底部导航' : 'Mobile navigation'}
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B111B]/96 border-t border-[#203049] backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)]"
       >
-        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+        <div className="grid grid-cols-6 h-16 max-w-lg mx-auto">
           {(
             [
-              { id: 'home' as const, labelEn: 'Home', labelZh: '首页', icon: Home },
+              {
+                id: 'home' as const,
+                labelEn: 'Home',
+                labelZh: '首页',
+                mobileLabelEn: 'Home',
+                mobileLabelZh: '首页',
+                icon: Home,
+              },
               ...navItems,
             ]
           ).map((item) => {
@@ -355,12 +399,16 @@ function TurnRiverClubShell() {
                 href={hrefForView(item.id)}
                 onClick={handleLinkClick(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   isActive ? 'text-[#F2C45A]' : 'text-[#9BAEC8] hover:text-white'
                 }`}
               >
                 <Icon className="w-5 h-5" aria-hidden="true" />
-                <span>{isZh ? item.labelZh : item.labelEn}</span>
+                <span>
+                  {isZh
+                    ? (item.mobileLabelZh ?? item.labelZh)
+                    : (item.mobileLabelEn ?? item.labelEn)}
+                </span>
               </a>
             );
           })}

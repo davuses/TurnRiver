@@ -1,6 +1,6 @@
 import type { PlayPresetId, VenueId } from '../data/botsAndVenues';
 
-export type AppView = 'home' | 'play' | 'friends' | 'puzzles' | 'learn';
+export type AppView = 'home' | 'play' | 'friends' | 'puzzles' | 'learn' | 'mygame';
 
 export interface AppRouteState {
   view: AppView;
@@ -50,6 +50,8 @@ export function parseRouteFromSearch(search: string): AppRouteState {
     view = 'puzzles';
   } else if (rawView === 'learn') {
     view = 'learn';
+  } else if (rawView === 'mygame' || rawView === 'stats' || rawView === 'profile') {
+    view = 'mygame';
   }
 
   const rawPreset = params.get('preset') as PlayPresetId | null;

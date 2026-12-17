@@ -81,20 +81,27 @@ self.addEventListener('fetch', (event) => {
 
   // Stale-while-revalidate for Google Fonts
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    let bgUpdate = Promise.resolve();
     event.respondWith(
       caches.open(FONT_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
+        const rawCached = await cache.match(request);
+        const usableCached =
+          rawCached && !(request.mode === 'cors' && rawCached.type === 'opaque')
+            ? rawCached
+            : undefined;
         const networkPromise = fetch(request)
-          .then((res) => {
-            if (res && (res.ok || res.type === 'opaque')) {
-              event.waitUntil(cache.put(request, res.clone()));
+          .then(async (res) => {
+            if (res && (res.ok || (res.type === 'opaque' && request.mode !== 'cors'))) {
+              await cache.put(request, res.clone()).catch(() => {});
             }
             return res;
           })
-          .catch(() => cached || Response.error());
-        return cached || networkPromise;
+          .catch(() => usableCached || Response.error());
+        bgUpdate = networkPromise.then(() => undefined, () => undefined);
+        return usableCached || networkPromise;
       })
     );
+    event.waitUntil(Promise.resolve().then(() => bgUpdate));
     return;
   }
 
@@ -109,13 +116,10 @@ self.addEventListener('fetch', (event) => {
           const contentType = res.headers.get('content-type') || '';
           if (res && res.ok && res.type === 'basic' && contentType.includes('text/html')) {
             const copy = res.clone();
-            event.waitUntil(
-              caches
-                .open(CACHE_NAME)
-                .then((cache) =>
-                  cache.put(new URL('./index.html', self.registration.scope).href, copy)
-                )
-            );
+            const cache = await caches.open(CACHE_NAME);
+            await cache
+              .put(new URL('./index.html', self.registration.scope).href, copy)
+              .catch(() => {});
           }
           return res;
         } catch {
@@ -138,7 +142,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const res = await fetch(request);
         if (res && res.ok && res.type === 'basic') {
-          event.waitUntil(cache.put(request, res.clone()));
+          await cache.put(request, res.clone()).catch(() => {});
         }
         return res;
       } catch {

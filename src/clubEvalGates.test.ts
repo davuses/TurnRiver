@@ -46,6 +46,8 @@ const REBUILT_SURFACE_FILES = [
   'src/views/FriendsView.tsx',
   'src/views/PuzzlesView.tsx',
   'src/views/LearnView.tsx',
+  'src/views/MyGameView.tsx',
+  'src/analytics/playerIntelligence.ts',
   'src/components/table/Table2DStage.tsx',
   'src/components/table/TableActionDock.tsx',
   'src/components/table/GuidedHandsStrip.tsx',

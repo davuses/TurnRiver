@@ -465,6 +465,10 @@ export function useClubStore() {
     }));
   }, [updateProfile]);
 
+  const reloadProfileFromStorage = useCallback(() => {
+    setProfile(loadClubProfile());
+  }, []);
+
   return {
     profile,
     setNickname,
@@ -478,5 +482,6 @@ export function useClubStore() {
     advanceGuidedHand,
     recordPuzzleSolved,
     claimTopUp,
+    reloadProfileFromStorage,
   };
 }

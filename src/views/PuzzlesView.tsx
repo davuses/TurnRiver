@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Award, CheckCircle2, Sparkles, XCircle } from 'lucide-react';
 import {
   CLUB_PUZZLES,
@@ -40,6 +40,13 @@ export function PuzzlesView({
     () => initialPuzzleId ?? dailyThree[0]?.id ?? CLUB_PUZZLES[0].id
   );
   const [pickedOption, setPickedOption] = useState<PuzzleOption | null>(null);
+
+  useEffect(() => {
+    if (initialPuzzleId && CLUB_PUZZLES.some((p) => p.id === initialPuzzleId)) {
+      setActiveId(initialPuzzleId);
+      setPickedOption(null);
+    }
+  }, [initialPuzzleId]);
 
   const filteredPuzzles = useMemo(
     () =>

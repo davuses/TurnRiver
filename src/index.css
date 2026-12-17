@@ -354,4 +354,90 @@
       margin-inline-end: 0.15rem;
     }
   }
+
+  /* Responsive semantic data table (container-query stacked layout on narrow screens) */
+  .mygame-table-wrapper {
+    overflow: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+  }
+
+  .mygame-responsive-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+
+  .mygame-responsive-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    background-color: #0C1423;
+  }
+
+  @container (width < 560px) {
+    .mygame-responsive-table,
+    .mygame-responsive-table thead,
+    .mygame-responsive-table tbody,
+    .mygame-responsive-table tr,
+    .mygame-responsive-table th,
+    .mygame-responsive-table td {
+      display: block;
+    }
+
+    .mygame-responsive-table thead {
+      display: none;
+    }
+
+    .mygame-responsive-table tbody {
+      display: grid;
+      gap: 0.625rem;
+      padding: 0.625rem;
+    }
+
+    .mygame-responsive-table tbody tr {
+      border: 1px solid rgba(148, 179, 224, 0.16);
+      border-radius: 0.75rem;
+      background-color: #0F192B;
+      overflow: hidden;
+    }
+
+    .mygame-responsive-table tbody th {
+      position: static;
+      background-color: #15233A;
+      padding: 0.6rem 0.85rem;
+      border-bottom: 1px solid rgba(148, 179, 224, 0.12);
+    }
+
+    .mygame-responsive-table tbody td {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.45rem 0.85rem;
+      text-align: right;
+    }
+
+    .mygame-responsive-table tbody td::before {
+      color: #9BAEC8;
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-align: left;
+    }
+
+    .mygame-responsive-table tbody td:nth-child(2)::before {
+      content: var(--col-2);
+    }
+    .mygame-responsive-table tbody td:nth-child(3)::before {
+      content: var(--col-3);
+    }
+    .mygame-responsive-table tbody td:nth-child(4)::before {
+      content: var(--col-4);
+    }
+    .mygame-responsive-table tbody td:nth-child(5)::before {
+      content: var(--col-5);
+    }
+    .mygame-responsive-table tbody td:nth-child(6)::before {
+      content: var(--col-6);
+    }
+  }
 }

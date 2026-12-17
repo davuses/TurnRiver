@@ -1,0 +1,1669 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import {
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  Flame,
+  Lightbulb,
+  Play,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Upload,
+} from 'lucide-react';
+import type { AiDifficulty } from '../ai/types';
+import {
+  analyzePlayerIntelligence,
+  PREFLOP_MIN_SAMPLE,
+  STYLE_MIN_SAMPLE,
+  type CoachingInsight,
+  type HandFilterOptions,
+  type RegularizedMetric,
+  type TrendPoint,
+} from '../analytics/playerIntelligence';
+import { PLAY_PRESET_BY_ID, VENUE_BY_ID, type PlayPresetId } from '../data/botsAndVenues';
+import { useLocale } from '../i18n/LocaleContext';
+import type { Position, Street } from '../poker/types';
+import {
+  sharedHandArchiveStore,
+  type ArchivedHandRecord,
+  type HandArchiveStore,
+} from '../storage/handArchiveDb';
+import type { ClubProfileState } from '../store/useClubStore';
+import { formatHandCategoryPlain } from '../utils/plainCoach';
+import {
+  encodeFullBackupCode,
+  exportFullBackupJson,
+  restoreFullProgressBackup,
+} from '../utils/progressBackup';
+import { PokerCard } from '../components/ui/PokerCard';
+
+export interface MyGameViewProps {
+  profile: ClubProfileState;
+  archiveStore?: HandArchiveStore;
+  onPlaySolo: (opts?: { preset?: PlayPresetId; guided?: boolean }) => void;
+  onOpenPuzzle: (puzzleId?: string) => void;
+  onOpenLearn: () => void;
+  onReloadProfile: () => void;
+}
+
+type HandListFilter = 'recent' | 'wins' | 'big_pots' | 'review';
+
+const POSITION_LABELS: Record<Position, { en: string; zh: string }> = {
+  BTN: { en: 'Button (BTN)', zh: '庄位 (BTN)' },
+  CO: { en: 'Cutoff (CO)', zh: '关煞位 (CO)' },
+  HJ: { en: 'Hijack (HJ)', zh: '劫持位 (HJ)' },
+  UTG: { en: 'First to Act (UTG)', zh: '枪口位 (UTG)' },
+  SB: { en: 'Small Blind (SB)', zh: '小盲位 (SB)' },
+  BB: { en: 'Big Blind (BB)', zh: '大盲位 (BB)' },
+};
+
+const DIFFICULTY_LABELS: Record<AiDifficulty, { en: string; zh: string }> = {
+  relaxed: { en: 'Relaxed', zh: '休闲' },
+  balanced: { en: 'Balanced', zh: '标准' },
+  sharp: { en: 'Sharp', zh: '进阶' },
+  expert: { en: 'Expert', zh: '大师' },
+};
+
+const STREET_LABELS: Record<Street, { en: string; zh: string }> = {
+  preflop: { en: 'Preflop', zh: '翻前' },
+  flop: { en: 'Flop', zh: '翻牌' },
+  turn: { en: 'Turn', zh: '转牌' },
+  river: { en: 'River', zh: '河牌' },
+};
+
+function formatSignedBb(val: number): string {
+  if (val > 0) return `+${val.toFixed(1)} BB`;
+  if (val < 0) return `${val.toFixed(1)} BB`;
+  return '0.0 BB';
+}
+
+function formatMetricValue(metric: RegularizedMetric): string {
+  if (metric.format === 'ratio') {
+    return `${metric.regularizedValue.toFixed(1)}×`;
+  }
+  return `${Math.round(metric.regularizedValue * 100)}%`;
+}
+
+function formatMetricRange(metric: RegularizedMetric): string {
+  if (metric.format === 'ratio') {
+    return `${metric.targetLow.toFixed(1)}–${metric.targetHigh.toFixed(1)}×`;
+  }
+  return `${Math.round(metric.targetLow * 100)}–${Math.round(metric.targetHigh * 100)}%`;
+}
+
+function TrendCurveCard({
+  points,
+  isZh,
+}: {
+  points: TrendPoint[];
+  isZh: boolean;
+}) {
+  const gradientId = useId();
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const chart = useMemo(() => {
+    if (points.length < 2) return null;
+    const W = 640;
+    const H = 168;
+    const padX = 16;
+    const padY = 16;
+
+    const series = [
+      { index: 0, handNumber: 0, deltaBb: 0, cumNetBb: 0 },
+      ...points,
+    ];
+    const vals = series.map((s) => s.cumNetBb);
+    const minVal = Math.min(0, ...vals);
+    const maxVal = Math.max(0, ...vals);
+    const rawSpan = maxVal - minVal;
+    const span = rawSpan < 4 ? 6 : rawSpan * 1.15;
+    const mid = (maxVal + minVal) / 2;
+    const domMin = Math.min(minVal, mid - span / 2);
+    const domMax = Math.max(maxVal, mid + span / 2);
+    const safeSpan = Math.max(1, domMax - domMin);
+
+    const innerW = W - padX * 2;
+    const innerH = H - padY * 2;
+    const toX = (i: number) => padX + (i / (series.length - 1)) * innerW;
+    const toY = (v: number) => padY + ((domMax - v) / safeSpan) * innerH;
+
+    const coords = series.map((pt, i) => ({
+      ...pt,
+      x: toX(i),
+      y: toY(pt.cumNetBb),
+    }));
+    const zeroY = toY(0);
+    const linePath = coords
+      .map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .join(' ');
+    const first = coords[0];
+    const last = coords[coords.length - 1];
+    const areaPath = `${linePath} L ${last.x.toFixed(1)} ${zeroY.toFixed(1)} L ${first.x.toFixed(1)} ${zeroY.toFixed(1)} Z`;
+
+    return {
+      W,
+      H,
+      padX,
+      padY,
+      coords,
+      zeroY,
+      linePath,
+      areaPath,
+      isPositive: points[points.length - 1].cumNetBb >= 0,
+      lastCoord: last,
+    };
+  }, [points]);
+
+  if (!chart) return null;
+
+  const activePoint =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < points.length
+      ? points[hoveredIdx]
+      : points[points.length - 1];
+  const activeCoord =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < points.length
+      ? chart.coords[hoveredIdx + 1]
+      : chart.lastCoord;
+
+  const strokeColor = chart.isPositive ? '#34D399' : '#FB7185';
+  const fillColor = chart.isPositive ? '#10B981' : '#F43F5E';
+
+  return (
+    <section
+      aria-labelledby="trend-heading"
+      className="club-panel rounded-2xl p-5 sm:p-6 space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <h2 id="trend-heading" className="text-lg font-bold text-white">
+            {isZh ? '牌局盈亏曲线' : 'Results Over Time'}
+          </h2>
+          <p className="text-xs text-[#9BAEC8]">
+            {isZh
+              ? `按已记录顺序累计 ${points.length} 手牌的净大盲变化`
+              : `Cumulative net big blinds across ${points.length} logged hands`}
+          </p>
+        </div>
+        <div className="text-xs sm:text-sm font-semibold tabular-nums text-[#DCE6F5]">
+          <span>
+            {isZh ? `第 ${activePoint.index} 手` : `Hand #${activePoint.index}`}
+          </span>
+          <span className="text-[#6E84A3] mx-1.5">·</span>
+          <span className={activePoint.cumNetBb >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+            {formatSignedBb(activePoint.cumNetBb)}
+          </span>
+          <span className="text-[#9BAEC8] ml-1.5">
+            ({formatSignedBb(activePoint.deltaBb)})
+          </span>
+        </div>
+      </div>
+
+      <div className="rounded-xl bg-[#0B121F] border border-white/10 p-2 sm:p-3">
+        <svg
+          viewBox={`0 0 ${chart.W} ${chart.H}`}
+          role="img"
+          aria-label={
+            isZh
+              ? `共 ${points.length} 手牌的净盈亏趋势图，当前累计 ${formatSignedBb(points[points.length - 1].cumNetBb)}`
+              : `Cumulative results chart across ${points.length} hands, currently ${formatSignedBb(points[points.length - 1].cumNetBb)}`
+          }
+          className="w-full h-[148px] sm:h-[172px] block select-none"
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={fillColor} stopOpacity={0.3} />
+              <stop offset="100%" stopColor={fillColor} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+
+          <line
+            x1={chart.padX}
+            y1={chart.zeroY}
+            x2={chart.W - chart.padX}
+            y2={chart.zeroY}
+            stroke="#324766"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+          <path d={chart.areaPath} fill={`url(#${gradientId})`} />
+          <path
+            d={chart.linePath}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          <line
+            x1={activeCoord.x}
+            y1={chart.padY}
+            x2={activeCoord.x}
+            y2={chart.H - chart.padY}
+            stroke={strokeColor}
+            strokeOpacity={0.3}
+            strokeWidth="1"
+            strokeDasharray="2 2"
+          />
+          <circle cx={activeCoord.x} cy={activeCoord.y} r="6.5" fill={strokeColor} fillOpacity={0.22} />
+          <circle
+            cx={activeCoord.x}
+            cy={activeCoord.y}
+            r="3.2"
+            fill={strokeColor}
+            stroke="#0B121F"
+            strokeWidth="1.4"
+          />
+
+          {chart.coords.slice(1).map((pt, i) => {
+            const prevX = i === 0 ? chart.padX : (chart.coords[i].x + pt.x) / 2;
+            const nextX =
+              i === points.length - 1
+                ? chart.W - chart.padX
+                : (pt.x + chart.coords[i + 2].x) / 2;
+            return (
+              <rect
+                key={`${pt.index}-${i}`}
+                x={prevX}
+                y={0}
+                width={Math.max(4, nextX - prevX)}
+                height={chart.H}
+                fill="transparent"
+                className="cursor-crosshair"
+                onMouseEnter={() => setHoveredIdx(i)}
+              >
+                <title>
+                  {`#${pt.index}: ${formatSignedBb(pt.deltaBb)} (${formatSignedBb(pt.cumNetBb)})`}
+                </title>
+              </rect>
+            );
+          })}
+        </svg>
+      </div>
+    </section>
+  );
+}
+
+function InsightCard({
+  insight,
+  isZh,
+  onAction,
+}: {
+  insight: CoachingInsight;
+  isZh: boolean;
+  onAction: (insight: CoachingInsight) => void;
+}) {
+  const accentBorder =
+    insight.severity === 'strength'
+      ? 'border-l-emerald-400'
+      : insight.severity === 'focus'
+        ? 'border-l-[#F2C45A]'
+        : 'border-l-sky-400';
+
+  const badgeStyle =
+    insight.severity === 'strength'
+      ? 'bg-emerald-500/18 text-emerald-200 border-emerald-400/35'
+      : insight.severity === 'focus'
+        ? 'bg-amber-400/18 text-amber-200 border-amber-300/35'
+        : 'bg-sky-500/18 text-sky-200 border-sky-400/35';
+
+  const badgeText =
+    insight.severity === 'strength'
+      ? isZh
+        ? '做得很好'
+        : 'Strength'
+      : insight.severity === 'focus'
+        ? isZh
+          ? '重点打磨'
+          : 'Focus Area'
+        : isZh
+          ? '值得留意'
+          : 'Worth Watching';
+
+  const confText =
+    insight.confidence === 'confident'
+      ? isZh
+        ? '稳定样本'
+        : 'Reliable read'
+      : isZh
+        ? '初步趋势'
+        : 'Early trend';
+
+  return (
+    <article
+      data-testid={`insight-card-${insight.id}`}
+      className={`club-panel rounded-2xl p-5 border-l-4 ${accentBorder} flex flex-col justify-between gap-4`}
+    >
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full border ${badgeStyle}`}
+          >
+            {insight.severity === 'strength' ? (
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{badgeText}</span>
+          </span>
+          <span className="text-xs font-medium text-[#9BAEC8]">{confText}</span>
+        </div>
+
+        <h3 className="text-lg font-bold text-white leading-snug">
+          {isZh ? insight.titleZh : insight.titleEn}
+        </h3>
+        <p className="text-sm text-[#C7D5E8] leading-relaxed">
+          {isZh ? insight.summaryZh : insight.summaryEn}
+        </p>
+        <p className="text-sm text-[#F4F7FB] bg-[#0D1625] border border-white/10 rounded-xl px-3.5 py-2.5 leading-relaxed">
+          <span className="font-bold text-[#F2C45A] mr-1.5">
+            {isZh ? '下局试试：' : 'Next session:'}
+          </span>
+          {isZh ? insight.tipZh : insight.tipEn}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <span className="text-xs text-[#9BAEC8]">
+          {isZh ? insight.evidenceZh : insight.evidenceEn}
+        </span>
+        <button
+          type="button"
+          data-testid={`insight-action-${insight.id}`}
+          onClick={() => onAction(insight)}
+          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1A2942] hover:bg-[#24385A] border border-amber-300/35 text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <span>{isZh ? insight.actionLink.labelZh : insight.actionLink.labelEn}</span>
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean }) {
+  const locked = metric.status === 'locked';
+  const remaining = Math.max(0, metric.minSample - metric.sampleSize);
+  const progressPct = Math.min(100, Math.round((metric.sampleSize / metric.minSample) * 100));
+
+  const statusTone =
+    metric.status === 'balanced'
+      ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30'
+      : metric.status === 'locked'
+        ? 'text-[#9BAEC8] bg-white/5 border-white/10'
+        : 'text-amber-200 bg-amber-400/15 border-amber-300/30';
+
+  const statusLabel =
+    metric.status === 'balanced'
+      ? isZh
+        ? '均衡区间'
+        : 'In range'
+      : metric.status === 'high'
+        ? isZh
+          ? '偏高'
+          : 'A bit high'
+        : metric.status === 'low'
+          ? isZh
+            ? '偏低'
+            : 'A bit low'
+          : isZh
+            ? `还差 ${remaining} 次`
+            : `${remaining} more needed`;
+
+  // Compute normalized 0..100 gauge position
+  const maxScale = metric.format === 'ratio' ? 4.5 : 1.0;
+  const lowPct = Math.max(0, Math.min(100, (metric.targetLow / maxScale) * 100));
+  const highPct = Math.max(lowPct + 4, Math.min(100, (metric.targetHigh / maxScale) * 100));
+  const valPct = Math.max(2, Math.min(98, (metric.regularizedValue / maxScale) * 100));
+
+  return (
+    <div
+      data-testid={`metric-card-${metric.id}`}
+      className="rounded-xl bg-[#0D1625] border border-white/10 p-4 flex flex-col justify-between gap-3"
+    >
+      <div className="space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-sm font-bold text-white leading-snug">
+            {isZh ? metric.labelZh : metric.labelEn}
+          </p>
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusTone}`}>
+            {statusLabel}
+          </span>
+        </div>
+        <p className="text-xs text-[#9BAEC8] leading-snug">
+          {isZh ? metric.hintZh : metric.hintEn}
+        </p>
+      </div>
+
+      {locked ? (
+        <div className="space-y-1.5">
+          <div className="h-2 rounded-full bg-[#18253A] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#F2C45A]/70 transition-all"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <p className="text-xs text-[#9BAEC8] tabular-nums">
+            {isZh
+              ? `已采集 ${metric.sampleSize} / ${metric.minSample} 个样本`
+              : `${metric.sampleSize} / ${metric.minSample} spots logged`}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-2xl font-extrabold text-white tabular-nums">
+              {formatMetricValue(metric)}
+            </span>
+            <span className="text-xs text-[#9BAEC8] tabular-nums">
+              {isZh ? '参考 ' : 'Zone '}
+              {formatMetricRange(metric)}
+            </span>
+          </div>
+
+          {/* Target comfort zone visual bar */}
+          <div className="relative h-2 rounded-full bg-[#18253A]" aria-hidden="true">
+            <div
+              className="absolute top-0 bottom-0 rounded-full bg-emerald-400/35 border border-emerald-400/50"
+              style={{ left: `${lowPct}%`, width: `${highPct - lowPct}%` }}
+            />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[#0D1625] ${
+                metric.status === 'balanced' ? 'bg-emerald-400' : 'bg-[#F2C45A]'
+              }`}
+              style={{ left: `${valPct}%` }}
+            />
+          </div>
+
+          <p className="text-[11px] text-[#9BAEC8] tabular-nums">
+            {metric.format === 'percent'
+              ? isZh
+                ? `原始 ${metric.rawCount}/${metric.sampleSize} · ${metric.confidence === 'confident' ? '稳定样本' : '初步趋势'}`
+                : `Raw ${metric.rawCount}/${metric.sampleSize} · ${metric.confidence === 'confident' ? 'Reliable' : 'Early trend'}`
+              : isZh
+                ? `${metric.sampleSize} 次翻后动作 · ${metric.confidence === 'confident' ? '稳定样本' : '初步趋势'}`
+                : `${metric.sampleSize} postflop acts · ${metric.confidence === 'confident' ? 'Reliable' : 'Early trend'}`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MyGameView({
+  profile,
+  archiveStore = sharedHandArchiveStore,
+  onPlaySolo,
+  onOpenPuzzle,
+  onOpenLearn,
+  onReloadProfile,
+}: MyGameViewProps) {
+  const { locale } = useLocale();
+  const isZh = locale === 'zh-CN';
+
+  const [hands, setHands] = useState<ArchivedHandRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showDetailedStats, setShowDetailedStats] = useState(false);
+  const [formatFilter, setFormatFilter] = useState<NonNullable<HandFilterOptions['format']>>('all');
+  const [difficultyFilter, setDifficultyFilter] =
+    useState<NonNullable<HandFilterOptions['difficulty']>>('all');
+  const [handListFilter, setHandListFilter] = useState<HandListFilter>('recent');
+  const [expandedHandId, setExpandedHandId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(15);
+
+  // Backup UI state
+  const [restoreText, setRestoreText] = useState('');
+  const [backupNotice, setBackupNotice] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [confirmClearArmed, setConfirmClearArmed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadArchive = useCallback(async () => {
+    setLoading(true);
+    try {
+      const records = await archiveStore.getAllHands();
+      setHands(records);
+    } finally {
+      setLoading(false);
+    }
+  }, [archiveStore]);
+
+  useEffect(() => {
+    void loadArchive();
+  }, [loadArchive]);
+
+  const report = useMemo(
+    () =>
+      analyzePlayerIntelligence(hands, {
+        format: formatFilter,
+        difficulty: difficultyFilter,
+      }),
+    [hands, formatFilter, difficultyFilter]
+  );
+
+  const filteredRecentHands = useMemo(() => {
+    const base = hands
+      .filter((h) => {
+        if (formatFilter === 'cash' && h.arenaFormat !== 'cash') return false;
+        if (formatFilter === 'cups' && h.arenaFormat === 'cash') return false;
+        if (difficultyFilter !== 'all' && h.botDifficulty !== difficultyFilter) return false;
+        if (handListFilter === 'wins') return h.heroWon;
+        if (handListFilter === 'big_pots') return h.potBb >= 15 || Math.abs(h.deltaBb) >= 10;
+        if (handListFilter === 'review') {
+          return h.audits.some(
+            (a) =>
+              !a.ungraded &&
+              (a.grade === 'Mistake' || a.grade === 'Blunder' || a.grade === 'Inaccuracy')
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => b.playedAt - a.playedAt);
+    return base;
+  }, [hands, formatFilter, difficultyFilter, handListFilter]);
+
+  const handleInsightAction = (insight: CoachingInsight) => {
+    const link = insight.actionLink;
+    if (link.type === 'puzzle') {
+      onOpenPuzzle(link.puzzleId);
+    } else if (link.type === 'play') {
+      onPlaySolo({ preset: link.preset, guided: link.guided });
+    } else {
+      onOpenLearn();
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    try {
+      const json = await exportFullBackupJson(window.localStorage, archiveStore);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `turnriver-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBackupNotice({
+        tone: 'ok',
+        text: isZh
+          ? `已导出备份文件（含 ${hands.length} 手牌局记录）。`
+          : `Backup file downloaded (${hands.length} hands included).`,
+      });
+    } catch {
+      setBackupNotice({
+        tone: 'err',
+        text: isZh ? '导出备份失败，请重试。' : 'Could not export backup file. Please try again.',
+      });
+    }
+  };
+
+  const handleCopyBackupCode = async () => {
+    try {
+      const code = await encodeFullBackupCode(window.localStorage, archiveStore);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+        setBackupNotice({
+          tone: 'ok',
+          text: isZh
+            ? '完整备份码已复制到剪贴板！'
+            : 'Full backup code copied to your clipboard.',
+        });
+      } else {
+        setRestoreText(code);
+        setBackupNotice({
+          tone: 'ok',
+          text: isZh
+            ? '已生成备份码并填入下方文本框，可手动复制保存。'
+            : 'Backup code generated in the box below so you can copy it.',
+        });
+      }
+    } catch {
+      setBackupNotice({
+        tone: 'err',
+        text: isZh ? '生成备份码失败。' : 'Could not generate backup code.',
+      });
+    }
+  };
+
+  const runRestore = async (raw: string) => {
+    try {
+      const res = await restoreFullProgressBackup(raw, window.localStorage, archiveStore, {
+        replaceHands: false,
+      });
+      onReloadProfile();
+      await loadArchive();
+      setRestoreText('');
+      setBackupNotice({
+        tone: 'ok',
+        text: isZh
+          ? `恢复成功：导入 ${res.importedHands} 手牌局（共 ${res.totalHands} 手），并同步 ${res.restoredKeys.length} 项个人进度。`
+          : `Restored ${res.importedHands} hands (${res.totalHands} total) and ${res.restoredKeys.length} profile items.`,
+      });
+    } catch {
+      setBackupNotice({
+        tone: 'err',
+        text: isZh
+          ? '备份格式无效，请检查是否粘贴完整或选择 TurnRiver 导出的 JSON 文件。'
+          : 'Invalid backup format. Check your backup code or choose a TurnRiver JSON file.',
+      });
+    }
+  };
+
+  const handleFileImport = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await runRestore(text);
+    } catch {
+      setBackupNotice({
+        tone: 'err',
+        text: isZh ? '读取备份文件失败。' : 'Could not read that file.',
+      });
+    }
+  };
+
+  const handleConfirmClearArchive = async () => {
+    await archiveStore.clearAll();
+    setConfirmClearArmed(false);
+    setExpandedHandId(null);
+    await loadArchive();
+    setBackupNotice({
+      tone: 'ok',
+      text: isZh ? '本地牌局记录已清空。' : 'Local hand archive cleared.',
+    });
+  };
+
+  const coachingProgressPct = Math.min(
+    100,
+    Math.round((report.totalHands / PREFLOP_MIN_SAMPLE) * 100)
+  );
+  const styleProgressPct = Math.min(
+    100,
+    Math.round((report.totalHands / STYLE_MIN_SAMPLE) * 100)
+  );
+
+  return (
+    <div
+      data-testid="mygame-view"
+      className="max-w-[1160px] mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-14 space-y-6"
+    >
+      {/* Top Header & Plain-Coaching / Detailed-Stats Switch */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            <span>{isZh ? '仅保存在本机 · 无需账号' : 'On-device only · No account needed'}</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+            {isZh ? '我的牌局与打法复盘' : 'My Game'}
+          </h1>
+          <p className="text-sm text-[#9BAEC8] max-w-[58ch]">
+            {isZh
+              ? '自动记录每一手单人牌局，用大白话帮你发现习惯与进步空间；随时可切换查看详细数据。'
+              : 'Your private poker notebook. Every solo hand is saved locally for plain-English coaching, with deeper numbers one click away.'}
+          </p>
+        </div>
+
+        {/* Plain Coaching vs Detailed Numbers Switch */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showDetailedStats}
+          data-testid="mygame-stats-toggle"
+          onClick={() => setShowDetailedStats((prev) => !prev)}
+          className={`min-h-[44px] px-4 py-2 rounded-xl border text-sm font-bold inline-flex items-center justify-between gap-3 transition-colors cursor-pointer shrink-0 ${
+            showDetailedStats
+              ? 'bg-amber-400/16 border-amber-300/60 text-amber-100'
+              : 'bg-[#131F32] border-white/15 hover:border-white/30 text-[#DCE6F5]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+            <span>{isZh ? '显示详细数据' : 'Detailed Numbers'}</span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+              showDetailedStats ? 'bg-[#F2C45A] justify-end' : 'bg-[#263650] justify-start'
+            }`}
+          >
+            <span className="w-4 h-4 rounded-full bg-[#0B111B] shadow-sm" />
+          </span>
+        </button>
+      </div>
+
+      {/* Compact Single-Row Filter Strip */}
+      {hands.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label={isZh ? '按牌桌类型筛选' : 'Filter by table format'}
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full"
+          >
+            {(
+              [
+                { id: 'all', en: 'All Tables', zh: '全部牌桌' },
+                { id: 'cash', en: 'Cash Games', zh: '常规桌' },
+                { id: 'cups', en: 'Cups', zh: '冠军杯' },
+              ] as const
+            ).map((opt) => {
+              const active = formatFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFormatFilter(opt.id)}
+                  className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#F2C45A] text-[#111622]'
+                      : 'bg-[#121C2E] text-[#B7C7DF] border border-white/12 hover:text-white'
+                  }`}
+                >
+                  {isZh ? opt.zh : opt.en}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="group"
+            aria-label={isZh ? '按牌友难度筛选' : 'Filter by bot difficulty'}
+            className="flex flex-wrap items-center gap-1.5 max-w-full"
+          >
+            {(
+              [
+                { id: 'all', en: 'All', zh: '全部难度' },
+                { id: 'relaxed', en: 'Relaxed', zh: '休闲' },
+                { id: 'balanced', en: 'Balanced', zh: '标准' },
+                { id: 'sharp', en: 'Sharp', zh: '进阶' },
+                { id: 'expert', en: 'Expert', zh: '大师' },
+              ] as const
+            ).map((opt) => {
+              const active = difficultyFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDifficultyFilter(opt.id)}
+                  className={`min-h-[36px] px-2.5 sm:px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#223554] text-amber-200 border border-amber-300/50'
+                      : 'bg-[#10192A] text-[#9BAEC8] border border-white/10 hover:text-white'
+                  }`}
+                >
+                  {isZh ? opt.zh : opt.en}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Loading or Empty State */}
+      {loading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="club-panel rounded-2xl p-10 text-center text-sm text-[#9BAEC8]"
+        >
+          {isZh ? '正在读取本地牌局记录…' : 'Loading your local hand archive…'}
+        </div>
+      ) : hands.length === 0 ? (
+        <section
+          data-testid="mygame-empty-state"
+          className="club-panel rounded-2xl p-6 sm:p-10 border-t-2 border-t-[#F2C45A] space-y-6"
+        >
+          <div className="max-w-2xl space-y-2.5">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+              {isZh ? '打完第一手牌，这里就会开始为你记录。' : 'Play your first hand to start your notebook.'}
+            </h2>
+            <p className="text-sm sm:text-base text-[#C7D5E8] leading-relaxed">
+              {isZh
+                ? '你在单人牌桌打完的每一手牌都会自动存入本机浏览器。累计 10 手后解锁你的打法风格，12 手后开启个性化大白话教练建议。'
+                : 'Every solo hand you finish is automatically saved right here on your device. Unlock your Playing Style at 10 hands and personal coaching takeaways at 12 hands.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
+              <p className="text-xs font-bold text-[#F2C45A]">
+                {isZh ? '① 每手自动归档' : '1. Automatic Hand Log'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+                {isZh
+                  ? '随时翻看任意一手牌的手牌、公共牌与每条街的行动。'
+                  : 'Revisit your hole cards, board, and street-by-street action anytime.'}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
+              <p className="text-xs font-bold text-emerald-300">
+                {isZh ? '② 样本充足才下结论' : '2. Smart Sample Thresholds'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+                {isZh
+                  ? '采用统计平滑与最小样本门槛，绝不因一两手牌误导你。'
+                  : 'Uses smoothed estimates and sample minimums so one lucky hand never skews advice.'}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
+              <p className="text-xs font-bold text-sky-300">
+                {isZh ? '③ 一键联动谜题练习' : '3. Linked to Quick Puzzles'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+                {isZh
+                  ? '发现薄弱环节后，一键直达对应的 30 秒实战小谜题。'
+                  : 'Every focus area links straight to a 30-second puzzle to practice that exact spot.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="button"
+              data-testid="mygame-start-playing"
+              onClick={() => onPlaySolo({ preset: 'welcome_6max' })}
+              className="min-h-[48px] px-6 py-3 rounded-xl font-bold text-sm sm:text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center gap-2 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(242,196,90,0.28)]"
+            >
+              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+              <span>{isZh ? '去打一手牌' : 'Deal Me In'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenPuzzle()}
+              className="min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm bg-[#192840] hover:bg-[#243859] text-white border border-white/15 inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <span>{isZh ? '先玩 30 秒小谜题' : 'Try 30s Puzzles'}</span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* 4-Card KPI Overview Strip */}
+          <section
+            aria-label={isZh ? '战绩总览' : 'Performance summary'}
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+          >
+            {/* Hands Logged */}
+            <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '已记录手数' : 'Hands Logged'}
+              </p>
+              <p
+                data-testid="mygame-total-hands"
+                className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums"
+              >
+                {report.totalHands.toLocaleString()}
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {report.winPct !== null
+                  ? isZh
+                    ? `赢下 ${report.handsWon} 手 (${report.winPct}%)`
+                    : `Won ${report.handsWon} (${report.winPct}%)`
+                  : isZh
+                    ? '当前筛选暂无记录'
+                    : 'No hands in this filter'}
+              </p>
+            </div>
+
+            {/* Net Results */}
+            <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '净盈亏' : 'Net Results'}
+              </p>
+              <p
+                data-testid="mygame-net-bb"
+                className={`text-2xl sm:text-3xl font-extrabold tabular-nums inline-flex items-center gap-1.5 ${
+                  report.netBb > 0
+                    ? 'text-emerald-300'
+                    : report.netBb < 0
+                      ? 'text-rose-300'
+                      : 'text-white'
+                }`}
+              >
+                {report.netBb > 0 ? (
+                  <TrendingUp className="w-5 h-5 shrink-0" aria-hidden="true" />
+                ) : report.netBb < 0 ? (
+                  <TrendingDown className="w-5 h-5 shrink-0" aria-hidden="true" />
+                ) : null}
+                <span>{formatSignedBb(report.netBb)}</span>
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {report.totalHands >= 10 && report.bbPer100 !== null
+                  ? `${report.bbPer100 > 0 ? '+' : ''}${report.bbPer100.toFixed(1)} BB/100`
+                  : isZh
+                    ? `${report.netChips >= 0 ? '+' : ''}${report.netChips.toLocaleString()} 筹码`
+                    : `${report.netChips >= 0 ? '+' : ''}${report.netChips.toLocaleString()} chips`}
+              </p>
+            </div>
+
+            {/* Decision Rating */}
+            <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '决策评分' : 'Decision Rating'}
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">
+                {report.avgDecisionAccuracy !== null ? `${report.avgDecisionAccuracy}%` : '--'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {report.gradedDecisionsCount > 0
+                  ? isZh
+                    ? `基于 ${report.gradedDecisionsCount} 个关键回合`
+                    : `Across ${report.gradedDecisionsCount} key spots`
+                  : isZh
+                    ? '继续对局以生成评分'
+                    : 'Play more hands to rate'}
+              </p>
+            </div>
+
+            {/* Playing Style */}
+            <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '打法风格' : 'Playing Style'}
+              </p>
+              {report.style ? (
+                <>
+                  <p
+                    data-testid="mygame-style-badge"
+                    className="text-lg sm:text-xl font-extrabold text-[#F2C45A] leading-tight"
+                  >
+                    {isZh ? report.style.titleZh : report.style.titleEn}
+                  </p>
+                  <p className="text-xs text-[#C7D5E8] leading-snug">
+                    {isZh ? report.style.taglineZh : report.style.taglineEn}
+                  </p>
+                </>
+              ) : (
+                <div className="space-y-2 pt-1">
+                  <p className="text-sm font-bold text-[#DCE6F5]">
+                    {isZh
+                      ? `再打 ${report.handsUntilStyleUnlock} 手解锁`
+                      : `${report.handsUntilStyleUnlock} more to unlock`}
+                  </p>
+                  <div className="h-2 rounded-full bg-[#18253A] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#F2C45A]"
+                      style={{ width: `${styleProgressPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Plain Coaching & Focus Areas */}
+          <section aria-labelledby="coaching-heading" className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 id="coaching-heading" className="text-xl font-bold text-white">
+                  {isZh ? '大白话教练建议' : 'Plain Coaching Takeaways'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#9BAEC8]">
+                  {isZh
+                    ? '基于平滑统计与最小样本门槛，只呈现有把握的习惯提醒与亮点。'
+                    : 'Smoothed for sample size so you only see grounded strengths and habits worth tuning.'}
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-[#9BAEC8] tabular-nums">
+                {isZh
+                  ? `已解开 ${profile.solvedPuzzleIds.length} 道谜题 · ${profile.cupsWon} 座冠军杯`
+                  : `${profile.solvedPuzzleIds.length} puzzles solved · ${profile.cupsWon} cups won`}
+              </span>
+            </div>
+
+            {report.totalHands < PREFLOP_MIN_SAMPLE ? (
+              <div
+                data-testid="mygame-coaching-warmup"
+                className="club-panel rounded-2xl p-5 sm:p-6 border-l-4 border-l-amber-400 flex flex-col md:flex-row md:items-center justify-between gap-5"
+              >
+                <div className="space-y-2.5 max-w-2xl">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+                    <Flame className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {isZh
+                        ? `样本积累中 (${report.totalHands} / ${PREFLOP_MIN_SAMPLE} 手)`
+                        : `Warming up (${report.totalHands} / ${PREFLOP_MIN_SAMPLE} hands)`}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold text-white">
+                    {isZh
+                      ? `再打 ${report.handsUntilCoachingUnlock} 手牌，开启你的个人习惯诊断`
+                      : `Play ${report.handsUntilCoachingUnlock} more hands to unlock personal coaching`}
+                  </h3>
+                  <p className="text-sm text-[#C7D5E8] leading-relaxed">
+                    {isZh
+                      ? '扑克有短期运气波动，所以我们至少收集 12 手牌后才给出习惯建议。现在你已经可以查看下方每手牌的详细回放。'
+                      : 'Short-term card luck swings wildly in poker, so TurnRiver waits for 12 hands before calling out patterns. Meanwhile, you can inspect any hand below.'}
+                  </p>
+                  <div className="h-2 max-w-sm rounded-full bg-[#18253A] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#F2C45A] transition-all"
+                      style={{ width: `${coachingProgressPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onPlaySolo({ preset: 'welcome_6max' })}
+                    className="min-h-[44px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>{isZh ? '继续打牌' : 'Back to Table'}</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPuzzle()}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#192840] hover:bg-[#243859] text-white font-semibold text-sm cursor-pointer"
+                  >
+                    {isZh ? '刷几道小谜题' : 'Play Puzzles'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {report.insights.map((insight) => (
+                  <InsightCard
+                    key={insight.id}
+                    insight={insight}
+                    isZh={isZh}
+                    onAction={handleInsightAction}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Optional Detailed Stats Section */}
+          {showDetailedStats && (
+            <section
+              data-testid="mygame-detailed-stats"
+              aria-labelledby="detailed-stats-heading"
+              className="space-y-6"
+            >
+              <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="space-y-1">
+                  <h2 id="detailed-stats-heading" className="text-xl font-bold text-white">
+                    {isZh ? '平滑习惯指标' : 'Smoothed Playing Numbers'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#9BAEC8]">
+                    {isZh
+                      ? '每项指标都会根据你打的桌型人数自动调整参考区间，并在样本较少时向稳健均值平滑。'
+                      : 'Target zones adjust automatically for the table sizes you played, and small samples are smoothly stabilized.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {report.metrics.map((metric) => (
+                    <MetricCard key={metric.id} metric={metric} isZh={isZh} />
+                  ))}
+                </div>
+              </div>
+
+              {/* By Position Responsive Table (Modern Web Guidance responsive-table pattern) */}
+              <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="space-y-0.5">
+                  <h3 id="position-table-caption" className="text-lg font-bold text-white">
+                    {isZh ? '按座位表现一览' : 'Results by Seat Position'}
+                  </h3>
+                  <p className="text-xs text-[#9BAEC8]">
+                    {isZh
+                      ? '后位（庄位、关煞位）通常更容易盈利，盲注位因强制下注天然更难守住。'
+                      : 'Late seats (Button, Cutoff) usually earn the most; blinds start at a natural disadvantage.'}
+                  </p>
+                </div>
+
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-labelledby="position-table-caption"
+                  className="mygame-table-wrapper rounded-xl border border-white/10 bg-[#0C1423]"
+                >
+                  <table
+                    className="mygame-responsive-table w-full text-left border-collapse text-sm"
+                    style={
+                      {
+                        '--col-1': `"${isZh ? '座位' : 'Seat'}"`,
+                        '--col-2': `"${isZh ? '手数' : 'Hands'}"`,
+                        '--col-3': `"${isZh ? '入池率' : 'Entered'}"`,
+                        '--col-4': `"${isZh ? '加注率' : 'Raised'}"`,
+                        '--col-5': `"${isZh ? '净盈亏' : 'Net BB'}"`,
+                        '--col-6': `"${isZh ? '每百手' : 'BB/100'}"`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <caption className="sr-only">
+                      {isZh ? '按牌桌座位统计的战绩明细' : 'Poker results broken down by table position'}
+                    </caption>
+                    <thead>
+                      <tr className="border-b border-white/10 bg-[#111C30] text-xs font-bold text-[#9BAEC8]">
+                        <th scope="col" className="py-3 px-4">
+                          {isZh ? '座位' : 'Seat'}
+                        </th>
+                        <th scope="col" className="py-3 px-3 text-right">
+                          {isZh ? '手数' : 'Hands'}
+                        </th>
+                        <th scope="col" className="py-3 px-3 text-right">
+                          {isZh ? '入池率' : 'Entered'}
+                        </th>
+                        <th scope="col" className="py-3 px-3 text-right">
+                          {isZh ? '加注率' : 'Raised'}
+                        </th>
+                        <th scope="col" className="py-3 px-3 text-right">
+                          {isZh ? '净盈亏' : 'Net BB'}
+                        </th>
+                        <th scope="col" className="py-3 px-4 text-right">
+                          BB/100
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/8">
+                      {report.byPosition.map((row) => (
+                        <tr key={row.position} className="hover:bg-white/[0.03]">
+                          <th scope="row" className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                            {isZh ? POSITION_LABELS[row.position].zh : POSITION_LABELS[row.position].en}
+                          </th>
+                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                            {row.hands}
+                          </td>
+                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                            {row.entryPct !== null ? `${row.entryPct}%` : '--'}
+                          </td>
+                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                            {row.raisePct !== null ? `${row.raisePct}%` : '--'}
+                          </td>
+                          <td
+                            className={`py-3 px-3 text-right tabular-nums font-bold ${
+                              row.netBb > 0
+                                ? 'text-emerald-300'
+                                : row.netBb < 0
+                                  ? 'text-rose-300'
+                                  : 'text-[#9BAEC8]'
+                            }`}
+                          >
+                            {row.hands > 0 ? formatSignedBb(row.netBb) : '--'}
+                          </td>
+                          <td
+                            className={`py-3 px-4 text-right tabular-nums font-semibold ${
+                              row.bbPer100 !== null && row.bbPer100 > 0
+                                ? 'text-emerald-300'
+                                : row.bbPer100 !== null && row.bbPer100 < 0
+                                  ? 'text-rose-300'
+                                  : 'text-[#9BAEC8]'
+                            }`}
+                          >
+                            {row.bbPer100 !== null
+                              ? `${row.bbPer100 > 0 ? '+' : ''}${row.bbPer100.toFixed(1)}`
+                              : '--'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* By Bot Difficulty Tier */}
+              <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-3">
+                <h3 className="text-lg font-bold text-white">
+                  {isZh ? '各难度战绩对照' : 'Results by Bot Tier'}
+                </h3>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  {report.byDifficulty.map((row) => (
+                    <div
+                      key={row.difficulty}
+                      className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
+                          {isZh
+                            ? DIFFICULTY_LABELS[row.difficulty].zh
+                            : DIFFICULTY_LABELS[row.difficulty].en}
+                        </span>
+                        <span className="text-xs text-[#9BAEC8] tabular-nums whitespace-nowrap">
+                          {row.hands} {isZh ? '手' : 'hands'}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-lg font-extrabold tabular-nums ${
+                          row.hands === 0
+                            ? 'text-[#6E84A3]'
+                            : row.netBb >= 0
+                              ? 'text-emerald-300'
+                              : 'text-rose-300'
+                        }`}
+                      >
+                        {row.hands > 0 ? formatSignedBb(row.netBb) : '--'}
+                      </p>
+                      <p className="text-xs text-[#9BAEC8] tabular-nums">
+                        {row.hands > 0
+                          ? isZh
+                            ? `赢 ${row.wins} 手 (${Math.round((row.wins / row.hands) * 100)}%)`
+                            : `${row.wins} won (${Math.round((row.wins / row.hands) * 100)}%)`
+                          : isZh
+                            ? '暂未挑战该难度'
+                            : 'Not played yet'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Results Trend Curve */}
+          <TrendCurveCard points={report.trendPoints} isZh={isZh} />
+
+          {/* Recent Hands Notebook */}
+          <section aria-labelledby="recent-hands-heading" className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2 id="recent-hands-heading" className="text-xl font-bold text-white">
+                  {isZh ? '近期牌局记录' : 'Recent Hands'}
+                </h2>
+                <p className="text-xs text-[#9BAEC8]">
+                  {isZh
+                    ? '点击任意一手牌，展开完整行动回放与关键回合点评。'
+                    : 'Tap any hand to inspect the full street-by-street replay and key decisions.'}
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label={isZh ? '筛选近期牌局' : 'Filter recent hands'}
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full"
+              >
+                {(
+                  [
+                    { id: 'recent', en: 'Recent', zh: '最近' },
+                    { id: 'wins', en: 'Wins', zh: '赢池' },
+                    { id: 'big_pots', en: 'Big Pots', zh: '大底池' },
+                    { id: 'review', en: 'Review Spots', zh: '重点复盘' },
+                  ] as const
+                ).map((tab) => {
+                  const active = handListFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setHandListFilter(tab.id);
+                        setVisibleCount(15);
+                      }}
+                      className={`min-h-[36px] px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#F2C45A] text-[#111622]'
+                          : 'bg-[#0E1726] text-[#B7C7DF] border border-white/10 hover:text-white'
+                      }`}
+                    >
+                      {isZh ? tab.zh : tab.en}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {filteredRecentHands.length === 0 ? (
+              <p className="text-sm text-[#9BAEC8] py-6 text-center">
+                {isZh ? '这个分类下还没有符合条件的牌局。' : 'No hands match this filter yet.'}
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredRecentHands.slice(0, visibleCount).map((hand) => {
+                  const expanded = expandedHandId === hand.id;
+                  const preset = PLAY_PRESET_BY_ID[hand.presetId];
+                  const venue = VENUE_BY_ID[hand.venueId];
+                  const handRankLabel =
+                    hand.heroHandCategory !== undefined
+                      ? formatHandCategoryPlain(hand.heroHandCategory, locale)
+                      : hand.uncontested
+                        ? isZh
+                          ? '无人跟注'
+                          : 'Uncontested'
+                        : isZh
+                          ? '翻前结束'
+                          : 'Preflop';
+                  const gradedAudits = hand.audits.filter((a) => !a.ungraded);
+
+                  return (
+                    <div
+                      key={hand.id}
+                      data-testid={`archived-hand-${hand.id}`}
+                      className="rounded-xl border border-white/10 bg-[#0D1625] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedHandId(expanded ? null : hand.id)}
+                        className="w-full text-left px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* Hero Hole Cards */}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {hand.heroCards ? (
+                              hand.heroCards.map((c, idx) => (
+                                <PokerCard
+                                  key={`${hand.id}-h-${idx}`}
+                                  card={c}
+                                  fourColor={profile.fourColorDeck}
+                                  size="xs"
+                                />
+                              ))
+                            ) : (
+                              <span className="text-xs text-[#9BAEC8] px-2">--</span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-extrabold px-2 py-0.5 rounded-md bg-[#1A2942] text-amber-200">
+                                {hand.heroPosition}
+                              </span>
+                              <span className="text-xs font-semibold text-white truncate">
+                                {handRankLabel}
+                              </span>
+                              <span className="text-xs text-[#9BAEC8]">
+                                · {isZh ? DIFFICULTY_LABELS[hand.botDifficulty].zh : DIFFICULTY_LABELS[hand.botDifficulty].en}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#9BAEC8] truncate">
+                              {isZh ? venue.nameZh : venue.nameEn} ·{' '}
+                              {isZh ? preset.titleZh : preset.titleEn} ·{' '}
+                              {isZh ? `底池 ${hand.potBb.toFixed(1)} BB` : `Pot ${hand.potBb.toFixed(1)} BB`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Compact Board preview on wider screens + Result */}
+                        <div className="flex items-center gap-3 ml-auto shrink-0">
+                          {hand.board.length > 0 && (
+                            <div className="hidden md:flex items-center gap-1">
+                              {hand.board.map((c, idx) => (
+                                <PokerCard
+                                  key={`${hand.id}-b-${idx}`}
+                                  card={c}
+                                  fourColor={profile.fourColorDeck}
+                                  size="xs"
+                                />
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="text-right tabular-nums">
+                            <p
+                              className={`text-sm sm:text-base font-extrabold ${
+                                hand.deltaBb > 0
+                                  ? 'text-emerald-300'
+                                  : hand.deltaBb < 0
+                                    ? 'text-rose-300'
+                                    : 'text-[#C7D5E8]'
+                              }`}
+                            >
+                              {formatSignedBb(hand.deltaBb)}
+                            </p>
+                            <p className="text-[11px] text-[#9BAEC8]">
+                              {isZh ? `第 ${hand.handNumber} 手` : `Hand #${hand.handNumber}`}
+                            </p>
+                          </div>
+
+                          {expanded ? (
+                            <ChevronUp className="w-4 h-4 text-[#9BAEC8]" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[#9BAEC8]" aria-hidden="true" />
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Expanded Hand Inspector */}
+                      {expanded && (
+                        <div className="border-t border-white/10 bg-[#0A111D] px-4 py-4 space-y-4">
+                          {hand.board.length > 0 && (
+                            <div className="space-y-1.5">
+                              <p className="text-xs font-bold text-[#9BAEC8]">
+                                {isZh ? '桌面公共牌' : 'Shared Board'}
+                              </p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {hand.board.map((c, idx) => (
+                                  <PokerCard
+                                    key={`${hand.id}-exp-b-${idx}`}
+                                    card={c}
+                                    fourColor={profile.fourColorDeck}
+                                    size="xs"
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {gradedAudits.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-xs font-bold text-amber-300">
+                                {isZh ? '关键回合复盘' : 'Key Decision Review'}
+                              </p>
+                              <div className="space-y-1.5">
+                                {gradedAudits.map((a, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="rounded-lg bg-[#111C30] border border-white/10 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                                  >
+                                    <span className="font-semibold text-white">
+                                      {isZh ? STREET_LABELS[a.street].zh : STREET_LABELS[a.street].en} ·{' '}
+                                      {isZh ? `你的选择：${a.chosenAction}` : `You chose ${a.chosenAction}`}
+                                    </span>
+                                    <span className="text-[#9BAEC8]">
+                                      {isZh ? `推荐：${a.recommendedAction}` : `Suggested: ${a.recommendedAction}`} ·{' '}
+                                      <strong className="text-amber-200 tabular-nums">{a.accuracyScore}%</strong>
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {hand.actionLog.length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-xs font-bold text-[#9BAEC8]">
+                                {isZh ? '行动时间线' : 'Action Timeline'}
+                              </p>
+                              <ol className="space-y-1 text-xs text-[#C7D5E8]">
+                                {hand.actionLog.map((entry, idx) => (
+                                  <li key={idx} className="flex items-baseline gap-2">
+                                    <span className="text-[11px] font-bold text-[#6E84A3] w-14 whitespace-nowrap shrink-0">
+                                      {isZh
+                                        ? STREET_LABELS[entry.street].zh
+                                        : STREET_LABELS[entry.street].en}
+                                    </span>
+                                    <span
+                                      className={
+                                        entry.isHero ? 'font-bold text-amber-200' : 'text-[#DCE6F5]'
+                                      }
+                                    >
+                                      {entry.seatName} ({entry.position})
+                                    </span>
+                                    <span className="text-[#9BAEC8]">{entry.text}</span>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {filteredRecentHands.length > visibleCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 20)}
+                    className="w-full min-h-[42px] rounded-xl bg-[#131F32] hover:bg-[#1B2B45] border border-white/12 text-xs sm:text-sm font-bold text-[#DCE6F5] transition-colors cursor-pointer"
+                  >
+                    {isZh
+                      ? `加载更多（剩余 ${filteredRecentHands.length - visibleCount} 手）`
+                      : `Show more (${filteredRecentHands.length - visibleCount} remaining)`}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {/* Collapsible Local Backup & Storage Controls (<details> per Modern Web Guidance) */}
+      <details
+        data-testid="mygame-backup-panel"
+        className="club-panel rounded-2xl overflow-hidden group"
+      >
+        <summary className="px-5 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none font-bold text-sm sm:text-base text-white hover:bg-white/[0.03]">
+          <span className="inline-flex items-center gap-2.5">
+            <Download className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+            <span>{isZh ? '本地数据备份与迁移' : 'Local Backup & Transfer'}</span>
+          </span>
+          <span className="text-xs font-medium text-[#9BAEC8]">
+            {isZh ? `已保存 ${hands.length} 手牌` : `${hands.length} hands stored`}
+          </span>
+        </summary>
+
+        <div className="border-t border-white/10 p-5 space-y-4 bg-[#0C1423]">
+          <p className="text-xs sm:text-sm text-[#9BAEC8] leading-relaxed">
+            {isZh
+              ? '你的筹码、谜题奖章与所有牌局记录均保存在本机浏览器中。换设备或清理浏览器前，可一键导出 JSON 备份文件或复制备份码。'
+              : 'Your bankroll, puzzle medals, and hand archive live privately on this device. Export a JSON backup file or backup code anytime to move devices safely.'}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              data-testid="mygame-export-json"
+              onClick={handleDownloadBackup}
+              className="min-h-[42px] px-4 rounded-xl bg-[#1B2B45] hover:bg-[#253A5C] border border-white/15 text-sm font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <span>{isZh ? '下载备份 (.json)' : 'Download Backup (.json)'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="mygame-copy-code"
+              onClick={handleCopyBackupCode}
+              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Copy className="w-4 h-4 text-amber-300" aria-hidden="true" />
+              <span>{isZh ? '复制备份码' : 'Copy Backup Code'}</span>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={handleFileImport}
+              aria-label={isZh ? '选择备份文件导入' : 'Choose backup JSON file to restore'}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Upload className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+              <span>{isZh ? '从文件恢复' : 'Restore from File'}</span>
+            </button>
+
+            {hands.length > 0 && !confirmClearArmed && (
+              <button
+                type="button"
+                data-testid="mygame-clear-btn"
+                onClick={() => setConfirmClearArmed(true)}
+                className="min-h-[42px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/30 text-sm font-semibold text-rose-200 inline-flex items-center gap-2 cursor-pointer ml-auto"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>{isZh ? '清空牌局记录' : 'Clear Hand Archive'}</span>
+              </button>
+            )}
+
+            {confirmClearArmed && (
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  data-testid="mygame-clear-confirm"
+                  onClick={handleConfirmClearArchive}
+                  className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white cursor-pointer"
+                >
+                  {isZh ? '确认清空' : 'Confirm Clear'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearArmed(false)}
+                  className="min-h-[42px] px-3 rounded-xl bg-[#162338] text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                >
+                  {isZh ? '取消' : 'Cancel'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Paste backup code / JSON */}
+          <div className="space-y-2 pt-1">
+            <label htmlFor="mygame-restore-textarea" className="block text-xs font-semibold text-[#C7D5E8]">
+              {isZh ? '或粘贴备份码（TR1 / TR2）或 JSON 内容：' : 'Or paste a backup code (TR1 / TR2) or JSON:'}
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <textarea
+                id="mygame-restore-textarea"
+                data-testid="mygame-restore-input"
+                rows={2}
+                value={restoreText}
+                onChange={(e) => setRestoreText(e.target.value)}
+                placeholder={isZh ? '在此粘贴 TR2:... 备份码' : 'Paste TR2:... backup code or JSON here'}
+                className="flex-1 rounded-xl bg-[#090F1A] border border-white/15 px-3 py-2 text-xs text-white placeholder:text-[#6E84A3] focus:border-amber-300/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                data-testid="mygame-restore-btn"
+                disabled={!restoreText.trim()}
+                onClick={() => void runRestore(restoreText)}
+                className="min-h-[44px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-45 disabled:cursor-not-allowed text-[#111622] text-sm font-bold shrink-0 cursor-pointer"
+              >
+                {isZh ? '立即恢复' : 'Restore'}
+              </button>
+            </div>
+          </div>
+
+          {backupNotice && (
+            <p
+              role="status"
+              aria-live="polite"
+              data-testid="mygame-backup-notice"
+              className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+                backupNotice.tone === 'ok'
+                  ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                  : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+              }`}
+            >
+              {backupNotice.text}
+            </p>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}

@@ -51,6 +51,7 @@ import {
 } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { buildPlainCoachHint, buildPlainHandRecap } from '../utils/plainCoach';
+import { buildArchivedHandRecord, sharedHandArchiveStore } from '../storage/handArchiveDb';
 import { playPokerSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
@@ -647,6 +648,18 @@ export function PlayClubView({
       updatedAt: Date.now(),
     });
 
+    const archivedHand = buildArchivedHandRecord({
+      table,
+      presetId,
+      venueId,
+      bigBlindChips: bbChips,
+      handStartHeroBb: handStartHeroBbRef.current,
+      source: 'solo',
+    });
+    if (archivedHand) {
+      void sharedHandArchiveStore.saveHand(archivedHand);
+    }
+
     if (guidedMode) {
       onAdvanceGuidedHand(guidedHandIdx);
     }
@@ -682,6 +695,21 @@ export function PlayClubView({
     if (!isHeroTurn) return;
     setCoachHint(null);
     playPokerSound('card', profile.soundEnabled);
+    if (arenaSettings.fastFold && !isSngFormat(table.config.arenaFormat)) {
+      const foldedPreview = applyPlayerAction(table, 0, 'fold');
+      const archivedFastFold = buildArchivedHandRecord({
+        table: foldedPreview,
+        presetId,
+        venueId,
+        bigBlindChips: bbChips,
+        handStartHeroBb: handStartHeroBbRef.current,
+        source: 'solo',
+        fastFolded: true,
+      });
+      if (archivedFastFold) {
+        void sharedHandArchiveStore.saveHand(archivedFastFold);
+      }
+    }
     setSession((prev) => {
       const nextStack = [...prev.rewindStack.slice(-19), structuredClone(prev.table)];
       const folded = applyPlayerAction(prev.table, 0, 'fold');

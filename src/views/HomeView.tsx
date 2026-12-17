@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Coins, Sparkles, Trophy, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, BookOpen, Coins, Sparkles, Trophy, Users } from 'lucide-react';
 import {
   BOT_ROSTER,
   PLAY_PRESETS,
@@ -19,6 +19,7 @@ export interface HomeViewProps {
   onOpenFriends: () => void;
   onOpenPuzzles: () => void;
   onOpenLearn: () => void;
+  onOpenMyGame: () => void;
 }
 
 export function HomeView({
@@ -27,6 +28,7 @@ export function HomeView({
   onOpenFriends,
   onOpenPuzzles,
   onOpenLearn,
+  onOpenMyGame,
 }: HomeViewProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -231,14 +233,34 @@ export function HomeView({
                   : 'Relaxed 6-seat cash tables, heads-up duels, fast knockout cups, or pure All-In or Fold.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenLearn}
-              className="text-sm font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>{isZh ? '查看牌型与基础指南' : 'Hand rankings & quick guide'}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                data-testid="home-open-mygame"
+                onClick={onOpenMyGame}
+                className="text-sm font-semibold text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {profile.handsPlayed > 0
+                    ? isZh
+                      ? `我的战绩 (${profile.handsPlayed} 手)`
+                      : `My Game (${profile.handsPlayed} hands)`
+                    : isZh
+                      ? '我的战绩与复盘'
+                      : 'My Game Notebook'}
+                </span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenLearn}
+                className="text-sm font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>{isZh ? '查看牌型与基础指南' : 'Hand rankings & quick guide'}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

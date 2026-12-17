@@ -248,7 +248,7 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    for (const path of ['/', '/?view=play', '/?view=friends', '/?view=puzzles', '/?view=learn']) {
+    for (const path of ['/', '/?view=play', '/?view=friends', '/?view=puzzles', '/?view=learn', '/?view=mygame']) {
       await page.goto(path);
       await assertNoHorizontalOverflow(page);
       const axe = await new AxeBuilder({ page })
@@ -268,6 +268,7 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
       '/?lang=zh-CN&view=friends',
       '/?lang=zh-CN&view=puzzles',
       '/?lang=zh-CN&view=learn',
+      '/?lang=zh-CN&view=mygame',
     ]) {
       await page.goto(path);
       await assertNoHorizontalOverflow(page);
@@ -653,6 +654,142 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(page.getByTestId('setting-difficulty-sharp')).toContainText('进阶');
 
     expect(failedAssetUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Gate 10: Local-First Player Intelligence (IndexedDB hand archive, coaching insights, stats toggle, drill link, backup)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Cold My Game view shows welcoming empty state with zero jargon
+    await page.goto('/?view=mygame', { waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-empty-state')).toBeVisible();
+    const emptyBody = (await page.locator('body').innerText()).toLowerCase();
+    expect(emptyBody).not.toContain('vpip');
+    expect(emptyBody).not.toContain('ev loss');
+    await assertNoHorizontalOverflow(page);
+
+    // 2. Finish a solo Heads-Up hand -> persists into IndexedDB across full reload
+    await page.goto('/?view=play&preset=heads_up', { waitUntil: 'load' });
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    const foldBtn = page.getByTestId('action-fold');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10_000 });
+    if (await foldBtn.isVisible()) {
+      await foldBtn.click();
+    }
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+
+    // Navigate to My Game via top nav link and reload to confirm IndexedDB persistence
+    await page
+      .getByRole('navigation', { name: /Primary navigation/i })
+      .getByRole('link', { name: 'My Game' })
+      .click();
+    await expect(page.getByTestId('mygame-total-hands')).toHaveText('1');
+    await expect(page.getByTestId('mygame-coaching-warmup')).toBeVisible();
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-total-hands')).toHaveText('1');
+
+    // 3. Restore a 16-hand v2 JSON backup -> unlocks Playing Style + Plain Coaching + Puzzle deep-link
+    const sampleBackup = JSON.stringify({
+      version: 2,
+      exportedAt: '2026-12-17T12:00:00.000Z',
+      entries: {},
+      handArchive: Array.from({ length: 16 }, (_, i) => ({
+        id: `e2e-hand-${i + 1}`,
+        schemaVersion: 1,
+        playedAt: 1765000000000 + i * 60000,
+        dateKey: '2026-12-17',
+        source: 'solo',
+        presetId: 'welcome_6max',
+        venueId: 'brooklyn',
+        arenaFormat: 'cash',
+        tableSize: 6,
+        botDifficulty: i % 2 === 0 ? 'balanced' : 'sharp',
+        handNumber: i + 1,
+        bigBlindChips: 20,
+        opponentsCount: 5,
+        heroPosition: ['BTN', 'CO', 'HJ', 'UTG', 'SB', 'BB'][i % 6],
+        heroCards: [
+          { rank: 'A', suit: 's' },
+          { rank: 'J', suit: 'd' },
+        ],
+        board: [
+          { rank: 'A', suit: 'h' },
+          { rank: '9', suit: 'c' },
+          { rank: '4', suit: 's' },
+        ],
+        finalStreet: 'flop',
+        potBb: 14,
+        deltaBb: i % 3 === 0 ? 5.5 : -2.5,
+        deltaChips: i % 3 === 0 ? 110 : -50,
+        heroWon: i % 3 === 0,
+        uncontested: false,
+        sawFlop: true,
+        wentToShowdown: i < 10,
+        wonAtShowdown: i < 3,
+        didEnterPot: i < 14,
+        didRaisePreflop: i < 3,
+        didThreeBet: false,
+        hadThreeBetOpp: false,
+        hadCbetOpp: false,
+        didCbet: false,
+        hadFoldToCbetOpp: false,
+        didFoldToCbet: false,
+        postflopAggressiveActions: 0,
+        postflopCalls: 2,
+        postflopChecks: 1,
+        winnerSummary: 'Test hand',
+        audits: [],
+        actionLog: [
+          { street: 'preflop', seatName: 'You', isHero: true, position: 'BTN', text: 'Calls 1 BB' },
+        ],
+      })),
+    });
+
+    await page.getByTestId('mygame-backup-panel').locator('summary').click();
+    await page.getByTestId('mygame-restore-input').fill(sampleBackup);
+    await page.getByTestId('mygame-restore-btn').click();
+    await expect(page.getByTestId('mygame-backup-notice')).toContainText('Restored 16 hands');
+    await expect(page.getByTestId('mygame-total-hands')).toHaveText('17');
+    await expect(page.getByTestId('mygame-style-badge')).toBeVisible();
+    await expect(page.getByTestId('insight-card-loose_preflop')).toBeVisible();
+
+    // Detailed stats are hidden by default (plain coaching first), then toggled on cleanly
+    await expect(page.getByTestId('mygame-detailed-stats')).toHaveCount(0);
+    await page.getByTestId('mygame-stats-toggle').click();
+    await expect(page.getByTestId('mygame-detailed-stats')).toBeVisible();
+    await expect(page.getByTestId('metric-card-entry_rate')).toBeVisible();
+
+    // Verify WCAG 2.2 AA & zero jargon even with detailed stats expanded
+    const detailedText = (await page.locator('body').innerText()).toLowerCase();
+    expect(detailedText).not.toContain('vpip');
+    expect(detailedText).not.toContain('rfi');
+    expect(detailedText).not.toContain('mdf');
+    const axeDetailed = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeDetailed.violations).toEqual([]);
+
+    // Click insight deep-link -> jumps directly to matching Puzzle, and browser Back returns to My Game
+    await page.getByTestId('insight-action-loose_preflop').click();
+    await expect(page.getByTestId('puzzle-stage-card')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('mygame-view')).toBeVisible();
+
+    // Mobile 390x844 with detailed stats expanded has zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('mygame-stats-toggle').click();
+    await expect(page.getByTestId('mygame-detailed-stats')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
     expect(consoleErrors).toEqual([]);
   });
 });
