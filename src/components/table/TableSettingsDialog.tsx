@@ -135,10 +135,10 @@ export function TableSettingsDialog({
   const pillClass = (active: boolean, disabled = false) =>
     `min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 inline-flex flex-col items-center justify-center leading-tight ${
       disabled
-        ? 'bg-[#0F1725] border-white/8 text-[#64748B] cursor-not-allowed opacity-60'
+        ? 'bg-[#110D0B] border-[#D9B36C]/10 text-[#7A6F67] cursor-not-allowed opacity-60'
         : active
-          ? 'bg-[#F2C45A] border-[#F2C45A] text-[#111622] font-bold cursor-pointer'
-          : 'bg-[#131E30] border-white/15 text-[#D6E3F4] hover:text-white hover:border-white/30 cursor-pointer'
+          ? 'bg-[#D9B36C] border-[#D9B36C] text-[#14100C] font-bold cursor-pointer shadow-sm'
+          : 'bg-[#1F1915] border-[#D9B36C]/22 text-[#F5EFE6] hover:bg-[#2B231D] hover:border-[#D9B36C]/48 cursor-pointer'
     }`;
 
   return (
@@ -164,21 +164,21 @@ export function TableSettingsDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className="w-[min(620px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#101929] text-[#F4F7FB] border border-white/15 shadow-2xl overflow-hidden"
+      className="w-[min(620px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#161210] text-[#F5EFE6] border border-[#D9B36C]/30 shadow-[0_24px_64px_rgba(4,2,2,0.82)] overflow-hidden"
     >
       {open && (
         <div className="flex flex-col max-h-[calc(100dvh-2rem)]">
           {/* Sticky Header */}
-          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#0C1422] shrink-0">
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#D9B36C]/18 bg-[#110D0B] shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#F2C45A]/15 border border-[#F2C45A]/35 text-[#F2C45A] inline-flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[#D9B36C]/15 border border-[#D9B36C]/38 text-[#D9B36C] inline-flex items-center justify-center shrink-0">
                 <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h1 id={titleId} className="text-base font-bold text-white">
+                <h1 id={titleId} className="text-lg font-bold text-[#F5EFE6] leading-tight">
                   {isZh ? '牌桌与电脑设置' : 'Table & Bot Settings'}
                 </h1>
-                <p className="text-xs text-[#9BAEC8] leading-snug">
+                <p className="text-xs text-[#B8ABA0] leading-snug">
                   {isZh
                     ? '自定义电脑强度、出牌速度、筹码深度、规则与对手阵容'
                     : 'Customize bot skill, pace, stack depth, house rules & lineup'}
@@ -189,7 +189,7 @@ export function TableSettingsDialog({
               type="button"
               onClick={onClose}
               aria-label={isZh ? '关闭设置' : 'Close settings'}
-              className="w-9 h-9 rounded-xl inline-flex items-center justify-center bg-[#152236] hover:bg-[#1E2F4A] border border-white/10 text-[#D6E3F4] hover:text-white cursor-pointer shrink-0"
+              className="min-h-[38px] min-w-[38px] rounded-xl inline-flex items-center justify-center bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-[#F5EFE6] cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -200,17 +200,17 @@ export function TableSettingsDialog({
             {/* Section 1: Bot Skill & Pace (Applies live) */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
                   {isZh ? '节奏与电脑强度' : 'Bot Skill & Pace'}
                 </h2>
-                <span className="text-[11px] text-emerald-300 font-medium">
+                <span className="text-[11px] text-[#6EE7B7] font-medium">
                   {isZh ? '即时生效' : 'Applies immediately'}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr] gap-3">
-                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '电脑难度' : 'Bot Skill'}
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label={isZh ? '电脑难度' : 'Bot Skill'}>
@@ -237,7 +237,7 @@ export function TableSettingsDialog({
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-[#9BAEC8]">
+                  <p className="text-[11px] text-[#B8ABA0]">
                     {(() => {
                       const d = normalizeAiDifficulty(draft.botDifficulty);
                       if (d === 'relaxed') {
@@ -262,8 +262,8 @@ export function TableSettingsDialog({
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '出牌速度' : 'Bot Pace'}
                   </p>
                   <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '出牌速度' : 'Bot Pace'}>
@@ -290,12 +290,12 @@ export function TableSettingsDialog({
               </div>
 
               {/* Fast-Fold Toggle */}
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 px-3.5 py-3 flex items-center justify-between gap-3">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 px-3.5 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '弃牌后秒开下一手 (Fast-Fold)' : 'Fast-Fold'}
                   </p>
-                  <p className="text-[11px] text-[#9BAEC8]">
+                  <p className="text-[11px] text-[#B8ABA0]">
                     {isZh
                       ? '你弃牌后不等待电脑打完残局，直接发下一手牌'
                       : 'Deal the next hand immediately whenever you fold'}
@@ -317,11 +317,11 @@ export function TableSettingsDialog({
             {/* Section 2: Seats, Starting Stack & Position Rotation */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
                   {isZh ? '牌桌结构' : 'Table Setup'}
                 </h2>
                 {isCupFormat && (
-                  <span className="text-[11px] text-amber-300/90">
+                  <span className="text-[11px] text-[#E7C787]">
                     {isFreezeoutFormat
                       ? isZh
                         ? '1v1 淘汰赛固定 2 人与 100 BB 无补码'
@@ -334,8 +334,8 @@ export function TableSettingsDialog({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-[1.2fr_1fr] gap-3">
-                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '牌桌人数' : 'Table Size'}
                   </p>
                   <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={isZh ? '牌桌人数' : 'Table Size'}>
@@ -355,8 +355,8 @@ export function TableSettingsDialog({
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '初始筹码深度' : 'Starting Stack'}
                   </p>
                   <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={isZh ? '初始筹码深度' : 'Starting Stack'}>
@@ -370,8 +370,8 @@ export function TableSettingsDialog({
                         onClick={() => setDraft((p) => ({ ...p, startingStackBb: bb }))}
                         className={pillClass(draft.startingStackBb === bb, isFreezeoutFormat)}
                       >
-                        <span className="block leading-tight">{bb} BB</span>
-                        <span className="block text-[10px] opacity-75 tabular-nums">
+                        <span className="block font-mono leading-tight">{bb} BB</span>
+                        <span className="block font-mono text-[10px] opacity-80 tabular-nums">
                           {(bb * bigBlindChips).toLocaleString()}
                         </span>
                       </button>
@@ -381,12 +381,12 @@ export function TableSettingsDialog({
               </div>
 
               {/* Seat Position Lock */}
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-2">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#C7D5E8]">
+                  <p className="text-xs font-semibold text-[#F5EFE6]">
                     {isZh ? '你的座位位置' : 'Your Seat Rotation'}
                   </p>
-                  <span className="text-[11px] text-[#9BAEC8]">
+                  <span className="text-[11px] text-[#B8ABA0]">
                     {isZh ? '可锁定某个位置专项练习' : 'Lock one seat to practice it repeatedly'}
                   </span>
                 </div>
@@ -420,18 +420,18 @@ export function TableSettingsDialog({
 
             {/* Section 3: House Rules (Cash Games) */}
             <section className="space-y-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+              <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
                 {isZh ? '牌桌特色规则' : 'House Rules'}
               </h2>
 
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3 space-y-3">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 p-3 space-y-3">
                 {/* Antes */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div>
-                    <p className="text-xs font-semibold text-white">
+                    <p className="text-xs font-semibold text-[#F5EFE6]">
                       {isZh ? '前注 (Ante)' : 'Table Ante'}
                     </p>
-                    <p className="text-[11px] text-[#9BAEC8]">
+                    <p className="text-[11px] text-[#B8ABA0]">
                       {isZh ? '每人每手先投入少量底池，让牌局更活跃' : 'Every player posts a small chip upfront for livelier pots'}
                     </p>
                   </div>
@@ -458,12 +458,12 @@ export function TableSettingsDialog({
                   </div>
                 </div>
 
-                <div className="border-t border-white/8 pt-3 flex items-center justify-between gap-3">
+                <div className="border-t border-[#D9B36C]/12 pt-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white">
+                    <p className="text-xs font-semibold text-[#F5EFE6]">
                       {isZh ? '强抓盲注 (Straddle 2 BB)' : 'Live Straddle (2 BB)'}
                     </p>
-                    <p className="text-[11px] text-[#9BAEC8]">
+                    <p className="text-[11px] text-[#B8ABA0]">
                       {isZh
                         ? '4人及以上常规桌可选，翻牌前多一层 2 倍大盲注'
                         : 'Optional 2x big blind posted before cards on 4+ seat cash tables'}
@@ -481,12 +481,12 @@ export function TableSettingsDialog({
                   </button>
                 </div>
 
-                <div className="border-t border-white/8 pt-3 flex items-center justify-between gap-3">
+                <div className="border-t border-[#D9B36C]/12 pt-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white">
+                    <p className="text-xs font-semibold text-[#F5EFE6]">
                       {isZh ? '全下发两次 (Run It Twice)' : 'Run It Twice'}
                     </p>
-                    <p className="text-[11px] text-[#9BAEC8]">
+                    <p className="text-[11px] text-[#B8ABA0]">
                       {isZh
                         ? '全下摊牌前可选择把剩余公共牌发两套，平分底池降低波动'
                         : 'When all-in before the river, choose to deal two boards for half the pot each'}
@@ -508,10 +508,10 @@ export function TableSettingsDialog({
             {/* Section 4: Opponent Lineup */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[#F2C45A]">
+                <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
                   {isZh ? '电脑对手阵容' : 'Opponent Lineup'}
                 </h2>
-                <span className="text-[11px] text-[#9BAEC8]">
+                <span className="text-[11px] text-[#B8ABA0]">
                   {isZh ? `共 ${draft.botIds.length} 位对手` : `${draft.botIds.length} opponents`}
                 </span>
               </div>
@@ -522,7 +522,7 @@ export function TableSettingsDialog({
                   return (
                     <div
                       key={idx}
-                      className="rounded-xl bg-[#0C1422] border border-white/10 px-3 py-2 flex items-center justify-between gap-3"
+                      className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/16 px-3 py-2 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <BotAvatar
@@ -531,7 +531,7 @@ export function TableSettingsDialog({
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white truncate">
+                          <p className="text-xs font-semibold text-[#F5EFE6] truncate">
                             {isZh ? `座位 ${idx + 2}` : `Seat ${idx + 2}`}
                           </p>
                           <p className="text-[11px] truncate" style={{ color: selectedBot.accentColor }}>
@@ -546,7 +546,7 @@ export function TableSettingsDialog({
                         id={`bot-seat-select-${idx}`}
                         value={botId}
                         onChange={(e) => handleSeatBotChange(idx, e.target.value as BotId)}
-                        className="h-9 max-w-[205px] rounded-xl bg-[#131E30] border border-white/15 px-2.5 py-0 text-xs leading-normal font-semibold text-[#F4F7FB] cursor-pointer"
+                        className="club-select h-9 max-w-[205px] rounded-xl bg-[#1F1915] border border-[#D9B36C]/24 px-2.5 py-0 text-xs leading-normal font-semibold text-[#F5EFE6] cursor-pointer"
                       >
                         {BOT_ROSTER.map((bot) => (
                           <option key={bot.id} value={bot.id}>
@@ -564,14 +564,14 @@ export function TableSettingsDialog({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-white/10 bg-[#0C1422] shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#D9B36C]/18 bg-[#110D0B] shrink-0">
             <button
               type="button"
               data-testid="table-settings-reset"
               onClick={handleReset}
-              className="min-h-[40px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
               <span>{isZh ? '恢复默认' : 'Reset defaults'}</span>
             </button>
 
@@ -579,7 +579,7 @@ export function TableSettingsDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white cursor-pointer"
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
               >
                 {isZh ? '取消' : 'Cancel'}
               </button>
@@ -587,7 +587,7 @@ export function TableSettingsDialog({
                 type="button"
                 data-testid="table-settings-apply"
                 onClick={handleConfirm}
-                className="min-h-[40px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] cursor-pointer shadow-sm"
+                className="min-h-[40px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-xs font-bold text-[#14100C] cursor-pointer shadow-sm transition-colors"
               >
                 {willReset
                   ? isZh
