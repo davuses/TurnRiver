@@ -14,6 +14,18 @@ import {
   parseAuthCallbackError,
   stripAuthErrorParamsFromUrl,
 } from './authCallback';
+import {
+  applyCashCarryoverToBaseTable,
+  isCashCarryoverPreset,
+  isUntouchedFreshTable,
+  resolveCashCarryover,
+  shouldPreferSyncedCarryoverOverSnapshot,
+} from '../poker/cashCarryover';
+import {
+  createTableFromConfig,
+  DEFAULT_ARENA_CONFIG,
+  startNewHand,
+} from '../poker/tableEngine';
 import { createMockCloudProvider } from './mockAdapter';
 import { createSupabaseCloudProvider } from './supabaseAdapter';
 import {
@@ -486,5 +498,154 @@ describe('Cloud Auth Callback Error Parsing & Password Reset Flow', () => {
 
     const newLogin = await provider.signInWithPassword('resetter@turnriver.app', 'freshpass999');
     assert.equal(newLogin.ok, true);
+  });
+});
+
+describe('Cross-Device Cash-Table Stack Carryover', () => {
+  it('qualifies only free-play cash presets and excludes Cups, Freezeout, Rated Cash, and Guided mode', () => {
+    assert.equal(isCashCarryoverPreset('welcome_6max'), true);
+    assert.equal(isCashCarryoverPreset('heads_up'), true);
+    assert.equal(isCashCarryoverPreset('allin_fold'), true);
+    assert.equal(isCashCarryoverPreset('cup_sprint_3'), false);
+    assert.equal(isCashCarryoverPreset('cup_champ_6'), false);
+    assert.equal(isCashCarryoverPreset('hu_freezeout'), false);
+    assert.equal(isCashCarryoverPreset('rated_cash_50'), false);
+    assert.equal(isCashCarryoverPreset('rated_cash_100'), false);
+
+    const saved = {
+      presetId: 'welcome_6max' as const,
+      venueId: 'tokyo' as const,
+      handNumber: 15,
+      stackChips: 9250, // 185 BB at Tokyo (50/BB)
+      updatedAt: 2_000_000,
+    };
+
+    const resolved = resolveCashCarryover({
+      savedTable: saved,
+      presetId: 'welcome_6max',
+      venueId: 'tokyo',
+      guidedMode: false,
+      startingStackBb: 100,
+    });
+    assert.deepEqual(resolved, { stackBb: 185, handNumber: 15, updatedAt: 2_000_000 });
+
+    // Guided mode, mismatched venue, or mismatched preset do not carry over
+    assert.equal(
+      resolveCashCarryover({
+        savedTable: saved,
+        presetId: 'welcome_6max',
+        venueId: 'tokyo',
+        guidedMode: true,
+        startingStackBb: 100,
+      }),
+      null
+    );
+    assert.equal(
+      resolveCashCarryover({
+        savedTable: saved,
+        presetId: 'welcome_6max',
+        venueId: 'brooklyn',
+        guidedMode: false,
+        startingStackBb: 100,
+      }),
+      null
+    );
+
+    // Sub-20% busted cash stack auto-tops back up to startingStackBb while preserving handNumber
+    const busted = resolveCashCarryover({
+      savedTable: { ...saved, stackChips: 200 }, // 4 BB < 20 BB threshold
+      presetId: 'welcome_6max',
+      venueId: 'tokyo',
+      guidedMode: false,
+      startingStackBb: 100,
+    });
+    assert.deepEqual(busted, { stackBb: 100, handNumber: 15, updatedAt: 2_000_000 });
+  });
+
+  it('applies carried stack and hand number cleanly onto base table before dealing and respects local freshness', () => {
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 6,
+      startingStackBb: 100,
+      arenaFormat: 'cash',
+    });
+    const carriedBase = applyCashCarryoverToBaseTable(base, {
+      stackBb: 185,
+      handNumber: 15,
+      updatedAt: 2_000_000,
+    });
+    const dealt = startNewHand(carriedBase);
+    assert.equal(dealt.handNumber, 16);
+    const heroTotalBb = Math.round((dealt.seats[0].stackBb + dealt.seats[0].totalInvestedBb) * 100) / 100;
+    assert.equal(heroTotalBb, 185);
+
+    // Untouched fresh Hand 1 yields to synced carryover; active same-device snapshot stays intact
+    const freshHand1 = startNewHand(base);
+    assert.equal(isUntouchedFreshTable(freshHand1, 0), true);
+
+    const freshSnapshot = {
+      version: 1 as const,
+      presetId: 'welcome_6max' as const,
+      venueId: 'tokyo' as const,
+      arenaSettings: {
+        tableSize: 6 as const,
+        startingStackBb: 100 as const,
+        botDifficulty: 'relaxed' as const,
+        speed: 'fast' as const,
+        anteBb: 0 as const,
+        straddleEnabled: false,
+        runItTwiceEnabled: false,
+        fastFold: false,
+        heroPositionLock: 'ROTATE' as const,
+        botIds: ['sam', 'tex', 'mei', 'rico', 'nora'] as ('sam' | 'tex' | 'mei' | 'rico' | 'nora')[],
+      },
+      botIds: ['sam', 'tex', 'mei', 'rico', 'nora'] as ('sam' | 'tex' | 'mei' | 'rico' | 'nora')[],
+      table: freshHand1,
+      handStartHeroBb: 100,
+      settledHandNumber: 0,
+      guidedMode: false,
+      guidedHandIdx: 1,
+      activeMatch: null,
+      updatedAt: 3_000_000,
+    };
+
+    const syncedTable = {
+      presetId: 'welcome_6max' as const,
+      venueId: 'tokyo' as const,
+      handNumber: 15,
+      stackChips: 9250,
+      updatedAt: 2_500_000, // older wall-clock than fresh untouched boot, still preferred!
+    };
+    assert.equal(
+      shouldPreferSyncedCarryoverOverSnapshot({
+        localSnapshot: freshSnapshot,
+        savedTable: syncedTable,
+      }),
+      true
+    );
+
+    // Same-device active Hand 2 within grace window is NOT clobbered
+    const activeSnapshot = {
+      ...freshSnapshot,
+      table: { ...freshHand1, handNumber: 2 },
+      settledHandNumber: 1,
+      updatedAt: 2_500_000,
+    };
+    assert.equal(
+      shouldPreferSyncedCarryoverOverSnapshot({
+        localSnapshot: activeSnapshot,
+        savedTable: { ...syncedTable, updatedAt: 2_500_200 },
+      }),
+      false
+    );
+
+    // Strictly newer remote session played on another device supersedes stale local snapshot
+    assert.equal(
+      shouldPreferSyncedCarryoverOverSnapshot({
+        localSnapshot: activeSnapshot,
+        savedTable: { ...syncedTable, updatedAt: 2_510_000 },
+      }),
+      true
+    );
   });
 });

@@ -28,6 +28,13 @@ import {
   type ArenaConfig,
   type PokerTableState,
 } from '../poker/tableEngine';
+import {
+  applyCashCarryoverToBaseTable,
+  isUntouchedFreshTable,
+  resolveCashCarryover,
+  shouldPreferSyncedCarryoverOverSnapshot,
+  type ResolvedCashCarryover,
+} from '../poker/cashCarryover';
 import { normalizeAiDifficulty } from '../ai/types';
 import { sharedBotAiClient } from '../workers/botAiClient';
 import {
@@ -157,15 +164,24 @@ function buildConfigFromSettings(
 
 function createBootstrappedTable(
   presetId: PlayPresetId,
-  settings: PlayArenaSettings
+  settings: PlayArenaSettings,
+  carryover?: ResolvedCashCarryover | null
 ): {
   state: PokerTableState;
   botIds: BotId[];
+  handStartHeroBb: number;
 } {
   const { config, botIds } = buildConfigFromSettings(presetId, settings);
-  const base = createTableFromConfig(config);
+  let base = createTableFromConfig(config);
+  if (carryover) {
+    base = applyCashCarryoverToBaseTable(base, carryover);
+  }
   const dealt = startNewHand(base);
-  return { state: dealt, botIds };
+  const heroSeat = dealt.seats[0];
+  const handStartHeroBb = heroSeat
+    ? Math.round((heroSeat.stackBb + heroSeat.totalInvestedBb) * 100) / 100
+    : (carryover?.stackBb ?? settings.startingStackBb);
+  return { state: dealt, botIds, handStartHeroBb };
 }
 
 function areSettingsCustomized(
@@ -200,10 +216,17 @@ function resolveInitialPlayConfig(
   settings: PlayArenaSettings;
 } {
   const saved = profile.savedArenaSettings;
+  const savedResume = !initialGuided ? profile.savedTable : null;
   const presetId: PlayPresetId = initialGuided
     ? (initialPreset ?? 'welcome_6max')
-    : (initialPreset ?? saved?.presetId ?? 'welcome_6max');
-  const venueId: VenueId = initialVenue ?? (initialGuided ? 'brooklyn' : profile.activeVenueId);
+    : (initialPreset ?? saved?.presetId ?? savedResume?.presetId ?? 'welcome_6max');
+  const venueId: VenueId =
+    initialVenue ??
+    (initialGuided
+      ? 'brooklyn'
+      : savedResume && savedResume.presetId === presetId
+        ? savedResume.venueId
+        : profile.activeVenueId);
   const defaults = buildDefaultArenaSettings(presetId, venueId);
 
   if (initialGuided || !saved) {
@@ -287,13 +310,18 @@ function resolveInitialPlaySession(
   guidedMode: boolean;
   guidedHandIdx: number;
   activeMatch: ActiveMatchProgress | null;
+  appliedCarryoverAt: number | null;
 } {
   const savedSnapshot = loadSavedActiveTable();
   if (savedSnapshot) {
     const presetMatches = !initialPreset || savedSnapshot.presetId === initialPreset;
     const venueMatches = !initialVenue || savedSnapshot.venueId === initialVenue;
     const guidedMatches = initialGuided ? savedSnapshot.guidedMode : !savedSnapshot.guidedMode;
-    if (presetMatches && venueMatches && guidedMatches) {
+    const preferSyncedCarryover = shouldPreferSyncedCarryoverOverSnapshot({
+      localSnapshot: savedSnapshot,
+      savedTable: profile.savedTable,
+    });
+    if (presetMatches && venueMatches && guidedMatches && !preferSyncedCarryover) {
       const expectedMatchKind = getMatchKindForPreset(savedSnapshot.presetId);
       const restoredMatch =
         expectedMatchKind && savedSnapshot.activeMatch?.kind === expectedMatchKind
@@ -319,12 +347,20 @@ function resolveInitialPlaySession(
         guidedMode: savedSnapshot.guidedMode,
         guidedHandIdx: savedSnapshot.guidedHandIdx,
         activeMatch: restoredMatch,
+        appliedCarryoverAt: profile.savedTable?.updatedAt ?? null,
       };
     }
   }
 
   const resolved = resolveInitialPlayConfig(profile, initialPreset, initialVenue, initialGuided);
-  const boot = createBootstrappedTable(resolved.presetId, resolved.settings);
+  const carryover = resolveCashCarryover({
+    savedTable: profile.savedTable,
+    presetId: resolved.presetId,
+    venueId: resolved.venueId,
+    guidedMode: initialGuided,
+    startingStackBb: resolved.settings.startingStackBb,
+  });
+  const boot = createBootstrappedTable(resolved.presetId, resolved.settings, carryover);
   const nextGuidedIdx = initialGuided
     ? profile.guidedCompleted
       ? 1
@@ -346,11 +382,12 @@ function resolveInitialPlaySession(
     settings: resolved.settings,
     table: boot.state,
     botIds: boot.botIds,
-    handStartHeroBb: boot.state.seats[0]?.stackBb ?? resolved.settings.startingStackBb,
+    handStartHeroBb: boot.handStartHeroBb,
     settledHandNumber: 0,
     guidedMode: initialGuided,
     guidedHandIdx: nextGuidedIdx,
     activeMatch,
+    appliedCarryoverAt: carryover?.updatedAt ?? null,
   };
 }
 
@@ -494,6 +531,8 @@ export function PlayClubView({
   const handStartHeroBbRef = useRef<number>(initialSession.handStartHeroBb);
   const settledHandNumberRef = useRef<number>(initialSession.settledHandNumber);
   const didMountRouteSyncRef = useRef<boolean>(false);
+  const appliedCarryoverAtRef = useRef<number | null>(initialSession.appliedCarryoverAt);
+  const userSwitchedTableRef = useRef<boolean>(false);
 
   const latestSnapshotRef = useRef<SavedActiveTableSnapshot>({
     version: 1,
@@ -527,6 +566,53 @@ export function PlayClubView({
   useEffect(() => {
     saveActiveTableSnapshot(latestSnapshotRef.current);
   }, [table, botIds, presetId, venueId, arenaSettings, guidedMode, guidedHandIdx, activeMatch]);
+
+  // Apply synced cash-table stack carryover when cloud sync arrives while sitting on an untouched Hand 1
+  useEffect(() => {
+    const synced = profile.savedTable;
+    if (!synced || guidedMode || userSwitchedTableRef.current) return;
+    if (appliedCarryoverAtRef.current !== null && synced.updatedAt <= appliedCarryoverAtRef.current) {
+      return;
+    }
+    if (!isUntouchedFreshTable(table, settledHandNumberRef.current)) return;
+
+    const targetPreset: PlayPresetId = initialPreset ?? synced.presetId;
+    const targetVenue: VenueId = initialVenue ?? synced.venueId;
+    const sameSpot = targetPreset === presetId && targetVenue === venueId;
+    const targetSettings = sameSpot
+      ? arenaSettingsRef.current
+      : resolveInitialPlayConfig(profile, targetPreset, targetVenue, false).settings;
+
+    const carryover = resolveCashCarryover({
+      savedTable: synced,
+      presetId: targetPreset,
+      venueId: targetVenue,
+      guidedMode: false,
+      startingStackBb: targetSettings.startingStackBb,
+    });
+    if (!carryover) return;
+
+    appliedCarryoverAtRef.current = carryover.updatedAt;
+    const boot = createBootstrappedTable(targetPreset, targetSettings, carryover);
+    if (!sameSpot) {
+      setPresetId(targetPreset);
+      setVenueId(targetVenue);
+      setArenaSettings(targetSettings);
+      onSyncPlayRoute?.({ preset: targetPreset, venue: targetVenue, guided: false });
+    }
+    handStartHeroBbRef.current = boot.handStartHeroBb;
+    settledHandNumberRef.current = 0;
+    setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
+  }, [
+    profile,
+    guidedMode,
+    initialPreset,
+    initialVenue,
+    presetId,
+    venueId,
+    table,
+    onSyncPlayRoute,
+  ]);
 
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
@@ -573,6 +659,7 @@ export function PlayClubView({
             opponentBotIds: boot.botIds,
           });
 
+      userSwitchedTableRef.current = true;
       setPresetId(nextPreset);
       setVenueId(nextVenue);
       onSetActiveVenue(nextVenue);
@@ -586,7 +673,7 @@ export function PlayClubView({
       setMatchSummaryRecord(null);
       setCoachHint(null);
       setArenaSettings(nextSettings);
-      handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
+      handStartHeroBbRef.current = boot.handStartHeroBb;
       settledHandNumberRef.current = 0;
       setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
       if (!nextGuided) {
@@ -607,6 +694,7 @@ export function PlayClubView({
       setArenaSettings(cleanedSettings);
       onSaveArenaSettings({ presetId, settings: cleanedSettings });
       if (requiresReset) {
+        userSwitchedTableRef.current = true;
         setCoachHint(null);
         setMatchSummaryRecord(null);
         const boot = createBootstrappedTable(presetId, cleanedSettings);
@@ -619,7 +707,7 @@ export function PlayClubView({
           opponentBotIds: boot.botIds,
         });
         setActiveMatch(nextMatch);
-        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? cleanedSettings.startingStackBb;
+        handStartHeroBbRef.current = boot.handStartHeroBb;
         settledHandNumberRef.current = 0;
         setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
         playPokerSound('card', profile.soundEnabled);
@@ -762,12 +850,14 @@ export function PlayClubView({
 
     playPokerSound(heroWon ? 'optimal' : 'card', profile.soundEnabled);
 
+    const finishedAt = Date.now();
+    appliedCarryoverAtRef.current = finishedAt;
     onRecordHandFinished(deltaChips, heroWon, {
       presetId,
       venueId,
       handNumber: table.handNumber,
       stackChips: bbToChips(hero?.stackBb ?? 0),
-      updatedAt: Date.now(),
+      updatedAt: finishedAt,
     });
 
     const currentMatch = activeMatchRef.current;
@@ -909,7 +999,10 @@ export function PlayClubView({
           prepared = rebuyHeroTo100(prepared);
         }
         const next = startNewHand(prepared);
-        handStartHeroBbRef.current = next.seats[0]?.stackBb ?? arenaSettings.startingStackBb;
+        const nextHero = next.seats[0];
+        handStartHeroBbRef.current = nextHero
+          ? Math.round((nextHero.stackBb + nextHero.totalInvestedBb) * 100) / 100
+          : arenaSettings.startingStackBb;
         settledHandNumberRef.current = 0;
         return { ...prev, table: next, rewindStack: nextStack };
       }
@@ -992,7 +1085,10 @@ export function PlayClubView({
         prepared = rebuyHeroTo100(prepared);
       }
       const next = startNewHand(prepared);
-      handStartHeroBbRef.current = next.seats[0]?.stackBb ?? 100;
+      const nextHero = next.seats[0];
+      handStartHeroBbRef.current = nextHero
+        ? Math.round((nextHero.stackBb + nextHero.totalInvestedBb) * 100) / 100
+        : 100;
       return { ...prev, table: next, rewindStack: [] };
     });
   };

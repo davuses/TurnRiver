@@ -1158,7 +1158,13 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
               solvedPuzzleIds: ['p-cloud-1'],
               dailyDateKey: new Date().toISOString().slice(0, 10),
               dailySolvedSlots: [],
-              savedTable: null,
+              savedTable: {
+                presetId: 'welcome_6max',
+                venueId: 'tokyo',
+                handNumber: 15,
+                stackChips: 9250,
+                updatedAt: Date.now() + 1000,
+              },
               savedArenaSettings: null,
               matchHistory: [],
             },
@@ -1224,7 +1230,15 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('mygame-cloud-sync-now').click();
     await expect(page.getByTestId('mygame-cloud-notice')).toContainText('Cloud synced');
 
-    // Sign out preserves all local data safely
+    // Cross-device Cash-Table Stack Carryover: entering Play on this synced device opens Tokyo Hand 16 with ~9,250 felt chips
+    await page.goto('/?cloudMock=1&view=play', { waitUntil: 'load' });
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
+    await expect(page.getByText(/Hand 16\b/)).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByTestId('hero-seat-zone')).toContainText(/9,2[025]0/);
+
+    // Return to My Game and sign out -> preserves all local data safely
+    await page.goto('/?cloudMock=1&view=mygame', { waitUntil: 'load' });
     await page.getByTestId('mygame-cloud-signout').click();
     await expect(page.getByTestId('mygame-cloud-signin-btn')).toBeVisible();
     await expect(page.getByTestId('header-bankroll')).toContainText('24,680');
