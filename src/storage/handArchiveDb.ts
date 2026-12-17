@@ -20,6 +20,18 @@ export const HAND_ARCHIVE_DB_NAME = 'TurnRiverHandArchiveDB';
 export const HAND_ARCHIVE_DB_VERSION = 1;
 export const HAND_ARCHIVE_STORE_NAME = 'hands';
 export const MAX_ARCHIVED_HANDS = 5000;
+export const HAND_ARCHIVE_CHANGED_EVENT = 'turnriver:hand-archive-changed';
+
+export type HandArchiveChangeSource = 'local' | 'cloud' | 'clear';
+
+function emitHandArchiveChanged(source: HandArchiveChangeSource): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  try {
+    window.dispatchEvent(new CustomEvent(HAND_ARCHIVE_CHANGED_EVENT, { detail: { source } }));
+  } catch {
+    // Ignore non-browser environments
+  }
+}
 
 export interface ArchivedHandAudit {
   street: Street;
@@ -106,7 +118,7 @@ export interface HandArchiveStore {
   getHandCount(): Promise<number>;
   importHands(
     records: ArchivedHandRecord[],
-    options?: { replace?: boolean }
+    options?: { replace?: boolean; source?: HandArchiveChangeSource }
   ): Promise<{ imported: number; total: number }>;
   clearAll(): Promise<void>;
 }
@@ -647,6 +659,7 @@ export function createIndexedDbHandArchiveStore(options?: {
       const db = await getDb();
       if (!db) {
         await fallback.saveHand(clean);
+        emitHandArchiveChanged('local');
         return;
       }
       try {
@@ -657,6 +670,7 @@ export function createIndexedDbHandArchiveStore(options?: {
       } catch {
         await fallback.saveHand(clean);
       }
+      emitHandArchiveChanged('local');
     },
 
     async getAllHands() {
@@ -694,8 +708,13 @@ export function createIndexedDbHandArchiveStore(options?: {
         const clean = sanitizeArchivedHandRecord(rec);
         if (clean) sanitized.push(clean);
       }
+      const changeSource: HandArchiveChangeSource = importOpts?.source ?? 'local';
       const db = await getDb();
-      if (!db) return fallback.importHands(sanitized, importOpts);
+      if (!db) {
+        const res = await fallback.importHands(sanitized, importOpts);
+        emitHandArchiveChanged(changeSource);
+        return res;
+      }
       try {
         const tx = db.transaction(HAND_ARCHIVE_STORE_NAME, 'readwrite');
         const store = tx.objectStore(HAND_ARCHIVE_STORE_NAME);
@@ -708,9 +727,12 @@ export function createIndexedDbHandArchiveStore(options?: {
         await txPromise(tx);
         await pruneDb(db);
         const total = await this.getHandCount();
+        emitHandArchiveChanged(changeSource);
         return { imported: sanitized.length, total };
       } catch {
-        return fallback.importHands(sanitized, importOpts);
+        const res = await fallback.importHands(sanitized, importOpts);
+        emitHandArchiveChanged(changeSource);
+        return res;
       }
     },
 
@@ -718,6 +740,7 @@ export function createIndexedDbHandArchiveStore(options?: {
       const db = await getDb();
       if (!db) {
         await fallback.clearAll();
+        emitHandArchiveChanged('clear');
         return;
       }
       try {
@@ -727,6 +750,7 @@ export function createIndexedDbHandArchiveStore(options?: {
       } catch {
         await fallback.clearAll();
       }
+      emitHandArchiveChanged('clear');
     },
   };
 }

@@ -13,7 +13,7 @@ function turnRiverPwaPlugin(): Plugin {
       const outDir = options.dir || path.resolve(import.meta.dirname, 'dist');
       const assetFiles = Object.keys(bundle)
         .filter((fileName) => /\.(js|css|svg|png|woff2)$/i.test(fileName))
-        .filter((fileName) => !/vendor-three|PokerTable3D|three/i.test(fileName))
+        .filter((fileName) => !/vendor-three|PokerTable3D|three|vendor-supabase/i.test(fileName))
         .sort();
 
       const precacheUrls = [
@@ -191,6 +191,11 @@ export default defineConfig(() => {
                 name: 'vendor-icons',
                 test: /node_modules[\\/]lucide-react[\\/]/,
                 priority: 20,
+              },
+              {
+                name: 'vendor-supabase',
+                test: /node_modules[\\/]@supabase[\\/]/,
+                priority: 18,
               },
             ],
           },

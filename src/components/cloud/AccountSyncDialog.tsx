@@ -1,0 +1,578 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  Download,
+  Eye,
+  EyeOff,
+  Loader2,
+  LogOut,
+  Mail,
+  RefreshCw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import type { CloudSyncController } from '../../cloud/useCloudSync';
+import { useLocale } from '../../i18n/LocaleContext';
+
+export interface AccountSyncDialogProps {
+  open: boolean;
+  cloud: CloudSyncController;
+  onClose: () => void;
+  onOpenMyGame: () => void;
+}
+
+type AuthTabMode = 'signin' | 'signup' | 'magic';
+
+function formatSyncTimestamp(epochMs: number | null, isZh: boolean): string {
+  if (!epochMs) return isZh ? '尚未同步' : 'Not synced yet';
+  try {
+    return new Intl.DateTimeFormat(isZh ? 'zh-CN' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(epochMs));
+  } catch {
+    return new Date(epochMs).toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+export function AccountSyncDialog({
+  open,
+  cloud,
+  onClose,
+  onOpenMyGame,
+}: AccountSyncDialogProps) {
+  const { locale } = useLocale();
+  const isZh = locale === 'zh-CN';
+
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideRef = useRef(false);
+  const titleId = useId();
+
+  const [tab, setTab] = useState<AuthTabMode>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open && !el.open) {
+      setFeedback(null);
+      setPassword('');
+      setShowPassword(false);
+      el.showModal();
+    } else if (!open && el.open) {
+      el.close();
+    }
+  }, [open]);
+
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>): boolean => {
+    const el = dialogRef.current;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (submitting) return;
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
+
+    setSubmitting(true);
+    setFeedback(null);
+
+    try {
+      const res =
+        tab === 'signin'
+          ? await cloud.signInWithPassword(trimmedEmail, password)
+          : tab === 'signup'
+            ? await cloud.signUpWithPassword(trimmedEmail, password)
+            : await cloud.sendMagicLink(trimmedEmail);
+
+      if (!res.ok) {
+        setFeedback({ tone: 'err', text: res.message });
+        return;
+      }
+
+      if (res.notice === 'check_email') {
+        setFeedback({
+          tone: 'ok',
+          text: isZh
+            ? `已向 ${trimmedEmail} 发送验证链接，点击邮件中的链接即可完成登录。`
+            : `Check ${trimmedEmail} for your sign-in link to finish connecting this device.`,
+        });
+        setPassword('');
+      } else {
+        setFeedback({
+          tone: 'ok',
+          text: isZh
+            ? '登录成功，已自动安全合并你的本机与云端进度！'
+            : 'Signed in! Your local and cloud progress have been safely merged.',
+        });
+        setPassword('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleManualSync = async () => {
+    setFeedback(null);
+    const summary = await cloud.syncNow();
+    if (summary) {
+      setFeedback({
+        tone: 'ok',
+        text: isZh
+          ? `同步完成：合并云端 ${summary.handsMergedFromCloud} 手，上传 ${summary.handsUploaded} 手（共 ${summary.totalHands} 手）。`
+          : `Synced: ${summary.handsMergedFromCloud} pulled from cloud, ${summary.handsUploaded} uploaded (${summary.totalHands} total hands).`,
+      });
+    }
+  };
+
+  const handleSignOut = async () => {
+    await cloud.signOut();
+    setFeedback({
+      tone: 'ok',
+      text: isZh
+        ? '已退出云端账号。你的所有筹码与牌局记录仍完整保存在本机。'
+        : 'Signed out. All chips, puzzles, and hands remain safely on this device.',
+    });
+  };
+
+  const statusPill = (() => {
+    if (cloud.status === 'syncing') {
+      return {
+        tone: 'bg-sky-500/15 border-sky-400/35 text-sky-200',
+        label: isZh ? '正在同步…' : 'Syncing…',
+      };
+    }
+    if (cloud.status === 'synced') {
+      return {
+        tone: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+        label: isZh ? '已同步' : 'Synced',
+      };
+    }
+    if (cloud.status === 'offline') {
+      return {
+        tone: 'bg-amber-400/15 border-amber-300/35 text-amber-200',
+        label: isZh ? '离线 · 本机保存中' : 'Offline · Saved locally',
+      };
+    }
+    if (cloud.status === 'error') {
+      return {
+        tone: 'bg-rose-500/15 border-rose-400/35 text-rose-200',
+        label: isZh ? '同步暂缓' : 'Sync paused',
+      };
+    }
+    if (!cloud.isConfigured) {
+      return {
+        tone: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+        label: isZh ? '仅本机保存' : 'Local-first mode',
+      };
+    }
+    return {
+      tone: 'bg-white/8 border-white/15 text-[#C7D5E8]',
+      label: isZh ? '未登录（本机保存）' : 'Not signed in',
+    };
+  })();
+
+  return (
+    <dialog
+      ref={dialogRef}
+      data-testid="account-sync-dialog"
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onClose={onClose}
+      onPointerDown={(e) => {
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          pressedOutsideRef.current = isOutsideDialog(e);
+        }
+      }}
+      onPointerUp={(e) => {
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          if (pressedOutsideRef.current && isOutsideDialog(e)) {
+            dialogRef.current?.close();
+          }
+          pressedOutsideRef.current = false;
+        }
+      }}
+      className="p-0 bg-transparent text-[#F4F7FB] w-[min(480px,calc(100vw-1.5rem))] rounded-2xl overflow-visible"
+    >
+      <div className="club-panel rounded-2xl border border-[#2C405F] overflow-hidden shadow-2xl">
+        {/* Modal Header */}
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 bg-[#101A2B]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-amber-400/14 border border-amber-300/30 flex items-center justify-center shrink-0">
+              {cloud.status === 'offline' ? (
+                <CloudOff className="w-4 h-4 text-amber-300" aria-hidden="true" />
+              ) : (
+                <Cloud className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <h1 id={titleId} className="text-lg font-extrabold text-white leading-tight truncate">
+                {isZh ? '可选跨设备云同步' : 'Optional Cloud Sync'}
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1 mt-0.5 text-[11px] font-bold px-2 py-0.5 rounded-full border ${statusPill.tone}`}
+              >
+                {statusPill.label}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="account-dialog-close"
+            onClick={() => dialogRef.current?.close()}
+            aria-label={isZh ? '关闭云同步弹窗' : 'Close cloud sync dialog'}
+            className="min-h-[40px] min-w-[40px] rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-5 space-y-4 max-h-[calc(100dvh-7.5rem)] overflow-y-auto bg-[#0D1524]">
+          {cloud.session ? (
+            /* Signed-in view */
+            <div className="space-y-4">
+              <div className="rounded-xl bg-[#121F35] border border-white/10 p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#9BAEC8]">
+                    {isZh ? '当前已登录账号' : 'Signed in as'}
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{cloud.providerMode === 'mock' ? 'Preview Sync' : 'Supabase'}</span>
+                  </span>
+                </div>
+                <p
+                  data-testid="account-signed-in-email"
+                  className="text-sm sm:text-base font-bold text-white break-all"
+                >
+                  {cloud.session.email}
+                </p>
+                <p className="text-xs text-[#9BAEC8] tabular-nums">
+                  {isZh ? '上次同步：' : 'Last synced: '}
+                  {formatSyncTimestamp(cloud.lastSyncedAt, isZh)}
+                  {cloud.lastSummary
+                    ? isZh
+                      ? ` · 已同步 ${cloud.lastSummary.totalHands} 手牌局`
+                      : ` · ${cloud.lastSummary.totalHands} hands synced`
+                    : ''}
+                </p>
+              </div>
+
+              {/* Auto-sync switch */}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#111B2E] border border-white/10 px-4 py-3">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-white">
+                    {isZh ? '对局时自动同步' : 'Auto-sync while playing'}
+                  </p>
+                  <p className="text-xs text-[#9BAEC8]">
+                    {isZh
+                      ? '后台自动合并筹码、谜题、定级赛与牌局记录。'
+                      : 'Quietly merges bankroll, puzzles, matches, and hands in the background.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={cloud.autoSync}
+                  data-testid="account-autosync-toggle"
+                  onClick={() => cloud.setAutoSync(!cloud.autoSync)}
+                  aria-label={isZh ? '开关对局自动同步' : 'Toggle auto-sync while playing'}
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 cursor-pointer ${
+                    cloud.autoSync ? 'bg-[#F2C45A] justify-end' : 'bg-[#263650] justify-start'
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-full bg-[#0B111B] shadow-sm" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="account-sync-now-btn"
+                  disabled={cloud.status === 'syncing' || cloud.status === 'offline'}
+                  onClick={() => void handleManualSync()}
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-50 disabled:cursor-not-allowed text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {cloud.status === 'syncing' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>{isZh ? '立即同步' : 'Sync Now'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="account-open-mygame-btn"
+                  onClick={() => {
+                    dialogRef.current?.close();
+                    onOpenMyGame();
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#16243B] hover:bg-[#1E314F] border border-white/15 text-sm font-semibold text-[#DCE6F5] cursor-pointer"
+                >
+                  {isZh ? '查看同步详情' : 'Sync Details'}
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#9BAEC8]">
+                  {isZh
+                    ? '退出后所有记录仍保留在本机。'
+                    : 'Signing out keeps all data safely on this device.'}
+                </p>
+                <button
+                  type="button"
+                  data-testid="account-signout-btn"
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/30 text-xs sm:text-sm font-bold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isZh ? '退出登录' : 'Sign Out'}</span>
+                </button>
+              </div>
+            </div>
+          ) : !cloud.isConfigured ? (
+            /* Unconfigured local-first explanation + Local Backup shortcut */
+            <div data-testid="account-local-only-info" className="space-y-4">
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/30 p-4 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-emerald-100">
+                    {isZh
+                      ? '无需账号，所有记录已安全保存在本机'
+                      : 'No account needed — everything is saved on this device'}
+                  </p>
+                  <p className="text-xs text-emerald-200/85 leading-relaxed">
+                    {isZh
+                      ? '你的免费筹码、引导进度、小谜题、定级赛与历史牌局都以本机优先方式存储，离线也能随时畅玩。'
+                      : 'Your play chips, guided progress, puzzles, matches, and hand archive stay private in your browser and work offline.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#111B2E] border border-white/10 p-4 space-y-2">
+                <p className="text-xs font-bold text-[#F2C45A]">
+                  {isZh ? '需要更换设备？现在就能直接迁移' : 'Moving to another device right now?'}
+                </p>
+                <p className="text-xs text-[#C7D5E8] leading-relaxed">
+                  {isZh
+                    ? '在「我的战绩」中可一键导出 JSON 备份文件或复制 TR2 备份码，立即把筹码和牌局迁到新设备。'
+                    : 'Use Local Backup & Transfer in My Game to export a JSON file or TR2 backup code in one click.'}
+                </p>
+                <p className="text-[11px] text-[#9BAEC8] leading-relaxed pt-1">
+                  {isZh
+                    ? '站长/自托管部署只需配置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY 并执行 RLS 迁移脚本，即可开启自动云同步。'
+                    : 'For hosted deployments, set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY with the included Supabase RLS migration to enable live cloud accounts.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => dialogRef.current?.close()}
+                  className="min-h-[42px] px-4 rounded-xl bg-[#162338] hover:bg-[#1E304B] text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                >
+                  {isZh ? '继续本地游玩' : 'Stay Local-Only'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="account-go-backup-btn"
+                  onClick={() => {
+                    dialogRef.current?.close();
+                    onOpenMyGame();
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <span>{isZh ? '前往本地备份' : 'Open Local Backup'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* Signed-out & Configured Auth Form */
+            <div className="space-y-4">
+              <p className="text-xs sm:text-sm text-[#C7D5E8] leading-relaxed">
+                {isZh
+                  ? '登录后可跨手机与电脑同步筹码、谜题、定级赛与牌局复盘。本机现有进度会自动安全合并，不会被覆盖。'
+                  : 'Sync your chips, puzzles, match ledger, and hand archive across devices. Existing local progress merges safely without overwriting.'}
+              </p>
+
+              {/* Auth Mode Tabs */}
+              <div
+                role="tablist"
+                aria-label={isZh ? '登录方式' : 'Sign-in method'}
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09101C] border border-white/10"
+              >
+                {(
+                  [
+                    { id: 'signin', en: 'Sign In', zh: '登录' },
+                    { id: 'signup', en: 'Create Account', zh: '注册账号' },
+                    { id: 'magic', en: 'Email Link', zh: '免密邮件' },
+                  ] as const
+                ).map((item) => {
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`auth-tab-${item.id}`}
+                      onClick={() => {
+                        setTab(item.id);
+                        setFeedback(null);
+                      }}
+                      className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#F2C45A] text-[#111622]'
+                          : 'text-[#9BAEC8] hover:text-white'
+                      }`}
+                    >
+                      {isZh ? item.zh : item.en}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="turnriver-auth-email"
+                    className="block text-xs font-bold text-[#DCE6F5]"
+                  >
+                    {isZh ? '电子邮箱' : 'Email address'}
+                  </label>
+                  <input
+                    id="turnriver-auth-email"
+                    name="email"
+                    type="email"
+                    data-testid="auth-email-input"
+                    autoComplete="username"
+                    spellCheck={false}
+                    required
+                    enterKeyHint={tab === 'magic' ? 'done' : 'next'}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none px-3.5 text-sm text-white placeholder:text-[#6E84A3]"
+                  />
+                </div>
+
+                {tab !== 'magic' && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="turnriver-auth-password"
+                      className="block text-xs font-bold text-[#DCE6F5]"
+                    >
+                      {isZh ? '密码（至少 6 位）' : 'Password (6+ characters)'}
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        id="turnriver-auth-password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        data-testid="auth-password-input"
+                        autoComplete={tab === 'signup' ? 'new-password' : 'current-password'}
+                        minLength={6}
+                        required
+                        enterKeyHint="done"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={isZh ? '输入密码' : 'Enter password'}
+                        className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none pl-3.5 pr-12 text-sm text-white placeholder:text-[#6E84A3]"
+                      />
+                      <button
+                        type="button"
+                        aria-pressed={showPassword}
+                        aria-label={
+                          showPassword
+                            ? isZh
+                              ? '隐藏密码'
+                              : 'Hide password'
+                            : isZh
+                              ? '显示密码'
+                              : 'Show password'
+                        }
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#9BAEC8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  data-testid="auth-submit-btn"
+                  disabled={submitting}
+                  className="w-full min-h-[46px] rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-55 text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : tab === 'magic' ? (
+                    <Mail className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Cloud className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {tab === 'signin'
+                      ? isZh
+                        ? '登录并同步'
+                        : 'Sign In & Sync'
+                      : tab === 'signup'
+                        ? isZh
+                          ? '创建同步账号'
+                          : 'Create Sync Account'
+                        : isZh
+                          ? '发送免密登录邮件'
+                          : 'Send Sign-In Link'}
+                  </span>
+                </button>
+              </form>
+
+              <p className="text-[11px] text-[#9BAEC8] text-center">
+                {isZh
+                  ? '完全可选 · 你也可以随时继续免账号本机游玩。'
+                  : '100% optional — keep playing locally anytime without an account.'}
+              </p>
+            </div>
+          )}
+
+          {/* Status / Error Feedback */}
+          {(feedback || cloud.errorMessage) && (
+            <p
+              role="status"
+              aria-live="polite"
+              data-testid="account-sync-feedback"
+              className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
+                feedback?.tone === 'ok' && !cloud.errorMessage
+                  ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                  : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+              }`}
+            >
+              {cloud.errorMessage ?? feedback?.text}
+            </p>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}

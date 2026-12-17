@@ -1047,4 +1047,200 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 13: Optional Cross-Device Accounts (local-first default, opt-in sign-in, cross-device profile & hand batch merge, reload persistence, sign-out safety & WCAG 2.2 AA)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      if (text.includes("WebSocket connection to 'wss://")) return;
+      consoleErrors.push(text);
+    });
+    page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+    // 1. Default zero-account local-first flow (unconfigured production build)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(page.getByTestId('header-cloud-sync')).toBeVisible();
+    await page.getByTestId('header-cloud-sync').click();
+    await expect(page.getByTestId('account-sync-dialog')).toBeVisible();
+    await expect(page.getByTestId('account-local-only-info')).toBeVisible();
+
+    const axeLocalDialog = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeLocalDialog.violations, 'Axe violations on local-only Account Dialog').toEqual([]);
+
+    await page.getByTestId('account-go-backup-btn').click();
+    await expect(page.getByTestId('mygame-view')).toBeVisible();
+    await expect(page.getByTestId('mygame-cloud-sync-panel')).toBeVisible();
+
+    // 2. Opt-in Cloud Sync flow using localhost mock provider with pre-seeded remote cloud data
+    await page.evaluate(() => {
+      const userId = 'mock-cloudplayer@turnriver.app';
+      const remoteHand = {
+        id: 'cloud-seed-hand-1',
+        schemaVersion: 1,
+        playedAt: Date.UTC(2026, 11, 15, 14, 0),
+        dateKey: '2026-12-15',
+        source: 'solo',
+        presetId: 'welcome_6max',
+        venueId: 'tokyo',
+        arenaFormat: 'cash',
+        tableSize: 6,
+        botDifficulty: 'sharp',
+        handNumber: 7,
+        bigBlindChips: 20,
+        opponentsCount: 5,
+        heroPosition: 'BTN',
+        heroCards: [
+          { rank: 'A', suit: 's' },
+          { rank: 'Q', suit: 's' },
+        ],
+        board: [
+          { rank: 'A', suit: 'h' },
+          { rank: '9', suit: 'c' },
+          { rank: '4', suit: 's' },
+        ],
+        finalStreet: 'flop',
+        potBb: 18,
+        deltaBb: 9,
+        deltaChips: 180,
+        heroWon: true,
+        uncontested: false,
+        sawFlop: true,
+        wentToShowdown: false,
+        wonAtShowdown: false,
+        didEnterPot: true,
+        didRaisePreflop: true,
+        didThreeBet: false,
+        hadThreeBetOpp: false,
+        hadCbetOpp: true,
+        didCbet: true,
+        hadFoldToCbetOpp: false,
+        didFoldToCbet: false,
+        postflopAggressiveActions: 1,
+        postflopCalls: 0,
+        postflopChecks: 0,
+        winnerSummary: 'You won on flop',
+        audits: [],
+        actionLog: [],
+      };
+      const seedState = {
+        session: null,
+        passwordsByEmail: { 'cloudplayer@turnriver.app': 'poker123' },
+        profiles: {
+          [userId]: {
+            schemaVersion: 1,
+            updatedAt: Date.now() + 1000,
+            profile: {
+              nickname: 'CloudAce',
+              bankrollChips: 24680,
+              fourColorDeck: true,
+              soundEnabled: true,
+              tableViewMode: '2d',
+              activeVenueId: 'tokyo',
+              guidedHandsDone: 5,
+              guidedCompleted: true,
+              handsPlayed: 15,
+              handsWon: 9,
+              cupsWon: 2,
+              xp: 520,
+              solvedPuzzleIds: ['p-cloud-1'],
+              dailyDateKey: new Date().toISOString().slice(0, 10),
+              dailySolvedSlots: [],
+              savedTable: null,
+              savedArenaSettings: null,
+              matchHistory: [],
+            },
+          },
+        },
+        batches: {
+          [userId]: {
+            '2026-12#00': {
+              batchKey: '2026-12#00',
+              schemaVersion: 1,
+              handCount: 1,
+              minPlayedAt: remoteHand.playedAt,
+              maxPlayedAt: remoteHand.playedAt,
+              checksum: 'seed-checksum',
+              hands: [remoteHand],
+            },
+          },
+        },
+      };
+      window.localStorage.setItem('turnriver_cloud_mock_v1', JSON.stringify(seedState));
+    });
+
+    await page.goto('/?cloudMock=1&view=mygame', { waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-cloud-signin-btn')).toBeVisible();
+    await page.getByTestId('mygame-cloud-signin-btn').click();
+    await expect(page.getByTestId('account-sync-dialog')).toBeVisible();
+
+    // WCAG 2.2 AA on Sign-In form dialog
+    const axeAuthForm = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeAuthForm.violations, 'Axe violations on Sign-In Form Dialog').toEqual([]);
+
+    // Sign in -> automatically pulls remote bankroll (24,680) and remote hand into My Game
+    await page.getByTestId('auth-email-input').fill('cloudplayer@turnriver.app');
+    await page.getByTestId('auth-password-input').fill('poker123');
+    await page.getByTestId('auth-submit-btn').click();
+
+    await expect(page.getByTestId('account-signed-in-email')).toHaveText(
+      'cloudplayer@turnriver.app',
+      { timeout: 8_000 }
+    );
+    await expect(page.getByTestId('header-bankroll')).toContainText('24,680');
+    await expect(page.getByTestId('header-cloud-sync')).toContainText('Synced');
+
+    await page.getByTestId('account-dialog-close').click();
+    await expect(page.getByTestId('account-sync-dialog')).not.toBeVisible();
+
+    // Verify pulled remote hand appeared live in My Game without reload
+    await expect(page.locator('[data-testid^="archived-hand-"]')).toHaveCount(1, {
+      timeout: 8_000,
+    });
+    await expect(page.getByTestId('mygame-cloud-status-badge')).toContainText('Synced');
+
+    // Reload persistence while signed in
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('header-cloud-sync')).toContainText('Synced', {
+      timeout: 8_000,
+    });
+    await expect(page.getByTestId('header-bankroll')).toContainText('24,680');
+
+    // Manual Sync Now works cleanly
+    await page.getByTestId('mygame-cloud-sync-now').click();
+    await expect(page.getByTestId('mygame-cloud-notice')).toContainText('Cloud synced');
+
+    // Sign out preserves all local data safely
+    await page.getByTestId('mygame-cloud-signout').click();
+    await expect(page.getByTestId('mygame-cloud-signin-btn')).toBeVisible();
+    await expect(page.getByTestId('header-bankroll')).toContainText('24,680');
+    await expect(page.locator('[data-testid^="archived-hand-"]')).toHaveCount(1);
+
+    // 3. Mobile 390x844 zh-CN header, My Game Cloud Sync panel & dialog WCAG 2.2 AA + zero overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?cloudMock=1&lang=zh-CN&view=mygame', { waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-cloud-sync-panel')).toContainText('跨设备云同步');
+    await assertNoHorizontalOverflow(page);
+
+    const axeZhMobile = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeZhMobile.violations, 'Axe violations on zh-CN mobile My Game Cloud Sync').toEqual([]);
+
+    await page.getByTestId('header-cloud-sync').click();
+    await expect(page.getByTestId('account-sync-dialog')).toBeVisible();
+    const axeZhDialog = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeZhDialog.violations, 'Axe violations on zh-CN mobile Account Dialog').toEqual([]);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

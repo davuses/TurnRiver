@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Copy,
   Download,
   Flame,
@@ -30,10 +31,13 @@ import {
   type RegularizedMetric,
   type TrendPoint,
 } from '../analytics/playerIntelligence';
+import type { CloudSyncController } from '../cloud/useCloudSync';
+import { CloudSyncPanel } from '../components/cloud/CloudSyncPanel';
 import { PLAY_PRESET_BY_ID, VENUE_BY_ID, type PlayPresetId } from '../data/botsAndVenues';
 import { useLocale } from '../i18n/LocaleContext';
 import type { Position, Street } from '../poker/types';
 import {
+  HAND_ARCHIVE_CHANGED_EVENT,
   sharedHandArchiveStore,
   type ArchivedHandRecord,
   type HandArchiveStore,
@@ -51,6 +55,8 @@ import { PokerCard } from '../components/ui/PokerCard';
 export interface MyGameViewProps {
   profile: ClubProfileState;
   archiveStore?: HandArchiveStore;
+  cloud?: CloudSyncController;
+  onOpenAccountDialog?: () => void;
   onPlaySolo: (opts?: { preset?: PlayPresetId; guided?: boolean }) => void;
   onOpenPuzzle: (puzzleId?: string) => void;
   onOpenLearn: () => void;
@@ -505,6 +511,8 @@ function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean
 export function MyGameView({
   profile,
   archiveStore = sharedHandArchiveStore,
+  cloud,
+  onOpenAccountDialog,
   onPlaySolo,
   onOpenPuzzle,
   onOpenLearn,
@@ -544,6 +552,15 @@ export function MyGameView({
 
   useEffect(() => {
     void loadArchive();
+  }, [loadArchive]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onChanged = () => {
+      void loadArchive();
+    };
+    window.addEventListener(HAND_ARCHIVE_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(HAND_ARCHIVE_CHANGED_EVENT, onChanged);
   }, [loadArchive]);
 
   const report = useMemo(
@@ -722,10 +739,21 @@ export function MyGameView({
       {/* Top Header & Plain-Coaching / Detailed-Stats Switch */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
-            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            <span>{isZh ? '仅保存在本机 · 无需账号' : 'On-device only · No account needed'}</span>
-          </div>
+          {cloud?.session ? (
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
+              <Cloud className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {isZh
+                  ? `已开启云同步 · ${cloud.session.email}`
+                  : `Cloud sync active · ${cloud.session.email}`}
+              </span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>{isZh ? '仅保存在本机 · 无需账号' : 'On-device only · No account needed'}</span>
+            </div>
+          )}
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
             {isZh ? '我的牌局与打法复盘' : 'My Game'}
           </h1>
@@ -1776,6 +1804,15 @@ export function MyGameView({
             })}
           </div>
         </section>
+      )}
+
+      {/* Optional Cross-Device Cloud Sync Panel */}
+      {cloud && onOpenAccountDialog && (
+        <CloudSyncPanel
+          cloud={cloud}
+          localHandsCount={hands.length}
+          onOpenAccountDialog={onOpenAccountDialog}
+        />
       )}
 
       {/* Collapsible Local Backup & Storage Controls (<details> per Modern Web Guidance) */}

@@ -2,10 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEve
 import {
   BarChart3,
   BookOpen,
+  Cloud,
+  CloudOff,
   Coins,
   Globe,
   HelpCircle,
   Home,
+  Loader2,
   Play,
   Sparkles,
   Users,
@@ -13,6 +16,8 @@ import {
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PwaStatusBar } from './components/PwaStatusBar';
+import { AccountSyncDialog } from './components/cloud/AccountSyncDialog';
+import { useCloudSync } from './cloud/useCloudSync';
 import { usePwaStatus } from './pwa/usePwaStatus';
 import { useClubStore } from './store/useClubStore';
 import { HomeView } from './views/HomeView';
@@ -67,12 +72,18 @@ function TurnRiverClubShell() {
   const [route, setRoute] = useState<AppRouteState>(getInitialRoute);
   const [scrolled, setScrolled] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [iosInstallGuideOpen, setIosInstallGuideOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const hasNavigatedRef = useRef(false);
 
   const club = useClubStore();
   const pwa = usePwaStatus();
+  const cloud = useCloudSync({
+    profile: club.profile,
+    onApplySyncedProfile: club.applySyncedProfile,
+    isOnline: pwa.isOnline,
+  });
   const { locale, toggleLocale } = useLocale();
   const isZh = locale === 'zh-CN';
   const activeView = route.view;
@@ -237,17 +248,79 @@ function TurnRiverClubShell() {
             })}
           </nav>
 
-          {/* Right Controls: Bankroll Pill, Quick Words, Locale */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Controls: Bankroll Pill, Optional Sync, Quick Words, Locale */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               data-testid="header-bankroll"
               onClick={club.claimTopUp}
               title={isZh ? '你的免费筹码余额' : 'Your free play-chip bankroll'}
-              className="min-h-[38px] px-3 rounded-full bg-[#131F32]/90 border border-amber-300/35 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-amber-300/60 transition-colors"
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-full bg-[#131F32]/90 border border-amber-300/35 text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-amber-300/60 transition-colors"
             >
               <Coins className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
               <span>{club.profile.bankrollChips.toLocaleString()}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="header-cloud-sync"
+              onClick={() => setAccountOpen(true)}
+              title={
+                cloud.session
+                  ? isZh
+                    ? `云同步已登录：${cloud.session.email}`
+                    : `Cloud sync signed in: ${cloud.session.email}`
+                  : isZh
+                    ? '可选跨设备云同步与备份'
+                    : 'Optional cross-device cloud sync & backup'
+              }
+              className={`min-h-[38px] min-w-[38px] px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                cloud.session
+                  ? cloud.status === 'offline'
+                    ? 'bg-amber-400/12 border-amber-300/40 text-amber-200'
+                    : cloud.status === 'error'
+                      ? 'bg-rose-500/12 border-rose-400/40 text-rose-200'
+                      : 'bg-emerald-500/12 border-emerald-400/40 text-emerald-200 hover:border-emerald-300/65'
+                  : 'bg-[#131F32]/85 border-white/15 hover:border-amber-300/50 text-[#DCE6F5]'
+              }`}
+            >
+              {cloud.status === 'syncing' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-300 shrink-0" aria-hidden="true" />
+              ) : cloud.status === 'offline' ? (
+                <CloudOff className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              ) : (
+                <span className="relative inline-flex items-center shrink-0">
+                  <Cloud
+                    className={`w-3.5 h-3.5 ${
+                      cloud.session ? 'text-emerald-300' : 'text-[#9BAEC8]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {cloud.session && cloud.status === 'synced' && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-400 absolute -top-0.5 -right-0.5"
+                    />
+                  )}
+                </span>
+              )}
+              <span className="sr-only sm:not-sr-only whitespace-nowrap">
+                {cloud.status === 'syncing'
+                  ? isZh
+                    ? '同步中'
+                    : 'Syncing'
+                  : cloud.session
+                    ? cloud.status === 'offline'
+                      ? isZh
+                        ? '离线'
+                        : 'Offline'
+                      : isZh
+                        ? '已同步'
+                        : 'Synced'
+                    : isZh
+                      ? '云同步'
+                      : 'Sync'}
+              </span>
             </button>
 
             <button
@@ -362,6 +435,8 @@ function TurnRiverClubShell() {
             {activeView === 'mygame' && (
               <MyGameView
                 profile={club.profile}
+                cloud={cloud}
+                onOpenAccountDialog={() => setAccountOpen(true)}
                 onPlaySolo={(opts) =>
                   navigateTo({ view: 'play', preset: opts?.preset, guided: opts?.guided })
                 }
@@ -418,6 +493,13 @@ function TurnRiverClubShell() {
       </nav>
 
       <PokerTermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} />
+
+      <AccountSyncDialog
+        open={accountOpen}
+        cloud={cloud}
+        onClose={() => setAccountOpen(false)}
+        onOpenMyGame={() => navigateTo({ view: 'mygame' })}
+      />
 
       <PwaStatusBar
         isOnline={pwa.isOnline}

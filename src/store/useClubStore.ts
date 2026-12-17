@@ -91,6 +91,7 @@ export interface ClubProfileState {
   savedTable: SavedTableResume | null;
   savedArenaSettings: SavedArenaSettings | null;
   matchHistory: CompletedMatchRecord[];
+  updatedAt?: number;
 }
 
 const VALID_TABLE_SIZES: readonly ArenaSize[] = [2, 3, 4, 6];
@@ -326,41 +327,156 @@ export function createDefaultClubProfile(): ClubProfileState {
   };
 }
 
-function loadClubProfile(): ClubProfileState {
+export function sanitizeSavedTableResume(raw: unknown): SavedTableResume | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<SavedTableResume>;
+  if (typeof r.presetId !== 'string' || !(r.presetId in PLAY_PRESET_BY_ID)) return null;
+  if (typeof r.venueId !== 'string' || !(r.venueId in VENUE_BY_ID)) return null;
+  const handNumber =
+    typeof r.handNumber === 'number' && Number.isFinite(r.handNumber) && r.handNumber >= 1
+      ? Math.round(r.handNumber)
+      : 1;
+  const stackChips =
+    typeof r.stackChips === 'number' && Number.isFinite(r.stackChips) && r.stackChips >= 0
+      ? Math.round(r.stackChips)
+      : 0;
+  const updatedAt =
+    typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && r.updatedAt > 0
+      ? Math.round(r.updatedAt)
+      : Date.now();
+  return {
+    presetId: r.presetId as PlayPresetId,
+    venueId: r.venueId as VenueId,
+    handNumber,
+    stackChips,
+    updatedAt,
+  };
+}
+
+export function sanitizeClubProfile(raw: unknown): ClubProfileState {
   const fallback = createDefaultClubProfile();
-  if (typeof window === 'undefined') return fallback;
+  if (!raw || typeof raw !== 'object') return fallback;
+  const parsed = raw as Partial<ClubProfileState>;
+  const today = getTodayUtcDateKey();
+  const parsedDailyKey =
+    typeof parsed.dailyDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.dailyDateKey)
+      ? parsed.dailyDateKey
+      : today;
+  const sameDay = parsedDailyKey === today;
+
+  const nickname =
+    typeof parsed.nickname === 'string' && parsed.nickname.trim().length > 0
+      ? parsed.nickname.trim().slice(0, 18)
+      : fallback.nickname;
+  const activeVenueId: VenueId =
+    typeof parsed.activeVenueId === 'string' && parsed.activeVenueId in VENUE_BY_ID
+      ? (parsed.activeVenueId as VenueId)
+      : fallback.activeVenueId;
+  const tableViewMode: '2d' | '3d' = parsed.tableViewMode === '3d' ? '3d' : '2d';
+  const guidedHandsDone =
+    typeof parsed.guidedHandsDone === 'number' && Number.isFinite(parsed.guidedHandsDone)
+      ? Math.max(0, Math.min(5, Math.round(parsed.guidedHandsDone)))
+      : 0;
+  const handsPlayed =
+    typeof parsed.handsPlayed === 'number' && Number.isFinite(parsed.handsPlayed)
+      ? Math.max(0, Math.round(parsed.handsPlayed))
+      : 0;
+  const handsWon =
+    typeof parsed.handsWon === 'number' && Number.isFinite(parsed.handsWon)
+      ? Math.max(0, Math.min(handsPlayed, Math.round(parsed.handsWon)))
+      : 0;
+  const cupsWon =
+    typeof parsed.cupsWon === 'number' && Number.isFinite(parsed.cupsWon)
+      ? Math.max(0, Math.round(parsed.cupsWon))
+      : 0;
+  const xp =
+    typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+      ? Math.max(0, Math.round(parsed.xp))
+      : 0;
+  const solvedPuzzleIds = Array.isArray(parsed.solvedPuzzleIds)
+    ? Array.from(
+        new Set(
+          parsed.solvedPuzzleIds
+            .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+            .map((id) => id.trim().slice(0, 64))
+        )
+      ).slice(0, 500)
+    : [];
+  const dailySolvedSlots =
+    sameDay && Array.isArray(parsed.dailySolvedSlots)
+      ? Array.from(
+          new Set(
+            parsed.dailySolvedSlots
+              .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+              .map((s) => s.trim().slice(0, 32))
+          )
+        ).slice(0, 12)
+      : [];
+  const updatedAt =
+    typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) && parsed.updatedAt >= 0
+      ? Math.round(parsed.updatedAt)
+      : undefined;
+
+  return {
+    nickname,
+    bankrollChips:
+      typeof parsed.bankrollChips === 'number' && Number.isFinite(parsed.bankrollChips)
+        ? Math.max(0, Math.round(parsed.bankrollChips))
+        : STARTING_BANKROLL,
+    fourColorDeck:
+      typeof parsed.fourColorDeck === 'boolean' ? parsed.fourColorDeck : fallback.fourColorDeck,
+    soundEnabled:
+      typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : fallback.soundEnabled,
+    tableViewMode,
+    activeVenueId,
+    guidedHandsDone,
+    guidedCompleted: Boolean(parsed.guidedCompleted) || guidedHandsDone >= 5,
+    handsPlayed,
+    handsWon,
+    cupsWon,
+    xp,
+    solvedPuzzleIds,
+    dailyDateKey: today,
+    dailySolvedSlots,
+    savedTable: sanitizeSavedTableResume(parsed.savedTable),
+    savedArenaSettings: sanitizeSavedArenaSettings(parsed.savedArenaSettings),
+    matchHistory: sanitizeMatchHistory(parsed.matchHistory),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  };
+}
+
+export function loadClubProfileFromStorage(
+  storage: Pick<Storage, 'getItem'> = window.localStorage
+): ClubProfileState {
+  const fallback = createDefaultClubProfile();
   try {
-    const raw = window.localStorage.getItem(CLUB_STORAGE_KEY);
+    const raw = storage.getItem(CLUB_STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<ClubProfileState>;
-    const today = getTodayUtcDateKey();
-    const sameDay = parsed.dailyDateKey === today;
-    return {
-      ...fallback,
-      ...parsed,
-      bankrollChips:
-        typeof parsed.bankrollChips === 'number' && Number.isFinite(parsed.bankrollChips)
-          ? Math.max(0, Math.round(parsed.bankrollChips))
-          : STARTING_BANKROLL,
-      solvedPuzzleIds: Array.isArray(parsed.solvedPuzzleIds) ? parsed.solvedPuzzleIds : [],
-      dailyDateKey: today,
-      dailySolvedSlots:
-        sameDay && Array.isArray(parsed.dailySolvedSlots) ? parsed.dailySolvedSlots : [],
-      savedArenaSettings: sanitizeSavedArenaSettings(parsed.savedArenaSettings),
-      matchHistory: sanitizeMatchHistory(parsed.matchHistory),
-    };
+    return sanitizeClubProfile(JSON.parse(raw));
   } catch {
     return fallback;
   }
 }
 
-function persistClubProfile(next: ClubProfileState): void {
-  if (typeof window === 'undefined') return;
+export function saveClubProfileToStorage(
+  profile: ClubProfileState,
+  storage: Pick<Storage, 'setItem'> = window.localStorage
+): void {
   try {
-    window.localStorage.setItem(CLUB_STORAGE_KEY, JSON.stringify(next));
+    storage.setItem(CLUB_STORAGE_KEY, JSON.stringify(sanitizeClubProfile(profile)));
   } catch {
     // Ignore storage quota / privacy mode errors
   }
+}
+
+function loadClubProfile(): ClubProfileState {
+  if (typeof window === 'undefined') return createDefaultClubProfile();
+  return loadClubProfileFromStorage(window.localStorage);
+}
+
+function persistClubProfile(next: ClubProfileState): void {
+  if (typeof window === 'undefined') return;
+  saveClubProfileToStorage(next, window.localStorage);
 }
 
 export function useClubStore() {
@@ -369,7 +485,12 @@ export function useClubStore() {
   const updateProfile = useCallback(
     (updater: (prev: ClubProfileState) => ClubProfileState) => {
       setProfile((prev) => {
-        const next = updater(prev);
+        const draft = updater(prev);
+        if (draft === prev) return prev;
+        const next: ClubProfileState = {
+          ...draft,
+          updatedAt: Date.now(),
+        };
         persistClubProfile(next);
         return next;
       });
@@ -499,6 +620,12 @@ export function useClubStore() {
     setProfile(loadClubProfile());
   }, []);
 
+  const applySyncedProfile = useCallback((next: ClubProfileState) => {
+    const clean = sanitizeClubProfile(next);
+    persistClubProfile(clean);
+    setProfile(clean);
+  }, []);
+
   return {
     profile,
     setNickname,
@@ -514,5 +641,6 @@ export function useClubStore() {
     recordPuzzleSolved,
     claimTopUp,
     reloadProfileFromStorage,
+    applySyncedProfile,
   };
 }
