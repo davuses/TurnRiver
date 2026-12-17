@@ -242,42 +242,42 @@ export function TableActionDock({
   return (
     <div
       data-testid="table-action-dock"
-      className={`club-panel rounded-2xl border border-white/15 ${
+      className={`club-dock rounded-2xl ${
         inTheater
-          ? 'relative h-[74px] sm:h-[78px] px-2.5 sm:px-3 flex flex-col justify-center'
-          : 'p-3 sm:p-4 space-y-2.5'
+          ? 'relative h-[74px] sm:h-[78px] px-2.5 sm:px-3.5 flex flex-col justify-center'
+          : 'relative p-2.5 sm:p-3.5 space-y-2.5'
       }`}
     >
-      {/* Optional friendly 1-sentence Coach Hint (floating above Hero zone in Theater so table never shifts & cards stay clear) */}
+      {/* Optional friendly 1-sentence Coach Hint (floats above Hero zone in Theater so table never shifts & cards stay clear) */}
       {coachHint && isHeroTurn && !isShowdown && (
         <div
           data-testid="coach-hint-banner"
           className={
             inTheater
-              ? 'absolute inset-x-0 bottom-[calc(100%+104px)] sm:bottom-[calc(100%+112px)] [@media(max-height:520px)]:bottom-[calc(100%+6px)] z-40 rounded-xl bg-[#111C2E]/96 border border-amber-300/45 px-3.5 py-2 text-xs sm:text-sm text-amber-100 flex items-start gap-2 shadow-xl backdrop-blur-md'
-              : 'rounded-xl bg-amber-400/12 border border-amber-300/35 px-3.5 py-2 text-xs sm:text-sm text-amber-100 flex items-start gap-2'
+              ? 'absolute inset-x-0 bottom-[calc(100%+104px)] sm:bottom-[calc(100%+112px)] [@media(max-height:520px)]:bottom-[calc(100%+6px)] z-40 rounded-xl bg-[#161210]/96 border border-[#D9B36C]/45 px-3.5 py-2 text-xs sm:text-sm text-[#F5EFE6] flex items-start gap-2 shadow-[0_14px_34px_rgba(4,2,2,0.75)] backdrop-blur-md'
+              : 'rounded-xl bg-[#1F1915] border border-[#D9B36C]/38 px-3.5 py-2 text-xs sm:text-sm text-[#F5EFE6] flex items-start gap-2'
           }
         >
-          <Lightbulb className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+          <Lightbulb className="w-4 h-4 text-[#D9B36C] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="leading-snug">{coachHint}</p>
         </div>
       )}
 
       {/* Post-Hand 1-Line Recap (omitted in Theater so bottom dock stays fixed-height & never covers Hero) */}
       {!inTheater && isShowdown && handRecap && (
-        <div className="rounded-xl bg-[#0D1625] border border-white/12 px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+        <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/20 px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
           <span
-            className={`px-2 py-0.5 rounded-md font-bold text-xs ${
+            className={`px-2 py-0.5 rounded-md font-bold text-xs border ${
               handRecap.tone === 'gold'
-                ? 'bg-amber-400/20 text-amber-200'
+                ? 'bg-[#D9B36C]/18 text-[#E7C787] border-[#D9B36C]/35'
                 : handRecap.tone === 'emerald'
-                ? 'bg-emerald-500/20 text-emerald-200'
-                : 'bg-sky-500/20 text-sky-200'
+                  ? 'bg-[#0F4D3A]/70 text-[#A7F3D0] border-[#2EB886]/40'
+                  : 'bg-[#1F1915] text-[#E7C787] border-[#D9B36C]/25'
             }`}
           >
             {handRecap.badge}
           </span>
-          <span className="text-[#D2DFEF]">{handRecap.line}</span>
+          <span className="text-[#F5EFE6]">{handRecap.line}</span>
         </div>
       )}
 
@@ -295,14 +295,14 @@ export function TableActionDock({
             <div className="flex items-center gap-2 font-bold text-xs sm:text-base min-w-0">
               {matchFinished.kind === 'hu_freezeout' ? (
                 matchFinished.won ? (
-                  <Trophy className="w-5 h-5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                  <Trophy className="w-5 h-5 text-[#D9B36C] shrink-0" aria-hidden="true" />
                 ) : (
-                  <Swords className="w-5 h-5 text-rose-300 shrink-0" aria-hidden="true" />
+                  <Swords className="w-5 h-5 text-[#FDA4AF] shrink-0" aria-hidden="true" />
                 )
               ) : (
-                <Award className="w-5 h-5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                <Award className="w-5 h-5 text-[#D9B36C] shrink-0" aria-hidden="true" />
               )}
-              <span className={`${inTheater ? 'truncate' : ''} text-amber-100 tabular-nums`}>
+              <span className={`${inTheater ? 'truncate' : ''} text-[#F5EFE6] font-mono tabular-nums`}>
                 {matchFinished.kind === 'hu_freezeout'
                   ? matchFinished.won
                     ? isZh
@@ -324,9 +324,9 @@ export function TableActionDock({
                   onClick={onViewMatchSummary}
                   className={`${
                     inTheater
-                      ? 'h-[46px] px-3 text-xs whitespace-nowrap'
+                      ? 'min-h-[46px] h-[48px] px-3 text-xs whitespace-nowrap'
                       : 'min-h-[48px] flex-1 sm:flex-initial px-4 py-2.5 text-sm'
-                  } rounded-xl font-bold bg-[#162338] hover:bg-[#1F304D] border border-amber-300/35 text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+                  } rounded-xl font-bold bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/35 text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors`}
                 >
                   <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{isZh ? '赛果报告' : 'Match Report'}</span>
@@ -338,9 +338,9 @@ export function TableActionDock({
                 onClick={onRestartMatch ?? onNextHand}
                 className={`${
                   inTheater
-                    ? 'h-[46px] px-4 text-xs sm:text-sm whitespace-nowrap'
+                    ? 'min-h-[46px] h-[48px] px-4 text-xs sm:text-sm whitespace-nowrap'
                     : 'min-h-[48px] flex-1 sm:flex-initial px-5 py-2.5 text-sm sm:text-[15px]'
-                } rounded-xl font-bold bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+                } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
               >
                 <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{isZh ? '再来一场' : 'Rematch'}</span>
@@ -355,16 +355,16 @@ export function TableActionDock({
                 : 'flex flex-col sm:flex-row items-center justify-between gap-3'
             }
           >
-            <div className="flex items-center gap-2 text-amber-200 font-bold text-xs sm:text-base min-w-0">
-              <Trophy className="w-5 h-5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-[#E7C787] font-bold text-xs sm:text-base min-w-0">
+              <Trophy className="w-5 h-5 text-[#D9B36C] shrink-0" aria-hidden="true" />
               <span className={inTheater ? 'truncate' : ''}>
                 {cupFinished.won
                   ? isZh
                     ? '恭喜夺得冠军杯！筹码奖励已到账'
                     : 'Cup Champion! Bonus chips added to your bankroll.'
                   : isZh
-                  ? `杯赛结束 · 获得第 ${cupFinished.place} / ${cupFinished.total} 名`
-                  : `Cup finished · Placed #${cupFinished.place} of ${cupFinished.total}`}
+                    ? `杯赛结束 · 获得第 ${cupFinished.place} / ${cupFinished.total} 名`
+                    : `Cup finished · Placed #${cupFinished.place} of ${cupFinished.total}`}
               </span>
             </div>
             <button
@@ -373,9 +373,9 @@ export function TableActionDock({
               onClick={onRestartCup ?? onNextHand}
               className={`${
                 inTheater
-                  ? 'h-[48px] px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
-                  : 'min-h-[52px] w-full sm:w-auto px-6 py-3 text-[15px]'
-              } rounded-xl font-bold bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 cursor-pointer`}
+                  ? 'min-h-[46px] h-[48px] px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
+                  : 'min-h-[50px] w-full sm:w-auto px-6 py-3 text-[15px]'
+              } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
             >
               <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{isZh ? '再来一届杯赛' : 'Play New Cup'}</span>
@@ -396,15 +396,15 @@ export function TableActionDock({
                   : undefined
               }
               className={`${
-                inTheater ? 'h-[54px]' : 'min-h-[48px] sm:min-h-[50px]'
-              } flex-1 px-4 sm:px-6 py-2 rounded-xl font-bold text-sm sm:text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)] whitespace-nowrap`}
+                inTheater ? 'min-h-[46px] h-[54px]' : 'min-h-[48px] sm:min-h-[52px]'
+              } flex-1 px-4 sm:px-6 py-2 rounded-xl font-bold text-sm sm:text-[15px] bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(217,179,108,0.28)] whitespace-nowrap`}
             >
               <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               {canDealNextHand && (
                 <kbd
                   aria-hidden="true"
-                  className="hidden sm:inline-flex items-center justify-center px-1.5 h-[19px] rounded text-[10px] font-mono font-bold leading-none bg-[#111622] text-[#F2C45A] border border-[#111622]/30"
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 h-[19px] rounded text-[10px] font-mono font-bold leading-none bg-[#14100C] text-[#E7C787] border border-[#14100C]/40"
                 >
                   Enter
                 </kbd>
@@ -419,10 +419,10 @@ export function TableActionDock({
                 aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
                 title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
                 className={`${
-                  inTheater ? 'h-[54px]' : 'min-h-[48px] sm:min-h-[50px]'
-                } px-3 sm:px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap`}
+                  inTheater ? 'min-h-[46px] h-[54px]' : 'min-h-[48px] sm:min-h-[52px]'
+                } px-3 sm:px-4 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap`}
               >
-                <Undo2 className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                <Undo2 className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
                 <span>{isZh ? '撤回' : 'Rewind'}</span>
               </button>
             )}
@@ -433,10 +433,10 @@ export function TableActionDock({
                 onClick={onRabbitHunt}
                 aria-label={isZh ? '偷看剩余公共牌' : 'Peek remaining board'}
                 className={`${
-                  inTheater ? 'h-[54px]' : 'min-h-[48px] sm:min-h-[50px]'
-                } px-3 sm:px-4 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs sm:text-sm font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap`}
+                  inTheater ? 'min-h-[46px] h-[54px]' : 'min-h-[48px] sm:min-h-[52px]'
+                } px-3 sm:px-4 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap`}
               >
-                <Eye className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                <Eye className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
                 <span className="sm:hidden">{isZh ? '偷看' : 'Peek'}</span>
                 <span className="hidden sm:inline">
                   {isZh ? '偷看剩余公共牌' : 'Peek remaining board'}
@@ -451,7 +451,7 @@ export function TableActionDock({
             inTheater ? 'h-[54px]' : 'min-h-[54px]'
           } flex items-center justify-between gap-3 px-1`}
         >
-          <span className="flex-1 text-center text-sm font-medium text-[#9BAEC8] truncate">
+          <span className="flex-1 text-center text-sm font-medium text-[#B8ABA0] truncate">
             {waitingText ?? (isZh ? '等待对手行动…' : 'Waiting for opponents…')}
           </span>
           {onRewind && canRewind && (
@@ -461,9 +461,9 @@ export function TableActionDock({
               onClick={onRewind}
               aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
               title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
-              className="min-h-[42px] px-3 rounded-xl bg-[#131E30] hover:bg-[#1A2942] border border-white/15 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
+              className="min-h-[42px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap"
             >
-              <Undo2 className="w-3.5 h-3.5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+              <Undo2 className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
               <span>{isZh ? '撤回' : 'Rewind'}</span>
             </button>
           )}
@@ -478,18 +478,18 @@ export function TableActionDock({
             disabled={!canFold}
             aria-keyshortcuts={canFold ? 'f' : undefined}
             title={canFold ? (isZh ? '弃牌 (F)' : 'Fold (F)') : undefined}
-            className="flex-1 h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors"
+            className="flex-1 min-h-[46px] h-[54px] rounded-xl bg-[#2A1217] hover:bg-[#3A1921] disabled:opacity-40 text-[#F5EFE6] border border-[#D94254]/45 flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors"
           >
             <span className="inline-flex items-center justify-center gap-1.5 text-[15px] font-bold leading-tight">
               <span>{isZh ? '弃牌' : 'Fold'}</span>
               <kbd
                 aria-hidden="true"
-                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#E2ECF8] border border-white/25"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#16090C] text-[#FDA4AF] border border-[#D94254]/40"
               >
                 F
               </kbd>
             </span>
-            <span className="text-[12px] text-[#9BAEC8] leading-tight">
+            <span className="text-[12px] text-[#FDA4AF] leading-tight">
               {isZh ? '放弃这手' : 'Give up'}
             </span>
           </button>
@@ -499,18 +499,18 @@ export function TableActionDock({
             onClick={() => (canRaise ? onRaiseTo(maxRaiseToChips) : onCheckOrCall())}
             aria-keyshortcuts={canRaise ? 'r' : 'r c'}
             title={isZh ? '全下 (R)' : 'All-In (R)'}
-            className="flex-1 h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
+            className="flex-1 min-h-[46px] h-[54px] rounded-xl bg-[#A61E31] hover:bg-[#BE243A] text-white border border-[#FDA4AF]/30 flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(166,30,49,0.34)]"
           >
             <span className="inline-flex items-center justify-center gap-1.5 text-[15px] font-extrabold leading-tight">
               <span>{isZh ? '全下！' : 'All-In!'}</span>
               <kbd
                 aria-hidden="true"
-                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#5A0E19] text-white border border-white/35"
               >
                 R
               </kbd>
             </span>
-            <span className="text-[12px] text-[#FFE8EC] tabular-nums leading-tight">
+            <span className="text-[12px] font-mono text-[#FFE4E8] tabular-nums leading-tight">
               {maxRaiseToChips.toLocaleString()}
             </span>
           </button>
@@ -522,28 +522,29 @@ export function TableActionDock({
               disabled={!canRewind}
               aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
               title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
-              className="h-[54px] min-w-[46px] px-2.5 rounded-xl bg-[#162338] hover:bg-[#213352] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-[#C7D5E8] hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+              className="min-h-[46px] h-[54px] w-[44px] sm:w-auto sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D9B36C]/24 text-[#F5EFE6] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
             >
-              <Undo2 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
-              <span className="text-[11px] font-semibold leading-none">
+              <Undo2 className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
+              <span className="hidden sm:inline text-[11px] font-semibold leading-none text-[#B8ABA0]">
                 {isZh ? '撤回' : 'Rewind'}
               </span>
             </button>
           )}
         </div>
       ) : raiseOpen && canRaise ? (
-        /* ERGONOMIC BET / RAISE SIZING DRAWER
+        /* SLIDE-UP INLINE SAVILE SALON RAISE TRAY
            In Theater mode, overlays anchored to the bottom of the fixed-height dock so the table & avatars never move.
            In standard mobile/tablet (< lg), docks cleanly above the fixed bottom navigation bar. */
         <div
-          className={`space-y-2 sm:space-y-3 ${
+          className={`space-y-2.5 ${
             inTheater
-              ? 'absolute inset-x-0 bottom-0 z-40 rounded-2xl bg-[#0D1626]/98 border border-amber-300/35 p-2.5 sm:p-3 shadow-[0_-12px_36px_rgba(0,0,0,0.78)] backdrop-blur-md'
-              : 'max-lg:fixed max-lg:inset-x-2.5 max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50 max-lg:rounded-2xl max-lg:bg-[#0D1626]/98 max-lg:border max-lg:border-amber-300/35 max-lg:p-3 max-lg:shadow-[0_-12px_36px_rgba(0,0,0,0.72)] max-lg:backdrop-blur-md'
+              ? 'absolute inset-x-0 bottom-0 z-40 rounded-2xl bg-[#161210]/98 border border-[#D9B36C]/38 p-2.5 sm:p-3.5 shadow-[0_-14px_40px_rgba(4,2,2,0.84)] backdrop-blur-md'
+              : 'max-lg:fixed max-lg:inset-x-2.5 max-lg:bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))] max-lg:z-50 max-lg:rounded-2xl max-lg:bg-[#161210]/98 max-lg:border max-lg:border-[#D9B36C]/38 max-lg:p-3 max-lg:shadow-[0_-14px_40px_rgba(4,2,2,0.82)] max-lg:backdrop-blur-md'
           }`}
           data-testid="raise-sizing-drawer"
         >
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            {/* Stepper + Brass Range Slider */}
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
@@ -551,7 +552,7 @@ export function TableActionDock({
                   setTargetChips((v) => clampTarget(v - bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
+                className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-lg cursor-pointer transition-colors"
                 aria-label={isZh ? '减少下注额' : 'Decrease bet'}
               >
                 −
@@ -567,7 +568,7 @@ export function TableActionDock({
                   setConfirmAllIn(false);
                 }}
                 aria-label={isZh ? '选择下注金额' : 'Choose bet amount'}
-                className="flex-1 min-w-0 sm:w-56 accent-[#F2C45A] cursor-pointer"
+                className="club-range flex-1 min-w-0 sm:w-52 h-8"
               />
               <button
                 type="button"
@@ -575,21 +576,32 @@ export function TableActionDock({
                   setTargetChips((v) => clampTarget(v + bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-[#1A273D] hover:bg-[#253652] text-white font-bold text-lg cursor-pointer"
+                className="min-h-[44px] min-w-[44px] shrink-0 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-lg cursor-pointer transition-colors"
                 aria-label={isZh ? '增加下注额' : 'Increase bet'}
               >
                 +
               </button>
             </div>
 
-            <div className="grid grid-cols-3 sm:flex items-center gap-2">
+            {/* Tactile Min / ½ Pot / Pot / All-In Pills */}
+            <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetChips(minRaiseToChips);
+                  setConfirmAllIn(false);
+                }}
+                className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
+              >
+                {isZh ? '最小' : 'Min'}
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setTargetChips(halfPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '半池' : '½ Pot'}
               </button>
@@ -599,7 +611,7 @@ export function TableActionDock({
                   setTargetChips(fullPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-[#162338] hover:bg-[#223452] border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '满池' : 'Pot'}
               </button>
@@ -609,14 +621,14 @@ export function TableActionDock({
                   setTargetChips(maxRaiseToChips);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[44px] px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/45 text-xs sm:text-sm font-bold text-rose-200 cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/50 text-xs sm:text-sm font-bold text-[#FDA4AF] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '全下' : 'All-In'}
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -625,12 +637,12 @@ export function TableActionDock({
               }}
               aria-keyshortcuts="Escape"
               title={isZh ? '取消 (Esc)' : 'Cancel (Esc)'}
-              className="min-h-[48px] rounded-xl bg-[#1A263B] hover:bg-[#24344F] text-[#C7D5E8] font-semibold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[46px] h-[48px] rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-[#F5EFE6] font-semibold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <span>{isZh ? '取消' : 'Cancel'}</span>
               <kbd
                 aria-hidden="true"
-                className="hidden sm:inline-flex items-center justify-center px-1.5 h-[18px] rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#DCE6F5] border border-white/20"
+                className="hidden sm:inline-flex items-center justify-center px-1.5 h-[18px] rounded text-[10px] font-mono font-bold leading-none bg-[#110D0B] text-[#E7C787] border border-[#D9B36C]/30"
               >
                 Esc
               </kbd>
@@ -641,28 +653,36 @@ export function TableActionDock({
               onClick={handleConfirmRaise}
               aria-keyshortcuts="r Enter"
               title={isZh ? '确认下注 (R / Enter)' : 'Confirm bet (R / Enter)'}
-              className="col-span-2 min-h-[48px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-extrabold text-[15px] tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
+              className={`col-span-2 min-h-[46px] h-[48px] rounded-xl font-extrabold text-sm sm:text-[15px] font-mono tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                isTargetAllIn || confirmAllIn
+                  ? 'bg-[#A61E31] hover:bg-[#BE243A] text-white border border-[#FDA4AF]/35 shadow-[0_8px_20px_rgba(166,30,49,0.34)]'
+                  : 'bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] border border-[#F3DEB4]/40 shadow-[0_8px_22px_rgba(217,179,108,0.28)]'
+              }`}
             >
-              <span>
+              <span className="truncate px-1">
                 {confirmAllIn
                   ? isZh
                     ? `再次点击确认全下 (${maxRaiseToChips.toLocaleString()})`
                     : `Tap again to confirm All-In (${maxRaiseToChips.toLocaleString()})`
                   : isTargetAllIn
-                  ? isZh
-                    ? `全下 ${maxRaiseToChips.toLocaleString()}`
-                    : `All-In ${maxRaiseToChips.toLocaleString()}`
-                  : isBet
-                  ? isZh
-                    ? `下注 ${targetChips.toLocaleString()}`
-                    : `Bet ${targetChips.toLocaleString()}`
-                  : isZh
-                  ? `加注到 ${targetChips.toLocaleString()}`
-                  : `Raise to ${targetChips.toLocaleString()}`}
+                    ? isZh
+                      ? `全下 ${maxRaiseToChips.toLocaleString()}`
+                      : `All-In ${maxRaiseToChips.toLocaleString()}`
+                    : isBet
+                      ? isZh
+                        ? `下注 ${targetChips.toLocaleString()}`
+                        : `Bet ${targetChips.toLocaleString()}`
+                      : isZh
+                        ? `加注到 ${targetChips.toLocaleString()}`
+                        : `Raise to ${targetChips.toLocaleString()}`}
               </span>
               <kbd
                 aria-hidden="true"
-                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+                className={`hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none ${
+                  isTargetAllIn || confirmAllIn
+                    ? 'bg-[#5A0E19] text-white border border-white/35'
+                    : 'bg-[#14100C] text-[#E7C787] border border-[#14100C]/40'
+                }`}
               >
                 R
               </kbd>
@@ -670,7 +690,7 @@ export function TableActionDock({
           </div>
         </div>
       ) : (
-        /* PRIMARY 3-BUTTON ANTI-ANXIETY ACTION BAR */
+        /* PRIMARY 3-BUTTON SCULPTED CLUB DOCK + COMPACT UTILITY PILLS */
         <div className="flex items-stretch gap-2 sm:gap-2.5">
           <button
             type="button"
@@ -679,18 +699,18 @@ export function TableActionDock({
             disabled={!canFold}
             aria-keyshortcuts={canFold ? 'f' : undefined}
             title={canFold ? (isZh ? '弃牌 (F)' : 'Fold (F)') : undefined}
-            className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors"
+            className="flex-1 min-w-0 min-h-[46px] h-[54px] rounded-xl bg-[#2A1217] hover:bg-[#3A1921] disabled:opacity-40 text-[#F5EFE6] border border-[#D94254]/45 flex flex-col items-center justify-center px-1.5 sm:px-2.5 py-1.5 cursor-pointer transition-colors"
           >
             <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold leading-tight whitespace-nowrap">
               <span>{isZh ? '弃牌' : 'Fold'}</span>
               <kbd
                 aria-hidden="true"
-                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#E2ECF8] border border-white/25"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#16090C] text-[#FDA4AF] border border-[#D94254]/40"
               >
                 F
               </kbd>
             </span>
-            <span className="text-[11px] sm:text-[12px] text-[#9BAEC8] leading-tight whitespace-nowrap">
+            <span className="text-[11px] sm:text-[12px] text-[#FDA4AF] leading-tight whitespace-nowrap">
               {isZh ? '放弃这手' : 'Give up'}
             </span>
           </button>
@@ -712,7 +732,7 @@ export function TableActionDock({
                     : 'Call (C)'
                   : undefined
             }
-            className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#184B47] hover:bg-[#1E5E59] disabled:opacity-40 text-white border border-emerald-400/35 flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors"
+            className="flex-1 min-w-0 min-h-[46px] h-[54px] rounded-xl bg-[#103A2E] hover:bg-[#154B3B] disabled:opacity-40 text-[#F5EFE6] border border-[#2EB886]/45 flex flex-col items-center justify-center px-1.5 sm:px-2.5 py-1.5 cursor-pointer transition-colors"
           >
             {canCheck ? (
               <>
@@ -720,29 +740,29 @@ export function TableActionDock({
                   <span>{isZh ? '过牌' : 'Check'}</span>
                   <kbd
                     aria-hidden="true"
-                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B2927] text-[#DCFCE7] border border-emerald-200/35"
+                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#082019] text-[#A7F3D0] border border-[#2EB886]/40"
                   >
                     C
                   </kbd>
                 </span>
-                <span className="text-[11px] sm:text-[12px] text-emerald-200 leading-tight whitespace-nowrap">
+                <span className="text-[11px] sm:text-[12px] text-[#A7F3D0] leading-tight whitespace-nowrap">
                   {isZh ? '免费' : 'Free'}
                 </span>
               </>
             ) : (
               <>
-                <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold tabular-nums leading-tight whitespace-nowrap">
-                  <span>
+                <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold font-mono tabular-nums leading-tight whitespace-nowrap max-w-full">
+                  <span className="truncate">
                     {isZh ? `跟注 ${callChips.toLocaleString()}` : `Call ${callChips.toLocaleString()}`}
                   </span>
                   <kbd
                     aria-hidden="true"
-                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B2927] text-[#DCFCE7] border border-emerald-200/35"
+                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#082019] text-[#A7F3D0] border border-[#2EB886]/40 shrink-0"
                   >
                     C
                   </kbd>
                 </span>
-                <span className="text-[11px] sm:text-[12px] text-emerald-200 tabular-nums leading-tight whitespace-nowrap">
+                <span className="text-[11px] sm:text-[12px] font-mono text-[#A7F3D0] tabular-nums leading-tight whitespace-nowrap truncate max-w-full">
                   {isZh
                     ? `剩 ${leavesAfterCallChips.toLocaleString()}`
                     : `Leaves ${leavesAfterCallChips.toLocaleString()}`}
@@ -761,54 +781,59 @@ export function TableActionDock({
               }}
               aria-keyshortcuts="r"
               title={isBet ? (isZh ? '下注 (R)' : 'Bet (R)') : isZh ? '加注 (R)' : 'Raise (R)'}
-              className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.28)]"
+              className="flex-1 min-w-0 min-h-[46px] h-[54px] rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] border border-[#F3DEB4]/40 flex flex-col items-center justify-center px-1.5 sm:px-2.5 py-1.5 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]"
             >
               <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-extrabold leading-tight whitespace-nowrap">
                 <span>{isBet ? (isZh ? '下注' : 'Bet') : isZh ? '加注' : 'Raise'}</span>
                 <kbd
                   aria-hidden="true"
-                  className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+                  className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#14100C] text-[#E7C787] border border-[#14100C]/40"
                 >
                   R
                 </kbd>
               </span>
-              <span className="text-[11px] sm:text-[12px] text-[#FFE8EC] leading-tight whitespace-nowrap">
+              <span className="text-[11px] sm:text-[12px] font-semibold text-[#241B11] leading-tight whitespace-nowrap">
                 {isZh ? '选择金额' : 'Pick size'}
               </span>
             </button>
           )}
 
-          {onRewind && (
-            <button
-              type="button"
-              data-testid="action-rewind"
-              onClick={onRewind}
-              disabled={!canRewind}
-              aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
-              title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
-              className="h-[54px] min-w-[44px] sm:min-w-[48px] px-2 sm:px-3 rounded-xl bg-[#162338] hover:bg-[#213352] disabled:opacity-40 disabled:cursor-not-allowed border border-white/15 text-[#C7D5E8] hover:text-white flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
-            >
-              <Undo2 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
-              <span className="text-[11px] font-semibold leading-none">
-                {isZh ? '撤回' : 'Rewind'}
-              </span>
-            </button>
-          )}
+          {/* Subtle Compact Utility Pills (Rewind / Coach Tip) */}
+          {(onRewind || onRequestCoachHint) && (
+            <div className="flex items-stretch gap-1.5 shrink-0">
+              {onRewind && (
+                <button
+                  type="button"
+                  data-testid="action-rewind"
+                  onClick={onRewind}
+                  disabled={!canRewind}
+                  aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+                  title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+                  className="min-h-[46px] h-[54px] w-[44px] sm:w-auto sm:min-w-[50px] sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D9B36C]/24 text-[#F5EFE6] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+                >
+                  <Undo2 className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
+                  <span className="hidden sm:inline text-[11px] font-semibold leading-none text-[#B8ABA0]">
+                    {isZh ? '撤回' : 'Rewind'}
+                  </span>
+                </button>
+              )}
 
-          {onRequestCoachHint && (
-            <button
-              type="button"
-              data-testid="action-coach-hint"
-              onClick={onRequestCoachHint}
-              aria-label={isZh ? '获取一句教练提示' : 'Get a quick coach tip'}
-              title={isZh ? '教练提示' : 'Coach hint'}
-              className="h-[54px] min-w-[44px] sm:min-w-[48px] px-2 sm:px-3 rounded-xl bg-[#162338] hover:bg-[#213352] border border-amber-300/35 text-amber-200 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
-            >
-              <Lightbulb className="w-4 h-4" aria-hidden="true" />
-              <span className="text-[11px] font-semibold leading-none">
-                {isZh ? '提示' : 'Hint'}
-              </span>
-            </button>
+              {onRequestCoachHint && (
+                <button
+                  type="button"
+                  data-testid="action-coach-hint"
+                  onClick={onRequestCoachHint}
+                  aria-label={isZh ? '获取一句教练提示' : 'Get a quick coach tip'}
+                  title={isZh ? '教练提示' : 'Coach hint'}
+                  className="min-h-[46px] h-[54px] w-[44px] sm:w-auto sm:min-w-[50px] sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/35 text-[#E7C787] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shrink-0"
+                >
+                  <Lightbulb className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
+                  <span className="hidden sm:inline text-[11px] font-semibold leading-none">
+                    {isZh ? '提示' : 'Hint'}
+                  </span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

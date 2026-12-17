@@ -120,34 +120,34 @@ export function MatchSummaryDialog({
       return rec.won
         ? {
             label: isZh ? '胜出' : 'Victory',
-            cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
+            cls: 'bg-[#0F4D3A]/75 text-[#A7F3D0] border-[#2EB886]/45',
           }
         : {
             label: isZh ? '惜败' : 'Runner-Up',
-            cls: 'bg-rose-500/18 text-rose-200 border-rose-400/35',
+            cls: 'bg-[#2A1217] text-[#FDA4AF] border-[#D94254]/45',
           };
     }
     if (rec.ratingTier === 'master') {
       return {
         label: isZh ? '大师级表现' : 'Master Pace',
-        cls: 'bg-amber-400/20 text-amber-200 border-amber-300/45',
+        cls: 'bg-[#D9B36C]/18 text-[#E7C787] border-[#D9B36C]/45',
       };
     }
     if (rec.ratingTier === 'strong') {
       return {
         label: isZh ? '盈利收官' : 'Winning Pace',
-        cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
+        cls: 'bg-[#0F4D3A]/75 text-[#A7F3D0] border-[#2EB886]/45',
       };
     }
     if (rec.ratingTier === 'even') {
       return {
         label: isZh ? '旗鼓相当' : 'Even Pace',
-        cls: 'bg-sky-500/20 text-sky-200 border-sky-400/35',
+        cls: 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/30',
       };
     }
     return {
       label: isZh ? '逆风历练' : 'Tough Run',
-      cls: 'bg-rose-500/18 text-rose-200 border-rose-400/35',
+      cls: 'bg-[#2A1217] text-[#FDA4AF] border-[#D94254]/45',
     };
   };
 
@@ -164,6 +164,7 @@ export function MatchSummaryDialog({
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
       data-testid="match-summary-dialog"
+      onCancel={onClose}
       onClose={onClose}
       onPointerDown={(e) => {
         if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
@@ -180,14 +181,14 @@ export function MatchSummaryDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className="w-[min(540px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#101929] text-[#F4F7FB] border border-amber-300/35 shadow-2xl overflow-hidden"
+      className="w-[min(540px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#161210] text-[#F5EFE6] border border-[#D9B36C]/35 shadow-[0_24px_64px_rgba(4,2,2,0.82)] overflow-hidden"
     >
       {record && headline && badge && venue && (
         <div className="flex flex-col max-h-[calc(100dvh-2rem)]">
           {/* Header */}
-          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#0C1422]">
+          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[#D9B36C]/18 bg-[#110D0B]">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-amber-400/18 border border-amber-300/40 text-[#F2C45A] inline-flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#D9B36C]/16 border border-[#D9B36C]/40 text-[#D9B36C] inline-flex items-center justify-center shrink-0">
                 {record.kind === 'hu_freezeout' ? (
                   record.won ? (
                     <Trophy className="w-5 h-5" aria-hidden="true" />
@@ -205,14 +206,14 @@ export function MatchSummaryDialog({
                   >
                     {badge.label}
                   </span>
-                  <span className="text-xs font-semibold text-[#9BAEC8]">
+                  <span className="text-xs font-semibold text-[#B8ABA0]">
                     {isZh
                       ? DIFFICULTY_LABELS[record.botDifficulty].zh
                       : DIFFICULTY_LABELS[record.botDifficulty].en}{' '}
                     · {isZh ? venue.nameZh : venue.nameEn}
                   </span>
                 </div>
-                <h1 id={titleId} className="text-xl font-extrabold text-white leading-tight">
+                <h1 id={titleId} className="text-xl font-bold text-[#F5EFE6] leading-tight">
                   {headline.title}
                 </h1>
               </div>
@@ -221,7 +222,7 @@ export function MatchSummaryDialog({
               type="button"
               onClick={onClose}
               aria-label={isZh ? '关闭赛果窗口' : 'Close match summary'}
-              className="w-9 h-9 rounded-xl inline-flex items-center justify-center bg-[#152236] hover:bg-[#1E2F4A] border border-white/10 text-[#D6E3F4] hover:text-white cursor-pointer shrink-0"
+              className="min-h-[38px] min-w-[38px] rounded-xl inline-flex items-center justify-center bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-[#F5EFE6] cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -229,83 +230,83 @@ export function MatchSummaryDialog({
 
           {/* Body */}
           <div className="p-5 space-y-4 overflow-y-auto">
-            <p className="text-sm text-[#C7D5E8] leading-relaxed">{headline.subtitle}</p>
+            <p className="text-sm text-[#B8ABA0] leading-relaxed">{headline.subtitle}</p>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3.5 space-y-1">
-                <p className="text-xs font-semibold text-[#9BAEC8]">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+                <p className="text-xs font-semibold text-[#B8ABA0]">
                   {isZh ? '本场净盈亏' : 'Net Results'}
                 </p>
                 <p
                   data-testid="match-summary-netbb"
-                  className={`text-2xl font-extrabold tabular-nums ${
+                  className={`text-2xl font-extrabold font-mono tabular-nums ${
                     record.netBb > 0
-                      ? 'text-emerald-300'
+                      ? 'text-[#6EE7B7]'
                       : record.netBb < 0
-                        ? 'text-rose-300'
-                        : 'text-white'
+                        ? 'text-[#FDA4AF]'
+                        : 'text-[#F5EFE6]'
                   }`}
                 >
                   {formatSignedBb(record.netBb)}
                 </p>
-                <p className="text-xs text-[#9BAEC8] tabular-nums">
+                <p className="text-xs font-mono text-[#B8ABA0] tabular-nums">
                   {record.netChips >= 0 ? '+' : ''}
                   {record.netChips.toLocaleString()} {isZh ? '筹码' : 'chips'}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3.5 space-y-1">
-                <p className="text-xs font-semibold text-[#9BAEC8]">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+                <p className="text-xs font-semibold text-[#B8ABA0]">
                   {isZh ? '每百手大盲' : 'Win Rate (BB/100)'}
                 </p>
                 <p
                   data-testid="match-summary-bb100"
-                  className={`text-2xl font-extrabold tabular-nums ${
+                  className={`text-2xl font-extrabold font-mono tabular-nums ${
                     record.bbPer100 > 0
-                      ? 'text-emerald-300'
+                      ? 'text-[#6EE7B7]'
                       : record.bbPer100 < 0
-                        ? 'text-rose-300'
-                        : 'text-white'
+                        ? 'text-[#FDA4AF]'
+                        : 'text-[#F5EFE6]'
                   }`}
                 >
                   {record.bbPer100 > 0 ? '+' : ''}
                   {record.bbPer100.toFixed(1)}
                 </p>
-                <p className="text-xs text-[#9BAEC8] tabular-nums">
+                <p className="text-xs font-mono text-[#B8ABA0] tabular-nums">
                   {isZh ? `共 ${record.handsPlayed} 手牌` : `Across ${record.handsPlayed} hands`}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3.5 space-y-1">
-                <p className="text-xs font-semibold text-[#9BAEC8]">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+                <p className="text-xs font-semibold text-[#B8ABA0]">
                   {isZh ? '赢池手数' : 'Hands Won'}
                 </p>
-                <p className="text-xl font-extrabold text-white tabular-nums">
+                <p className="text-xl font-extrabold font-mono text-[#F5EFE6] tabular-nums">
                   {record.handsWon} / {record.handsPlayed}
                 </p>
-                <p className="text-xs text-[#9BAEC8] tabular-nums">{winPct}%</p>
+                <p className="text-xs font-mono text-[#B8ABA0] tabular-nums">{winPct}%</p>
               </div>
 
-              <div className="rounded-xl bg-[#0C1422] border border-white/10 p-3.5 space-y-1">
-                <p className="text-xs font-semibold text-[#9BAEC8]">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+                <p className="text-xs font-semibold text-[#B8ABA0]">
                   {isZh ? '关键决策评分' : 'Decision Rating'}
                 </p>
-                <p className="text-xl font-extrabold text-white tabular-nums">
+                <p className="text-xl font-extrabold font-mono text-[#F5EFE6] tabular-nums">
                   {record.avgDecisionAccuracy !== null ? `${record.avgDecisionAccuracy}%` : '--'}
                 </p>
-                <p className="text-xs text-[#9BAEC8]">
+                <p className="text-xs text-[#B8ABA0]">
                   {isZh ? '全部手牌已归档' : 'All hands archived'}
                 </p>
               </div>
             </div>
 
             {record.bonusChips > 0 && (
-              <div className="rounded-xl bg-amber-400/12 border border-amber-300/35 px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-amber-200 text-sm font-bold">
-                  <Coins className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+              <div className="rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/38 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[#E7C787] text-sm font-bold">
+                  <Coins className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
                   <span>{isZh ? '俱乐部奖金已发放' : 'Club Match Bonus Added'}</span>
                 </div>
-                <span className="text-sm font-extrabold text-[#F2C45A] tabular-nums">
+                <span className="text-sm font-extrabold font-mono text-[#E7C787] tabular-nums">
                   +{record.bonusChips.toLocaleString()} {isZh ? '筹码' : 'chips'}
                 </span>
               </div>
@@ -313,7 +314,7 @@ export function MatchSummaryDialog({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-t border-white/10 bg-[#0C1422]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-t border-[#D9B36C]/18 bg-[#110D0B]">
             <button
               type="button"
               data-testid="match-summary-open-mygame"
@@ -321,9 +322,9 @@ export function MatchSummaryDialog({
                 onClose();
                 onOpenMyGame();
               }}
-              className="min-h-[44px] px-4 rounded-xl bg-[#162338] hover:bg-[#1F304D] border border-white/15 text-sm font-bold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-sm font-bold text-[#F5EFE6] inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <BarChart3 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+              <BarChart3 className="w-4 h-4 text-[#6EE7B7]" aria-hidden="true" />
               <span>{isZh ? '在我的战绩查看' : 'Review in My Game'}</span>
             </button>
 
@@ -331,7 +332,7 @@ export function MatchSummaryDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#131E30] hover:bg-[#1B2B45] border border-white/15 text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
               >
                 {isZh ? '关闭' : 'Close'}
               </button>
@@ -343,7 +344,7 @@ export function MatchSummaryDialog({
                   onClose();
                   onRematch();
                 }}
-                className="min-h-[44px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-sm font-extrabold text-[#111622] inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                className="min-h-[44px] px-5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-sm font-extrabold text-[#14100C] inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 <span>{isZh ? '再来一场' : 'Play Again'}</span>
