@@ -1,28 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Camera,
-  Eye,
-  EyeOff,
+  Check,
   Maximize2,
   Minimize2,
   Move3d,
   Palette,
   RefreshCw,
+  SlidersHorizontal,
   Sun,
   Volume2,
   VolumeX,
   Wine,
+  X,
 } from 'lucide-react';
 import type { Card } from '../poker/types';
+import { evaluateHand } from '../poker/evaluator';
+import { BOT_ROSTER, type BotId } from '../data/botsAndVenues';
 import {
   PokerScene3D,
   type CameraPresetId,
   type ClubVenue3DId,
   type LightingPresetId,
+  type SeatAnchorProjection,
 } from '../three/PokerScene3D';
 import type { Seat3DSpec } from '../three/models';
 import type { CardStyle, FeltThemeId } from '../three/textures';
 import { useLocale } from '../i18n/LocaleContext';
+import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
+import { BotAvatar } from './ui/BotAvatar';
+import {
+  deconflictSeatHudPositions,
+  projectSeatNdcToViewport,
+  resolveSeatHudSafeBounds,
+  type ProjectedSeatHudPos,
+  type ViewportBounds,
+} from './table/tableHudProjection';
 
 const VENUE_3D_DEFAULTS: Record<
   ClubVenue3DId,
@@ -53,6 +67,370 @@ export interface Studio3DTableProps {
   isTheater?: boolean;
   onToggleTheater?: () => void;
   onFallbackTo2D?: () => void;
+  winnerBanner?: string | null;
+  winningReasonLabel?: string | null;
+  heroHandLabel?: string | null;
+  phase?: 'IDLE' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
+  onSelectBotSeat?: (seatIndex: number) => void;
+  seatAvatars?: Record<number, BotId | 'hero' | 'friend'>;
+  topSafeInsetPx?: number;
+  bottomSafeInsetPx?: number;
+}
+
+interface StageLayoutMetrics {
+  width: number;
+  height: number;
+  isCompact: boolean;
+  seatW: number;
+  seatH: number;
+  effectiveBottomInset: number;
+  seatBounds: ViewportBounds;
+  potCenterX: number;
+  potCenterY: number;
+  potTopPx: number;
+  potExclHalfW: number;
+  potExclHalfH: number;
+  minGapX: number;
+  minGapY: number;
+}
+
+function computeStageLayoutMetrics(
+  width: number,
+  height: number,
+  topSafeInsetPx: number,
+  bottomSafeInsetPx: number
+): StageLayoutMetrics {
+  const safeW = Math.max(320, width);
+  const safeH = Math.max(260, height);
+  const isCompact = safeW < 640;
+  const seatW = isCompact ? 114 : 148;
+  const seatH = isCompact ? 58 : 66;
+  const seatHalfW = seatW / 2;
+  const seatHalfH = seatH / 2;
+
+  const baseBounds = resolveSeatHudSafeBounds(safeW, safeH);
+  const effectiveTopInset = Math.min(topSafeInsetPx, Math.round(safeH * 0.22));
+  const effectiveBottomInset = Math.min(bottomSafeInsetPx, Math.round(safeH * 0.34));
+
+  const safeX = Math.max(
+    seatHalfW + 6,
+    Math.min(baseBounds.safeX, isCompact ? 63 : 90)
+  );
+  let safeTop = Math.max(effectiveTopInset + seatHalfH + 14, baseBounds.safeTop);
+  let safeBottom = Math.max(effectiveBottomInset + 56 + seatHalfH + 12, baseBounds.safeBottom);
+
+  const maxAllowedVertical = Math.max(0, safeH - seatH - 20);
+  if (safeTop + safeBottom > maxAllowedVertical && safeTop + safeBottom > 0) {
+    const scale = maxAllowedVertical / (safeTop + safeBottom);
+    safeTop = Math.floor(safeTop * scale);
+    safeBottom = Math.floor(safeBottom * scale);
+  }
+
+  const bandTop = safeTop;
+  const bandBottom = Math.max(bandTop, safeH - safeBottom);
+  const potCenterX = safeW / 2;
+  const potCenterY = Math.round(bandTop + (bandBottom - bandTop) * 0.48);
+  const potTopPx = Math.max(effectiveTopInset + 10, potCenterY - 18);
+
+  const potExclHalfW = (isCompact ? 94 : 124) + seatHalfW + 10;
+  const potExclHalfH = 22 + seatHalfH + 12;
+
+  return {
+    width: safeW,
+    height: safeH,
+    isCompact,
+    seatW,
+    seatH,
+    effectiveBottomInset,
+    seatBounds: {
+      width: safeW,
+      height: safeH,
+      safeTop,
+      safeBottom,
+      safeX,
+    },
+    potCenterX,
+    potCenterY,
+    potTopPx,
+    potExclHalfW,
+    potExclHalfH,
+    minGapX: seatW + 10,
+    minGapY: seatH + 10,
+  };
+}
+
+function isInsidePotExclusion(pos: ProjectedSeatHudPos, m: StageLayoutMetrics): boolean {
+  return (
+    pos.visible &&
+    Math.abs(pos.x - m.potCenterX) < m.potExclHalfW &&
+    Math.abs(pos.y - m.potCenterY) < m.potExclHalfH
+  );
+}
+
+function pushOutOfPotExclusion(
+  positions: ProjectedSeatHudPos[],
+  m: StageLayoutMetrics
+): ProjectedSeatHudPos[] {
+  const minX = m.seatBounds.safeX;
+  const maxX = Math.max(minX, m.width - m.seatBounds.safeX);
+  const minY = m.seatBounds.safeTop;
+  const maxY = Math.max(minY, m.height - m.seatBounds.safeBottom);
+  const topEdge = m.potCenterY - m.potExclHalfH;
+  const bottomEdge = m.potCenterY + m.potExclHalfH;
+  const leftEdge = m.potCenterX - m.potExclHalfW;
+  const rightEdge = m.potCenterX + m.potExclHalfW;
+
+  return positions.map((pos) => {
+    if (!isInsidePotExclusion(pos, m)) return { ...pos };
+    const candidates: Array<{ x: number; y: number; dist: number }> = [];
+    if (topEdge >= minY) {
+      candidates.push({ x: pos.x, y: topEdge, dist: Math.abs(pos.y - topEdge) });
+    }
+    if (bottomEdge <= maxY) {
+      candidates.push({ x: pos.x, y: bottomEdge, dist: Math.abs(pos.y - bottomEdge) });
+    }
+    if (leftEdge >= minX) {
+      candidates.push({ x: leftEdge, y: pos.y, dist: Math.abs(pos.x - leftEdge) });
+    }
+    if (rightEdge <= maxX) {
+      candidates.push({ x: rightEdge, y: pos.y, dist: Math.abs(pos.x - rightEdge) });
+    }
+
+    if (candidates.length === 0) {
+      const targetY = pos.y <= m.potCenterY ? minY : maxY;
+      return { ...pos, y: targetY, clamped: true };
+    }
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    const best = candidates[0];
+    return { ...pos, x: best.x, y: best.y, clamped: true };
+  });
+}
+
+function resolveOverlapFreeSeatLayout(
+  rawPositions: ProjectedSeatHudPos[],
+  m: StageLayoutMetrics
+): ProjectedSeatHudPos[] {
+  const pushed = pushOutOfPotExclusion(rawPositions, m);
+  let resolved = deconflictSeatHudPositions(pushed, m.minGapX, m.minGapY, m.seatBounds);
+
+  // Guarantee deconfliction never pushed any seat back into the center pot exclusion rect
+  if (resolved.some((p) => isInsidePotExclusion(p, m))) {
+    const upper: ProjectedSeatHudPos[] = [];
+    const lower: ProjectedSeatHudPos[] = [];
+    const hidden: ProjectedSeatHudPos[] = [];
+
+    for (const p of resolved) {
+      if (!p.visible) {
+        hidden.push({ ...p });
+      } else if (p.y <= m.potCenterY) {
+        upper.push({ ...p });
+      } else {
+        lower.push({ ...p });
+      }
+    }
+
+    const upperMaxY = Math.max(m.seatBounds.safeTop, m.potCenterY - m.potExclHalfH);
+    const lowerMinY = Math.min(
+      Math.max(m.seatBounds.safeTop, m.height - m.seatBounds.safeBottom),
+      m.potCenterY + m.potExclHalfH
+    );
+
+    const upperBounds: ViewportBounds = {
+      ...m.seatBounds,
+      safeBottom: Math.max(m.seatBounds.safeBottom, m.height - upperMaxY),
+    };
+    const lowerBounds: ViewportBounds = {
+      ...m.seatBounds,
+      safeTop: Math.max(m.seatBounds.safeTop, lowerMinY),
+    };
+
+    const resolvedUpper = deconflictSeatHudPositions(upper, m.minGapX, m.minGapY, upperBounds);
+    const resolvedLower = deconflictSeatHudPositions(lower, m.minGapX, m.minGapY, lowerBounds);
+
+    const bySeat = new Map<number, ProjectedSeatHudPos>();
+    for (const p of [...resolvedUpper, ...resolvedLower, ...hidden]) {
+      bySeat.set(p.seatIndex, p);
+    }
+    resolved = rawPositions.map((orig) => bySeat.get(orig.seatIndex) ?? orig);
+  }
+
+  return resolved;
+}
+
+function buildFallbackOpponentPositions(
+  opponents: Seat3DSpec[],
+  m: StageLayoutMetrics
+): ProjectedSeatHudPos[] {
+  const count = opponents.length;
+  const minX = m.seatBounds.safeX;
+  const maxX = Math.max(minX, m.width - m.seatBounds.safeX);
+  const minY = m.seatBounds.safeTop;
+  const maxY = Math.max(minY, m.height - m.seatBounds.safeBottom);
+  const spanX = maxX - minX;
+  const spanY = maxY - minY;
+
+  let normSlots: Array<[number, number]>;
+  if (count <= 1) {
+    normSlots = [[0.5, 0.08]];
+  } else if (count === 2) {
+    normSlots = [
+      [0.2, 0.14],
+      [0.8, 0.14],
+    ];
+  } else if (count === 3) {
+    normSlots = [
+      [0.06, 0.82],
+      [0.5, 0.08],
+      [0.94, 0.82],
+    ];
+  } else if (count === 4) {
+    normSlots = [
+      [0.06, 0.82],
+      [0.22, 0.12],
+      [0.78, 0.12],
+      [0.94, 0.82],
+    ];
+  } else {
+    normSlots = [
+      [0.04, 0.84],
+      [0.08, 0.22],
+      [0.5, 0.06],
+      [0.92, 0.22],
+      [0.96, 0.84],
+    ];
+  }
+
+  const raw: ProjectedSeatHudPos[] = opponents.map((seat, idx) => {
+    const [nx, ny] = normSlots[idx] ?? [0.5, 0.1];
+    return {
+      seatIndex: seat.seatIndex,
+      x: minX + nx * spanX,
+      y: minY + ny * spanY,
+      visible: true,
+      clamped: false,
+    };
+  });
+
+  return resolveOverlapFreeSeatLayout(raw, m);
+}
+
+function getPositionBadgeMeta(
+  position: string | undefined,
+  isZh: boolean
+): { short: string; title: string; tone: string } | null {
+  switch (position) {
+    case 'BTN':
+      return {
+        short: isZh ? '庄' : 'BTN',
+        title: isZh ? '庄家位 (BTN)：翻牌后最后行动' : 'Button / Dealer (BTN): acts last after the flop',
+        tone: 'bg-[#2C2314] text-[#F2D59B] border-[#D9B36C]/45',
+      };
+    case 'SB':
+      return {
+        short: isZh ? '小盲' : 'SB',
+        title: isZh ? '小盲位 (SB)：先下小盲注' : 'Small Blind (SB): posts the small blind',
+        tone: 'bg-[#142334] text-[#BAE6FD] border-[#38BDF8]/40',
+      };
+    case 'BB':
+      return {
+        short: isZh ? '大盲' : 'BB',
+        title: isZh ? '大盲位 (BB)：先下大盲注' : 'Big Blind (BB): posts the big blind',
+        tone: 'bg-[#0F2920] text-[#A7F3D0] border-[#2EB886]/40',
+      };
+    case 'UTG':
+      return {
+        short: isZh ? '枪口' : 'UTG',
+        title: isZh ? '枪口位 (UTG)：翻牌前第一个行动' : 'Under the Gun (UTG): acts first before the flop',
+        tone: 'bg-[#251E19] text-[#E6DDD2] border-[#D9B36C]/25',
+      };
+    case 'HJ':
+      return {
+        short: isZh ? '劫持' : 'HJ',
+        title: isZh ? '劫持位 (HJ)：中后位' : 'Hijack (HJ): middle-late position',
+        tone: 'bg-[#251E19] text-[#E6DDD2] border-[#D9B36C]/25',
+      };
+    case 'CO':
+      return {
+        short: isZh ? '关煞' : 'CO',
+        title: isZh ? '关煞位 (CO)：庄家右侧的有利位置' : 'Cutoff (CO): late position right of the Button',
+        tone: 'bg-[#251E19] text-[#E6DDD2] border-[#D9B36C]/25',
+      };
+    default:
+      return null;
+  }
+}
+
+function inferAvatarId(
+  seat: Seat3DSpec,
+  seatAvatars?: Record<number, BotId | 'hero' | 'friend'>
+): BotId | 'hero' | 'friend' {
+  if (seatAvatars && seatAvatars[seat.seatIndex]) {
+    return seatAvatars[seat.seatIndex];
+  }
+  if (seat.isHero) return 'hero';
+  const normalized = seat.label.trim().toLowerCase();
+  const matched = BOT_ROSTER.find(
+    (b) =>
+      b.nameEn.toLowerCase() === normalized ||
+      b.nameZh === seat.label.trim() ||
+      b.id === normalized
+  );
+  return matched ? matched.id : 'friend';
+}
+
+function getActionBadgeStyle(seat: Seat3DSpec): { text: string; className: string } | null {
+  const rawText = seat.isWinner
+    ? seat.winnerLabel || 'WIN'
+    : seat.actionText || (seat.streetBetBb && seat.streetBetBb > 0 ? seat.betText ?? `${seat.streetBetBb.toFixed(1)}bb` : '');
+  if (!rawText) return null;
+
+  if (seat.isWinner) {
+    return {
+      text: rawText,
+      className: 'bg-[#D9B36C] text-[#14100C] border-[#E7C787]',
+    };
+  }
+  if (seat.folded) {
+    return {
+      text: rawText,
+      className: 'bg-[#221A16] text-[#B8ABA0] border-[#D9B36C]/18',
+    };
+  }
+  const isAllIn =
+    Boolean(seat.isAllIn) ||
+    seat.actionKind === 'all_in' ||
+    /all-?in/i.test(rawText) ||
+    rawText.includes('全下');
+  if (isAllIn) {
+    return {
+      text: rawText,
+      className: 'bg-[#3D141C] text-[#FDA4AF] border-[#D94254]/60',
+    };
+  }
+  const isAgg =
+    seat.actionKind === 'bet' ||
+    seat.actionKind === 'raise' ||
+    Boolean(seat.isAggressiveAction) ||
+    /raise|bet|加注|下注/i.test(rawText);
+  if (isAgg) {
+    return {
+      text: rawText,
+      className: 'bg-[#2A1217] text-[#FDA4AF] border-[#D94254]/45',
+    };
+  }
+  const isCheck =
+    seat.actionKind === 'check' || /check|过牌/i.test(rawText);
+  if (isCheck) {
+    return {
+      text: rawText,
+      className: 'bg-[#2B2214] text-[#F2D59B] border-[#D9B36C]/45',
+    };
+  }
+  return {
+    text: rawText,
+    className: 'bg-[#0F2920] text-[#A7F3D0] border-[#2EB886]/45',
+  };
 }
 
 export function Studio3DTable({
@@ -65,7 +443,6 @@ export function Studio3DTable({
   fourColorDeck,
   onToggleFourColor,
   cardStyle = 'classic',
-  onToggleCardStyle,
   soundEnabled: soundEnabledProp,
   onToggleSound,
   showSoundToggle = true,
@@ -75,10 +452,26 @@ export function Studio3DTable({
   isTheater = false,
   onToggleTheater,
   onFallbackTo2D,
+  winnerBanner,
+  winningReasonLabel,
+  heroHandLabel,
+  phase,
+  onSelectBotSeat,
+  seatAvatars,
+  topSafeInsetPx = 68,
+  bottomSafeInsetPx = 144,
 }: Studio3DTableProps) {
   const { locale, t } = useLocale();
+  const isZh = locale === 'zh-CN';
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PokerScene3D | null>(null);
+  const popoverContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const seatElRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const latestProjectionsRef = useRef<SeatAnchorProjection[] | null>(null);
+
   const didMountHandRef = useRef(false);
   const didMountFeltRef = useRef(false);
   const didMountLightingRef = useRef(false);
@@ -95,23 +488,18 @@ export function Studio3DTable({
   );
   const [showProps, setShowProps] = useState<boolean>(true);
   const [localSoundEnabled, setLocalSoundEnabled] = useState<boolean>(true);
-  const [isShortViewport, setIsShortViewport] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerHeight < 480
-  );
-  // Auto-collapse the 3D bottom dock on short landscape viewports (<480px height) so the 3D table stays unobstructed
-  const [dockVisible, setDockVisible] = useState<boolean>(
-    () => !(typeof window !== 'undefined' && window.innerHeight < 480)
-  );
-  const [isNarrow, setIsNarrow] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth < 640
-  );
-  // Embedded mobile tables default to orbit-locked so one-finger vertical swipes keep scrolling the page
+  const [cameraPopoverOpen, setCameraPopoverOpen] = useState<boolean>(false);
   const [orbitEnabled, setOrbitEnabled] = useState<boolean>(
     () => !(typeof window !== 'undefined' && window.innerWidth < 640 && !fullViewport && !isTheater)
   );
-  const orbitLockable = isNarrow && !fullViewport && !isTheater;
-  const effectiveOrbit = !orbitLockable || orbitEnabled;
   const [hasWebglError, setHasWebglError] = useState(false);
+
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+
+  const effectiveOrbit = orbitEnabled;
 
   const effectiveSoundEnabled =
     typeof soundEnabledProp === 'boolean' ? soundEnabledProp : localSoundEnabled;
@@ -126,7 +514,119 @@ export function Studio3DTable({
   const toggleSoundRef = useRef(toggleSound);
   toggleSoundRef.current = toggleSound;
 
-  // Mount Three.js controller once
+  const heroSeat = useMemo(() => seats.find((s) => s.isHero) ?? seats[0], [seats]);
+  const opponentSeats = useMemo(() => {
+    const heroIdx = heroSeat ? seats.indexOf(heroSeat) : -1;
+    if (heroIdx < 0) return seats.filter((s) => !s.isHero);
+    const ordered: Seat3DSpec[] = [];
+    for (let offset = 1; offset < seats.length; offset++) {
+      const s = seats[(heroIdx + offset) % seats.length];
+      if (!s.isHero) ordered.push(s);
+    }
+    return ordered;
+  }, [seats, heroSeat]);
+
+  const activeSeat = seats.find((s) => s.isActiveTurn);
+
+  const layoutMetrics = useMemo(
+    () =>
+      computeStageLayoutMetrics(
+        stageSize.width,
+        stageSize.height,
+        topSafeInsetPx,
+        bottomSafeInsetPx
+      ),
+    [stageSize.width, stageSize.height, topSafeInsetPx, bottomSafeInsetPx]
+  );
+
+  const layoutMetricsRef = useRef(layoutMetrics);
+  layoutMetricsRef.current = layoutMetrics;
+  const opponentSeatsRef = useRef(opponentSeats);
+  opponentSeatsRef.current = opponentSeats;
+
+  const fallbackPositions = useMemo(
+    () => buildFallbackOpponentPositions(opponentSeats, layoutMetrics),
+    [opponentSeats, layoutMetrics]
+  );
+  const fallbackPosBySeat = useMemo(() => {
+    const map = new Map<number, ProjectedSeatHudPos>();
+    for (const p of fallbackPositions) {
+      map.set(p.seatIndex, p);
+    }
+    return map;
+  }, [fallbackPositions]);
+
+  // Zero-React-rerender DOM positioning callback invoked at 60fps from Three.js
+  const applyProjectedPositions = useCallback((projections: SeatAnchorProjection[] | null) => {
+    const m = layoutMetricsRef.current;
+    const opponents = opponentSeatsRef.current;
+    if (opponents.length === 0) return;
+
+    let resolved: ProjectedSeatHudPos[];
+    if (projections && projections.length > 0) {
+      const oppProjs = projections.filter((p) => !p.isHero);
+      if (oppProjs.length > 0) {
+        const rawProjected = oppProjs.map((p) => projectSeatNdcToViewport(p, m.seatBounds));
+        resolved = resolveOverlapFreeSeatLayout(rawProjected, m);
+      } else {
+        resolved = buildFallbackOpponentPositions(opponents, m);
+      }
+    } else {
+      resolved = buildFallbackOpponentPositions(opponents, m);
+    }
+
+    for (let i = 0; i < resolved.length; i++) {
+      const pos = resolved[i];
+      const el = seatElRefs.current.get(pos.seatIndex);
+      if (!el) continue;
+      if (!pos.visible) {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+      } else {
+        el.style.opacity = '';
+        el.style.pointerEvents = '';
+        el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      }
+    }
+  }, []);
+
+  const handleSeatProjections = useCallback(
+    (projections: SeatAnchorProjection[]) => {
+      latestProjectionsRef.current = projections;
+      applyProjectedPositions(projections);
+    },
+    [applyProjectedPositions]
+  );
+
+  const handleSeatProjectionsRef = useRef(handleSeatProjections);
+  handleSeatProjectionsRef.current = handleSeatProjections;
+
+  // Track stage container size for crisp projected HUD bounds across Desktop, Tablet, Mobile & Theater resizes
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      if (w > 0 && h > 0) {
+        setStageSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Re-apply latest projected (or fallback) positions synchronously whenever stage bounds or seat roster updates
+  useLayoutEffect(() => {
+    applyProjectedPositions(latestProjectionsRef.current);
+  }, [applyProjectedPositions, layoutMetrics, opponentSeats]);
+
+  // Mount Three.js controller once with Hybrid HTML Seat HUD enabled
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -144,6 +644,8 @@ export function Studio3DTable({
         venueId,
         showProps,
         soundEnabled: effectiveSoundEnabled,
+        useHtmlSeatHud: true,
+        onSeatProjections: (projections) => handleSeatProjectionsRef.current(projections),
       });
       sceneRef.current = controller;
       setHasWebglError(false);
@@ -158,6 +660,7 @@ export function Studio3DTable({
       didMountVenueRef.current = false;
       didMountPropsRef.current = false;
       didMountSoundRef.current = false;
+      latestProjectionsRef.current = null;
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
@@ -166,25 +669,10 @@ export function Studio3DTable({
   }, []);
 
   useEffect(() => {
-    const onResize = () => {
-      setIsNarrow(window.innerWidth < 640);
-      const short = window.innerHeight < 480;
-      setIsShortViewport((prev) => {
-        if (short && !prev) {
-          setDockVisible(false);
-        }
-        return short;
-      });
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
     sceneRef.current?.setOrbitEnabled(effectiveOrbit);
   }, [effectiveOrbit, hasWebglError]);
 
-  // Rebuild dynamic hand layer ONLY when hand state / deck color / card style changes (skip redundant initial mount!)
+  // Rebuild dynamic hand layer ONLY when hand state / deck color / card style changes
   useEffect(() => {
     if (!didMountHandRef.current) {
       didMountHandRef.current = true;
@@ -212,7 +700,6 @@ export function Studio3DTable({
     sceneRef.current?.setVenueId(venueId);
   }, [venueId]);
 
-  // Lightweight setters: never rebuild cards/chips/plaques when toggling felt, light, props, or audio
   useEffect(() => {
     if (!didMountFeltRef.current) {
       didMountFeltRef.current = true;
@@ -245,10 +732,26 @@ export function Studio3DTable({
     sceneRef.current?.setSoundEnabled(effectiveSoundEnabled);
   }, [effectiveSoundEnabled]);
 
-  // Keyboard shortcuts: 1-5 camera presets, H toggle dock, P toggle ambient props, M toggle SFX
+  // Close camera popover on outside click
+  useEffect(() => {
+    if (!cameraPopoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        popoverContainerRef.current &&
+        !popoverContainerRef.current.contains(e.target as Node)
+      ) {
+        setCameraPopoverOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [cameraPopoverOpen]);
+
+  // Keyboard shortcuts: 1-5 camera presets, P toggle ambient props, M toggle SFX, Esc closes popover
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('dialog[open]')) return;
       const target = e.target as HTMLElement | null;
       if (
         target instanceof HTMLInputElement ||
@@ -256,6 +759,11 @@ export function Studio3DTable({
         target instanceof HTMLSelectElement ||
         target?.isContentEditable
       ) {
+        return;
+      }
+      if (e.key === 'Escape' && cameraPopoverOpen) {
+        e.preventDefault();
+        setCameraPopoverOpen(false);
         return;
       }
       if (e.key === '1') {
@@ -273,8 +781,6 @@ export function Studio3DTable({
       } else if (e.key === '5') {
         setCameraPreset('rail');
         sceneRef.current?.setCameraPreset('rail');
-      } else if (e.key.toLowerCase() === 'h') {
-        setDockVisible((v) => !v);
       } else if (e.key.toLowerCase() === 'p') {
         setShowProps((v) => !v);
       } else if (e.key.toLowerCase() === 'm') {
@@ -283,25 +789,48 @@ export function Studio3DTable({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [cameraPopoverOpen]);
 
   const handleSelectCamera = (preset: CameraPresetId) => {
     setCameraPreset(preset);
     sceneRef.current?.setCameraPreset(preset);
   };
 
+  const resolvedHeroHandLabel = useMemo(() => {
+    if (heroHandLabel) return heroHandLabel;
+    if (heroSeat?.cards && !heroSeat.folded) {
+      return getLiveHandStrengthLabel(heroSeat.cards, board, locale);
+    }
+    return null;
+  }, [heroHandLabel, heroSeat, board, locale]);
+
+  const resolvedWinningReason = useMemo(() => {
+    if (winningReasonLabel) return winningReasonLabel;
+    if (phase !== 'SHOWDOWN' || !winnerBanner) return null;
+    if (seats.filter((s) => !s.folded).length <= 1) {
+      return isZh ? '所有人弃牌' : 'Everyone folded';
+    }
+    if (board.length < 3) return null;
+    const firstWinner = seats.find((s) => s.isWinner && s.cards && (s.isHero || s.revealCards));
+    if (!firstWinner?.cards) return null;
+    const evaluated = evaluateHand([...firstWinner.cards, ...board]);
+    return formatHandCategoryPlain(evaluated.category, locale);
+  }, [winningReasonLabel, phase, winnerBanner, seats, board, locale, isZh]);
+
+  const showWinnerBanner = Boolean(
+    winnerBanner && (phase === 'SHOWDOWN' || phase === undefined)
+  );
+
   const containerHeightClass = fillParent
     ? 'h-full min-h-0'
     : fullViewport
       ? 'h-[calc(100vh-116px)] min-h-[520px]'
-      : 'h-[320px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
+      : 'h-[360px] sm:h-[clamp(440px,calc(100vh-385px),680px)]';
 
   const frameClass = fillParent
-    ? 'relative w-full h-full min-h-0 flex flex-col bg-[#0A111D] select-none overflow-hidden'
-    : `relative w-full ${containerHeightClass} flex flex-col rounded-2xl overflow-hidden border border-white/12 bg-[#0A111D] shadow-2xl select-none`;
+    ? 'relative w-full h-full min-h-0 flex flex-col bg-[#0D0B0A] select-none overflow-hidden'
+    : `relative w-full ${containerHeightClass} flex flex-col rounded-2xl overflow-hidden border border-[#D9B36C]/22 bg-[#0D0B0A] shadow-2xl select-none`;
 
-  const heroSeat = seats.find((s) => s.isHero);
-  const activeSeat = seats.find((s) => s.isActiveTurn);
   const formatSpokenCard = (card: Card): string => {
     const rankDisplay = card.rank === 'T' ? '10' : card.rank;
     const suitLabel =
@@ -312,29 +841,52 @@ export function Studio3DTable({
           : card.suit === 'd'
             ? t('common.suit.d')
             : t('common.suit.c');
-    return locale === 'zh-CN' ? `${suitLabel}${rankDisplay}` : `${rankDisplay} of ${suitLabel}`;
+    return isZh ? `${suitLabel}${rankDisplay}` : `${rankDisplay} of ${suitLabel}`;
   };
-  const emptyLabel = locale === 'zh-CN' ? '无' : 'none';
-  const cardSep = locale === 'zh-CN' ? '、' : ', ';
+  const emptyLabel = isZh ? '无' : 'none';
+  const cardSep = isZh ? '、' : ', ';
   const boardText = board.length > 0 ? board.map(formatSpokenCard).join(cardSep) : emptyLabel;
   const heroCardsText =
     heroSeat?.cards && heroSeat.cards.length > 0
       ? heroSeat.cards.map(formatSpokenCard).join(cardSep)
       : emptyLabel;
-  const srTableSummary =
-    locale === 'zh-CN'
-      ? `3D 牌桌状态：${streetLabel}，底池 ${potText || `${potBb}bb`}，公共牌 ${boardText}，我方手牌 ${heroCardsText}${activeSeat ? `，当前行动 ${activeSeat.position}` : ''}。`
-      : `3D Poker Table: ${streetLabel}, Pot ${potText || `${potBb}bb`}, Board ${boardText}, Hero cards ${heroCardsText}${activeSeat ? `, Active seat ${activeSeat.position}` : ''}.`;
+  const srTableSummary = isZh
+    ? `3D 牌桌状态：${streetLabel}，底池 ${potText || `${potBb}bb`}，公共牌 ${boardText}，我方手牌 ${heroCardsText}${activeSeat ? `，当前行动 ${activeSeat.position}` : ''}。`
+    : `3D Poker Table: ${streetLabel}, Pot ${potText || `${potBb}bb`}, Board ${boardText}, Hero cards ${heroCardsText}${activeSeat ? `, Active seat ${activeSeat.position}` : ''}.`;
+
+  const heroPosMeta = heroSeat ? getPositionBadgeMeta(heroSeat.position, isZh) : null;
+  const heroAvatarId = heroSeat ? inferAvatarId(heroSeat, seatAvatars) : 'hero';
+  const heroActionBadge = heroSeat ? getActionBadgeStyle(heroSeat) : null;
+
+  const cameraOptions: Array<{ id: CameraPresetId; label: string; keyHint: string }> = [
+    { id: 'hero', label: isZh ? '主视角' : 'Hero', keyHint: '1' },
+    { id: 'broadcast', label: isZh ? '转播' : 'Broadcast', keyHint: '2' },
+    { id: 'topdown', label: isZh ? '俯视' : 'Overhead', keyHint: '3' },
+    { id: 'closeup', label: isZh ? '特写' : 'Close-Up', keyHint: '4' },
+    { id: 'rail', label: isZh ? '桌边' : 'Rail', keyHint: '5' },
+  ];
+
+  const feltOptions: Array<{ id: FeltThemeId; label: string; swatch: string }> = [
+    { id: 'emerald', label: isZh ? '翡翠绒布' : 'Emerald', swatch: '#16664D' },
+    { id: 'navy', label: isZh ? '靛蓝石板' : 'Slate Navy', swatch: '#1A4B78' },
+    { id: 'crimson', label: isZh ? '勃艮第红' : 'Oxblood', swatch: '#781E36' },
+  ];
+
+  const lightingOptions: Array<{ id: LightingPresetId; label: string }> = [
+    { id: 'studio', label: isZh ? '演播厅' : 'Studio' },
+    { id: 'daylight', label: isZh ? '日光' : 'Daylight' },
+    { id: 'lounge', label: isZh ? '夜色酒廊' : 'Lounge' },
+  ];
 
   return (
-    <div className={frameClass}>
-      {/* Screen-reader summary for the 3D WebGL poker stage (readable on demand without live-region tick spam) */}
+    <div ref={stageRef} className={frameClass}>
+      {/* Screen-reader summary for the 3D WebGL poker stage */}
       <div className="sr-only" role="region" aria-label={t('table.view3D')}>
         {srTableSummary}
       </div>
-      {/* Unobstructed Three.js WebGL Stage (bottom controls sit cleanly below, never covering Hero cards or plates) */}
+
+      {/* Full-bleed Three.js WebGL Stage */}
       <div className="relative flex-1 min-h-0 w-full overflow-hidden">
-        {/* Full-bleed Three.js WebGL Canvas Mount */}
         <div
           ref={mountRef}
           data-testid="threejs-poker-canvas"
@@ -342,270 +894,530 @@ export function Studio3DTable({
           className={`w-full h-full ${effectiveOrbit ? 'cursor-grab active:cursor-grabbing' : ''}`}
         />
 
-        {/* Soft club edge vignette so the 3D stage blends seamlessly into the midnight-navy frame */}
+        {/* Soft Savile Salon obsidian vignette so the 3D stage blends seamlessly into the club frame */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(10,17,29,0.55)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(13,11,10,0.58)_100%)]"
         />
 
-      {hasWebglError && (
-        <div
-          data-testid="studio3d-webgl-error"
-          role="alert"
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0A111D] p-6 text-center"
-        >
-          <div className="max-w-md space-y-3">
-            <p className="text-sm font-semibold text-rose-300">{t('studio3d.webglErrorTitle')}</p>
-            <p className="text-xs text-[#9BAEC8] leading-relaxed">
-              {t('studio3d.webglErrorFallback')}
-            </p>
-            {onFallbackTo2D && (
-              <button
-                type="button"
-                data-testid="webgl-fallback-2d-btn"
-                onClick={onFallbackTo2D}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F2C45A] hover:bg-[#f6d27a] text-xs font-bold text-[#111622] transition-colors cursor-pointer"
-              >
-                {locale === 'zh-CN' ? '切换到 2D 经典视图' : 'Switch to 2D Classic'}
-              </button>
-            )}
+        {/* WebGL Fallback Overlay */}
+        {hasWebglError && (
+          <div
+            data-testid="studio3d-webgl-error"
+            role="alert"
+            className="absolute inset-0 z-50 flex items-center justify-center bg-[#0D0B0A] p-6 text-center"
+          >
+            <div className="max-w-md space-y-3 rounded-2xl border border-[#D9B36C]/25 bg-[#161210] p-6 shadow-2xl">
+              <p className="text-sm font-semibold text-[#FDA4AF]">{t('studio3d.webglErrorTitle')}</p>
+              <p className="text-xs text-[#B8ABA0] leading-relaxed">
+                {t('studio3d.webglErrorFallback')}
+              </p>
+              {onFallbackTo2D && (
+                <button
+                  type="button"
+                  data-testid="webgl-fallback-2d-btn"
+                  onClick={onFallbackTo2D}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-xs font-bold text-[#14100C] transition-colors cursor-pointer"
+                >
+                  {isZh ? '切换到 2D 经典视图' : 'Switch to 2D Classic'}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Responsive Top Header Overlay: Club Telemetry + Controls (solid opaque backing, NO backdrop-filter over WebGL) */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 sm:top-3 sm:left-3.5 sm:right-3.5 flex items-center justify-between gap-1.5">
-        {/* Top-Left Pot & Street Pill matching 2D Table2DStage pot badge */}
-        <div className="min-w-0 flex items-center gap-2 bg-[#0B1220]/92 border border-white/15 rounded-full px-3 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs shadow-lg overflow-hidden">
-          <span className="w-2 h-2 rounded-full bg-[#F2C45A] shrink-0" aria-hidden="true" />
-          <span className="text-[#D6E3F4] font-semibold truncate">{streetLabel}</span>
-          <span className="text-white/25 shrink-0">·</span>
-          <span className="text-[#F2C45A] font-bold font-mono tabular-nums whitespace-nowrap shrink-0">
-            <span className="hidden sm:inline text-[#9BAEC8] font-sans font-semibold mr-1">
+        {/* Center Pot Telemetry + Showdown Winner Banner (anchored strictly inside the pot exclusion zone) */}
+        <div
+          style={{ top: `${layoutMetrics.potTopPx}px` }}
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100%-24px)]"
+        >
+          <div
+            data-testid="table-pot-pill"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#161210]/96 border border-[#D9B36C]/45 px-3 py-1 sm:px-4 sm:py-1.5 shadow-[0_8px_24px_rgba(4,3,2,0.68)]"
+          >
+            <span
+              className="w-2 h-2 rounded-full bg-[#D9B36C] shadow-[0_0_8px_#D9B36C] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-[11px] sm:text-xs font-semibold text-[#B8ABA0] whitespace-nowrap">
+              {streetLabel}
+            </span>
+            <span className="text-[#D9B36C]/40 shrink-0" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[11px] sm:text-xs font-semibold text-[#F5EFE6] whitespace-nowrap">
               {t('studio3d.potLabel')}
             </span>
-            {potText ?? `${potBb.toFixed(1)} bb`}
-          </span>
-        </div>
+            <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
+              {potText ?? `${potBb.toFixed(1)} bb`}
+            </span>
+          </div>
 
-        {/* Top-Right Compact Orbit + Theater + Hide/Show Dock Toggles */}
-        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
-          {orbitLockable && (
-            <button
-              type="button"
-              data-testid="studio3d-orbit-toggle"
-              aria-pressed={orbitEnabled}
-              onClick={() => setOrbitEnabled((v) => !v)}
-              aria-label={
-                orbitEnabled
-                  ? locale === 'zh-CN' ? '锁定旋转，恢复页面滚动' : 'Lock orbit and scroll page'
-                  : locale === 'zh-CN' ? '解锁旋转视角' : 'Unlock 3D orbit'
-              }
-              className={`px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                orbitEnabled
-                  ? 'bg-[#F2C45A]/18 border-[#F2C45A]/50 text-[#F2C45A]'
-                  : 'bg-[#0B1220]/92 border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30'
-              }`}
-            >
-              <Move3d className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{locale === 'zh-CN' ? (orbitEnabled ? '旋转' : '已锁定') : orbitEnabled ? 'Orbit' : 'Locked'}</span>
-            </button>
-          )}
-          {onToggleTheater && (
-            <button
-              type="button"
-              data-testid="studio3d-theater-toggle"
-              aria-pressed={isTheater}
-              onClick={onToggleTheater}
-              aria-label={isTheater ? t('studio3d.exitTheater') : t('studio3d.theater')}
-              className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-[#0B1220]/92 border border-white/15 text-[#F2C45A] hover:text-white hover:border-[#F2C45A]/50 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              {isTheater ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t('studio3d.exitTheater')}</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t('studio3d.theater')}</span>
-                </>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-pressed={dockVisible}
-            onClick={() => setDockVisible((v) => !v)}
-            aria-label={dockVisible ? t('studio3d.hideDock') : t('studio3d.showDock')}
-            className="px-2.5 py-1.5 text-xs font-semibold rounded-xl bg-[#0B1220]/92 border border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            {dockVisible ? (
-              <>
-                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t('studio3d.hideDock')}</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{t('studio3d.showDock')}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-      </div>
-
-      {/* Collapsible Bottom 3D Controls Bar (TurnRiver Club midnight-navy + champagne-gold styling) */}
-      {dockVisible && (
-        <div className="relative shrink-0 border-t border-white/10 bg-[#0D1626] overflow-hidden">
-          <div
-            className={`${
-              isShortViewport
-                ? 'no-scrollbar flex flex-nowrap overflow-x-auto pr-8'
-                : 'no-scrollbar flex flex-nowrap overflow-x-auto sm:flex-wrap sm:overflow-visible'
-            } items-center justify-between gap-1.5 sm:gap-2 px-2.5 py-2 sm:px-3.5 sm:py-2.5`}
-          >
-            {/* Camera Angle Selector */}
+          {showWinnerBanner && winnerBanner && (
             <div
-              className={`flex ${
-                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-nowrap shrink-0 sm:flex-wrap'
-              } items-center gap-1 sm:gap-1.5`}
+              data-testid="table-winner-banner"
+              className="animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] to-[#E7C787] text-[#14100C] text-[11px] sm:text-xs font-extrabold shadow-[0_8px_24px_rgba(217,179,108,0.42)] max-w-full"
             >
-              <span className="text-[11px] font-semibold text-[#9BAEC8] inline-flex items-center gap-1 mr-0.5 sm:mr-1 shrink-0">
-                <Camera className="w-3.5 h-3.5 text-[#F2C45A]" aria-hidden="true" />
-                <span className="hidden md:inline">{t('studio3d.cameraLabel')}</span>
+              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+              <span className="text-center leading-snug">
+                {resolvedWinningReason ? `${resolvedWinningReason} · ${winnerBanner}` : winnerBanner}
               </span>
-              {(
-                [
-                  { id: 'hero', label: t('studio3d.camHero') },
-                  { id: 'broadcast', label: t('studio3d.camBroadcast') },
-                  { id: 'topdown', label: t('studio3d.camTopDown') },
-                  { id: 'closeup', label: t('studio3d.camCloseUp') },
-                  { id: 'rail', label: t('studio3d.camRail') },
-                ] as const
-              ).map((cam) => (
+            </div>
+          )}
+        </div>
+
+        {/* Projected HTML Opponent Seat Plates (60fps DOM transform updates via refs, zero React rerenders) */}
+        <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+          {opponentSeats.map((seat) => {
+            const avatarId = inferAvatarId(seat, seatAvatars);
+            const explicitFriend = seatAvatars?.[seat.seatIndex] === 'friend';
+            const clickable = Boolean(onSelectBotSeat && !explicitFriend);
+            const posMeta = getPositionBadgeMeta(seat.position, isZh);
+            const actionBadge = getActionBadgeStyle(seat);
+            const initPos = fallbackPosBySeat.get(seat.seatIndex);
+            const initTransform = initPos
+              ? `translate3d(${initPos.x.toFixed(1)}px, ${initPos.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+              : 'translate3d(50%, 120px, 0) translate(-50%, -50%)';
+
+            return (
+              <div
+                key={seat.seatIndex}
+                ref={(node) => {
+                  if (node) {
+                    seatElRefs.current.set(seat.seatIndex, node);
+                  } else {
+                    seatElRefs.current.delete(seat.seatIndex);
+                  }
+                }}
+                data-testid={`projected-seat-${seat.seatIndex}`}
+                style={{ transform: initTransform }}
+                className="pointer-events-auto absolute top-0 left-0 will-change-transform"
+              >
                 <button
-                  key={cam.id}
                   type="button"
-                  aria-pressed={cameraPreset === cam.id}
-                  onClick={() => handleSelectCamera(cam.id)}
-                  className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    cameraPreset === cam.id
-                      ? 'bg-[#F2C45A] text-[#111622] font-bold shadow-sm'
-                      : 'bg-[#131E30] text-[#C7D5E8] hover:text-white border border-white/12 hover:border-white/25'
+                  disabled={!clickable}
+                  onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
+                  aria-label={`${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}`}
+                  className={`group w-[114px] sm:w-[148px] rounded-xl border px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                    clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
+                  } ${
+                    seat.isWinner
+                      ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/50'
+                      : seat.isActiveTurn
+                        ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/45 shadow-[0_0_20px_rgba(217,179,108,0.34)]'
+                        : seat.folded
+                          ? 'bg-[#110D0B] border-[#D9B36C]/15'
+                          : 'bg-[#161210] border-[#D9B36C]/30'
                   }`}
                 >
-                  {cam.label}
+                  {/* Top Row: Avatar + Dealer D + Name + Position */}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="relative shrink-0">
+                      <BotAvatar
+                        id={avatarId}
+                        name={seat.label}
+                        size="xs"
+                        active={seat.isActiveTurn}
+                        folded={seat.folded}
+                        accentColor={seat.accentColor}
+                        className="w-6 h-6 sm:w-7 sm:h-7"
+                      />
+                      {seat.isDealer && (
+                        <span
+                          data-testid={`dealer-badge-${seat.seatIndex}`}
+                          title={
+                            isZh
+                              ? '庄家位 (D)：翻牌后最后行动'
+                              : 'Dealer Button (D): acts last after the flop'
+                          }
+                          className="absolute -left-1 -bottom-0.5 z-10 w-4 h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
+                        >
+                          D
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${
+                            seat.folded ? 'text-[#B8ABA0]' : 'text-[#F5EFE6]'
+                          }`}
+                        >
+                          {seat.label}
+                        </span>
+                        {posMeta && (
+                          <span
+                            data-testid={`seat-position-${seat.seatIndex}`}
+                            title={posMeta.title}
+                            className={`px-1 py-px rounded border text-[9px] font-extrabold leading-none tracking-tight shrink-0 ${posMeta.tone}`}
+                          >
+                            {posMeta.short}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Row: Tabular Stack + Live Action/Bet Pill */}
+                  <div className="mt-1 flex items-center justify-between gap-1 min-w-0">
+                    <span
+                      className={`text-[11px] sm:text-xs font-bold font-mono tabular-nums leading-none truncate ${
+                        seat.folded ? 'text-[#B8ABA0]' : 'text-[#D9B36C]'
+                      }`}
+                    >
+                      {seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}
+                    </span>
+                    {actionBadge && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[60px] sm:max-w-[74px] shrink-0 ${actionBadge.className}`}
+                      >
+                        {actionBadge.text}
+                      </span>
+                    )}
+                  </div>
                 </button>
-              ))}
-            </div>
+              </div>
+            );
+          })}
+        </div>
 
-            {/* Right Controls: Felt Finish, Lighting, Props (+ optional SFX/Deck/Deal when standalone) */}
+        {/* Bottom HUD Row: Hero HUD Strip + Floating Camera & Scene Popover (strictly above Action Dock safe zone) */}
+        <div
+          style={{ bottom: `${layoutMetrics.effectiveBottomInset}px` }}
+          className="pointer-events-none absolute inset-x-3 sm:inset-x-4 z-40 flex items-end justify-between gap-2"
+        >
+          {/* Left Spacer on wider viewports so Hero HUD stays nicely centered */}
+          <div className="hidden sm:block w-[42px] shrink-0" aria-hidden="true" />
+
+          {/* Hero HUD Strip */}
+          {heroSeat ? (
             <div
-              className={`flex ${
-                isShortViewport ? 'flex-nowrap shrink-0' : 'flex-nowrap shrink-0 sm:flex-wrap'
-              } items-center gap-1.5 sm:gap-2`}
+              data-testid="hero-seat-zone"
+              className={`pointer-events-auto flex items-center gap-2 sm:gap-2.5 rounded-2xl border px-2.5 py-1.5 sm:px-3.5 sm:py-2 shadow-[0_10px_28px_rgba(4,3,2,0.68)] max-w-[calc(100%-56px)] sm:max-w-[440px] ${
+                heroSeat.isWinner
+                  ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/45'
+                  : heroSeat.isActiveTurn
+                    ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/40'
+                    : 'bg-[#161210] border-[#D9B36C]/32'
+              }`}
             >
-            <select
-              aria-label={t('studio3d.feltLabel')}
-              value={feltTheme}
-              onChange={(e) => setFeltTheme(e.target.value as FeltThemeId)}
-              className="club-select bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer shrink-0 transition-colors"
-            >
-              <option value="emerald">{t('studio3d.feltEmerald')}</option>
-              <option value="navy">{t('studio3d.feltNavy')}</option>
-              <option value="crimson">{t('studio3d.feltCrimson')}</option>
-            </select>
+              <div className="relative shrink-0">
+                <BotAvatar
+                  id={heroAvatarId}
+                  name={heroSeat.label}
+                  size="xs"
+                  active={heroSeat.isActiveTurn}
+                  folded={heroSeat.folded}
+                  accentColor={heroSeat.accentColor}
+                  className="w-7 h-7 sm:w-8 sm:h-8"
+                />
+                {heroSeat.isDealer && (
+                  <span
+                    data-testid={`dealer-badge-${heroSeat.seatIndex}`}
+                    className="absolute -left-1 -bottom-0.5 z-10 w-4 h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
+                  >
+                    D
+                  </span>
+                )}
+              </div>
 
-            <div className="inline-flex items-center gap-1 shrink-0">
-              <Sun className="w-3.5 h-3.5 text-[#F2C45A] hidden sm:inline" aria-hidden="true" />
-              <select
-                aria-label={t('studio3d.lightingLabel')}
-                value={lighting}
-                onChange={(e) => setLighting(e.target.value as LightingPresetId)}
-                className="club-select bg-[#131E30] border border-white/15 hover:border-white/25 rounded-lg px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#D6E3F4] cursor-pointer transition-colors"
-              >
-                <option value="studio">{t('studio3d.lightStudio')}</option>
-                <option value="daylight">{t('studio3d.lightDaylight')}</option>
-                <option value="lounge">{t('studio3d.lightLounge')}</option>
-              </select>
+              <div className="min-w-0 flex flex-col">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-bold text-[#F5EFE6] truncate">
+                    {heroSeat.label}
+                  </span>
+                  {heroPosMeta && (
+                    <span
+                      data-testid={`seat-position-${heroSeat.seatIndex}`}
+                      title={heroPosMeta.title}
+                      className={`px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight shrink-0 ${heroPosMeta.tone}`}
+                    >
+                      {heroPosMeta.short}
+                    </span>
+                  )}
+                  <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
+                    {heroSeat.stackText ?? `${heroSeat.stackBb.toFixed(1)} bb`}
+                  </span>
+                </div>
+
+                <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                  <span
+                    data-testid="hero-hand-strength"
+                    className="inline-flex items-center rounded-md bg-[#261E16] border border-[#D9B36C]/35 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-[#F5EFE6] truncate"
+                  >
+                    {resolvedHeroHandLabel || streetLabel}
+                  </span>
+                  {heroActionBadge && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${heroActionBadge.className}`}
+                    >
+                      {heroActionBadge.text}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
+          ) : (
+            <div />
+          )}
+
+          {/* Floating Camera & Scene Popover */}
+          <div ref={popoverContainerRef} className="pointer-events-auto relative shrink-0">
+            {cameraPopoverOpen && (
+              <div
+                data-testid="studio3d-camera-popover"
+                role="region"
+                aria-label={isZh ? '3D 视角与牌桌场景设置' : '3D Camera & Scene Controls'}
+                className="club-panel absolute bottom-full right-0 mb-2 z-50 w-[272px] sm:w-[300px] max-w-[calc(100vw-24px)] rounded-2xl p-3.5 text-[#F5EFE6] space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#D9B36C]/18 pb-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D9B36C]">
+                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isZh ? '3D 视角与氛围' : '3D Camera & Scene'}</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[#B8ABA0]">1–5 · P · M</span>
+                </div>
+
+                {/* Camera Presets (1-5) */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[#B8ABA0] inline-flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                    <span>{isZh ? '机位视角 (1–5)' : 'Camera Angle (1–5)'}</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {cameraOptions.map((cam) => {
+                      const active = cameraPreset === cam.id;
+                      return (
+                        <button
+                          key={cam.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectCamera(cam.id)}
+                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
+                              : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
+                          }`}
+                        >
+                          <span className="truncate">{cam.label}</span>
+                          <span
+                            className={`text-[9px] font-mono ${
+                              active ? 'text-[#14100C]/75' : 'text-[#B8ABA0]'
+                            }`}
+                          >
+                            {cam.keyHint}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Felt Theme */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[#B8ABA0] inline-flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                    <span>{isZh ? '台呢色调' : 'Felt Finish'}</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {feltOptions.map((item) => {
+                      const active = feltTheme === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setFeltTheme(item.id)}
+                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
+                              : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-[#F5EFE6]/40 shrink-0"
+                            style={{ backgroundColor: item.swatch }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Lighting */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[#B8ABA0] inline-flex items-center gap-1.5">
+                    <Sun className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                    <span>{isZh ? '灯光氛围' : 'Lighting'}</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {lightingOptions.map((item) => {
+                      const active = lighting === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setLighting(item.id)}
+                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
+                              : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
+                          }`}
+                        >
+                          {active && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Ambient Props & Orbit Lock Toggles */}
+                <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#D9B36C]/15">
+                  <button
+                    type="button"
+                    data-testid="toggle-table-props"
+                    aria-pressed={showProps}
+                    onClick={() => setShowProps((v) => !v)}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      showProps
+                        ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]/60'
+                        : 'bg-[#1F1915] text-[#B8ABA0] border-[#D9B36C]/20 hover:text-[#F5EFE6]'
+                    }`}
+                  >
+                    <Wine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {showProps ? t('studio3d.propsOn') : t('studio3d.propsOff')}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="studio3d-orbit-toggle"
+                    aria-pressed={effectiveOrbit}
+                    onClick={() => setOrbitEnabled((v) => !v)}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      effectiveOrbit
+                        ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]/60'
+                        : 'bg-[#1F1915] text-[#B8ABA0] border-[#D9B36C]/20 hover:text-[#F5EFE6]'
+                    }`}
+                  >
+                    <Move3d className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {isZh
+                        ? effectiveOrbit
+                          ? '旋转开启'
+                          : '旋转锁定'
+                        : effectiveOrbit
+                          ? 'Orbit On'
+                          : 'Orbit Locked'}
+                    </span>
+                  </button>
+
+                  {showSoundToggle && (
+                    <button
+                      type="button"
+                      data-testid="toggle-table-sfx"
+                      aria-pressed={effectiveSoundEnabled}
+                      onClick={toggleSound}
+                      className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        effectiveSoundEnabled
+                          ? 'bg-[#0F2920] text-[#A7F3D0] border-[#2EB886]/45'
+                          : 'bg-[#1F1915] text-[#B8ABA0] border-[#D9B36C]/20 hover:text-[#F5EFE6]'
+                      }`}
+                    >
+                      {effectiveSoundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="truncate">
+                        {effectiveSoundEnabled ? t('studio3d.soundOn') : t('studio3d.soundOff')}
+                      </span>
+                    </button>
+                  )}
+
+                  {onToggleFourColor && (
+                    <button
+                      type="button"
+                      aria-pressed={fourColorDeck}
+                      onClick={onToggleFourColor}
+                      className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        fourColorDeck
+                          ? 'bg-[#0F2920] text-[#A7F3D0] border-[#2EB886]/45'
+                          : 'bg-[#1F1915] text-[#B8ABA0] border-[#D9B36C]/20 hover:text-[#F5EFE6]'
+                      }`}
+                    >
+                      <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {fourColorDeck ? t('common.fourColorShort') : t('common.twoColorShort')}
+                      </span>
+                    </button>
+                  )}
+
+                  {onToggleTheater && (
+                    <button
+                      type="button"
+                      data-testid="studio3d-theater-toggle"
+                      aria-pressed={isTheater}
+                      onClick={onToggleTheater}
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border bg-[#1F1915] text-[#E7C787] border-[#D9B36C]/30 hover:border-[#D9B36C] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      {isTheater ? (
+                        <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="truncate">
+                        {isTheater ? t('studio3d.exitTheater') : t('studio3d.theater')}
+                      </span>
+                    </button>
+                  )}
+
+                  {onDealSample && (
+                    <button
+                      type="button"
+                      onClick={onDealSample}
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors col-span-2"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('studio3d.dealNew')}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setCameraPopoverOpen(false)}
+                    className="min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-semibold border bg-[#161210] hover:bg-[#1F1915] border-[#D9B36C]/20 text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors col-span-2"
+                  >
+                    <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('common.close')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
-              data-testid="toggle-table-props"
-              aria-pressed={showProps}
-              onClick={() => setShowProps((v) => !v)}
-              className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                showProps
-                  ? 'bg-[#F2C45A]/15 border-[#F2C45A]/45 text-[#F2C45A]'
-                  : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
+              data-testid="studio3d-camera-trigger"
+              aria-expanded={cameraPopoverOpen}
+              aria-label={isZh ? '3D 视角与牌桌场景设置' : '3D Camera & Scene'}
+              onClick={() => setCameraPopoverOpen((v) => !v)}
+              className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors ${
+                cameraPopoverOpen
+                  ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
+                  : 'bg-[#161210] text-[#F5EFE6] border-[#D9B36C]/35 hover:border-[#D9B36C]/70'
               }`}
             >
-              <Wine className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{showProps ? t('studio3d.propsOn') : t('studio3d.propsOff')}</span>
+              <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{isZh ? '视角' : 'Camera'}</span>
             </button>
-
-            {showSoundToggle && (
-              <button
-                type="button"
-                data-testid="toggle-table-sfx"
-                aria-pressed={effectiveSoundEnabled}
-                onClick={toggleSound}
-                className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                  effectiveSoundEnabled
-                    ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
-                    : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
-                }`}
-              >
-                {effectiveSoundEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{effectiveSoundEnabled ? t('studio3d.soundOn') : t('studio3d.soundOff')}</span>
-              </button>
-            )}
-
-            {onToggleFourColor && (
-              <button
-                type="button"
-                aria-pressed={fourColorDeck}
-                onClick={onToggleFourColor}
-                className={`px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                  fourColorDeck
-                    ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-200'
-                    : 'bg-[#131E30] border-white/12 text-[#9BAEC8] hover:text-white'
-                }`}
-              >
-                <Palette className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{fourColorDeck ? t('common.fourColorShort') : t('common.twoColorShort')}</span>
-              </button>
-            )}
-
-            {onDealSample && (
-              <button
-                type="button"
-                onClick={onDealSample}
-                className="px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg bg-[#F2C45A] hover:bg-[#f6d27a] text-[#111622] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('studio3d.dealNew')}</span>
-              </button>
-            )}
-            </div>
           </div>
-          {/* Right-edge gradient fade cue only when short landscape viewport uses horizontal scroll */}
-          {isShortViewport && (
-            <div
-              aria-hidden="true"
-              data-testid="studio3d-dock-scroll-cue"
-              className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#0D1626] via-[#0D1626]/85 to-transparent"
-            />
-          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

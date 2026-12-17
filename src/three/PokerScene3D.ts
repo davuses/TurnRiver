@@ -41,6 +41,14 @@ export type CameraPresetId = 'hero' | 'broadcast' | 'topdown' | 'closeup' | 'rai
 export type LightingPresetId = 'studio' | 'daylight' | 'lounge';
 export type ClubVenue3DId = 'brooklyn' | 'tokyo' | 'montecarlo';
 
+export interface SeatAnchorProjection {
+  seatIndex: number;
+  ndcX: number;
+  ndcY: number;
+  ndcZ: number;
+  isHero: boolean;
+}
+
 export interface Scene3DHandData {
   board: Card[];
   potBb: number;
@@ -53,6 +61,8 @@ export interface Scene3DHandData {
   venueId?: ClubVenue3DId;
   showProps?: boolean;
   soundEnabled?: boolean;
+  useHtmlSeatHud?: boolean;
+  onSeatProjections?: (projections: SeatAnchorProjection[]) => void;
 }
 
 interface ActiveTween {
@@ -147,44 +157,44 @@ const LIGHTING_PRESETS: Record<
   }
 > = {
   studio: {
-    bg: 0x0a111d,
-    fogDensity: 0.054,
+    bg: 0x0d0b0a,
+    fogDensity: 0.052,
     keyColor: 0xffe8c8,
     keyIntensity: 1.08,
     spotColor: 0xffd79b,
     spotIntensity: 14,
-    hemiSky: 0x6b9ad6,
-    hemiGround: 0x0e1624,
+    hemiSky: 0x8a7d72,
+    hemiGround: 0x161210,
     hemiIntensity: 0.48,
-    rimColor: 0xf2c45a,
-    rimIntensity: 0.58,
+    rimColor: 0xd9b36c,
+    rimIntensity: 0.62,
     exposure: 0.94,
   },
   daylight: {
-    bg: 0x0f192b,
-    fogDensity: 0.038,
-    keyColor: 0xf4f8ff,
-    keyIntensity: 1.42,
-    spotColor: 0xe6f2ff,
+    bg: 0x131110,
+    fogDensity: 0.036,
+    keyColor: 0xf8f5ef,
+    keyIntensity: 1.4,
+    spotColor: 0xf2ece2,
     spotIntensity: 11.5,
-    hemiSky: 0xaad4ff,
-    hemiGround: 0x162235,
+    hemiSky: 0xd9cfc2,
+    hemiGround: 0x1f1915,
     hemiIntensity: 0.72,
-    rimColor: 0x38bdf8,
-    rimIntensity: 0.52,
+    rimColor: 0xd9b36c,
+    rimIntensity: 0.54,
     exposure: 0.96,
   },
   lounge: {
-    bg: 0x100810,
+    bg: 0x12080d,
     fogDensity: 0.064,
     keyColor: 0xffd296,
     keyIntensity: 0.88,
     spotColor: 0xffc473,
     spotIntensity: 16.5,
-    hemiSky: 0x5c688a,
-    hemiGround: 0x1e0d14,
-    hemiIntensity: 0.36,
-    rimColor: 0xf2c45a,
+    hemiSky: 0x73625e,
+    hemiGround: 0x1f1210,
+    hemiIntensity: 0.38,
+    rimColor: 0xd9b36c,
     rimIntensity: 0.78,
     exposure: 0.92,
   },
@@ -206,38 +216,38 @@ const VENUE_ATMOSPHERE: Record<
   }
 > = {
   brooklyn: {
-    bg: 0x0a111d,
-    floorTint: 0xa8bbd8,
-    wallTint: 0x9cb2d0,
-    sconceColor: 0xfff0cc,
-    sconceEmissive: 0xffbe5c,
-    coveColor: 0xffe4b2,
-    coveEmissive: 0xf2c45a,
+    bg: 0x0d0b0a,
+    floorTint: 0xb8a898,
+    wallTint: 0xa89b8e,
+    sconceColor: 0xfff0d4,
+    sconceEmissive: 0xd9b36c,
+    coveColor: 0xffe6ba,
+    coveEmissive: 0xd9b36c,
     coveIntensity: 1.35,
-    rimColor: 0xf2c45a,
+    rimColor: 0xd9b36c,
   },
   tokyo: {
-    bg: 0x071021,
-    floorTint: 0x7cb5eb,
-    wallTint: 0x5c9fe0,
-    sconceColor: 0xd8f4ff,
-    sconceEmissive: 0x38bdf8,
-    coveColor: 0xbae6fd,
-    coveEmissive: 0x38bdf8,
-    coveIntensity: 2.35,
-    rimColor: 0x38bdf8,
-    spotColorOverride: 0xd9f2ff,
+    bg: 0x0a0d12,
+    floorTint: 0x8ea2b8,
+    wallTint: 0x768fa8,
+    sconceColor: 0xe6edf5,
+    sconceEmissive: 0xd9b36c,
+    coveColor: 0xdbe6f2,
+    coveEmissive: 0xcbb07d,
+    coveIntensity: 1.65,
+    rimColor: 0xd9b36c,
+    spotColorOverride: 0xe8eff7,
   },
   montecarlo: {
-    bg: 0x120911,
-    floorTint: 0xc29aa8,
-    wallTint: 0xd6859b,
-    sconceColor: 0xfff0cc,
-    sconceEmissive: 0xf2c45a,
-    coveColor: 0xffe8b8,
-    coveEmissive: 0xf2c45a,
+    bg: 0x12080d,
+    floorTint: 0xc29da6,
+    wallTint: 0xc98295,
+    sconceColor: 0xfff0d2,
+    sconceEmissive: 0xd9b36c,
+    coveColor: 0xffe8be,
+    coveEmissive: 0xd9b36c,
     coveIntensity: 1.5,
-    rimColor: 0xf2c45a,
+    rimColor: 0xd9b36c,
   },
 };
 
@@ -316,6 +326,10 @@ export class PokerScene3D {
   private lastChandelierOpacity = -1;
   private seatPlaquePlates: THREE.Mesh[] = [];
   private lastPlaqueRotX = -0.14;
+  private useHtmlSeatHud = false;
+  private onSeatProjections?: (projections: SeatAnchorProjection[]) => void;
+  private seatWorldAnchors: Array<{ seatIndex: number; isHero: boolean; pos: THREE.Vector3 }> = [];
+  private lastEmittedProjections: SeatAnchorProjection[] = [];
   private ambientPropsGroup: THREE.Group;
   private dustMotes: THREE.Points;
   private dynamicGroup: THREE.Group;
@@ -384,6 +398,8 @@ export class PokerScene3D {
     this.container = container;
     this.currentFeltTheme = initialData.feltTheme;
     this.soundEngine.enabled = initialData.soundEnabled ?? true;
+    this.useHtmlSeatHud = Boolean(initialData.useHtmlSeatHud);
+    this.onSeatProjections = initialData.onSeatProjections;
 
     // Detect software WebGL cleanly and release probe context immediately
     const probeCanvas = document.createElement('canvas');
@@ -489,7 +505,7 @@ export class PokerScene3D {
       this.scene.add(this.casinoSpotLight);
       this.scene.add(this.casinoSpotLight.target);
 
-      this.rimLight = new THREE.DirectionalLight(0xd99b43, 0.62);
+      this.rimLight = new THREE.DirectionalLight(0xd9b36c, 0.62);
       this.rimLight.position.set(-4.2, 3.4, -3.8);
       this.scene.add(this.rimLight);
 
@@ -593,6 +609,7 @@ export class PokerScene3D {
       this.rebuildHandLayer(initialData);
       this.updateChandelierOpacity();
       this.updatePlaqueTilt(true);
+      this.emitSeatProjections(true);
 
       // Pre-compile shaders & render initial shadow map once so first deal has zero micro-stutter
       if (!this.isSoftwareGl) {
@@ -811,6 +828,64 @@ export class PokerScene3D {
       this.dirty = false;
       this.renderer.render(this.scene, this.camera);
     }
+    this.emitSeatProjections(true);
+  }
+
+  public setOnSeatProjections(cb?: (projections: SeatAnchorProjection[]) => void) {
+    this.onSeatProjections = cb;
+    if (cb && this.useHtmlSeatHud && !this.disposed) {
+      this.emitSeatProjections(true);
+    }
+  }
+
+  private emitSeatProjections(force = false) {
+    if (!this.useHtmlSeatHud || !this.onSeatProjections || this.disposed) return;
+    const count = this.seatWorldAnchors.length;
+    if (count === 0) {
+      if (force || this.lastEmittedProjections.length > 0) {
+        this.lastEmittedProjections = [];
+        this.onSeatProjections([]);
+      }
+      return;
+    }
+
+    this.camera.updateMatrixWorld();
+
+    let changed = force || this.lastEmittedProjections.length !== count;
+    const nextProjections: SeatAnchorProjection[] = new Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const item = this.seatWorldAnchors[i];
+      _tmpVec.copy(item.pos).project(this.camera);
+      const ndcX = _tmpVec.x;
+      const ndcY = _tmpVec.y;
+      const ndcZ = _tmpVec.z;
+      nextProjections[i] = {
+        seatIndex: item.seatIndex,
+        ndcX,
+        ndcY,
+        ndcZ,
+        isHero: item.isHero,
+      };
+      if (!changed) {
+        const prev = this.lastEmittedProjections[i];
+        if (
+          !prev ||
+          prev.seatIndex !== item.seatIndex ||
+          prev.isHero !== item.isHero ||
+          Math.abs(ndcX - prev.ndcX) > 0.002 ||
+          Math.abs(ndcY - prev.ndcY) > 0.002 ||
+          Math.abs(ndcZ - prev.ndcZ) > 0.002
+        ) {
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      this.lastEmittedProjections = nextProjections;
+      this.onSeatProjections(nextProjections);
+    }
   }
 
   /** Mobile orbit lock/unlock: when disabled, single-finger vertical swipes scroll the page instead of orbiting. */
@@ -904,12 +979,14 @@ export class PokerScene3D {
       this.controls.target.copy(adapted.target);
       this.controls.update();
       this.camAnimActive = false;
+      this.emitSeatProjections(true);
       this.requestRender();
       return;
     }
     this.camTargetPos.copy(adapted.pos);
     this.camTargetLook.copy(adapted.target);
     this.camAnimActive = true;
+    this.emitSeatProjections(true);
     this.requestRender();
   }
 
@@ -918,12 +995,19 @@ export class PokerScene3D {
   ) {
     if (this.disposed) return;
     this.rebuildHandLayer(data);
+    this.emitSeatProjections(true);
     this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();
   }
 
   public updateSceneData(data: Scene3DHandData) {
     if (this.disposed) return;
+    if (typeof data.useHtmlSeatHud === 'boolean') {
+      this.useHtmlSeatHud = data.useHtmlSeatHud;
+    }
+    if (data.onSeatProjections !== undefined) {
+      this.onSeatProjections = data.onSeatProjections;
+    }
     if (typeof data.soundEnabled === 'boolean') {
       this.soundEngine.enabled = data.soundEnabled;
     }
@@ -937,6 +1021,7 @@ export class PokerScene3D {
     this.ambientPropsGroup.visible = data.showProps ?? true;
     this.applyLighting(data.lighting);
     this.rebuildHandLayer(data);
+    this.emitSeatProjections(true);
     this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();
   }
@@ -1212,6 +1297,7 @@ export class PokerScene3D {
     );
     this.activeHaloMats = [];
     this.seatPlaquePlates = [];
+    this.seatWorldAnchors = [];
     this.chipsGroup = null;
 
     // Cleanly dispose previous dynamic meshes & per-plaque textures (preserve shared & cached textures)
@@ -1431,27 +1517,36 @@ export class PokerScene3D {
         this.soundEngine.playCheckDoubleTap(this.panForX(seatFxX));
       }
 
-      // Seat plaque mounted flush atop the padded leather bolster crown, gently angled toward Hero for effortless reading
-      const plaque = createSeatPlaqueMesh(seat, data.fourColorDeck);
-      plaque.position.set(anchor.x * 1.1, FELT_Y + 0.212, anchor.z * 1.1);
-      plaque.lookAt(0, FELT_Y + 0.212, isSideSeat ? 1.55 : 0);
-      if (seat.isHero) {
-        plaque.position.set(1.34, FELT_Y + 0.212, 1.98);
-        plaque.rotation.set(0, -0.22, 0);
+      if (this.useHtmlSeatHud) {
+        // Store 3D world anchor slightly outside the outer leather rail for crisp projected HTML HUD plates
+        this.seatWorldAnchors.push({
+          seatIndex: seat.seatIndex,
+          isHero: seat.isHero,
+          pos: new THREE.Vector3(anchor.x * 1.12, FELT_Y + 0.28, anchor.z * 1.12),
+        });
       } else {
-        // Compensate for 3D perspective distance so far-side opponent plates stay crisp and easy to read from Hero POV
-        const oppScale = anchor.z < 0 ? 1.28 : 1.1;
-        plaque.scale.setScalar(oppScale);
+        // Legacy 3D world-space plaque mounted flush atop the padded leather bolster crown
+        const plaque = createSeatPlaqueMesh(seat, data.fourColorDeck);
+        plaque.position.set(anchor.x * 1.1, FELT_Y + 0.212, anchor.z * 1.1);
+        plaque.lookAt(0, FELT_Y + 0.212, isSideSeat ? 1.55 : 0);
+        if (seat.isHero) {
+          plaque.position.set(1.34, FELT_Y + 0.212, 1.98);
+          plaque.rotation.set(0, -0.22, 0);
+        } else {
+          // Compensate for 3D perspective distance so far-side opponent plates stay crisp and easy to read from Hero POV
+          const oppScale = anchor.z < 0 ? 1.28 : 1.1;
+          plaque.scale.setScalar(oppScale);
+        }
+        const plateObj = plaque.getObjectByName('SeatPlaquePlate');
+        if (plateObj && (plateObj as THREE.Mesh).isMesh) {
+          this.seatPlaquePlates.push(plateObj as THREE.Mesh);
+        }
+        this.dynamicGroup.add(plaque);
       }
-      const plateObj = plaque.getObjectByName('SeatPlaquePlate');
-      if (plateObj && (plateObj as THREE.Mesh).isMesh) {
-        this.seatPlaquePlates.push(plateObj as THREE.Mesh);
-      }
-      this.dynamicGroup.add(plaque);
 
-      // Subtle glowing felt aura ring beneath active-turn seat (emerald) or showdown winner (gold)
+      // Subtle glowing felt aura ring beneath active-turn seat or showdown winner (champagne brass)
       if (!seat.folded && (seat.isWinner || seat.isActiveTurn)) {
-        const haloColor = seat.isWinner ? 0xfbbf24 : 0xf2c45a;
+        const haloColor = seat.isWinner ? 0xe7c787 : 0xd9b36c;
         const haloRadius = seat.isHero ? 0.72 : 0.58;
         const haloMesh = createTurnHaloMesh(haloColor, haloRadius);
         haloMesh.position.set(seatFxX, FELT_Y + 0.004, seatFxZ);
@@ -2187,6 +2282,7 @@ export class PokerScene3D {
       this.updatePlaqueTilt();
       this.dirty = false;
       this.renderer.render(this.scene, this.camera);
+      this.emitSeatProjections(false);
     }
 
     if (keepGoing) {
@@ -2202,6 +2298,9 @@ export class PokerScene3D {
     this.activeRipples = [];
     this.activeHaloMats = [];
     this.seatPlaquePlates = [];
+    this.seatWorldAnchors = [];
+    this.lastEmittedProjections = [];
+    this.onSeatProjections = undefined;
     this.chandelierFadeEntries = [];
     this.heroCardTargets = [];
     this.boardCardMap.clear();
