@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   BookOpen,
   Cloud,
@@ -12,11 +13,16 @@ import {
   Play,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PwaStatusBar } from './components/PwaStatusBar';
-import { AccountSyncDialog } from './components/cloud/AccountSyncDialog';
+import {
+  AccountSyncDialog,
+  type AccountAuthTabMode,
+} from './components/cloud/AccountSyncDialog';
+import { formatAuthCallbackError } from './cloud/authCallback';
 import { useCloudSync } from './cloud/useCloudSync';
 import { usePwaStatus } from './pwa/usePwaStatus';
 import { useClubStore } from './store/useClubStore';
@@ -73,6 +79,7 @@ function TurnRiverClubShell() {
   const [scrolled, setScrolled] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountInitialTab, setAccountInitialTab] = useState<AccountAuthTabMode>('signin');
   const [iosInstallGuideOpen, setIosInstallGuideOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const hasNavigatedRef = useRef(false);
@@ -116,6 +123,17 @@ function TurnRiverClubShell() {
     },
     []
   );
+
+  const openAccountDialog = useCallback((initialTab: AccountAuthTabMode = 'signin') => {
+    setAccountInitialTab(initialTab);
+    setAccountOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (cloud.passwordRecoveryRequired) {
+      setAccountOpen(true);
+    }
+  }, [cloud.passwordRecoveryRequired]);
 
   useEffect(() => {
     const onPopState = () => setRoute(parseRouteFromSearch(window.location.search));
@@ -264,7 +282,7 @@ function TurnRiverClubShell() {
             <button
               type="button"
               data-testid="header-cloud-sync"
-              onClick={() => setAccountOpen(true)}
+              onClick={() => openAccountDialog('signin')}
               title={
                 cloud.session
                   ? isZh
@@ -349,6 +367,71 @@ function TurnRiverClubShell() {
           </div>
         </div>
       </header>
+
+      {/* URL Auth Callback Error Banner (e.g. expired or already-used email link) */}
+      {cloud.authCallbackError &&
+        (() => {
+          const formatted = formatAuthCallbackError(cloud.authCallbackError, isZh);
+          return (
+            <aside
+              aria-label={isZh ? '云同步验证提示' : 'Cloud sign-in notice'}
+              className="relative z-30 w-full max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 pt-3"
+            >
+              <div
+                role="alert"
+                data-testid="auth-callback-error-banner"
+                className="rounded-2xl bg-[#1A1320]/96 backdrop-blur-md border border-rose-400/45 px-4 py-3.5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <AlertTriangle
+                    className="w-5 h-5 text-rose-300 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-sm font-bold text-rose-100">{formatted.title}</p>
+                    <p className="text-xs text-rose-200/90 leading-relaxed">{formatted.detail}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0 sm:pl-2">
+                  <button
+                    type="button"
+                    data-testid="auth-error-open-dialog"
+                    onClick={() => {
+                      cloud.dismissAuthCallbackError();
+                      openAccountDialog('signin');
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-extrabold cursor-pointer"
+                  >
+                    {isZh ? '前往登录' : 'Open Sign In'}
+                  </button>
+                  {formatted.suggestRecovery && cloud.isConfigured && (
+                    <button
+                      type="button"
+                      data-testid="auth-error-reset-btn"
+                      onClick={() => {
+                        cloud.dismissAuthCallbackError();
+                        openAccountDialog('reset');
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#19273E] hover:bg-[#233554] border border-white/15 text-xs font-semibold text-[#F4F7FB] cursor-pointer"
+                    >
+                      {isZh ? '重置密码' : 'Reset Password'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="auth-error-dismiss"
+                    onClick={cloud.dismissAuthCallbackError}
+                    aria-label={isZh ? '关闭此提示' : 'Dismiss sign-in notice'}
+                    className="min-h-[40px] min-w-[40px] rounded-xl bg-white/8 hover:bg-white/15 border border-white/12 text-rose-200 hover:text-white inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </aside>
+          );
+        })()}
 
       {/* Main Content */}
       <main
@@ -436,7 +519,7 @@ function TurnRiverClubShell() {
               <MyGameView
                 profile={club.profile}
                 cloud={cloud}
-                onOpenAccountDialog={() => setAccountOpen(true)}
+                onOpenAccountDialog={() => openAccountDialog('signin')}
                 onPlaySolo={(opts) =>
                   navigateTo({ view: 'play', preset: opts?.preset, guided: opts?.guided })
                 }
@@ -497,6 +580,7 @@ function TurnRiverClubShell() {
       <AccountSyncDialog
         open={accountOpen}
         cloud={cloud}
+        initialTab={accountInitialTab}
         onClose={() => setAccountOpen(false)}
         onOpenMyGame={() => navigateTo({ view: 'mygame' })}
       />

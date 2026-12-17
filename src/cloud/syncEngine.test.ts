@@ -9,6 +9,11 @@ import {
   sanitizeClubProfile,
   type ClubProfileState,
 } from '../store/useClubStore';
+import {
+  formatAuthCallbackError,
+  parseAuthCallbackError,
+  stripAuthErrorParamsFromUrl,
+} from './authCallback';
 import { createMockCloudProvider } from './mockAdapter';
 import { createSupabaseCloudProvider } from './supabaseAdapter';
 import {
@@ -410,5 +415,76 @@ describe('Cloud Sync Engine: Hand Archive Partitioning, Diffing & End-to-End Syn
     const res = await provider.signInWithPassword('a@b.com', '123456');
     assert.equal(res.ok, false);
     if (!res.ok) assert.equal(res.code, 'not_configured');
+    const resetRes = await provider.requestPasswordReset('a@b.com');
+    assert.equal(resetRes.ok, false);
+    if (!resetRes.ok) assert.equal(resetRes.code, 'not_configured');
+    const updateRes = await provider.updatePassword('newpass123');
+    assert.equal(updateRes.ok, false);
+    if (!updateRes.ok) assert.equal(updateRes.code, 'not_configured');
+  });
+});
+
+describe('Cloud Auth Callback Error Parsing & Password Reset Flow', () => {
+  it('parses Supabase query and hash auth callback errors and scrubs URL while preserving app params', () => {
+    const search =
+      '?cloudMock=1&lang=zh-CN&error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
+    const hash =
+      '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=';
+
+    const parsed = parseAuthCallbackError(search, hash);
+    assert.ok(parsed);
+    assert.equal(parsed.error, 'access_denied');
+    assert.equal(parsed.errorCode, 'otp_expired');
+    assert.equal(parsed.description, 'Email link is invalid or has expired');
+
+    const cleaned = stripAuthErrorParamsFromUrl(
+      `https://davuses.github.io/TurnRiver/${search}${hash}`
+    );
+    assert.equal(cleaned, '/TurnRiver/?cloudMock=1&lang=zh-CN');
+    assert.equal(stripAuthErrorParamsFromUrl('https://davuses.github.io/TurnRiver/?view=mygame'), null);
+
+    const hashOnly = parseAuthCallbackError('', '#error=access_denied&error_code=otp_expired');
+    assert.equal(hashOnly?.errorCode, 'otp_expired');
+    assert.equal(parseAuthCallbackError('?view=mygame', ''), null);
+
+    const formattedEn = formatAuthCallbackError(parsed, false);
+    assert.equal(formattedEn.suggestRecovery, true);
+    assert.match(formattedEn.title, /expired|already used/i);
+
+    const formattedZh = formatAuthCallbackError(parsed, true);
+    assert.equal(formattedZh.suggestRecovery, true);
+    assert.match(formattedZh.title, /失效|已使用/);
+  });
+
+  it('supports password reset requests, same-password rejection, and updating password cleanly', async () => {
+    const provider = createMockCloudProvider();
+    const signup = await provider.signUpWithPassword('resetter@turnriver.app', 'oldpass123');
+    assert.equal(signup.ok, true);
+
+    const reset = await provider.requestPasswordReset('resetter@turnriver.app');
+    assert.equal(reset.ok, true);
+    if (reset.ok) assert.equal(reset.notice, 'reset_sent');
+
+    const badReset = await provider.requestPasswordReset('not-an-email');
+    assert.equal(badReset.ok, false);
+
+    const weakUpdate = await provider.updatePassword('123');
+    assert.equal(weakUpdate.ok, false);
+    if (!weakUpdate.ok) assert.equal(weakUpdate.code, 'weak_password');
+
+    const sameUpdate = await provider.updatePassword('oldpass123');
+    assert.equal(sameUpdate.ok, false);
+    if (!sameUpdate.ok) assert.equal(sameUpdate.code, 'same_password');
+
+    const updated = await provider.updatePassword('freshpass999');
+    assert.equal(updated.ok, true);
+    if (updated.ok) assert.equal(updated.notice, 'password_updated');
+
+    await provider.signOut();
+    const oldLogin = await provider.signInWithPassword('resetter@turnriver.app', 'oldpass123');
+    assert.equal(oldLogin.ok, false);
+
+    const newLogin = await provider.signInWithPassword('resetter@turnriver.app', 'freshpass999');
+    assert.equal(newLogin.ok, true);
   });
 });

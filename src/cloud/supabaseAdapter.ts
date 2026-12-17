@@ -2,6 +2,7 @@ import type { SupabaseClient, Session } from '@supabase/supabase-js';
 import { sanitizeArchivedHandRecord, type ArchivedHandRecord } from '../storage/handArchiveDb';
 import { sanitizeClubProfile } from '../store/useClubStore';
 import type {
+  CloudAuthChangeEvent,
   CloudAuthResult,
   CloudAuthSession,
   CloudErrorCode,
@@ -43,6 +44,20 @@ function mapSupabaseSession(session: Session | null): CloudAuthSession | null {
   };
 }
 
+function mapSupabaseAuthEvent(event: string): CloudAuthChangeEvent {
+  if (
+    event === 'INITIAL_SESSION' ||
+    event === 'SIGNED_IN' ||
+    event === 'SIGNED_OUT' ||
+    event === 'PASSWORD_RECOVERY' ||
+    event === 'TOKEN_REFRESHED' ||
+    event === 'USER_UPDATED'
+  ) {
+    return event;
+  }
+  return 'UNKNOWN';
+}
+
 function mapSupabaseError(err: { message?: string; status?: number } | null | undefined): {
   code: CloudErrorCode;
   message: string;
@@ -62,6 +77,12 @@ function mapSupabaseError(err: { message?: string; status?: number } | null | un
     return {
       code: 'already_registered',
       message: 'An account with this email already exists. Try signing in instead.',
+    };
+  }
+  if (lower.includes('different from the old password') || lower.includes('same password')) {
+    return {
+      code: 'same_password',
+      message: 'Please choose a new password that is different from your current one.',
     };
   }
   if (lower.includes('password') && (lower.includes('6') || lower.includes('weak') || lower.includes('short'))) {
@@ -129,6 +150,20 @@ export function createSupabaseCloudProvider(
           message: 'Cloud sync is not configured in this deployment.',
         };
       },
+      async requestPasswordReset() {
+        return {
+          ok: false,
+          code: 'not_configured',
+          message: 'Cloud sync is not configured in this deployment.',
+        };
+      },
+      async updatePassword() {
+        return {
+          ok: false,
+          code: 'not_configured',
+          message: 'Cloud sync is not configured in this deployment.',
+        };
+      },
       async signOut() {},
       async fetchRemoteProfile() {
         return null;
@@ -179,15 +214,17 @@ export function createSupabaseCloudProvider(
       }
     },
 
-    onAuthStateChange(listener: (session: CloudAuthSession | null) => void): () => void {
+    onAuthStateChange(
+      listener: (session: CloudAuthSession | null, event?: CloudAuthChangeEvent) => void
+    ): () => void {
       let active = true;
       let unsubscribe: (() => void) | null = null;
       void getClient()
         .then((client) => {
           if (!active) return;
-          const { data } = client.auth.onAuthStateChange((_event, session) => {
+          const { data } = client.auth.onAuthStateChange((event, session) => {
             if (!active) return;
-            listener(mapSupabaseSession(session));
+            listener(mapSupabaseSession(session), mapSupabaseAuthEvent(event));
           });
           unsubscribe = () => data.subscription.unsubscribe();
         })
@@ -264,6 +301,49 @@ export function createSupabaseCloudProvider(
           ok: true,
           session: null,
           notice: 'check_email',
+        };
+      } catch (err) {
+        const mapped = mapSupabaseError(err as { message?: string });
+        return { ok: false, ...mapped };
+      }
+    },
+
+    async requestPasswordReset(email: string): Promise<CloudAuthResult> {
+      try {
+        const client = await getClient();
+        const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: getRedirectUrl(),
+        });
+        if (error) {
+          const mapped = mapSupabaseError(error);
+          return { ok: false, ...mapped };
+        }
+        return {
+          ok: true,
+          session: null,
+          notice: 'reset_sent',
+        };
+      } catch (err) {
+        const mapped = mapSupabaseError(err as { message?: string });
+        return { ok: false, ...mapped };
+      }
+    },
+
+    async updatePassword(newPassword: string): Promise<CloudAuthResult> {
+      try {
+        const client = await getClient();
+        const { error } = await client.auth.updateUser({
+          password: newPassword,
+        });
+        if (error) {
+          const mapped = mapSupabaseError(error);
+          return { ok: false, ...mapped };
+        }
+        const { data: sessionData } = await client.auth.getSession();
+        return {
+          ok: true,
+          session: mapSupabaseSession(sessionData.session),
+          notice: 'password_updated',
         };
       } catch (err) {
         const mapped = mapSupabaseError(err as { message?: string });

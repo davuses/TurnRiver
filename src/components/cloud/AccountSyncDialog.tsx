@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
   Cloud,
   CloudOff,
   Download,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   LogOut,
   Mail,
@@ -16,14 +18,15 @@ import {
 import type { CloudSyncController } from '../../cloud/useCloudSync';
 import { useLocale } from '../../i18n/LocaleContext';
 
+export type AccountAuthTabMode = 'signin' | 'signup' | 'magic' | 'reset';
+
 export interface AccountSyncDialogProps {
   open: boolean;
   cloud: CloudSyncController;
+  initialTab?: AccountAuthTabMode;
   onClose: () => void;
   onOpenMyGame: () => void;
 }
-
-type AuthTabMode = 'signin' | 'signup' | 'magic';
 
 function formatSyncTimestamp(epochMs: number | null, isZh: boolean): string {
   if (!epochMs) return isZh ? '尚未同步' : 'Not synced yet';
@@ -42,6 +45,7 @@ function formatSyncTimestamp(epochMs: number | null, isZh: boolean): string {
 export function AccountSyncDialog({
   open,
   cloud,
+  initialTab = 'signin',
   onClose,
   onOpenMyGame,
 }: AccountSyncDialogProps) {
@@ -52,10 +56,13 @@ export function AccountSyncDialog({
   const pressedOutsideRef = useRef(false);
   const titleId = useId();
 
-  const [tab, setTab] = useState<AuthTabMode>('signin');
+  const [tab, setTab] = useState<AccountAuthTabMode>(initialTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -66,11 +73,15 @@ export function AccountSyncDialog({
       setFeedback(null);
       setPassword('');
       setShowPassword(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowNewPassword(false);
+      setTab(initialTab);
       el.showModal();
     } else if (!open && el.open) {
       el.close();
     }
-  }, [open]);
+  }, [initialTab, open]);
 
   const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>): boolean => {
     const el = dialogRef.current;
@@ -94,14 +105,24 @@ export function AccountSyncDialog({
           ? await cloud.signInWithPassword(trimmedEmail, password)
           : tab === 'signup'
             ? await cloud.signUpWithPassword(trimmedEmail, password)
-            : await cloud.sendMagicLink(trimmedEmail);
+            : tab === 'reset'
+              ? await cloud.requestPasswordReset(trimmedEmail)
+              : await cloud.sendMagicLink(trimmedEmail);
 
       if (!res.ok) {
         setFeedback({ tone: 'err', text: res.message });
         return;
       }
 
-      if (res.notice === 'check_email') {
+      if (res.notice === 'reset_sent') {
+        setFeedback({
+          tone: 'ok',
+          text: isZh
+            ? `已向 ${trimmedEmail} 发送密码重置链接，打开邮件中的链接即可设置新密码。`
+            : `Password reset link sent to ${trimmedEmail}. Open the link in your inbox to choose a new password.`,
+        });
+        setPassword('');
+      } else if (res.notice === 'check_email') {
         setFeedback({
           tone: 'ok',
           text: isZh
@@ -118,6 +139,48 @@ export function AccountSyncDialog({
         });
         setPassword('');
       }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (newPassword.length < 6) {
+      setFeedback({
+        tone: 'err',
+        text: isZh
+          ? '请输入至少 6 位的新密码。'
+          : 'Please choose a new password with at least 6 characters.',
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFeedback({
+        tone: 'err',
+        text: isZh ? '两次输入的新密码不一致，请检查后再试。' : 'Passwords do not match. Please try again.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await cloud.updatePassword(newPassword);
+      if (!res.ok) {
+        setFeedback({ tone: 'err', text: res.message });
+        return;
+      }
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowNewPassword(false);
+      setFeedback({
+        tone: 'ok',
+        text: isZh
+          ? '新密码已保存，你的云同步已恢复正常连接！'
+          : 'Password updated! Your cloud sync is active and up to date.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -241,7 +304,137 @@ export function AccountSyncDialog({
 
         {/* Modal Body */}
         <div className="p-5 space-y-4 max-h-[calc(100dvh-7.5rem)] overflow-y-auto bg-[#0D1524]">
-          {cloud.session ? (
+          {cloud.passwordRecoveryRequired && cloud.session ? (
+            /* Password Recovery completion view */
+            <div data-testid="auth-recovery-form" className="space-y-4">
+              <div className="rounded-xl bg-amber-400/10 border border-amber-300/30 p-4 flex items-start gap-3">
+                <KeyRound className="w-5 h-5 text-[#F2C45A] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-bold text-white">
+                    {isZh ? '为你的账号设置新密码' : 'Choose a new password'}
+                  </p>
+                  <p className="text-xs text-[#C7D5E8] leading-relaxed break-words">
+                    {isZh ? (
+                      <>
+                        已通过重置邮件验证账号{' '}
+                        <span className="font-semibold text-white break-all">
+                          {cloud.session.email}
+                        </span>
+                        。设置新密码后即可继续跨设备同步。
+                      </>
+                    ) : (
+                      <>
+                        Verified reset link for{' '}
+                        <span className="font-semibold text-white break-all">
+                          {cloud.session.email}
+                        </span>
+                        . Set a new password below to finish.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleUpdatePassword} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="turnriver-recovery-password"
+                    className="block text-xs font-bold text-[#DCE6F5]"
+                  >
+                    {isZh ? '新密码（至少 6 位）' : 'New password (6+ characters)'}
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      id="turnriver-recovery-password"
+                      name="new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      data-testid="auth-new-password-input"
+                      autoComplete="new-password"
+                      minLength={6}
+                      required
+                      enterKeyHint="next"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder={isZh ? '输入新密码' : 'Enter new password'}
+                      className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none pl-3.5 pr-12 text-sm text-white placeholder:text-[#6E84A3]"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={showNewPassword}
+                      aria-label={
+                        showNewPassword
+                          ? isZh
+                            ? '隐藏新密码'
+                            : 'Hide new password'
+                          : isZh
+                            ? '显示新密码'
+                            : 'Show new password'
+                      }
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#9BAEC8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="turnriver-recovery-confirm"
+                    className="block text-xs font-bold text-[#DCE6F5]"
+                  >
+                    {isZh ? '确认新密码' : 'Confirm new password'}
+                  </label>
+                  <input
+                    id="turnriver-recovery-confirm"
+                    name="confirm-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    data-testid="auth-confirm-password-input"
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                    enterKeyHint="done"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={isZh ? '再次输入新密码' : 'Re-enter new password'}
+                    className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none px-3.5 text-sm text-white placeholder:text-[#6E84A3]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="submit"
+                    data-testid="auth-update-password-btn"
+                    disabled={submitting}
+                    className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-55 text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <KeyRound className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>{isZh ? '保存新密码' : 'Update Password'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="auth-cancel-recovery-btn"
+                    onClick={() => {
+                      setFeedback(null);
+                      cloud.cancelPasswordRecovery();
+                    }}
+                    className="min-h-[46px] px-4 rounded-xl bg-[#162338] hover:bg-[#1E304B] border border-white/12 text-xs sm:text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                  >
+                    {isZh ? '稍后设置' : 'Skip for now'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : cloud.session ? (
             /* Signed-in view */
             <div className="space-y-4">
               <div className="rounded-xl bg-[#121F35] border border-white/10 p-4 space-y-2">
@@ -374,8 +567,8 @@ export function AccountSyncDialog({
                 </p>
                 <p className="text-[11px] text-[#9BAEC8] leading-relaxed pt-1">
                   {isZh
-                    ? '站长/自托管部署只需配置 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY 并执行 RLS 迁移脚本，即可开启自动云同步。'
-                    : 'For hosted deployments, set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY with the included Supabase RLS migration to enable live cloud accounts.'}
+                    ? '站长/自托管部署只需配置 VITE_SUPABASE_URL 与 VITE_SUPABASE_PUBLISHABLE_KEY 并执行 RLS 迁移脚本，即可开启自动云同步。'
+                    : 'For hosted deployments, set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY with the included Supabase RLS migration to enable live cloud accounts.'}
                 </p>
               </div>
 
@@ -410,42 +603,65 @@ export function AccountSyncDialog({
                   : 'Sync your chips, puzzles, match ledger, and hand archive across devices. Existing local progress merges safely without overwriting.'}
               </p>
 
-              {/* Auth Mode Tabs */}
-              <div
-                role="tablist"
-                aria-label={isZh ? '登录方式' : 'Sign-in method'}
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09101C] border border-white/10"
-              >
-                {(
-                  [
-                    { id: 'signin', en: 'Sign In', zh: '登录' },
-                    { id: 'signup', en: 'Create Account', zh: '注册账号' },
-                    { id: 'magic', en: 'Email Link', zh: '免密邮件' },
-                  ] as const
-                ).map((item) => {
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`auth-tab-${item.id}`}
-                      onClick={() => {
-                        setTab(item.id);
-                        setFeedback(null);
-                      }}
-                      className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#F2C45A] text-[#111622]'
-                          : 'text-[#9BAEC8] hover:text-white'
-                      }`}
-                    >
-                      {isZh ? item.zh : item.en}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Auth Mode Tabs or Reset Header */}
+              {tab === 'reset' ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#111B2E] border border-white/10 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <KeyRound className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">
+                      {isZh ? '重置登录密码' : 'Reset your password'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="auth-back-signin-btn"
+                    onClick={() => {
+                      setTab('signin');
+                      setFeedback(null);
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-white/6 hover:bg-white/12 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isZh ? '返回登录' : 'Back to Sign In'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  role="tablist"
+                  aria-label={isZh ? '登录方式' : 'Sign-in method'}
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09101C] border border-white/10"
+                >
+                  {(
+                    [
+                      { id: 'signin', en: 'Sign In', zh: '登录' },
+                      { id: 'signup', en: 'Create Account', zh: '注册账号' },
+                      { id: 'magic', en: 'Email Link', zh: '免密邮件' },
+                    ] as const
+                  ).map((item) => {
+                    const active = tab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`auth-tab-${item.id}`}
+                        onClick={() => {
+                          setTab(item.id);
+                          setFeedback(null);
+                        }}
+                        className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#F2C45A] text-[#111622]'
+                            : 'text-[#9BAEC8] hover:text-white'
+                        }`}
+                      >
+                        {isZh ? item.zh : item.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div className="space-y-1.5">
@@ -463,7 +679,7 @@ export function AccountSyncDialog({
                     autoComplete="username"
                     spellCheck={false}
                     required
-                    enterKeyHint={tab === 'magic' ? 'done' : 'next'}
+                    enterKeyHint={tab === 'magic' || tab === 'reset' ? 'done' : 'next'}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -471,14 +687,30 @@ export function AccountSyncDialog({
                   />
                 </div>
 
-                {tab !== 'magic' && (
+                {(tab === 'signin' || tab === 'signup') && (
                   <div className="space-y-1.5">
-                    <label
-                      htmlFor="turnriver-auth-password"
-                      className="block text-xs font-bold text-[#DCE6F5]"
-                    >
-                      {isZh ? '密码（至少 6 位）' : 'Password (6+ characters)'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="turnriver-auth-password"
+                        className="block text-xs font-bold text-[#DCE6F5]"
+                      >
+                        {isZh ? '密码（至少 6 位）' : 'Password (6+ characters)'}
+                      </label>
+                      {tab === 'signin' && (
+                        <button
+                          type="button"
+                          data-testid="auth-forgot-password-btn"
+                          onClick={() => {
+                            setTab('reset');
+                            setPassword('');
+                            setFeedback(null);
+                          }}
+                          className="min-h-[28px] px-1.5 text-xs font-semibold text-[#F2C45A] hover:text-[#F7D177] underline-offset-2 hover:underline cursor-pointer"
+                        >
+                          {isZh ? '忘记密码？' : 'Forgot password?'}
+                        </button>
+                      )}
+                    </div>
                     <div className="relative flex items-center">
                       <input
                         id="turnriver-auth-password"
@@ -529,6 +761,8 @@ export function AccountSyncDialog({
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   ) : tab === 'magic' ? (
                     <Mail className="w-4 h-4" aria-hidden="true" />
+                  ) : tab === 'reset' ? (
+                    <KeyRound className="w-4 h-4" aria-hidden="true" />
                   ) : (
                     <Cloud className="w-4 h-4" aria-hidden="true" />
                   )}
@@ -541,9 +775,13 @@ export function AccountSyncDialog({
                         ? isZh
                           ? '创建同步账号'
                           : 'Create Sync Account'
-                        : isZh
-                          ? '发送免密登录邮件'
-                          : 'Send Sign-In Link'}
+                        : tab === 'reset'
+                          ? isZh
+                            ? '发送密码重置邮件'
+                            : 'Send Reset Link'
+                          : isZh
+                            ? '发送免密登录邮件'
+                            : 'Send Sign-In Link'}
                   </span>
                 </button>
               </form>

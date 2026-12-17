@@ -2,6 +2,7 @@ import { sanitizeArchivedHandRecord, type ArchivedHandRecord } from '../storage/
 import { sanitizeClubProfile } from '../store/useClubStore';
 import { partitionHandsIntoBatches } from './syncEngine';
 import type {
+  CloudAuthChangeEvent,
   CloudAuthResult,
   CloudAuthSession,
   CloudSyncProvider,
@@ -42,6 +43,12 @@ export function isLocalhostCloudMockRequested(): boolean {
   );
 }
 
+function isLocalhostAuthRecoveryRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (!isLocalhostCloudMockRequested()) return false;
+  return new URLSearchParams(window.location.search).get('authRecovery') === '1';
+}
+
 /**
  * Deterministic mock cloud provider for Node unit tests and localhost Playwright E2E gates.
  * Supports optional localStorage persistence so cross-reload auth & sync flows are testable end-to-end.
@@ -56,7 +63,9 @@ export function createMockCloudProvider(options?: {
 } {
   const persistKey = options?.persistKey ?? null;
   let failNextSync = Boolean(options?.failNextSync);
-  const listeners = new Set<(session: CloudAuthSession | null) => void>();
+  const listeners = new Set<
+    (session: CloudAuthSession | null, event?: CloudAuthChangeEvent) => void
+  >();
 
   const loadInitial = (): PersistedMockState => {
     if (persistKey && typeof window !== 'undefined') {
@@ -117,11 +126,11 @@ export function createMockCloudProvider(options?: {
     }
   };
 
-  const emitAuth = (next: CloudAuthSession | null) => {
+  const emitAuth = (next: CloudAuthSession | null, event: CloudAuthChangeEvent) => {
     state.session = next;
     persist();
     for (const fn of listeners) {
-      fn(next);
+      fn(next, event);
     }
   };
 
@@ -150,6 +159,23 @@ export function createMockCloudProvider(options?: {
 
     onAuthStateChange(listener) {
       listeners.add(listener);
+      if (isLocalhostAuthRecoveryRequested()) {
+        const recoveryEmail =
+          state.session?.email ?? Object.keys(state.passwordsByEmail)[0] ?? 'player@turnriver.app';
+        const recoverySession: CloudAuthSession = state.session ?? {
+          userId: userIdForEmail(recoveryEmail),
+          email: recoveryEmail,
+          provider: 'mock',
+          createdAt: new Date().toISOString(),
+        };
+        state.session = recoverySession;
+        persist();
+        queueMicrotask(() => {
+          if (listeners.has(listener)) {
+            listener(recoverySession, 'PASSWORD_RECOVERY');
+          }
+        });
+      }
       return () => {
         listeners.delete(listener);
       };
@@ -174,7 +200,7 @@ export function createMockCloudProvider(options?: {
         provider: 'mock',
         createdAt: new Date().toISOString(),
       };
-      emitAuth(session);
+      emitAuth(session, 'SIGNED_IN');
       return { ok: true, session, notice: 'signed_in' };
     },
 
@@ -193,7 +219,7 @@ export function createMockCloudProvider(options?: {
         provider: 'mock',
         createdAt: new Date().toISOString(),
       };
-      emitAuth(session);
+      emitAuth(session, 'SIGNED_IN');
       return { ok: true, session, notice: 'signed_in' };
     },
 
@@ -205,8 +231,45 @@ export function createMockCloudProvider(options?: {
       return { ok: true, session: null, notice: 'check_email' };
     },
 
+    async requestPasswordReset(email: string): Promise<CloudAuthResult> {
+      const normalized = email.trim().toLowerCase();
+      if (!normalized || !normalized.includes('@')) {
+        return { ok: false, code: 'invalid_credentials', message: 'Enter a valid email address.' };
+      }
+      return { ok: true, session: null, notice: 'reset_sent' };
+    },
+
+    async updatePassword(newPassword: string): Promise<CloudAuthResult> {
+      if (newPassword.length < 6) {
+        return {
+          ok: false,
+          code: 'weak_password',
+          message: 'Please choose a password with at least 6 characters.',
+        };
+      }
+      if (!state.session) {
+        return {
+          ok: false,
+          code: 'invalid_credentials',
+          message: 'Open the password reset link from your email first.',
+        };
+      }
+      const normalized = state.session.email.trim().toLowerCase();
+      if (state.passwordsByEmail[normalized] === newPassword) {
+        return {
+          ok: false,
+          code: 'same_password',
+          message: 'Please choose a new password that is different from your current one.',
+        };
+      }
+      state.passwordsByEmail[normalized] = newPassword;
+      persist();
+      emitAuth(state.session, 'USER_UPDATED');
+      return { ok: true, session: state.session, notice: 'password_updated' };
+    },
+
     async signOut() {
-      emitAuth(null);
+      emitAuth(null, 'SIGNED_OUT');
     },
 
     async fetchRemoteProfile(userId: string) {

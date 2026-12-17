@@ -1230,16 +1230,96 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(page.getByTestId('header-bankroll')).toContainText('24,680');
     await expect(page.locator('[data-testid^="archived-hand-"]')).toHaveCount(1);
 
-    // 3. Mobile 390x844 zh-CN header, My Game Cloud Sync panel & dialog WCAG 2.2 AA + zero overflow
+    // 3. URL Auth-Error Banner + Forgot Password Reset + PASSWORD_RECOVERY completion flow
+    await page.goto(
+      '/?cloudMock=1&error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired#error=access_denied&error_code=otp_expired&sb=',
+      { waitUntil: 'load' }
+    );
+    await expect(page.getByTestId('auth-callback-error-banner')).toBeVisible();
+    await expect(page.getByTestId('auth-callback-error-banner')).toContainText(
+      'Email link expired or already used'
+    );
+    // Error params should be scrubbed from address bar while keeping cloudMock=1
+    await expect.poll(() => page.url()).not.toContain('otp_expired');
+    await expect.poll(() => page.url()).toContain('cloudMock=1');
+
+    const axeErrorBanner = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeErrorBanner.violations, 'Axe violations on URL Auth-Error Banner').toEqual([]);
+
+    // Clicking Reset Password in banner dismisses banner and opens dialog directly in Reset mode
+    await page.getByTestId('auth-error-reset-btn').click();
+    await expect(page.getByTestId('auth-callback-error-banner')).not.toBeVisible();
+    await expect(page.getByTestId('account-sync-dialog')).toBeVisible();
+    await expect(page.getByTestId('auth-back-signin-btn')).toBeVisible();
+
+    await page.getByTestId('auth-email-input').fill('cloudplayer@turnriver.app');
+    await page.getByTestId('auth-submit-btn').click();
+    await expect(page.getByTestId('account-sync-feedback')).toContainText(
+      'Password reset link sent to cloudplayer@turnriver.app'
+    );
+
+    // Back to Sign In -> Forgot password link also enters reset mode
+    await page.getByTestId('auth-back-signin-btn').click();
+    await expect(page.getByTestId('auth-forgot-password-btn')).toBeVisible();
+    await page.getByTestId('auth-forgot-password-btn').click();
+    await expect(page.getByTestId('auth-back-signin-btn')).toBeVisible();
+    await page.getByTestId('account-dialog-close').click();
+
+    // PASSWORD_RECOVERY callback auto-opens Set New Password form
+    await page.goto('/?cloudMock=1&authRecovery=1', { waitUntil: 'load' });
+    await expect(page.getByTestId('auth-recovery-form')).toBeVisible({ timeout: 8_000 });
+
+    const axeRecoveryDialog = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeRecoveryDialog.violations, 'Axe violations on Password Recovery Dialog').toEqual([]);
+
+    // Mismatch check before updating
+    await page.getByTestId('auth-new-password-input').fill('newpoker999');
+    await page.getByTestId('auth-confirm-password-input').fill('different123');
+    await page.getByTestId('auth-update-password-btn').click();
+    await expect(page.getByTestId('account-sync-feedback')).toContainText('Passwords do not match');
+
+    // Valid new password updates and transitions to signed-in view
+    await page.getByTestId('auth-confirm-password-input').fill('newpoker999');
+    await page.getByTestId('auth-update-password-btn').click();
+    await expect(page.getByTestId('auth-recovery-form')).not.toBeVisible();
+    await expect(page.getByTestId('account-signed-in-email')).toHaveText(
+      'cloudplayer@turnriver.app'
+    );
+    await expect(page.getByTestId('account-sync-feedback')).toContainText('Password updated');
+
+    // Sign out and verify new password works
+    await page.getByTestId('account-signout-btn').click();
+    await page.getByTestId('auth-email-input').fill('cloudplayer@turnriver.app');
+    await page.getByTestId('auth-password-input').fill('newpoker999');
+    await page.getByTestId('auth-submit-btn').click();
+    await expect(page.getByTestId('account-signed-in-email')).toHaveText(
+      'cloudplayer@turnriver.app',
+      { timeout: 8_000 }
+    );
+    await page.getByTestId('account-signout-btn').click();
+    await page.getByTestId('account-dialog-close').click();
+
+    // 4. Mobile 390x844 zh-CN header, auth error banner, My Game Cloud Sync panel & dialog WCAG 2.2 AA + zero overflow
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/?cloudMock=1&lang=zh-CN&view=mygame', { waitUntil: 'load' });
+    await page.goto(
+      '/?cloudMock=1&lang=zh-CN&view=mygame&error=access_denied&error_code=otp_expired',
+      { waitUntil: 'load' }
+    );
+    await expect(page.getByTestId('auth-callback-error-banner')).toContainText('验证链接已失效或已使用');
     await expect(page.getByTestId('mygame-cloud-sync-panel')).toContainText('跨设备云同步');
     await assertNoHorizontalOverflow(page);
 
     const axeZhMobile = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
-    expect(axeZhMobile.violations, 'Axe violations on zh-CN mobile My Game Cloud Sync').toEqual([]);
+    expect(axeZhMobile.violations, 'Axe violations on zh-CN mobile My Game Cloud Sync + Banner').toEqual([]);
+
+    await page.getByTestId('auth-error-dismiss').click();
+    await expect(page.getByTestId('auth-callback-error-banner')).not.toBeVisible();
 
     await page.getByTestId('header-cloud-sync').click();
     await expect(page.getByTestId('account-sync-dialog')).toBeVisible();

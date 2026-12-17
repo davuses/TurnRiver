@@ -9,9 +9,19 @@ export type CloudErrorCode =
   | 'email_not_confirmed'
   | 'already_registered'
   | 'weak_password'
+  | 'same_password'
   | 'rate_limited'
   | 'network_error'
   | 'unknown';
+
+export type CloudAuthChangeEvent =
+  | 'INITIAL_SESSION'
+  | 'SIGNED_IN'
+  | 'SIGNED_OUT'
+  | 'PASSWORD_RECOVERY'
+  | 'TOKEN_REFRESHED'
+  | 'USER_UPDATED'
+  | 'UNKNOWN';
 
 export interface CloudAuthSession {
   userId: string;
@@ -24,7 +34,7 @@ export type CloudAuthResult =
   | {
       ok: true;
       session?: CloudAuthSession | null;
-      notice: 'signed_in' | 'check_email';
+      notice: 'signed_in' | 'check_email' | 'reset_sent' | 'password_updated';
     }
   | {
       ok: false;
@@ -82,10 +92,14 @@ export interface CloudSyncProvider {
   readonly mode: CloudProviderMode;
   readonly isConfigured: boolean;
   getSession(): Promise<CloudAuthSession | null>;
-  onAuthStateChange(listener: (session: CloudAuthSession | null) => void): () => void;
+  onAuthStateChange(
+    listener: (session: CloudAuthSession | null, event?: CloudAuthChangeEvent) => void
+  ): () => void;
   signInWithPassword(email: string, password: string): Promise<CloudAuthResult>;
   signUpWithPassword(email: string, password: string): Promise<CloudAuthResult>;
   sendMagicLink(email: string): Promise<CloudAuthResult>;
+  requestPasswordReset(email: string): Promise<CloudAuthResult>;
+  updatePassword(newPassword: string): Promise<CloudAuthResult>;
   signOut(): Promise<void>;
   fetchRemoteProfile(userId: string): Promise<ClubProfileSyncEnvelope | null>;
   upsertRemoteProfile(userId: string, envelope: ClubProfileSyncEnvelope): Promise<void>;

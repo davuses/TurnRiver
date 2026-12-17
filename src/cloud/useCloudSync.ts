@@ -7,6 +7,11 @@ import {
 } from '../storage/handArchiveDb';
 import type { ClubProfileState } from '../store/useClubStore';
 import {
+  parseAuthCallbackError,
+  stripAuthErrorParamsFromUrl,
+  type CloudAuthCallbackError,
+} from './authCallback';
+import {
   CLOUD_MOCK_STORAGE_KEY,
   createMockCloudProvider,
   isLocalhostCloudMockRequested,
@@ -36,10 +41,16 @@ export interface CloudSyncController {
   lastSyncedAt: number | null;
   lastSummary: CloudSyncSummary | null;
   errorMessage: string | null;
+  authCallbackError: CloudAuthCallbackError | null;
+  passwordRecoveryRequired: boolean;
   setAutoSync: (enabled: boolean) => void;
   signInWithPassword: (email: string, password: string) => Promise<CloudAuthResult>;
   signUpWithPassword: (email: string, password: string) => Promise<CloudAuthResult>;
   sendMagicLink: (email: string) => Promise<CloudAuthResult>;
+  requestPasswordReset: (email: string) => Promise<CloudAuthResult>;
+  updatePassword: (newPassword: string) => Promise<CloudAuthResult>;
+  cancelPasswordRecovery: () => void;
+  dismissAuthCallbackError: () => void;
   signOut: () => Promise<void>;
   syncNow: () => Promise<CloudSyncSummary | null>;
   clearCloudArchive: () => Promise<boolean>;
@@ -79,6 +90,11 @@ export function useCloudSync({
   const [meta, setMeta] = useState<CloudSyncMeta>(() => loadCloudSyncMeta());
   const [syncing, setSyncing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [authCallbackError, setAuthCallbackError] = useState<CloudAuthCallbackError | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseAuthCallbackError(window.location.search, window.location.hash);
+  });
+  const [passwordRecoveryRequired, setPasswordRecoveryRequired] = useState(false);
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -175,33 +191,57 @@ export function useCloudSync({
     }, AUTO_SYNC_DEBOUNCE_MS);
   }, [provider.isConfigured, syncNow]);
 
+  // Strip one-time auth callback error params from the address bar so reloads stay clean
+  useEffect(() => {
+    if (!authCallbackError || typeof window === 'undefined' || !window.history?.replaceState) {
+      return;
+    }
+    const cleaned = stripAuthErrorParamsFromUrl(window.location.href);
+    if (cleaned) {
+      try {
+        window.history.replaceState(window.history.state, '', cleaned);
+      } catch {
+        // Ignore sandboxed history restrictions
+      }
+    }
+  }, [authCallbackError]);
+
   // Bootstrap session and subscribe to auth state changes (zero network calls when unconfigured)
   useEffect(() => {
     if (!provider.isConfigured) return;
 
     let mounted = true;
-    void provider
-      .getSession()
-      .then((initial) => {
-        if (!mounted) return;
-        sessionRef.current = initial;
-        setSession(initial);
-        if (initial && isOnlineRef.current) {
-          void syncNow();
-        }
-      })
-      .catch(() => {});
-
-    const unsubscribe = provider.onAuthStateChange((nextSession) => {
+    const unsubscribe = provider.onAuthStateChange((nextSession, event) => {
       if (!mounted) return;
       const prevId = sessionRef.current?.userId ?? null;
       sessionRef.current = nextSession;
       setSession(nextSession);
       setErrorMessage(null);
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryRequired(true);
+        setAuthCallbackError(null);
+      } else if (event === 'SIGNED_OUT') {
+        setPasswordRecoveryRequired(false);
+      } else if (nextSession) {
+        setAuthCallbackError(null);
+      }
       if (nextSession && nextSession.userId !== prevId && isOnlineRef.current) {
         void syncNow();
       }
     });
+
+    void provider
+      .getSession()
+      .then((initial) => {
+        if (!mounted) return;
+        const prevId = sessionRef.current?.userId ?? null;
+        sessionRef.current = initial;
+        setSession(initial);
+        if (initial && initial.userId !== prevId && isOnlineRef.current) {
+          void syncNow();
+        }
+      })
+      .catch(() => {});
 
     return () => {
       mounted = false;
@@ -288,6 +328,42 @@ export function useCloudSync({
     [provider]
   );
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<CloudAuthResult> => {
+      setErrorMessage(null);
+      return provider.requestPasswordReset(email);
+    },
+    [provider]
+  );
+
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<CloudAuthResult> => {
+      setErrorMessage(null);
+      const res = await provider.updatePassword(newPassword);
+      if (res.ok) {
+        if (res.session) {
+          sessionRef.current = res.session;
+          setSession(res.session);
+        }
+        setPasswordRecoveryRequired(false);
+        setAuthCallbackError(null);
+        if (sessionRef.current && isOnlineRef.current) {
+          void syncNow();
+        }
+      }
+      return res;
+    },
+    [provider, syncNow]
+  );
+
+  const cancelPasswordRecovery = useCallback(() => {
+    setPasswordRecoveryRequired(false);
+  }, []);
+
+  const dismissAuthCallbackError = useCallback(() => {
+    setAuthCallbackError(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     if (debounceTimerRef.current !== null && typeof window !== 'undefined') {
       window.clearTimeout(debounceTimerRef.current);
@@ -296,6 +372,7 @@ export function useCloudSync({
     await provider.signOut();
     sessionRef.current = null;
     setSession(null);
+    setPasswordRecoveryRequired(false);
     setErrorMessage(null);
   }, [provider]);
 
@@ -346,10 +423,16 @@ export function useCloudSync({
     lastSyncedAt: meta.lastSyncedAt,
     lastSummary: meta.lastSummary,
     errorMessage,
+    authCallbackError,
+    passwordRecoveryRequired,
     setAutoSync,
     signInWithPassword,
     signUpWithPassword,
     sendMagicLink,
+    requestPasswordReset,
+    updatePassword,
+    cancelPasswordRecovery,
+    dismissAuthCallbackError,
     signOut,
     syncNow,
     clearCloudArchive,
