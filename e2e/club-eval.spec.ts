@@ -1250,4 +1250,167 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 14: Friends Room Controls (mid-room settings, queued/live rebuys, host kick & seat management, WCAG 2.2 AA)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      if (text.includes("WebSocket connection to 'wss://")) return;
+      consoleErrors.push(text);
+    });
+    page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=friends', { waitUntil: 'load' });
+
+    // Create a 4-player private room with defaults (Brooklyn, 10/20, 100 BB, Balanced Bots)
+    await page.locator('#host-seats').selectOption('4');
+    await page.getByTestId('friends-create-btn').click();
+    const roomCode = (await page.getByTestId('active-room-code').innerText()).trim();
+    expect(roomCode).toMatch(/^TR-[A-Z0-9]{4}$/);
+
+    // 1. Lobby mid-room controls: edit Venue, Blinds, Bot Tier -> applies immediately in lobby
+    await page.getByTestId('friends-lobby-controls-btn').click();
+    await expect(page.getByTestId('friends-room-controls-dialog')).toBeVisible();
+
+    const axeLobbyRules = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeLobbyRules.violations, 'Axe violations on Lobby Room Controls (Rules)').toEqual([]);
+
+    await page.getByTestId('rc-venue-select').selectOption('tokyo');
+    await page.getByTestId('rc-blinds-50').click();
+    await page.getByTestId('rc-bot-tier-sharp').click();
+    await page.getByTestId('room-rules-apply-btn').click();
+    await expect(page.getByTestId('room-rules-saved-feedback')).toBeVisible();
+
+    // Switch to Seats & Rebuys tab -> add a lobby bot & swap its persona
+    await page.getByTestId('room-controls-tab-seats').click();
+    await page.getByTestId('friends-add-lobby-bot').click();
+    await expect(page.getByTestId('room-seat-row-1')).toBeVisible();
+    const initialBotRowText = await page.getByTestId('room-seat-row-1').innerText();
+    await page.getByTestId('seat-swap-bot-1').click();
+    const swappedBotRowText = await page.getByTestId('room-seat-row-1').innerText();
+    expect(swappedBotRowText).not.toEqual(initialBotRowText);
+
+    const axeLobbySeats = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeLobbySeats.violations, 'Axe violations on Lobby Room Controls (Seats)').toEqual([]);
+
+    await page.getByTestId('room-controls-close').click();
+    await expect(page.getByTestId('friends-room-controls-dialog')).not.toBeVisible();
+
+    // Confirm lobby rules strip updated immediately
+    const rulesStrip = page.getByTestId('friends-room-rules');
+    await expect(rulesStrip).toContainText('Tokyo');
+    await expect(rulesStrip).toContainText('25/50');
+    await expect(rulesStrip).toContainText('Sharp Bots');
+
+    // 2. Start dealing -> queue a mid-hand +50 BB rebuy & queue next-hand 50/100 blinds + 0.25 BB ante
+    await page.getByTestId('friends-start-deal-btn').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    const foldBtn = page.getByTestId('action-fold');
+    const checkCallBtn = page.getByTestId('action-check-call');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    await expect(checkCallBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
+
+    await page.getByTestId('friends-quick-rebuy-btn').click();
+    await expect(page.getByTestId('friends-room-controls-dialog')).toBeVisible();
+    await expect(page.getByTestId('friends-self-rebuy-card')).toBeVisible();
+
+    // Queue +50 BB rebuy
+    await page.getByTestId('friends-rebuy-add50').click();
+    if (await checkCallBtn.isVisible()) {
+      await expect(page.getByTestId('friends-my-pending-rebuy')).toContainText('+50 BB');
+    }
+
+    // Queue next-hand structural rules (50/100 blinds + 0.25 BB ante)
+    await page.getByTestId('room-controls-tab-rules').click();
+    await page.getByTestId('rc-blinds-100').click();
+    await page.getByTestId('rc-ante-0.25').click();
+    await page.getByTestId('room-rules-apply-btn').click();
+    await expect(page.getByTestId('room-pending-rules-banner')).toContainText('Blinds 50/100');
+    await expect(page.getByTestId('room-pending-rules-banner')).toContainText('Ante 0.25 BB');
+
+    await page.getByTestId('room-controls-close').click();
+
+    // Finish Hand #1 to Showdown and deal Hand #2 -> queued rebuy & queued rules apply cleanly
+    for (let step = 0; step < 8; step++) {
+      await expect(checkCallBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
+      if (await nextHandBtn.isVisible()) break;
+      if ((await foldBtn.isVisible()) && (await foldBtn.isEnabled())) {
+        await foldBtn.click();
+      } else {
+        await checkCallBtn.click();
+      }
+    }
+    await expect(nextHandBtn).toBeVisible({ timeout: 12_000 });
+    await nextHandBtn.click();
+    await expect(checkCallBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
+
+    await page.getByTestId('friends-room-controls-btn').click();
+    await expect(page.getByTestId('room-seat-row-0')).toContainText('Rebought +50 BB');
+    await page.getByTestId('room-controls-tab-rules').click();
+    await expect(page.getByTestId('room-pending-rules-banner')).toHaveCount(0);
+    await expect(page.getByTestId('rc-blinds-100')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('room-controls-close').click();
+
+    // 3. Host Kick & Replace with Bot + Allow Rejoin (inject seated peer in Host session snapshot and reload)
+    await page.evaluate(() => {
+      const raw = window.sessionStorage.getItem('turnriver_friends_session_v1');
+      if (!raw) throw new Error('Expected persisted Host session');
+      const sess = JSON.parse(raw);
+      sess.seatMeta[1] = {
+        seatIndex: 1,
+        kind: 'peer',
+        peerId: 'peer-kick-test',
+        clientToken: 'tok-kick-test',
+        name: 'GuestBob',
+        connected: true,
+      };
+      if (sess.table?.seats?.[1]) {
+        sess.table.seats[1].name = 'GuestBob';
+      }
+      window.sessionStorage.setItem('turnriver_friends_session_v1', JSON.stringify(sess));
+    });
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible({ timeout: 8_000 });
+
+    await page.getByTestId('friends-room-controls-btn').click();
+    await expect(page.getByTestId('room-seat-row-1')).toContainText('GuestBob');
+    // Inline two-step Kick confirmation -> replaces peer with a Bot and adds to Kicked list
+    await page.getByTestId('seat-kick-1').click();
+    await expect(page.getByTestId('seat-confirm-kick-1')).toBeVisible();
+    await page.getByTestId('seat-confirm-kick-1').click();
+
+    await expect(page.getByTestId('room-seat-row-1')).toContainText('Bot');
+    await expect(page.getByTestId('friends-kicked-list')).toContainText('GuestBob');
+
+    // Allow Rejoin clears GuestBob from blocked list
+    await page.getByTestId('allow-rejoin-tok-kick-test').click();
+    await expect(page.getByTestId('friends-kicked-list')).toHaveCount(0);
+    await page.getByTestId('room-controls-close').click();
+
+    // 4. Mobile 390x844 zh-CN live room + Room Controls WCAG 2.2 AA & zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/?lang=zh-CN&room=${roomCode}`, { waitUntil: 'load' });
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible({ timeout: 8_000 });
+    await assertNoHorizontalOverflow(page);
+
+    await page.getByTestId('friends-room-controls-btn').click();
+    await expect(page.getByTestId('friends-room-controls-dialog')).toBeVisible();
+    await expect(page.getByTestId('friends-room-controls-dialog')).toContainText('房间管理与补码');
+    const axeZhMobileModal = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeZhMobileModal.violations, 'Axe violations on zh-CN mobile Room Controls').toEqual([]);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

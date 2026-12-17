@@ -34,6 +34,20 @@ export const FRIENDS_SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 export type FriendStartingStackBb = 50 | 100 | 200;
 export type FriendAnteBb = 0 | 0.1 | 0.25;
 export type FriendTurnTimerSec = 0 | 15 | 30 | 45;
+export type RebuyMode = 'top_up' | 'add_50' | 'add_100';
+
+export const MAX_FRIEND_STACK_BB = 600;
+
+export interface KickedPeerRecord {
+  clientToken: string;
+  name: string;
+  kickedAt: number;
+}
+
+export type RoomControlMessage =
+  | { type: 'rebuy_request'; mode: RebuyMode }
+  | { type: 'kicked'; roomCode: string }
+  | { type: 'room_notice'; textEn: string; textZh: string };
 
 export interface FriendRoomSettings {
   roomCode: string;
@@ -69,6 +83,9 @@ export interface RoomSeatMeta {
   name: string;
   botId?: BotId;
   connected: boolean;
+  pendingRebuyBb?: number;
+  rebuyCount?: number;
+  totalRebuyBb?: number;
 }
 
 export interface PublicSeatSnapshot {
@@ -86,6 +103,9 @@ export interface PublicSeatSnapshot {
   allIn: boolean;
   lastActionKind?: string;
   revealedCards: [Card, Card] | null;
+  pendingRebuyBb?: number;
+  rebuyCount?: number;
+  totalRebuyBb?: number;
 }
 
 export interface PublicActionLogTailEntry {
@@ -99,6 +119,8 @@ export interface PublicActionLogTailEntry {
 
 export interface PublicRoomSnapshot {
   settings: NormalizedFriendRoomSettings;
+  pendingSettings?: NormalizedFriendRoomSettings | null;
+  allowLateJoin?: boolean;
   status: 'lobby' | 'playing';
   handNumber: number;
   phase: PokerTableState['phase'];
@@ -147,6 +169,9 @@ export interface HostFriendsSessionSnapshot {
   roomCode: string;
   nickname: string;
   settings: NormalizedFriendRoomSettings;
+  pendingSettings?: NormalizedFriendRoomSettings | null;
+  kickedPeers?: KickedPeerRecord[];
+  allowLateJoin?: boolean;
   seatMeta: RoomSeatMeta[];
   table: PokerTableState | null;
   handStartStacksBb: number[];
@@ -275,10 +300,26 @@ export function getOrCreateClientToken(): string {
   }
 }
 
+export interface UpsertPeerSeatOptions {
+  kickedPeers?: KickedPeerRecord[];
+  allowLateJoin?: boolean;
+  table?: PokerTableState | null;
+}
+
+export function isPeerKicked(
+  kickedPeers: KickedPeerRecord[] | undefined,
+  clientToken: string | undefined
+): boolean {
+  if (!kickedPeers || kickedPeers.length === 0 || !clientToken) return false;
+  return kickedPeers.some((k) => k.clientToken === clientToken);
+}
+
 /**
  * Host-side seat registration for incoming peer joins.
  * Strictly ignores the host's own seat (`kind === 'host'`) so a remote peer
  * can NEVER overwrite seat 0 even if client tokens ever matched.
+ * Rejects kicked peers and optionally allows late-joining friends to take over
+ * an open bot seat once a table is already playing.
  */
 export function upsertPeerSeatOnHost(
   seatMeta: RoomSeatMeta[],
@@ -286,8 +327,13 @@ export function upsertPeerSeatOnHost(
   payload: ClientJoinPayload,
   maxSeats: number,
   gameStarted: boolean,
-  fallbackName: string
+  fallbackName: string,
+  opts?: UpsertPeerSeatOptions
 ): RoomSeatMeta | null {
+  if (isPeerKicked(opts?.kickedPeers, payload.clientToken)) {
+    return null;
+  }
+
   const existingPeer = seatMeta.find(
     (m) =>
       m.kind === 'peer' &&
@@ -298,11 +344,40 @@ export function upsertPeerSeatOnHost(
     existingPeer.connected = true;
     if (payload.name?.trim()) {
       existingPeer.name = payload.name.trim().slice(0, 18);
+      if (opts?.table?.seats[existingPeer.seatIndex]) {
+        opts.table.seats[existingPeer.seatIndex].name = existingPeer.name;
+      }
     }
     return existingPeer;
   }
 
-  if (gameStarted || seatMeta.length >= maxSeats) {
+  if (gameStarted) {
+    if (!opts?.allowLateJoin) {
+      return null;
+    }
+    // Prefer a folded bot seat (or any bot seat at showdown / live) to minimize disruption
+    const table = opts.table;
+    const botSeats = seatMeta.filter((m) => m.kind === 'bot');
+    if (botSeats.length === 0) return null;
+    const preferredBot =
+      (table && table.phase !== 'SHOWDOWN'
+        ? botSeats.find((m) => table.seats[m.seatIndex]?.folded)
+        : undefined) ?? botSeats[0];
+    const cleanName = payload.name?.trim().slice(0, 18) || fallbackName;
+    preferredBot.kind = 'peer';
+    preferredBot.peerId = peerId;
+    preferredBot.clientToken = payload.clientToken;
+    preferredBot.name = cleanName;
+    preferredBot.botId = undefined;
+    preferredBot.connected = true;
+    preferredBot.pendingRebuyBb = 0;
+    if (table?.seats[preferredBot.seatIndex]) {
+      table.seats[preferredBot.seatIndex].name = cleanName;
+    }
+    return preferredBot;
+  }
+
+  if (seatMeta.length >= maxSeats) {
     return null;
   }
 
@@ -321,6 +396,8 @@ export function upsertPeerSeatOnHost(
 export interface BuildPublicRoomSnapshotOptions {
   turnRemainingMs?: number | null;
   handStartStacksBb?: number[];
+  pendingSettings?: NormalizedFriendRoomSettings | null;
+  allowLateJoin?: boolean;
 }
 
 /**
@@ -339,6 +416,8 @@ export function buildPublicRoomSnapshot(
   if (!table) {
     return {
       settings: normalizedSettings,
+      pendingSettings: options?.pendingSettings ?? null,
+      allowLateJoin: Boolean(options?.allowLateJoin),
       status,
       handNumber: 0,
       phase: 'IDLE',
@@ -368,6 +447,9 @@ export function buildPublicRoomSnapshot(
         folded: false,
         allIn: false,
         revealedCards: null,
+        pendingRebuyBb: m.pendingRebuyBb ? round2(m.pendingRebuyBb) : 0,
+        rebuyCount: m.rebuyCount ?? 0,
+        totalRebuyBb: m.totalRebuyBb ? round2(m.totalRebuyBb) : 0,
       })),
     };
   }
@@ -397,6 +479,8 @@ export function buildPublicRoomSnapshot(
 
   return {
     settings: normalizedSettings,
+    pendingSettings: options?.pendingSettings ?? null,
+    allowLateJoin: Boolean(options?.allowLateJoin),
     status,
     handNumber: table.handNumber,
     phase: table.phase,
@@ -438,19 +522,35 @@ export function buildPublicRoomSnapshot(
         lastActionKind: seat.lastActionSpec?.kind,
         // STRICT PRIVACY: never expose hole cards unless legitimately shown at showdown
         revealedCards: contestedShowdown && !seat.folded ? seat.cards : null,
+        pendingRebuyBb: meta?.pendingRebuyBb ? round2(meta.pendingRebuyBb) : 0,
+        rebuyCount: meta?.rebuyCount ?? 0,
+        totalRebuyBb: meta?.totalRebuyBb ? round2(meta.totalRebuyBb) : 0,
       };
     }),
   };
 }
 
-const FILL_BOT_POOL: BotId[] = ['sam', 'tex', 'mei', 'rico', 'nora', 'chloe'];
+export const FRIEND_BOT_POOL: BotId[] = ['sam', 'tex', 'mei', 'rico', 'nora', 'chloe'];
+
+export function pickNextAvailableBotId(
+  seatMeta: RoomSeatMeta[],
+  excludeSeatIndex?: number
+): BotId {
+  const used = new Set<BotId>();
+  for (const m of seatMeta) {
+    if (m.seatIndex !== excludeSeatIndex && m.kind === 'bot' && m.botId) {
+      used.add(m.botId);
+    }
+  }
+  return FRIEND_BOT_POOL.find((id) => !used.has(id)) ?? FRIEND_BOT_POOL[0];
+}
 
 export function createHostTableForSeats(
   settings: FriendRoomSettings,
   humanSeats: RoomSeatMeta[]
 ): { table: PokerTableState; finalMeta: RoomSeatMeta[]; handStartStacksBb: number[] } {
   const normalized = normalizeFriendRoomSettings(settings);
-  const finalMeta: RoomSeatMeta[] = [...humanSeats];
+  const finalMeta: RoomSeatMeta[] = humanSeats.map((m) => ({ ...m }));
   const targetSize: ArenaSize = normalized.fillWithBots
     ? normalized.maxSeats
     : (Math.max(2, Math.min(6, humanSeats.length)) as ArenaSize);
@@ -459,10 +559,8 @@ export function createHostTableForSeats(
   const engineSize: ArenaSize =
     targetSize <= 2 ? 2 : targetSize === 3 ? 3 : targetSize === 4 ? 4 : 6;
 
-  let botCursor = 0;
   while (finalMeta.length < engineSize) {
-    const botId = FILL_BOT_POOL[botCursor % FILL_BOT_POOL.length];
-    botCursor++;
+    const botId = pickNextAvailableBotId(finalMeta);
     finalMeta.push({
       seatIndex: finalMeta.length,
       kind: 'bot',
@@ -505,26 +603,524 @@ export function createHostTableForSeats(
   return { table: dealt, finalMeta: normalizedMeta, handStartStacksBb };
 }
 
+export interface DealNextHostHandOptions {
+  settings?: NormalizedFriendRoomSettings;
+  pendingSettings?: NormalizedFriendRoomSettings | null;
+}
+
 /**
- * Deals the next hand on the Host while capturing exact pre-blind seat stacks
- * (including any automatic cash-table stack top-ups when a seat busted).
+ * Deals the next hand on the Host while applying any queued mid-room rule updates
+ * and pending rebuys, and capturing exact pre-blind seat stacks (including automatic
+ * cash-table short-stack top-ups when a seat drops below 20% of starting stack).
  */
 export function dealNextHostHand(
   table: PokerTableState,
-  seatMeta: RoomSeatMeta[]
-): { table: PokerTableState; handStartStacksBb: number[] } {
-  const preDealStartStacks = table.seats.map((s) =>
-    s.stackBb <= 0 ? table.config.startingStackBb : round2(s.stackBb)
-  );
+  seatMeta: RoomSeatMeta[],
+  opts?: DealNextHostHandOptions
+): {
+  table: PokerTableState;
+  handStartStacksBb: number[];
+  seatMeta: RoomSeatMeta[];
+  settings: NormalizedFriendRoomSettings | null;
+  appliedPendingSettings: boolean;
+} {
+  const activeSettings = opts?.pendingSettings
+    ? normalizeFriendRoomSettings({
+        ...opts.pendingSettings,
+        roomCode: opts.settings?.roomCode ?? opts.pendingSettings.roomCode,
+        maxSeats: opts.settings?.maxSeats ?? opts.pendingSettings.maxSeats,
+        fillWithBots: opts.settings?.fillWithBots ?? opts.pendingSettings.fillWithBots,
+        straddleEnabled:
+          table.seats.length >= 4 ? opts.pendingSettings.straddleEnabled : false,
+      })
+    : (opts?.settings ?? null);
+
+  const nextConfig: ArenaConfig = activeSettings
+    ? {
+        ...table.config,
+        startingStackBb: activeSettings.startingStackBb,
+        anteBb: activeSettings.anteBb,
+        straddleEnabled: table.seats.length >= 4 ? activeSettings.straddleEnabled : false,
+        botDifficulty: activeSettings.botDifficulty,
+      }
+    : table.config;
+
+  const nextSeatMeta: RoomSeatMeta[] = seatMeta.map((m) => ({ ...m }));
+  const minThreshold = Math.max(15, nextConfig.startingStackBb * 0.2);
+
+  const preDealStartStacks: number[] = [];
+  const syncedSeats = table.seats.map((seat, idx) => {
+    const meta = nextSeatMeta[idx];
+    const pendingAdd =
+      meta && typeof meta.pendingRebuyBb === 'number' && meta.pendingRebuyBb > 0
+        ? round2(meta.pendingRebuyBb)
+        : 0;
+    let adjustedStack = round2(seat.stackBb + pendingAdd);
+    if (pendingAdd > 0 && meta) {
+      adjustedStack = Math.min(MAX_FRIEND_STACK_BB, adjustedStack);
+      meta.rebuyCount = (meta.rebuyCount ?? 0) + 1;
+      meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + pendingAdd);
+      meta.pendingRebuyBb = 0;
+    }
+    const effectiveStartStack =
+      adjustedStack < minThreshold ? nextConfig.startingStackBb : adjustedStack;
+    preDealStartStacks.push(round2(effectiveStartStack));
+    return {
+      ...seat,
+      name: meta?.name ?? seat.name,
+      stackBb: adjustedStack,
+    };
+  });
+
   const syncedTable: PokerTableState = {
     ...table,
-    seats: table.seats.map((seat, idx) => ({
-      ...seat,
-      name: seatMeta[idx]?.name ?? seat.name,
-    })),
+    config: nextConfig,
+    seats: syncedSeats,
   };
   const next = startNewHand(syncedTable);
-  return { table: next, handStartStacksBb: preDealStartStacks };
+  return {
+    table: next,
+    handStartStacksBb: preDealStartStacks,
+    seatMeta: nextSeatMeta,
+    settings: activeSettings,
+    appliedPendingSettings: Boolean(opts?.pendingSettings),
+  };
+}
+
+/**
+ * Updates Friends room settings mid-room.
+ * - In Lobby (`table === null`): every setting applies immediately (clamping maxSeats >= seated count).
+ * - In Live Game (`table !== null`): venue, bot difficulty, and turn timer apply immediately;
+ *   blinds, starting stack, ante, and straddle queue cleanly into `pendingSettings` for the next hand.
+ */
+export function applyHostSettingsUpdate(params: {
+  currentSettings: NormalizedFriendRoomSettings;
+  pendingSettings: NormalizedFriendRoomSettings | null;
+  patch: Partial<FriendRoomSettings>;
+  table: PokerTableState | null;
+  seatMeta: RoomSeatMeta[];
+}): {
+  settings: NormalizedFriendRoomSettings;
+  pendingSettings: NormalizedFriendRoomSettings | null;
+  table: PokerTableState | null;
+  immediateChanged: boolean;
+  queuedNextHand: boolean;
+} {
+  const { currentSettings, pendingSettings, patch, table, seatMeta } = params;
+
+  if (!table) {
+    const minRequiredSize: ArenaSize =
+      seatMeta.length <= 2 ? 2 : seatMeta.length === 3 ? 3 : seatMeta.length <= 4 ? 4 : 6;
+    const desiredMax = patch.maxSeats ?? currentSettings.maxSeats;
+    const clampedMax: ArenaSize = desiredMax < minRequiredSize ? minRequiredSize : desiredMax;
+    const nextSettings = normalizeFriendRoomSettings({
+      ...currentSettings,
+      ...patch,
+      roomCode: currentSettings.roomCode,
+      maxSeats: clampedMax,
+    });
+    const changed = JSON.stringify(nextSettings) !== JSON.stringify(currentSettings);
+    return {
+      settings: nextSettings,
+      pendingSettings: null,
+      table: null,
+      immediateChanged: changed,
+      queuedNextHand: false,
+    };
+  }
+
+  // Live table: immediate visual / AI / timer settings
+  const nextImmediate = normalizeFriendRoomSettings({
+    ...currentSettings,
+    venueId: patch.venueId ?? currentSettings.venueId,
+    botDifficulty: patch.botDifficulty ?? currentSettings.botDifficulty,
+    turnTimerSec: patch.turnTimerSec ?? currentSettings.turnTimerSec,
+    roomCode: currentSettings.roomCode,
+    maxSeats: currentSettings.maxSeats,
+    fillWithBots: currentSettings.fillWithBots,
+    straddleEnabled: table.seats.length >= 4 ? currentSettings.straddleEnabled : false,
+  });
+
+  const immediateChanged =
+    nextImmediate.venueId !== currentSettings.venueId ||
+    nextImmediate.botDifficulty !== currentSettings.botDifficulty ||
+    nextImmediate.turnTimerSec !== currentSettings.turnTimerSec;
+
+  const updatedTable: PokerTableState =
+    nextImmediate.botDifficulty !== table.config.botDifficulty
+      ? {
+          ...table,
+          config: {
+            ...table.config,
+            botDifficulty: nextImmediate.botDifficulty,
+          },
+        }
+      : table;
+
+  // Next-hand structural rules (blinds, starting stack, ante, straddle)
+  const baseForPending = pendingSettings ?? currentSettings;
+  const candidatePending = normalizeFriendRoomSettings({
+    ...baseForPending,
+    ...patch,
+    roomCode: currentSettings.roomCode,
+    maxSeats: currentSettings.maxSeats,
+    fillWithBots: currentSettings.fillWithBots,
+    venueId: nextImmediate.venueId,
+    botDifficulty: nextImmediate.botDifficulty,
+    turnTimerSec: nextImmediate.turnTimerSec,
+    straddleEnabled:
+      table.seats.length >= 4
+        ? (patch.straddleEnabled ?? baseForPending.straddleEnabled)
+        : false,
+  });
+
+  const hasNextHandDiff =
+    candidatePending.bigBlindChips !== nextImmediate.bigBlindChips ||
+    candidatePending.startingStackBb !== nextImmediate.startingStackBb ||
+    candidatePending.anteBb !== nextImmediate.anteBb ||
+    candidatePending.straddleEnabled !== nextImmediate.straddleEnabled;
+
+  return {
+    settings: nextImmediate,
+    pendingSettings: hasNextHandDiff ? candidatePending : null,
+    table: updatedTable,
+    immediateChanged,
+    queuedNextHand: hasNextHandDiff,
+  };
+}
+
+/**
+ * Applies a rebuy / stack top-up for a specific seat.
+ * - At SHOWDOWN / IDLE: applies immediately to the seat's live stack and updates the rebuy ledger.
+ * - Mid-hand: queues into `pendingRebuyBb` so effective stacks never mutate mid-pot.
+ */
+export function applySeatRebuyOnHost(params: {
+  table: PokerTableState | null;
+  seatMeta: RoomSeatMeta[];
+  settings: NormalizedFriendRoomSettings;
+  pendingSettings?: NormalizedFriendRoomSettings | null;
+  seatIndex: number;
+  mode: RebuyMode;
+}): {
+  table: PokerTableState;
+  seatMeta: RoomSeatMeta[];
+  appliedImmediately: boolean;
+  addedBb: number;
+  queuedTotalBb: number;
+  seatName: string;
+} | null {
+  const { table, seatMeta, settings, pendingSettings, seatIndex, mode } = params;
+  if (!table) return null;
+  const seat = table.seats[seatIndex];
+  const meta = seatMeta[seatIndex];
+  if (!seat || !meta) return null;
+
+  const targetStartBb = (pendingSettings ?? settings).startingStackBb;
+  const currentPending = meta.pendingRebuyBb ?? 0;
+  const effectiveStack = round2(seat.stackBb + currentPending);
+
+  let addedBb = 0;
+  if (mode === 'top_up') {
+    addedBb = Math.max(0, round2(targetStartBb - effectiveStack));
+  } else if (mode === 'add_50') {
+    addedBb = Math.min(50, Math.max(0, round2(MAX_FRIEND_STACK_BB - effectiveStack)));
+  } else if (mode === 'add_100') {
+    addedBb = Math.min(100, Math.max(0, round2(MAX_FRIEND_STACK_BB - effectiveStack)));
+  }
+  if (addedBb <= 0.001) return null;
+
+  const nextMeta = seatMeta.map((m, i) => (i === seatIndex ? { ...m } : m));
+  const targetMeta = nextMeta[seatIndex];
+
+  if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') {
+    const nextTable: PokerTableState = {
+      ...table,
+      seats: table.seats.map((s, i) =>
+        i === seatIndex ? { ...s, stackBb: round2(Math.min(MAX_FRIEND_STACK_BB, s.stackBb + addedBb)) } : s
+      ),
+    };
+    targetMeta.rebuyCount = (targetMeta.rebuyCount ?? 0) + 1;
+    targetMeta.totalRebuyBb = round2((targetMeta.totalRebuyBb ?? 0) + addedBb);
+    return {
+      table: nextTable,
+      seatMeta: nextMeta,
+      appliedImmediately: true,
+      addedBb,
+      queuedTotalBb: targetMeta.pendingRebuyBb ?? 0,
+      seatName: targetMeta.name,
+    };
+  }
+
+  targetMeta.pendingRebuyBb = round2(currentPending + addedBb);
+  return {
+    table,
+    seatMeta: nextMeta,
+    appliedImmediately: false,
+    addedBb,
+    queuedTotalBb: targetMeta.pendingRebuyBb,
+    seatName: targetMeta.name,
+  };
+}
+
+/**
+ * Resets all seat stacks to the room's starting stack between hands (SHOWDOWN / IDLE only).
+ */
+export function resetTableStacksOnHost(
+  table: PokerTableState | null,
+  seatMeta: RoomSeatMeta[],
+  settings: NormalizedFriendRoomSettings,
+  pendingSettings?: NormalizedFriendRoomSettings | null
+): { table: PokerTableState; seatMeta: RoomSeatMeta[] } | null {
+  if (!table || (table.phase !== 'SHOWDOWN' && table.phase !== 'IDLE')) return null;
+  const targetStartBb = (pendingSettings ?? settings).startingStackBb;
+  return {
+    table: {
+      ...table,
+      seats: table.seats.map((s) => ({ ...s, stackBb: targetStartBb })),
+    },
+    seatMeta: seatMeta.map((m) => ({
+      ...m,
+      pendingRebuyBb: 0,
+      rebuyCount: 0,
+      totalRebuyBb: 0,
+    })),
+  };
+}
+
+/**
+ * Kicks a peer (or replaces them with a bot without banning) on the Host.
+ * - Never affects seat 0 (Host).
+ * - In Lobby: removes the seat and re-indexes remaining seats.
+ * - In Live Game: swaps the seat cleanly to an available Bot so seat indices,
+ *   button rotation, and active pot math remain intact.
+ */
+export function kickOrReplaceSeatOnHost(params: {
+  seatMeta: RoomSeatMeta[];
+  table: PokerTableState | null;
+  kickedPeers: KickedPeerRecord[];
+  seatIndex: number;
+  banRejoin?: boolean;
+  nowMs?: number;
+}): {
+  seatMeta: RoomSeatMeta[];
+  table: PokerTableState | null;
+  kickedPeers: KickedPeerRecord[];
+  kickedPeerId?: string;
+  kickedName: string;
+  replacedWithBotName?: string;
+} | null {
+  const { seatMeta, table, kickedPeers, seatIndex, banRejoin = true, nowMs = Date.now() } = params;
+  if (seatIndex <= 0 || seatIndex >= seatMeta.length) return null;
+  const target = seatMeta[seatIndex];
+  if (!target || target.kind !== 'peer') return null;
+
+  const nextKickedPeers = [...kickedPeers];
+  if (banRejoin && target.clientToken) {
+    const existsIdx = nextKickedPeers.findIndex((k) => k.clientToken === target.clientToken);
+    const entry: KickedPeerRecord = {
+      clientToken: target.clientToken,
+      name: target.name,
+      kickedAt: nowMs,
+    };
+    if (existsIdx >= 0) nextKickedPeers[existsIdx] = entry;
+    else nextKickedPeers.push(entry);
+  }
+
+  if (!table) {
+    const filtered = seatMeta
+      .filter((_, i) => i !== seatIndex)
+      .map((m, idx) => ({ ...m, seatIndex: idx }));
+    return {
+      seatMeta: filtered,
+      table: null,
+      kickedPeers: nextKickedPeers,
+      kickedPeerId: target.peerId,
+      kickedName: target.name,
+    };
+  }
+
+  const botId = pickNextAvailableBotId(seatMeta, seatIndex);
+  const botInfo = BOT_BY_ID[botId];
+  const nextMeta = seatMeta.map((m, idx) =>
+    idx === seatIndex
+      ? {
+          seatIndex,
+          kind: 'bot' as const,
+          botId,
+          name: botInfo.nameEn,
+          connected: true,
+          pendingRebuyBb: 0,
+          rebuyCount: m.rebuyCount ?? 0,
+          totalRebuyBb: m.totalRebuyBb ?? 0,
+        }
+      : { ...m }
+  );
+
+  const nextBotArchetypes = [...table.config.botArchetypes];
+  if (seatIndex - 1 >= 0 && seatIndex - 1 < nextBotArchetypes.length) {
+    nextBotArchetypes[seatIndex - 1] = botInfo.archetype;
+  }
+
+  const nextTable: PokerTableState = {
+    ...table,
+    config: {
+      ...table.config,
+      botArchetypes: nextBotArchetypes,
+    },
+    seats: table.seats.map((s, idx) =>
+      idx === seatIndex
+        ? {
+            ...s,
+            name: botInfo.nameEn,
+            archetype: botInfo.archetype,
+          }
+        : s
+    ),
+  };
+
+  return {
+    seatMeta: nextMeta,
+    table: nextTable,
+    kickedPeers: nextKickedPeers,
+    kickedPeerId: target.peerId,
+    kickedName: target.name,
+    replacedWithBotName: botInfo.nameEn,
+  };
+}
+
+export function allowKickedPeerRejoin(
+  kickedPeers: KickedPeerRecord[],
+  clientToken: string
+): KickedPeerRecord[] {
+  return kickedPeers.filter((k) => k.clientToken !== clientToken);
+}
+
+/**
+ * Cycles or sets a Bot seat's persona (name + archetype) in Lobby or Live Game.
+ */
+export function swapBotPersonaOnHost(params: {
+  seatMeta: RoomSeatMeta[];
+  table: PokerTableState | null;
+  seatIndex: number;
+  botId?: BotId;
+}): { seatMeta: RoomSeatMeta[]; table: PokerTableState | null; botName: string } | null {
+  const { seatMeta, table, seatIndex } = params;
+  const target = seatMeta[seatIndex];
+  if (!target || target.kind !== 'bot') return null;
+
+  let nextBotId: BotId;
+  if (params.botId && params.botId in BOT_BY_ID) {
+    nextBotId = params.botId;
+  } else {
+    const curIdx = target.botId ? FRIEND_BOT_POOL.indexOf(target.botId) : -1;
+    const usedElsewhere = new Set(
+      seatMeta
+        .filter((m) => m.seatIndex !== seatIndex && m.kind === 'bot' && m.botId)
+        .map((m) => m.botId as BotId)
+    );
+    let candidate = FRIEND_BOT_POOL[(curIdx + 1) % FRIEND_BOT_POOL.length];
+    for (let step = 1; step <= FRIEND_BOT_POOL.length; step++) {
+      const probe = FRIEND_BOT_POOL[(curIdx + step) % FRIEND_BOT_POOL.length];
+      if (!usedElsewhere.has(probe)) {
+        candidate = probe;
+        break;
+      }
+    }
+    nextBotId = candidate;
+  }
+
+  const botInfo = BOT_BY_ID[nextBotId];
+  const nextMeta = seatMeta.map((m, idx) =>
+    idx === seatIndex
+      ? {
+          ...m,
+          botId: nextBotId,
+          name: botInfo.nameEn,
+        }
+      : { ...m }
+  );
+
+  if (!table) {
+    return { seatMeta: nextMeta, table: null, botName: botInfo.nameEn };
+  }
+
+  const nextBotArchetypes = [...table.config.botArchetypes];
+  if (seatIndex - 1 >= 0 && seatIndex - 1 < nextBotArchetypes.length) {
+    nextBotArchetypes[seatIndex - 1] = botInfo.archetype;
+  }
+
+  const nextTable: PokerTableState = {
+    ...table,
+    config: {
+      ...table.config,
+      botArchetypes: nextBotArchetypes,
+    },
+    seats: table.seats.map((s, idx) =>
+      idx === seatIndex
+        ? {
+            ...s,
+            name: botInfo.nameEn,
+            archetype: botInfo.archetype,
+          }
+        : s
+    ),
+  };
+
+  return { seatMeta: nextMeta, table: nextTable, botName: botInfo.nameEn };
+}
+
+/**
+ * Adds a Bot seat while in Lobby (up to `maxSeats`).
+ */
+export function addLobbyBotSeatOnHost(
+  seatMeta: RoomSeatMeta[],
+  maxSeats: ArenaSize
+): RoomSeatMeta[] | null {
+  if (seatMeta.length >= maxSeats) return null;
+  const botId = pickNextAvailableBotId(seatMeta);
+  const botInfo = BOT_BY_ID[botId];
+  return [
+    ...seatMeta.map((m) => ({ ...m })),
+    {
+      seatIndex: seatMeta.length,
+      kind: 'bot',
+      botId,
+      name: botInfo.nameEn,
+      connected: true,
+    },
+  ];
+}
+
+/**
+ * Removes a Bot seat while in Lobby and re-indexes remaining seats.
+ */
+export function removeLobbyBotSeatOnHost(
+  seatMeta: RoomSeatMeta[],
+  seatIndex: number
+): RoomSeatMeta[] | null {
+  const target = seatMeta[seatIndex];
+  if (!target || target.kind !== 'bot') return null;
+  return seatMeta
+    .filter((_, i) => i !== seatIndex)
+    .map((m, idx) => ({ ...m, seatIndex: idx }));
+}
+
+/**
+ * Reorders non-host seats (`seatIndex >= 1`) in Lobby so Host can arrange table seating.
+ */
+export function moveLobbySeatOnHost(
+  seatMeta: RoomSeatMeta[],
+  seatIndex: number,
+  direction: 'up' | 'down'
+): RoomSeatMeta[] | null {
+  if (seatIndex <= 0 || seatIndex >= seatMeta.length) return null;
+  const targetIdx = direction === 'up' ? seatIndex - 1 : seatIndex + 1;
+  if (targetIdx <= 0 || targetIdx >= seatMeta.length) return null;
+  const next = seatMeta.map((m) => ({ ...m }));
+  const tmp = next[seatIndex];
+  next[seatIndex] = next[targetIdx];
+  next[targetIdx] = tmp;
+  return next.map((m, idx) => ({ ...m, seatIndex: idx }));
 }
 
 export function validateAndApplyPeerAction(
@@ -834,9 +1430,45 @@ export function sanitizeFriendsSession(
         botId,
         // After a Host page reload, remote peers must re-handshake before being marked online
         connected: m.kind === 'peer' ? false : true,
+        pendingRebuyBb:
+          typeof m.pendingRebuyBb === 'number' && Number.isFinite(m.pendingRebuyBb) && m.pendingRebuyBb > 0
+            ? round2(Math.min(MAX_FRIEND_STACK_BB, m.pendingRebuyBb))
+            : 0,
+        rebuyCount:
+          typeof m.rebuyCount === 'number' && Number.isFinite(m.rebuyCount) && m.rebuyCount > 0
+            ? Math.round(m.rebuyCount)
+            : 0,
+        totalRebuyBb:
+          typeof m.totalRebuyBb === 'number' && Number.isFinite(m.totalRebuyBb) && m.totalRebuyBb > 0
+            ? round2(m.totalRebuyBb)
+            : 0,
       });
     }
     if (seatMeta[0]?.kind !== 'host') return null;
+
+    const pendingSettings =
+      h.pendingSettings && typeof h.pendingSettings === 'object'
+        ? normalizeFriendRoomSettings({ ...h.pendingSettings, roomCode })
+        : null;
+
+    const kickedPeers: KickedPeerRecord[] = Array.isArray(h.kickedPeers)
+      ? h.kickedPeers
+          .filter(
+            (k): k is KickedPeerRecord =>
+              Boolean(k) &&
+              typeof k === 'object' &&
+              typeof k.clientToken === 'string' &&
+              k.clientToken.length > 0
+          )
+          .slice(0, 30)
+          .map((k) => ({
+            clientToken: k.clientToken,
+            name: typeof k.name === 'string' && k.name.trim() ? k.name.trim().slice(0, 18) : 'Player',
+            kickedAt: typeof k.kickedAt === 'number' && Number.isFinite(k.kickedAt) ? k.kickedAt : nowMs,
+          }))
+      : [];
+
+    const allowLateJoin = Boolean(h.allowLateJoin);
 
     let table: PokerTableState | null = null;
     if (h.table !== null && h.table !== undefined) {
@@ -870,6 +1502,9 @@ export function sanitizeFriendsSession(
       roomCode,
       nickname,
       settings,
+      pendingSettings,
+      kickedPeers,
+      allowLateJoin,
       seatMeta,
       table,
       handStartStacksBb,
@@ -936,6 +1571,8 @@ export interface FriendsP2PChannel {
   onAction: (cb: (payload: ClientActionPayload, peerId: string) => void) => void;
   sendChat: (msg: ChatMessageItem) => void;
   onChat: (cb: (msg: ChatMessageItem, peerId: string) => void) => void;
+  sendControl: (payload: RoomControlMessage, targetPeer?: string) => void;
+  onControl: (cb: (payload: RoomControlMessage, peerId: string) => void) => void;
   leave: () => void;
 }
 
@@ -958,12 +1595,33 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
   const joinAction = room.makeAction<string>('join');
   const actAction = room.makeAction<string>('act');
   const chatAction = room.makeAction<string>('chat');
+  const ctrlAction = room.makeAction<string>('ctrl');
+
+  const safeSend = (
+    action: { send: (data: string, opts?: { target?: string }) => unknown },
+    data: unknown,
+    targetPeer?: string
+  ) => {
+    try {
+      const res = action.send(
+        JSON.stringify(data),
+        targetPeer ? { target: targetPeer } : undefined
+      );
+      if (res && typeof (res as Promise<unknown>).catch === 'function') {
+        void (res as Promise<unknown>).catch(() => {
+          // Ignore delivery rejections when a peer disconnects mid-send
+        });
+      }
+    } catch {
+      // Ignore synchronous Trystero send errors for offline/stale peer IDs
+    }
+  };
 
   return {
     room,
     selfPeerId: getOrCreateClientToken(),
     sendState: (snapshot, targetPeer) => {
-      void stateAction.send(JSON.stringify(snapshot), targetPeer ? { target: targetPeer } : undefined);
+      safeSend(stateAction, snapshot, targetPeer);
     },
     onState: (cb) => {
       stateAction.onMessage((raw, ctx) => {
@@ -975,7 +1633,7 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
       });
     },
     sendPrivateCards: (payload, targetPeer) => {
-      void cardsAction.send(JSON.stringify(payload), { target: targetPeer });
+      safeSend(cardsAction, payload, targetPeer);
     },
     onPrivateCards: (cb) => {
       cardsAction.onMessage((raw, ctx) => {
@@ -987,7 +1645,7 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
       });
     },
     sendJoin: (payload, targetPeer) => {
-      void joinAction.send(JSON.stringify(payload), targetPeer ? { target: targetPeer } : undefined);
+      safeSend(joinAction, payload, targetPeer);
     },
     onJoin: (cb) => {
       joinAction.onMessage((raw, ctx) => {
@@ -999,7 +1657,7 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
       });
     },
     sendAction: (payload, targetPeer) => {
-      void actAction.send(JSON.stringify(payload), targetPeer ? { target: targetPeer } : undefined);
+      safeSend(actAction, payload, targetPeer);
     },
     onAction: (cb) => {
       actAction.onMessage((raw, ctx) => {
@@ -1011,7 +1669,7 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
       });
     },
     sendChat: (msg) => {
-      void chatAction.send(JSON.stringify(msg));
+      safeSend(chatAction, msg);
     },
     onChat: (cb) => {
       chatAction.onMessage((raw, ctx) => {
@@ -1022,8 +1680,20 @@ export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
         }
       });
     },
+    sendControl: (payload, targetPeer) => {
+      safeSend(ctrlAction, payload, targetPeer);
+    },
+    onControl: (cb) => {
+      ctrlAction.onMessage((raw, ctx) => {
+        try {
+          cb(JSON.parse(raw) as RoomControlMessage, ctx.peerId);
+        } catch {
+          // Ignore malformed payloads
+        }
+      });
+    },
     leave: () => {
-      void room.leave();
+      void Promise.resolve(room.leave()).catch(() => {});
     },
   };
 }

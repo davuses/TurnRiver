@@ -3,6 +3,7 @@ import {
   BookmarkCheck,
   Check,
   Clock,
+  Coins,
   Copy,
   LogOut,
   Maximize2,
@@ -11,9 +12,11 @@ import {
   Play,
   RefreshCw,
   Send,
+  SlidersHorizontal,
   Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { normalizeAiDifficulty, type AiDifficulty } from '../ai/types';
 import {
@@ -24,6 +27,10 @@ import {
 import { sharedBotAiClient } from '../workers/botAiClient';
 import type { Card } from '../poker/types';
 import {
+  addLobbyBotSeatOnHost,
+  allowKickedPeerRejoin,
+  applyHostSettingsUpdate,
+  applySeatRebuyOnHost,
   applyTimeoutOrHostRecoveryAction,
   buildFriendsGuestArchivedHandRecord,
   buildFriendsHostArchivedHandRecord,
@@ -34,20 +41,29 @@ import {
   dealNextHostHand,
   generateRoomCode,
   getOrCreateClientToken,
+  isPeerKicked,
+  kickOrReplaceSeatOnHost,
   loadFriendsSession,
+  moveLobbySeatOnHost,
   normalizeFriendRoomSettings,
   normalizeRoomCode,
+  removeLobbyBotSeatOnHost,
+  resetTableStacksOnHost,
   saveFriendsSession,
+  swapBotPersonaOnHost,
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type ChatMessageItem,
   type FriendAnteBb,
+  type FriendRoomSettings,
   type FriendsP2PChannel,
   type FriendsSessionSnapshot,
   type FriendStartingStackBb,
   type FriendTurnTimerSec,
+  type KickedPeerRecord,
   type NormalizedFriendRoomSettings,
   type PublicRoomSnapshot,
+  type RebuyMode,
   type RoomSeatMeta,
 } from '../multiplayer/friendsEngine';
 import { sharedHandArchiveStore } from '../storage/handArchiveDb';
@@ -57,6 +73,10 @@ import { useLocale } from '../i18n/LocaleContext';
 import { playPokerSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
+import {
+  RoomControlsDialog,
+  type RoomControlsTab,
+} from '../components/friends/RoomControlsDialog';
 
 export interface FriendsViewProps {
   profile: ClubProfileState;
@@ -133,10 +153,17 @@ export function FriendsView({
   const [theaterMode, setTheaterMode] = useState(false);
   const [turnRemainingMsUi, setTurnRemainingMsUi] = useState<number | null>(null);
   const [resumableSession, setResumableSession] = useState<FriendsSessionSnapshot | null>(null);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [controlsInitialTab, setControlsInitialTab] = useState<RoomControlsTab>('seats');
+  const [kickedPeersUi, setKickedPeersUi] = useState<KickedPeerRecord[]>([]);
+  const [kickedBanner, setKickedBanner] = useState<string>('');
 
   // Authoritative & session refs
   const channelRef = useRef<FriendsP2PChannel | null>(null);
   const hostSettingsRef = useRef<NormalizedFriendRoomSettings | null>(null);
+  const hostPendingSettingsRef = useRef<NormalizedFriendRoomSettings | null>(null);
+  const hostKickedPeersRef = useRef<KickedPeerRecord[]>([]);
+  const hostAllowLateJoinRef = useRef<boolean>(true);
   const hostSeatMetaRef = useRef<RoomSeatMeta[]>([]);
   const hostTableRef = useRef<PokerTableState | null>(null);
   const hostHandStartStacksRef = useRef<number[]>([]);
@@ -184,6 +211,9 @@ export function FriendsView({
       roomCode: settings.roomCode,
       nickname: hostSeatMetaRef.current[0]?.name || nicknameRef.current.trim() || 'Host',
       settings,
+      pendingSettings: hostPendingSettingsRef.current,
+      kickedPeers: hostKickedPeersRef.current,
+      allowLateJoin: hostAllowLateJoinRef.current,
       seatMeta: hostSeatMetaRef.current,
       table: hostTableRef.current,
       handStartStacksBb: hostHandStartStacksRef.current,
@@ -254,6 +284,8 @@ export function FriendsView({
         {
           turnRemainingMs,
           handStartStacksBb: hostHandStartStacksRef.current,
+          pendingSettings: hostPendingSettingsRef.current,
+          allowLateJoin: hostAllowLateJoinRef.current,
         }
       );
 
@@ -308,15 +340,27 @@ export function FriendsView({
   const wireHostChannel = useCallback(
     (ch: FriendsP2PChannel, settings: NormalizedFriendRoomSettings) => {
       ch.onJoin((payload, peerId) => {
-        upsertPeerSeatOnHost(
+        const curSettings = hostSettingsRef.current ?? settings;
+        if (isPeerKicked(hostKickedPeersRef.current, payload.clientToken)) {
+          ch.sendControl({ type: 'kicked', roomCode: curSettings.roomCode }, peerId);
+          return;
+        }
+        const seated = upsertPeerSeatOnHost(
           hostSeatMetaRef.current,
           peerId,
           payload,
-          settings.maxSeats,
+          curSettings.maxSeats,
           Boolean(hostTableRef.current),
-          isZhRef.current ? '牌友' : 'Friend'
+          isZhRef.current ? '牌友' : 'Friend',
+          {
+            kickedPeers: hostKickedPeersRef.current,
+            allowLateJoin: hostAllowLateJoinRef.current,
+            table: hostTableRef.current,
+          }
         );
-        broadcastHostState({ preserveExistingDeadline: true });
+        if (seated) {
+          broadcastHostState({ preserveExistingDeadline: true });
+        }
       });
 
       ch.onAction((payload, peerId) => {
@@ -327,6 +371,38 @@ export function FriendsView({
           hostTableRef.current = next;
           playPokerSound(payload.action === 'fold' ? 'card' : 'chip', soundEnabledRef.current);
           broadcastHostState();
+        }
+      });
+
+      ch.onControl((msg, peerId) => {
+        if (msg.type === 'rebuy_request') {
+          const curSettings = hostSettingsRef.current;
+          if (!curSettings || !hostTableRef.current) return;
+          const peerMeta = hostSeatMetaRef.current.find(
+            (m) => m.kind === 'peer' && m.peerId === peerId
+          );
+          if (!peerMeta) return;
+          const res = applySeatRebuyOnHost({
+            table: hostTableRef.current,
+            seatMeta: hostSeatMetaRef.current,
+            settings: curSettings,
+            pendingSettings: hostPendingSettingsRef.current,
+            seatIndex: peerMeta.seatIndex,
+            mode: msg.mode,
+          });
+          if (!res) return;
+          hostTableRef.current = res.table;
+          hostSeatMetaRef.current = res.seatMeta;
+          playPokerSound('chip', soundEnabledRef.current);
+          const textEn = res.appliedImmediately
+            ? `${res.seatName} rebought +${res.addedBb} BB.`
+            : `${res.seatName} queued +${res.addedBb} BB for the next hand.`;
+          const textZh = res.appliedImmediately
+            ? `${res.seatName} 已补充 +${res.addedBb} BB 筹码。`
+            : `${res.seatName} 已预约下局自动补码 +${res.addedBb} BB。`;
+          setConnectionNote(isZhRef.current ? textZh : textEn);
+          ch.sendControl({ type: 'room_notice', textEn, textZh });
+          broadcastHostState({ preserveExistingDeadline: true });
         }
       });
 
@@ -355,6 +431,9 @@ export function FriendsView({
     channelRef.current?.leave();
     channelRef.current = null;
     hostSettingsRef.current = null;
+    hostPendingSettingsRef.current = null;
+    hostKickedPeersRef.current = [];
+    hostAllowLateJoinRef.current = true;
     hostSeatMetaRef.current = [];
     hostTableRef.current = null;
     hostHandStartStacksRef.current = [];
@@ -368,6 +447,8 @@ export function FriendsView({
     archivedHandNumberRef.current = 0;
     clearFriendsSession();
     setResumableSession(null);
+    setControlsOpen(false);
+    setKickedPeersUi([]);
     setRole('none');
     setActiveRoomCode('');
     setPublicSnap(null);
@@ -441,6 +522,19 @@ export function FriendsView({
         setMessages((prev) => [...prev.slice(-30), msg]);
       });
 
+      ch.onControl((msg) => {
+        if (msg.type === 'kicked') {
+          leaveRoom();
+          setKickedBanner(
+            isZhRef.current
+              ? `房主已将你移出房间 ${msg.roomCode || code}。`
+              : `You were removed from room ${msg.roomCode || code} by the host.`
+          );
+        } else if (msg.type === 'room_notice') {
+          setConnectionNote(isZhRef.current ? msg.textZh : msg.textEn);
+        }
+      });
+
       ch.room.onPeerLeave(({ peerId }) => {
         if (hostPeerIdRef.current === peerId) {
           setConnectionNote(
@@ -454,6 +548,7 @@ export function FriendsView({
       setRole('guest');
       setActiveRoomCode(code);
       setResumableSession(null);
+      setKickedBanner('');
       setConnectionNote(
         opts?.restored
           ? isZhRef.current
@@ -475,7 +570,7 @@ export function FriendsView({
         }
       }, 2000);
     },
-    [clientToken, joinCodeInput, onSyncRoomUrl, onUpdateNickname, persistGuestSession]
+    [clientToken, joinCodeInput, leaveRoom, onSyncRoomUrl, onUpdateNickname, persistGuestSession]
   );
 
   const resumeSavedSession = useCallback(
@@ -497,6 +592,10 @@ export function FriendsView({
       const ch = connectFriendsRoom(saved.roomCode);
       channelRef.current = ch;
       hostSettingsRef.current = saved.settings;
+      hostPendingSettingsRef.current = saved.pendingSettings ?? null;
+      hostKickedPeersRef.current = saved.kickedPeers ?? [];
+      hostAllowLateJoinRef.current = saved.allowLateJoin ?? true;
+      setKickedPeersUi(hostKickedPeersRef.current);
       hostSeatMetaRef.current = saved.seatMeta.map((m) =>
         m.kind === 'host' ? { ...m, peerId: ch.selfPeerId, clientToken, connected: true } : { ...m }
       );
@@ -811,6 +910,11 @@ export function FriendsView({
     const ch = connectFriendsRoom(code);
     channelRef.current = ch;
     hostSettingsRef.current = settings;
+    hostPendingSettingsRef.current = null;
+    hostKickedPeersRef.current = [];
+    hostAllowLateJoinRef.current = true;
+    setKickedPeersUi([]);
+    setKickedBanner('');
     hostSeatMetaRef.current = [
       {
         seatIndex: 0,
@@ -861,17 +965,227 @@ export function FriendsView({
 
   const handleHostNextHand = () => {
     if (role !== 'host' || !hostTableRef.current) return;
-    const { table: next, handStartStacksBb } = dealNextHostHand(
-      hostTableRef.current,
-      hostSeatMetaRef.current
-    );
+    const {
+      table: next,
+      handStartStacksBb,
+      seatMeta: nextSeatMeta,
+      settings: nextSettings,
+      appliedPendingSettings,
+    } = dealNextHostHand(hostTableRef.current, hostSeatMetaRef.current, {
+      settings: hostSettingsRef.current ?? undefined,
+      pendingSettings: hostPendingSettingsRef.current,
+    });
     hostTableRef.current = next;
+    hostSeatMetaRef.current = nextSeatMeta;
+    if (nextSettings) {
+      hostSettingsRef.current = nextSettings;
+    }
+    if (appliedPendingSettings) {
+      hostPendingSettingsRef.current = null;
+      if (nextSettings) {
+        setHostBigBlind(nextSettings.bigBlindChips);
+        setHostStartingStackBb(nextSettings.startingStackBb);
+        setHostAnteBb(nextSettings.anteBb);
+        setHostStraddleEnabled(nextSettings.straddleEnabled);
+      }
+    }
     hostHandStartStacksRef.current = handStartStacksBb;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
-    setConnectionNote('');
+    if (appliedPendingSettings) {
+      const textEn = 'New room rules are now live for this hand.';
+      const textZh = '新牌桌规则已在本手生效。';
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    } else {
+      setConnectionNote('');
+    }
     playPokerSound('card', profile.soundEnabled);
     broadcastHostState();
+  };
+
+  const handleOpenRoomControls = (tab: RoomControlsTab) => {
+    setControlsInitialTab(tab);
+    setControlsOpen(true);
+  };
+
+  const handleRequestRebuy = (seatIndex: number, mode: RebuyMode) => {
+    if (role === 'host') {
+      const settings = hostSettingsRef.current;
+      if (!settings || !hostTableRef.current) return;
+      const res = applySeatRebuyOnHost({
+        table: hostTableRef.current,
+        seatMeta: hostSeatMetaRef.current,
+        settings,
+        pendingSettings: hostPendingSettingsRef.current,
+        seatIndex,
+        mode,
+      });
+      if (!res) return;
+      hostTableRef.current = res.table;
+      hostSeatMetaRef.current = res.seatMeta;
+      playPokerSound('chip', profile.soundEnabled);
+      const textEn = res.appliedImmediately
+        ? `${res.seatName} rebought +${res.addedBb} BB.`
+        : `${res.seatName} queued +${res.addedBb} BB for the next hand.`;
+      const textZh = res.appliedImmediately
+        ? `${res.seatName} 已补充 +${res.addedBb} BB 筹码。`
+        : `${res.seatName} 已预约下局自动补码 +${res.addedBb} BB。`;
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+      broadcastHostState({ preserveExistingDeadline: true });
+    } else if (role === 'guest' && channelRef.current) {
+      channelRef.current.sendControl(
+        { type: 'rebuy_request', mode },
+        hostPeerIdRef.current ?? undefined
+      );
+      playPokerSound('chip', profile.soundEnabled);
+      setConnectionNote(
+        isZh ? '已向房主发送补码请求…' : 'Rebuy request sent to the host…'
+      );
+    }
+  };
+
+  const handleApplyRoomSettings = (patch: Partial<FriendRoomSettings>, allowLateJoin: boolean) => {
+    if (role !== 'host' || !hostSettingsRef.current) return;
+    const prevTimer = hostSettingsRef.current.turnTimerSec;
+    const result = applyHostSettingsUpdate({
+      currentSettings: hostSettingsRef.current,
+      pendingSettings: hostPendingSettingsRef.current,
+      patch,
+      table: hostTableRef.current,
+      seatMeta: hostSeatMetaRef.current,
+    });
+    hostSettingsRef.current = result.settings;
+    hostPendingSettingsRef.current = result.pendingSettings;
+    hostTableRef.current = result.table;
+    hostAllowLateJoinRef.current = allowLateJoin;
+
+    setHostVenue(result.settings.venueId);
+    setHostMaxSeats(result.settings.maxSeats);
+    setHostBigBlind(result.settings.bigBlindChips);
+    setHostStartingStackBb(result.settings.startingStackBb);
+    setHostAnteBb(result.settings.anteBb);
+    setHostStraddleEnabled(result.settings.straddleEnabled);
+    setHostTurnTimerSec(result.settings.turnTimerSec);
+    setFillWithBots(result.settings.fillWithBots);
+    setHostBotDifficulty(result.settings.botDifficulty);
+
+    if (prevTimer !== result.settings.turnTimerSec) {
+      hostTurnDeadlineRef.current = null;
+      hostTurnKeyRef.current = '';
+    }
+
+    const textEn = result.queuedNextHand
+      ? 'Host updated room rules (blind & stack changes apply next hand).'
+      : 'Host updated room settings.';
+    const textZh = result.queuedNextHand
+      ? '房主已更新房间规则（盲注与结构改动将在下一手生效）。'
+      : '房主已更新房间设置。';
+    setConnectionNote(isZh ? textZh : textEn);
+    channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    broadcastHostState({ preserveExistingDeadline: prevTimer === result.settings.turnTimerSec });
+  };
+
+  const handleKickOrReplaceSeat = (seatIndex: number, banRejoin: boolean) => {
+    if (role !== 'host' || !hostSettingsRef.current) return;
+    const res = kickOrReplaceSeatOnHost({
+      seatMeta: hostSeatMetaRef.current,
+      table: hostTableRef.current,
+      kickedPeers: hostKickedPeersRef.current,
+      seatIndex,
+      banRejoin,
+    });
+    if (!res) return;
+    hostSeatMetaRef.current = res.seatMeta;
+    hostTableRef.current = res.table;
+    hostKickedPeersRef.current = res.kickedPeers;
+    setKickedPeersUi(res.kickedPeers);
+
+    if (res.kickedPeerId && banRejoin) {
+      channelRef.current?.sendControl(
+        { type: 'kicked', roomCode: hostSettingsRef.current.roomCode },
+        res.kickedPeerId
+      );
+    }
+
+    const textEn = res.replacedWithBotName
+      ? banRejoin
+        ? `${res.kickedName} was removed and replaced by ${res.replacedWithBotName}.`
+        : `${res.kickedName}'s seat was handed over to ${res.replacedWithBotName}.`
+      : `${res.kickedName} was removed from the lobby.`;
+    const textZh = res.replacedWithBotName
+      ? banRejoin
+        ? `已将 ${res.kickedName} 移出房间，并由电脑 ${res.replacedWithBotName} 接管座位。`
+        : `已将 ${res.kickedName} 的座位交给电脑 ${res.replacedWithBotName} 接管。`
+      : `已将 ${res.kickedName} 移出等待大厅。`;
+    setConnectionNote(isZh ? textZh : textEn);
+    channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    broadcastHostState({ preserveExistingDeadline: true });
+  };
+
+  const handleAllowRejoin = (targetClientToken: string) => {
+    if (role !== 'host') return;
+    const next = allowKickedPeerRejoin(hostKickedPeersRef.current, targetClientToken);
+    hostKickedPeersRef.current = next;
+    setKickedPeersUi(next);
+    persistHostSession();
+  };
+
+  const handleSwapBot = (seatIndex: number) => {
+    if (role !== 'host') return;
+    const res = swapBotPersonaOnHost({
+      seatMeta: hostSeatMetaRef.current,
+      table: hostTableRef.current,
+      seatIndex,
+    });
+    if (!res) return;
+    hostSeatMetaRef.current = res.seatMeta;
+    hostTableRef.current = res.table;
+    broadcastHostState({ preserveExistingDeadline: true });
+  };
+
+  const handleAddLobbyBot = () => {
+    if (role !== 'host' || !hostSettingsRef.current || hostTableRef.current) return;
+    const next = addLobbyBotSeatOnHost(hostSeatMetaRef.current, hostSettingsRef.current.maxSeats);
+    if (!next) return;
+    hostSeatMetaRef.current = next;
+    broadcastHostState();
+  };
+
+  const handleRemoveLobbyBot = (seatIndex: number) => {
+    if (role !== 'host' || hostTableRef.current) return;
+    const next = removeLobbyBotSeatOnHost(hostSeatMetaRef.current, seatIndex);
+    if (!next) return;
+    hostSeatMetaRef.current = next;
+    broadcastHostState();
+  };
+
+  const handleMoveLobbySeat = (seatIndex: number, direction: 'up' | 'down') => {
+    if (role !== 'host' || hostTableRef.current) return;
+    const next = moveLobbySeatOnHost(hostSeatMetaRef.current, seatIndex, direction);
+    if (!next) return;
+    hostSeatMetaRef.current = next;
+    broadcastHostState();
+  };
+
+  const handleResetAllStacks = () => {
+    if (role !== 'host' || !hostSettingsRef.current || !hostTableRef.current) return;
+    const res = resetTableStacksOnHost(
+      hostTableRef.current,
+      hostSeatMetaRef.current,
+      hostSettingsRef.current,
+      hostPendingSettingsRef.current
+    );
+    if (!res) return;
+    hostTableRef.current = res.table;
+    hostSeatMetaRef.current = res.seatMeta;
+    playPokerSound('chip', profile.soundEnabled);
+    const textEn = 'Host reset all table stacks to starting depth.';
+    const textZh = '房主已将全桌筹码重置为起始深度。';
+    setConnectionNote(isZh ? textZh : textEn);
+    channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    broadcastHostState({ preserveExistingDeadline: true });
   };
 
   const handleHostRecoverOfflineSeat = () => {
@@ -987,6 +1301,26 @@ export function FriendsView({
                 : 'No accounts, no downloads. Set custom stacks, antes, straddle, turn timers, and 4-tier bot skill — then share one link.'}
           </p>
         </div>
+
+        {/* Notice if removed from a room by its Host */}
+        {kickedBanner && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="friends-kicked-banner"
+            className="rounded-2xl bg-rose-500/12 border border-rose-400/35 px-4 py-3 flex items-center justify-between gap-3 text-sm text-rose-100"
+          >
+            <span>{kickedBanner}</span>
+            <button
+              type="button"
+              onClick={() => setKickedBanner('')}
+              aria-label={isZh ? '关闭提示' : 'Dismiss notice'}
+              className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-rose-400/20 inline-flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Non-blocking Resume Banner if user navigated away from an active room in this tab */}
         {resumableSession && !isInviteLanding && (
@@ -1382,6 +1716,11 @@ export function FriendsView({
 
   const isPlaying = publicSnap?.status === 'playing';
   const mySeat = publicSnap?.seats[mySeatIndex];
+  const targetStartBb = (publicSnap?.pendingSettings ?? activeSettings)?.startingStackBb ?? 100;
+  const myStackShort = Boolean(
+    isPlaying && mySeat && mySeat.stackBb + (mySeat.pendingRebuyBb ?? 0) < targetStartBb - 0.01
+  );
+  const myPendingRebuyBb = mySeat?.pendingRebuyBb ?? 0;
   const actingSeat =
     isPlaying && publicSnap && publicSnap.actingSeatIndex !== null
       ? publicSnap.seats[publicSnap.actingSeatIndex] ?? null
@@ -1574,6 +1913,66 @@ export function FriendsView({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {isPlaying && mySeat && (
+            <button
+              type="button"
+              data-testid="friends-quick-rebuy-btn"
+              onClick={() => handleOpenRoomControls('seats')}
+              title={isZh ? '补充筹码或查看座位' : 'Rebuy chips or view seats'}
+              className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
+              } ${
+                myStackShort
+                  ? 'bg-[#F2C45A]/18 border-[#F2C45A]/55 text-[#F2C45A] hover:bg-[#F2C45A]/28'
+                  : myPendingRebuyBb > 0
+                    ? 'bg-emerald-500/18 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
+              }`}
+            >
+              <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className={inFriendsTheater ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
+                {myPendingRebuyBb > 0
+                  ? `+${Math.round(myPendingRebuyBb)} BB`
+                  : isZh
+                    ? '补码'
+                    : 'Rebuy'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="friends-room-controls-btn"
+            onClick={() => handleOpenRoomControls(isPlaying ? 'seats' : 'rules')}
+            title={
+              role === 'host'
+                ? isZh
+                  ? '房间规则、补码与座位管理'
+                  : 'Room rules, rebuys & seat management'
+                : isZh
+                  ? '查看牌桌规则与座位'
+                  : 'View table rules & seats'
+            }
+            className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
+            } ${
+              publicSnap?.pendingSettings
+                ? 'bg-amber-400/15 border-amber-300/45 text-amber-200 hover:bg-amber-400/25'
+                : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className={inFriendsTheater ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
+              {role === 'host'
+                ? isZh
+                  ? '房间管理'
+                  : 'Room Controls'
+                : isZh
+                  ? '牌桌规则'
+                  : 'Table Rules'}
+            </span>
+          </button>
+
           <button
             type="button"
             data-testid="friends-live-archive-toggle"
@@ -1748,15 +2147,26 @@ export function FriendsView({
           </div>
 
           {role === 'host' && (
-            <button
-              type="button"
-              data-testid="friends-start-deal-btn"
-              onClick={handleHostDealFirstHand}
-              className="min-h-[50px] px-7 py-3 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] font-extrabold text-[15px] inline-flex items-center gap-2 cursor-pointer shadow-[0_10px_24px_rgba(242,196,90,0.28)]"
-            >
-              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-              <span>{isZh ? '开始发牌' : 'Start Dealing'}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                data-testid="friends-lobby-controls-btn"
+                onClick={() => handleOpenRoomControls('rules')}
+                className="min-h-[50px] px-5 py-3 rounded-xl bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-[#DCE6F5] font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+                <span>{isZh ? '调整规则 / 座位' : 'Edit Rules & Seats'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="friends-start-deal-btn"
+                onClick={handleHostDealFirstHand}
+                className="min-h-[50px] px-7 py-3 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] font-extrabold text-[15px] inline-flex items-center gap-2 cursor-pointer shadow-[0_10px_24px_rgba(242,196,90,0.28)]"
+              >
+                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                <span>{isZh ? '开始发牌' : 'Start Dealing'}</span>
+              </button>
+            </div>
           )}
         </div>
       ) : (
@@ -1928,6 +2338,25 @@ export function FriendsView({
           </div>
         </div>
       )}
+      {/* Room Controls & Rebuy Modal Dialog (Top-layer, zero layout shift in Theater mode) */}
+      <RoomControlsDialog
+        open={controlsOpen}
+        initialTab={controlsInitialTab}
+        role={role}
+        snapshot={publicSnap}
+        mySeatIndex={mySeatIndex}
+        kickedPeers={kickedPeersUi}
+        onClose={() => setControlsOpen(false)}
+        onRequestRebuy={handleRequestRebuy}
+        onApplySettings={handleApplyRoomSettings}
+        onKickSeat={handleKickOrReplaceSeat}
+        onAllowRejoin={handleAllowRejoin}
+        onSwapBot={handleSwapBot}
+        onAddLobbyBot={handleAddLobbyBot}
+        onRemoveLobbyBot={handleRemoveLobbyBot}
+        onMoveLobbySeat={handleMoveLobbySeat}
+        onResetAllStacks={handleResetAllStacks}
+      />
     </div>
   );
 }

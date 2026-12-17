@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { applyPlayerAction } from '../poker/tableEngine';
 import { sanitizeArchivedHandRecord } from '../storage/handArchiveDb';
 import {
+  addLobbyBotSeatOnHost,
+  allowKickedPeerRejoin,
+  applyHostSettingsUpdate,
+  applySeatRebuyOnHost,
   applyTimeoutOrHostRecoveryAction,
   buildFriendsGuestArchivedHandRecord,
   buildFriendsHostArchivedHandRecord,
@@ -10,11 +14,18 @@ import {
   createHostTableForSeats,
   dealNextHostHand,
   FRIENDS_SESSION_MAX_AGE_MS,
+  kickOrReplaceSeatOnHost,
+  MAX_FRIEND_STACK_BB,
+  moveLobbySeatOnHost,
   normalizeFriendRoomSettings,
+  removeLobbyBotSeatOnHost,
+  resetTableStacksOnHost,
   resolveTimeoutAction,
   sanitizeFriendsSession,
+  swapBotPersonaOnHost,
   upsertPeerSeatOnHost,
   type FriendRoomSettings,
+  type KickedPeerRecord,
   type RoomSeatMeta,
 } from './friendsEngine';
 
@@ -272,5 +283,322 @@ describe('Expanded Play with Friends Engine', () => {
     assert.equal(nextDeal.table.handNumber, 2);
     assert.equal(nextDeal.handStartStacksBb.length, 2);
     assert.equal(nextDeal.handStartStacksBb[0] + nextDeal.handStartStacksBb[1], 200);
+  });
+
+  it('applies mid-room settings immediately in lobby and splits immediate vs next-hand rules during live play', () => {
+    const initial = normalizeFriendRoomSettings({
+      roomCode: 'TR-CTRL',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      startingStackBb: 100,
+      anteBb: 0,
+      straddleEnabled: false,
+      turnTimerSec: 0,
+      botDifficulty: 'balanced',
+    });
+
+    // Lobby: clamps maxSeats >= seated count (3 seats cannot shrink to 2)
+    const lobbySeats: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'p1', clientToken: 't1', name: 'Bob', connected: true },
+      { seatIndex: 2, kind: 'peer', peerId: 'p2', clientToken: 't2', name: 'Cara', connected: true },
+    ];
+    const lobbyUpdate = applyHostSettingsUpdate({
+      currentSettings: initial,
+      pendingSettings: null,
+      patch: {
+        venueId: 'tokyo',
+        maxSeats: 2,
+        bigBlindChips: 50,
+        botDifficulty: 'sharp',
+        turnTimerSec: 30,
+      },
+      table: null,
+      seatMeta: lobbySeats,
+    });
+    assert.equal(lobbyUpdate.settings.venueId, 'tokyo');
+    assert.equal(lobbyUpdate.settings.maxSeats, 3); // clamped to seated count
+    assert.equal(lobbyUpdate.settings.bigBlindChips, 50);
+    assert.equal(lobbyUpdate.settings.botDifficulty, 'sharp');
+    assert.equal(lobbyUpdate.settings.turnTimerSec, 30);
+    assert.equal(lobbyUpdate.pendingSettings, null);
+    assert.equal(lobbyUpdate.queuedNextHand, false);
+
+    // Live 4-player game: venue/botDifficulty/timer apply now; blinds/ante/straddle queue for next hand
+    const startSettings = normalizeFriendRoomSettings({
+      roomCode: 'TR-LIVE',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      startingStackBb: 100,
+      anteBb: 0,
+      straddleEnabled: false,
+      turnTimerSec: 0,
+      botDifficulty: 'balanced',
+    });
+    const { table, finalMeta } = createHostTableForSeats(startSettings, [lobbySeats[0]]);
+    const liveUpdate = applyHostSettingsUpdate({
+      currentSettings: startSettings,
+      pendingSettings: null,
+      patch: {
+        venueId: 'montecarlo',
+        botDifficulty: 'expert',
+        turnTimerSec: 15,
+        bigBlindChips: 100,
+        startingStackBb: 200,
+        anteBb: 0.25,
+        straddleEnabled: true,
+      },
+      table,
+      seatMeta: finalMeta,
+    });
+    assert.equal(liveUpdate.immediateChanged, true);
+    assert.equal(liveUpdate.queuedNextHand, true);
+    assert.equal(liveUpdate.settings.venueId, 'montecarlo');
+    assert.equal(liveUpdate.settings.botDifficulty, 'expert');
+    assert.equal(liveUpdate.settings.turnTimerSec, 15);
+    assert.equal(liveUpdate.table?.config.botDifficulty, 'expert');
+    // Structural rules stay unchanged on active hand until next deal
+    assert.equal(liveUpdate.settings.bigBlindChips, 20);
+    assert.equal(liveUpdate.settings.anteBb, 0);
+    assert.equal(liveUpdate.pendingSettings?.bigBlindChips, 100);
+    assert.equal(liveUpdate.pendingSettings?.anteBb, 0.25);
+    assert.equal(liveUpdate.pendingSettings?.straddleEnabled, true);
+
+    // Deal next hand -> applies queued structural rules cleanly
+    const nextDeal = dealNextHostHand(liveUpdate.table!, finalMeta, {
+      settings: liveUpdate.settings,
+      pendingSettings: liveUpdate.pendingSettings,
+    });
+    assert.equal(nextDeal.appliedPendingSettings, true);
+    assert.equal(nextDeal.settings?.bigBlindChips, 100);
+    assert.equal(nextDeal.table.config.startingStackBb, 200);
+    assert.equal(nextDeal.table.config.anteBb, 0.25);
+    assert.equal(nextDeal.table.config.straddleEnabled, true);
+    assert.equal(nextDeal.table.potBb, 4.5); // 4 × 0.25 ante + 0.5 SB + 1.0 BB + 2.0 Straddle
+  });
+
+  it('handles mid-hand queued rebuys, immediate showdown rebuys, stack cap, and reset-all-stacks', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'TR-REBU',
+      venueId: 'brooklyn',
+      maxSeats: 2,
+      bigBlindChips: 20,
+      fillWithBots: false,
+      startingStackBb: 100,
+    });
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'p1', clientToken: 't1', name: 'Friend', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, humans);
+    const liveStackBefore = table.seats[0].stackBb;
+
+    // Mid-hand: +50 BB queues into pendingRebuyBb without mutating live stack
+    const midRebuy = applySeatRebuyOnHost({
+      table,
+      seatMeta: finalMeta,
+      settings,
+      seatIndex: 0,
+      mode: 'add_50',
+    });
+    assert.ok(midRebuy);
+    assert.equal(midRebuy.appliedImmediately, false);
+    assert.equal(midRebuy.addedBb, 50);
+    assert.equal(midRebuy.table.seats[0].stackBb, liveStackBefore);
+    assert.equal(midRebuy.seatMeta[0].pendingRebuyBb, 50);
+
+    // Reset stacks is rejected mid-hand
+    assert.equal(resetTableStacksOnHost(midRebuy.table, midRebuy.seatMeta, settings), null);
+
+    // Finish hand to showdown, then apply immediate +100 BB rebuy to seat 1
+    const finished = applyPlayerAction(midRebuy.table, midRebuy.table.actingSeatIndex!, 'fold');
+    assert.equal(finished.phase, 'SHOWDOWN');
+    const seat1ShowdownStack = finished.seats[1].stackBb;
+
+    const immediateRebuy = applySeatRebuyOnHost({
+      table: finished,
+      seatMeta: midRebuy.seatMeta,
+      settings,
+      seatIndex: 1,
+      mode: 'add_100',
+    });
+    assert.ok(immediateRebuy);
+    assert.equal(immediateRebuy.appliedImmediately, true);
+    assert.equal(immediateRebuy.table.seats[1].stackBb, seat1ShowdownStack + 100);
+    assert.equal(immediateRebuy.seatMeta[1].rebuyCount, 1);
+    assert.equal(immediateRebuy.seatMeta[1].totalRebuyBb, 100);
+
+    // Next hand applies seat 0's queued +50 BB rebuy and captures exact pre-blind stacks
+    const nextDeal = dealNextHostHand(immediateRebuy.table, immediateRebuy.seatMeta, { settings });
+    assert.equal(nextDeal.seatMeta[0].pendingRebuyBb, 0);
+    assert.equal(nextDeal.seatMeta[0].rebuyCount, 1);
+    assert.equal(nextDeal.seatMeta[0].totalRebuyBb, 50);
+    assert.equal(nextDeal.handStartStacksBb[0], finished.seats[0].stackBb + 50);
+
+    // Respects MAX_FRIEND_STACK_BB ceiling
+    const cappedTable = {
+      ...finished,
+      seats: finished.seats.map((s, idx) => (idx === 0 ? { ...s, stackBb: MAX_FRIEND_STACK_BB } : s)),
+    };
+    assert.equal(
+      applySeatRebuyOnHost({
+        table: cappedTable,
+        seatMeta: finalMeta,
+        settings,
+        seatIndex: 0,
+        mode: 'add_100',
+      }),
+      null
+    );
+
+    // Reset stacks works cleanly at showdown
+    const reset = resetTableStacksOnHost(immediateRebuy.table, immediateRebuy.seatMeta, settings);
+    assert.ok(reset);
+    assert.equal(reset.table.seats[0].stackBb, 100);
+    assert.equal(reset.table.seats[1].stackBb, 100);
+    assert.equal(reset.seatMeta[1].totalRebuyBb, 0);
+  });
+
+  it('supports host kick, bot replacement, allow-rejoin, bot persona swap, lobby seat order, and late-join takeover', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'TR-SEAT',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      fillWithBots: true,
+    });
+
+    // Lobby seat management: add bot, move seats, kick peer & block rejoin, then allow rejoin
+    let lobbyMeta: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+    ];
+    upsertPeerSeatOnHost(lobbyMeta, 'p1', { name: 'Bob', clientToken: 'tok-bob' }, 4, false, 'Friend');
+    const withBot = addLobbyBotSeatOnHost(lobbyMeta, 4);
+    assert.ok(withBot && withBot.length === 3 && withBot[2].kind === 'bot');
+    lobbyMeta = withBot;
+
+    // Move seat 2 up to seat 1 (host at seat 0 never moves)
+    const moved = moveLobbySeatOnHost(lobbyMeta, 2, 'up');
+    assert.ok(moved);
+    assert.equal(moved[0].kind, 'host');
+    assert.equal(moved[1].kind, 'bot');
+    assert.equal(moved[2].name, 'Bob');
+    assert.equal(moveLobbySeatOnHost(moved, 0, 'down'), null);
+
+    // Kick host is always forbidden
+    assert.equal(
+      kickOrReplaceSeatOnHost({ seatMeta: moved, table: null, kickedPeers: [], seatIndex: 0 }),
+      null
+    );
+
+    // Kick Bob in lobby -> removed & blocked from rejoining until Host allows rejoin
+    let kickedPeers: KickedPeerRecord[] = [];
+    const lobbyKick = kickOrReplaceSeatOnHost({
+      seatMeta: moved,
+      table: null,
+      kickedPeers,
+      seatIndex: 2,
+      banRejoin: true,
+      nowMs: 1_750_000_000_000,
+    });
+    assert.ok(lobbyKick);
+    assert.equal(lobbyKick.seatMeta.length, 2);
+    assert.equal(lobbyKick.kickedName, 'Bob');
+    kickedPeers = lobbyKick.kickedPeers;
+    assert.equal(
+      upsertPeerSeatOnHost(lobbyKick.seatMeta, 'p1-new', { name: 'Bob', clientToken: 'tok-bob' }, 4, false, 'Friend', {
+        kickedPeers,
+      }),
+      null
+    );
+
+    // Allow rejoin -> Bob can sit down again
+    kickedPeers = allowKickedPeerRejoin(kickedPeers, 'tok-bob');
+    const rejoined = upsertPeerSeatOnHost(
+      lobbyKick.seatMeta,
+      'p1-new',
+      { name: 'Bob', clientToken: 'tok-bob' },
+      4,
+      false,
+      'Friend',
+      { kickedPeers }
+    );
+    assert.ok(rejoined && rejoined.name === 'Bob');
+
+    // Remove lobby bot cleanly
+    const withoutBot = removeLobbyBotSeatOnHost(lobbyKick.seatMeta, 1);
+    assert.ok(withoutBot && withoutBot.length === 2);
+
+    // Start live 4-player table -> kick Bob mid-game replaces him with an unused Bot without shifting seat indices
+    const { table, finalMeta } = createHostTableForSeats(settings, withoutBot);
+    assert.equal(finalMeta[1].kind, 'peer');
+    const liveKick = kickOrReplaceSeatOnHost({
+      seatMeta: finalMeta,
+      table,
+      kickedPeers,
+      seatIndex: 1,
+      banRejoin: true,
+    });
+    assert.ok(liveKick && liveKick.table);
+    assert.equal(liveKick.seatMeta.length, 4);
+    assert.equal(liveKick.seatMeta[1].kind, 'bot');
+    assert.equal(liveKick.table.seats[1].name, liveKick.replacedWithBotName);
+
+    // Swap bot persona on seat 1 -> changes to a different bot
+    const prevBotId = liveKick.seatMeta[1].botId;
+    const swapped = swapBotPersonaOnHost({
+      seatMeta: liveKick.seatMeta,
+      table: liveKick.table,
+      seatIndex: 1,
+    });
+    assert.ok(swapped && swapped.table);
+    assert.notEqual(swapped.seatMeta[1].botId, prevBotId);
+    assert.equal(swapped.table.seats[1].name, swapped.botName);
+
+    // Late join: when allowLateJoin is true, a new friend replaces an open bot seat cleanly
+    const lateJoined = upsertPeerSeatOnHost(
+      swapped.seatMeta,
+      'p-late',
+      { name: 'Dana', clientToken: 'tok-dana' },
+      4,
+      true,
+      'Friend',
+      { kickedPeers: liveKick.kickedPeers, allowLateJoin: true, table: swapped.table }
+    );
+    assert.ok(lateJoined && lateJoined.kind === 'peer' && lateJoined.name === 'Dana');
+    assert.equal(swapped.table.seats[lateJoined.seatIndex].name, 'Dana');
+
+    // Session persistence round-trip preserves pendingSettings, kickedPeers, allowLateJoin, and rebuy ledger
+    const now = 1_750_000_000_000;
+    swapped.seatMeta[0].pendingRebuyBb = 50;
+    swapped.seatMeta[0].rebuyCount = 2;
+    swapped.seatMeta[0].totalRebuyBb = 150;
+    const sanitized = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'host',
+        roomCode: settings.roomCode,
+        nickname: 'Host',
+        settings,
+        pendingSettings: { ...settings, bigBlindChips: 100 },
+        kickedPeers: liveKick.kickedPeers,
+        allowLateJoin: true,
+        seatMeta: swapped.seatMeta,
+        table: swapped.table,
+        handStartStacksBb: [100, 100, 100, 100],
+        archivedHandNumber: 0,
+        archiveEnabled: false,
+        turnDeadlineEpochMs: null,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(sanitized && sanitized.role === 'host');
+    assert.equal(sanitized.pendingSettings?.bigBlindChips, 100);
+    assert.equal(sanitized.kickedPeers?.length, 1);
+    assert.equal(sanitized.allowLateJoin, true);
+    assert.equal(sanitized.seatMeta[0].pendingRebuyBb, 50);
+    assert.equal(sanitized.seatMeta[0].totalRebuyBb, 150);
   });
 });
