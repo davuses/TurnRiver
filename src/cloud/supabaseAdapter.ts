@@ -20,7 +20,11 @@ export function readSupabaseEnvConfig(): SupabaseEnvConfig | null {
   try {
     const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
     const url = (metaEnv?.VITE_SUPABASE_URL ?? '').trim();
-    const anonKey = (metaEnv?.VITE_SUPABASE_ANON_KEY ?? '').trim();
+    const anonKey = (
+      metaEnv?.VITE_SUPABASE_PUBLISHABLE_KEY ??
+      metaEnv?.VITE_SUPABASE_ANON_KEY ??
+      ''
+    ).trim();
     if (!url || !anonKey) return null;
     if (!/^https?:\/\//i.test(url)) return null;
     return { url, anonKey };

@@ -24,11 +24,11 @@ Email + Password and Magic Link sign-in work out of the box with Supabase Auth.
 
 ## 3. Provide Client Environment Variables
 
-The Supabase `anon` key is a publishable client key protected by Postgres Row-Level Security. Never place a `service_role` key in any `VITE_*` variable.
+The Supabase publishable key (`sb_publishable_...`, or legacy `anon` key) is a client key protected by Postgres Row-Level Security. Never place a `service_role` or secret key in any `VITE_*` variable.
 
-- **Local development:** copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+- **Local development:** copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or legacy `VITE_SUPABASE_ANON_KEY`).
 - **GitHub Pages:** in your repository **Settings → Secrets and variables → Actions → Variables**, define:
   - `VITE_SUPABASE_URL`
-  - `VITE_SUPABASE_ANON_KEY`
+  - `VITE_SUPABASE_PUBLISHABLE_KEY` (recommended; legacy `VITE_SUPABASE_ANON_KEY` is also accepted)
 
-`.github/workflows/deploy-pages.yml` automatically forwards both variables into `npm run build`. When unset, TurnRiver stays cleanly in local-only mode and skips loading the `@supabase/supabase-js` chunk entirely.
+`.github/workflows/deploy-pages.yml` automatically forwards these variables into `npm run build`. When unset, TurnRiver stays cleanly in local-only mode and skips loading the `@supabase/supabase-js` chunk entirely.

@@ -41,7 +41,7 @@ create or replace function public.turnriver_touch_updated_at()
 returns trigger
 language plpgsql
 security invoker
-set search_path = public
+set search_path = ''
 as $$
 begin
   new.updated_at := now();
@@ -74,55 +74,55 @@ create policy "club_profiles_select_own"
   on public.club_profiles
   for select
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "club_profiles_insert_own" on public.club_profiles;
 create policy "club_profiles_insert_own"
   on public.club_profiles
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "club_profiles_update_own" on public.club_profiles;
 create policy "club_profiles_update_own"
   on public.club_profiles
   for update
   to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "club_profiles_delete_own" on public.club_profiles;
 create policy "club_profiles_delete_own"
   on public.club_profiles
   for delete
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "hand_archive_batches_select_own" on public.hand_archive_batches;
 create policy "hand_archive_batches_select_own"
   on public.hand_archive_batches
   for select
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "hand_archive_batches_insert_own" on public.hand_archive_batches;
 create policy "hand_archive_batches_insert_own"
   on public.hand_archive_batches
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "hand_archive_batches_update_own" on public.hand_archive_batches;
 create policy "hand_archive_batches_update_own"
   on public.hand_archive_batches
   for update
   to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "hand_archive_batches_delete_own" on public.hand_archive_batches;
 create policy "hand_archive_batches_delete_own"
   on public.hand_archive_batches
   for delete
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);

@@ -1060,20 +1060,27 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     });
     page.on('pageerror', (err) => consoleErrors.push(String(err)));
 
-    // 1. Default zero-account local-first flow (unconfigured production build)
+    // 1. Default landing flow (unconfigured local-only info OR live Supabase sign-in form)
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/', { waitUntil: 'load' });
     await expect(page.getByTestId('header-cloud-sync')).toBeVisible();
     await page.getByTestId('header-cloud-sync').click();
     await expect(page.getByTestId('account-sync-dialog')).toBeVisible();
-    await expect(page.getByTestId('account-local-only-info')).toBeVisible();
+    await expect(
+      page.getByTestId('account-local-only-info').or(page.getByTestId('auth-email-input'))
+    ).toBeVisible();
 
-    const axeLocalDialog = await new AxeBuilder({ page })
+    const axeDefaultDialog = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze();
-    expect(axeLocalDialog.violations, 'Axe violations on local-only Account Dialog').toEqual([]);
+    expect(axeDefaultDialog.violations, 'Axe violations on default Account Dialog').toEqual([]);
 
-    await page.getByTestId('account-go-backup-btn').click();
+    if (await page.getByTestId('account-go-backup-btn').isVisible()) {
+      await page.getByTestId('account-go-backup-btn').click();
+    } else {
+      await page.getByTestId('account-dialog-close').click();
+      await page.goto('/?view=mygame', { waitUntil: 'load' });
+    }
     await expect(page.getByTestId('mygame-view')).toBeVisible();
     await expect(page.getByTestId('mygame-cloud-sync-panel')).toBeVisible();
 
