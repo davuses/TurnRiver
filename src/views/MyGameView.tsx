@@ -182,8 +182,8 @@ function TrendCurveCard({
       ? chart.coords[hoveredIdx + 1]
       : chart.lastCoord;
 
-  const strokeColor = chart.isPositive ? '#34D399' : '#FB7185';
-  const fillColor = chart.isPositive ? '#10B981' : '#F43F5E';
+  const strokeColor = chart.isPositive ? '#2EB886' : '#E05A6B';
+  const fillColor = chart.isPositive ? '#2EB886' : '#D94254';
 
   return (
     <section
@@ -192,30 +192,30 @@ function TrendCurveCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <h2 id="trend-heading" className="text-lg font-bold text-white">
+          <h2 id="trend-heading" className="font-display text-lg font-bold text-[#F5EFE6]">
             {isZh ? '牌局盈亏曲线' : 'Results Over Time'}
           </h2>
-          <p className="text-xs text-[#9BAEC8]">
+          <p className="text-xs text-[#B8ABA0]">
             {isZh
               ? `按已记录顺序累计 ${points.length} 手牌的净大盲变化`
               : `Cumulative net big blinds across ${points.length} logged hands`}
           </p>
         </div>
-        <div className="text-xs sm:text-sm font-semibold tabular-nums text-[#DCE6F5]">
+        <div className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-[#F5EFE6]">
           <span>
             {isZh ? `第 ${activePoint.index} 手` : `Hand #${activePoint.index}`}
           </span>
-          <span className="text-[#6E84A3] mx-1.5">·</span>
+          <span className="text-[#D9B36C]/50 mx-1.5">·</span>
           <span className={activePoint.cumNetBb >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
             {formatSignedBb(activePoint.cumNetBb)}
           </span>
-          <span className="text-[#9BAEC8] ml-1.5">
+          <span className="text-[#B8ABA0] ml-1.5">
             ({formatSignedBb(activePoint.deltaBb)})
           </span>
         </div>
       </div>
 
-      <div className="rounded-xl bg-[#0B121F] border border-white/10 p-2 sm:p-3">
+      <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/20 p-2 sm:p-3">
         <svg
           viewBox={`0 0 ${chart.W} ${chart.H}`}
           role="img"
@@ -229,7 +229,7 @@ function TrendCurveCard({
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={fillColor} stopOpacity={0.3} />
+              <stop offset="0%" stopColor={fillColor} stopOpacity={0.32} />
               <stop offset="100%" stopColor={fillColor} stopOpacity={0.02} />
             </linearGradient>
           </defs>
@@ -239,7 +239,7 @@ function TrendCurveCard({
             y1={chart.zeroY}
             x2={chart.W - chart.padX}
             y2={chart.zeroY}
-            stroke="#324766"
+            stroke="rgba(217, 179, 108, 0.28)"
             strokeWidth="1"
             strokeDasharray="4 4"
           />
@@ -259,7 +259,7 @@ function TrendCurveCard({
             x2={activeCoord.x}
             y2={chart.H - chart.padY}
             stroke={strokeColor}
-            strokeOpacity={0.3}
+            strokeOpacity={0.32}
             strokeWidth="1"
             strokeDasharray="2 2"
           />
@@ -269,7 +269,7 @@ function TrendCurveCard({
             cy={activeCoord.y}
             r="3.2"
             fill={strokeColor}
-            stroke="#0B121F"
+            stroke="#110D0B"
             strokeWidth="1.4"
           />
 
@@ -313,17 +313,17 @@ function InsightCard({
 }) {
   const accentBorder =
     insight.severity === 'strength'
-      ? 'border-l-emerald-400'
+      ? 'border-l-[#2EB886]'
       : insight.severity === 'focus'
-        ? 'border-l-[#F2C45A]'
-        : 'border-l-sky-400';
+        ? 'border-l-[#D9B36C]'
+        : 'border-l-[#B8ABA0]';
 
   const badgeStyle =
     insight.severity === 'strength'
-      ? 'bg-emerald-500/18 text-emerald-200 border-emerald-400/35'
+      ? 'bg-[#0E4D3A]/45 text-emerald-200 border-[#2EB886]/45'
       : insight.severity === 'focus'
-        ? 'bg-amber-400/18 text-amber-200 border-amber-300/35'
-        : 'bg-sky-500/18 text-sky-200 border-sky-400/35';
+        ? 'bg-[#D9B36C]/16 text-[#E7C787] border-[#D9B36C]/40'
+        : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/28';
 
   const badgeText =
     insight.severity === 'strength'
@@ -364,32 +364,32 @@ function InsightCard({
             )}
             <span>{badgeText}</span>
           </span>
-          <span className="text-xs font-medium text-[#9BAEC8]">{confText}</span>
+          <span className="text-xs font-medium text-[#B8ABA0]">{confText}</span>
         </div>
 
-        <h3 className="text-lg font-bold text-white leading-snug">
+        <h3 className="font-display text-lg font-bold text-[#F5EFE6] leading-snug">
           {isZh ? insight.titleZh : insight.titleEn}
         </h3>
-        <p className="text-sm text-[#C7D5E8] leading-relaxed">
+        <p className="text-sm text-[#DDD3C6] leading-relaxed">
           {isZh ? insight.summaryZh : insight.summaryEn}
         </p>
-        <p className="text-sm text-[#F4F7FB] bg-[#0D1625] border border-white/10 rounded-xl px-3.5 py-2.5 leading-relaxed">
-          <span className="font-bold text-[#F2C45A] mr-1.5">
+        <p className="text-sm text-[#F5EFE6] bg-[#110D0B] border border-[#D9B36C]/20 rounded-xl px-3.5 py-2.5 leading-relaxed">
+          <span className="font-bold text-[#D9B36C] mr-1.5">
             {isZh ? '下局试试：' : 'Next session:'}
           </span>
           {isZh ? insight.tipZh : insight.tipEn}
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <span className="text-xs text-[#9BAEC8]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-[#D9B36C]/12">
+        <span className="text-xs text-[#B8ABA0]">
           {isZh ? insight.evidenceZh : insight.evidenceEn}
         </span>
         <button
           type="button"
           data-testid={`insight-action-${insight.id}`}
           onClick={() => onAction(insight)}
-          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1A2942] hover:bg-[#24385A] border border-amber-300/35 text-sm font-bold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/40 hover:border-[#D9B36C]/70 text-sm font-bold text-[#E7C787] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <span>{isZh ? insight.actionLink.labelZh : insight.actionLink.labelEn}</span>
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -406,10 +406,10 @@ function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean
 
   const statusTone =
     metric.status === 'balanced'
-      ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30'
+      ? 'text-emerald-200 bg-[#0E4D3A]/45 border-[#2EB886]/45'
       : metric.status === 'locked'
-        ? 'text-[#9BAEC8] bg-white/5 border-white/10'
-        : 'text-amber-200 bg-amber-400/15 border-amber-300/30';
+        ? 'text-[#B8ABA0] bg-[#1F1915] border-[#D9B36C]/18'
+        : 'text-[#E7C787] bg-[#D9B36C]/15 border-[#D9B36C]/35';
 
   const statusLabel =
     metric.status === 'balanced'
@@ -437,31 +437,31 @@ function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean
   return (
     <div
       data-testid={`metric-card-${metric.id}`}
-      className="rounded-xl bg-[#0D1625] border border-white/10 p-4 flex flex-col justify-between gap-3"
+      className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 flex flex-col justify-between gap-3"
     >
       <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-bold text-white leading-snug">
+          <p className="text-sm font-bold text-[#F5EFE6] leading-snug">
             {isZh ? metric.labelZh : metric.labelEn}
           </p>
           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${statusTone}`}>
             {statusLabel}
           </span>
         </div>
-        <p className="text-xs text-[#9BAEC8] leading-snug">
+        <p className="text-xs text-[#B8ABA0] leading-snug">
           {isZh ? metric.hintZh : metric.hintEn}
         </p>
       </div>
 
       {locked ? (
         <div className="space-y-1.5">
-          <div className="h-2 rounded-full bg-[#18253A] overflow-hidden">
+          <div className="h-2 rounded-full bg-[#1F1915] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#F2C45A]/70 transition-all"
+              className="h-full rounded-full bg-[#D9B36C]/75 transition-all"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <p className="text-xs text-[#9BAEC8] tabular-nums">
+          <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
             {isZh
               ? `已采集 ${metric.sampleSize} / ${metric.minSample} 个样本`
               : `${metric.sampleSize} / ${metric.minSample} spots logged`}
@@ -470,30 +470,30 @@ function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean
       ) : (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-extrabold text-white tabular-nums">
+            <span className="font-mono text-2xl font-extrabold text-[#F5EFE6] tabular-nums">
               {formatMetricValue(metric)}
             </span>
-            <span className="text-xs text-[#9BAEC8] tabular-nums">
+            <span className="font-mono text-xs text-[#B8ABA0] tabular-nums">
               {isZh ? '参考 ' : 'Zone '}
               {formatMetricRange(metric)}
             </span>
           </div>
 
           {/* Target comfort zone visual bar */}
-          <div className="relative h-2 rounded-full bg-[#18253A]" aria-hidden="true">
+          <div className="relative h-2 rounded-full bg-[#1F1915]" aria-hidden="true">
             <div
-              className="absolute top-0 bottom-0 rounded-full bg-emerald-400/35 border border-emerald-400/50"
+              className="absolute top-0 bottom-0 rounded-full bg-[#2EB886]/35 border border-[#2EB886]/55"
               style={{ left: `${lowPct}%`, width: `${highPct - lowPct}%` }}
             />
             <div
-              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[#0D1625] ${
-                metric.status === 'balanced' ? 'bg-emerald-400' : 'bg-[#F2C45A]'
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[#110D0B] ${
+                metric.status === 'balanced' ? 'bg-[#2EB886]' : 'bg-[#D9B36C]'
               }`}
               style={{ left: `${valPct}%` }}
             />
           </div>
 
-          <p className="text-[11px] text-[#9BAEC8] tabular-nums">
+          <p className="font-mono text-[11px] text-[#B8ABA0] tabular-nums">
             {metric.format === 'percent'
               ? isZh
                 ? `原始 ${metric.rawCount}/${metric.sampleSize} · ${metric.confidence === 'confident' ? '稳定样本' : '初步趋势'}`
@@ -737,8 +737,8 @@ export function MyGameView({
       className="max-w-[1160px] mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-14 space-y-6"
     >
       {/* Top Header & Plain-Coaching / Detailed-Stats Switch */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#D9B36C]/18">
+        <div className="space-y-1.5">
           {cloud?.session ? (
             <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
               <Cloud className="w-4 h-4" aria-hidden="true" />
@@ -749,15 +749,15 @@ export function MyGameView({
               </span>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#D9B36C]">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>{isZh ? '仅保存在本机 · 无需账号' : 'On-device only · No account needed'}</span>
             </div>
           )}
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5EFE6] tracking-[-0.02em]">
             {isZh ? '我的牌局与打法复盘' : 'My Game'}
           </h1>
-          <p className="text-sm text-[#9BAEC8] max-w-[58ch]">
+          <p className="text-sm text-[#B8ABA0] max-w-[58ch] leading-relaxed">
             {isZh
               ? '自动记录每一手单人牌局，用大白话帮你发现习惯与进步空间；随时可切换查看详细数据。'
               : 'Your private poker notebook. Every solo hand is saved locally for plain-English coaching, with deeper numbers one click away.'}
@@ -773,21 +773,21 @@ export function MyGameView({
           onClick={() => setShowDetailedStats((prev) => !prev)}
           className={`min-h-[44px] px-4 py-2 rounded-xl border text-sm font-bold inline-flex items-center justify-between gap-3 transition-colors cursor-pointer shrink-0 ${
             showDetailedStats
-              ? 'bg-amber-400/16 border-amber-300/60 text-amber-100'
-              : 'bg-[#131F32] border-white/15 hover:border-white/30 text-[#DCE6F5]'
+              ? 'bg-[#D9B36C]/16 border-[#D9B36C]/65 text-[#F5EFE6]'
+              : 'bg-[#161210] border-[#D9B36C]/22 hover:border-[#D9B36C]/45 hover:bg-[#1F1915] text-[#DDD3C6]'
           }`}
         >
           <span className="inline-flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+            <BarChart3 className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
             <span>{isZh ? '显示详细数据' : 'Detailed Numbers'}</span>
           </span>
           <span
             aria-hidden="true"
             className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
-              showDetailedStats ? 'bg-[#F2C45A] justify-end' : 'bg-[#263650] justify-start'
+              showDetailedStats ? 'bg-[#D9B36C] justify-end' : 'bg-[#2C231D] justify-start'
             }`}
           >
-            <span className="w-4 h-4 rounded-full bg-[#0B111B] shadow-sm" />
+            <span className="w-4 h-4 rounded-full bg-[#0D0B0A] shadow-sm" />
           </span>
         </button>
       </div>
@@ -819,8 +819,8 @@ export function MyGameView({
                   onClick={() => setFormatFilter(opt.id)}
                   className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#F2C45A] text-[#111622]'
-                      : 'bg-[#121C2E] text-[#B7C7DF] border border-white/12 hover:text-white'
+                      ? 'bg-[#D9B36C] text-[#14100C]'
+                      : 'bg-[#161210] text-[#B8ABA0] border border-[#D9B36C]/20 hover:text-[#F5EFE6] hover:border-[#D9B36C]/45 hover:bg-[#1F1915]'
                   }`}
                 >
                   {isZh ? opt.zh : opt.en}
@@ -852,8 +852,8 @@ export function MyGameView({
                   onClick={() => setDifficultyFilter(opt.id)}
                   className={`min-h-[36px] px-2.5 sm:px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#223554] text-amber-200 border border-amber-300/50'
-                      : 'bg-[#10192A] text-[#9BAEC8] border border-white/10 hover:text-white'
+                      ? 'bg-[#1F1915] text-[#E7C787] border border-[#D9B36C]/55'
+                      : 'bg-[#110D0B] text-[#B8ABA0] border border-[#D9B36C]/15 hover:text-[#F5EFE6] hover:border-[#D9B36C]/35'
                   }`}
                 >
                   {isZh ? opt.zh : opt.en}
@@ -869,20 +869,20 @@ export function MyGameView({
         <div
           role="status"
           aria-live="polite"
-          className="club-panel rounded-2xl p-10 text-center text-sm text-[#9BAEC8]"
+          className="club-panel rounded-2xl p-10 text-center text-sm text-[#B8ABA0]"
         >
           {isZh ? '正在读取本地牌局记录…' : 'Loading your local hand archive…'}
         </div>
       ) : hands.length === 0 ? (
         <section
           data-testid="mygame-empty-state"
-          className="club-panel rounded-2xl p-6 sm:p-10 border-t-2 border-t-[#F2C45A] space-y-6"
+          className="club-panel rounded-2xl p-6 sm:p-10 border-t-2 border-t-[#D9B36C] space-y-6"
         >
           <div className="max-w-2xl space-y-2.5">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F5EFE6]">
               {isZh ? '打完第一手牌，这里就会开始为你记录。' : 'Play your first hand to start your notebook.'}
             </h2>
-            <p className="text-sm sm:text-base text-[#C7D5E8] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#DDD3C6] leading-relaxed">
               {isZh
                 ? '你在单人牌桌打完的每一手牌都会自动存入本机浏览器。累计 10 手后解锁你的打法风格，12 手后开启个性化大白话教练建议。'
                 : 'Every solo hand you finish is automatically saved right here on your device. Unlock your Playing Style at 10 hands and personal coaching takeaways at 12 hands.'}
@@ -890,31 +890,31 @@ export function MyGameView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
-              <p className="text-xs font-bold text-[#F2C45A]">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
+              <p className="text-xs font-bold text-[#D9B36C]">
                 {isZh ? '① 每手自动归档' : '1. Automatic Hand Log'}
               </p>
-              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+              <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
                   ? '随时翻看任意一手牌的手牌、公共牌与每条街的行动。'
                   : 'Revisit your hole cards, board, and street-by-street action anytime.'}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
               <p className="text-xs font-bold text-emerald-300">
                 {isZh ? '② 样本充足才下结论' : '2. Smart Sample Thresholds'}
               </p>
-              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+              <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
                   ? '采用统计平滑与最小样本门槛，绝不因一两手牌误导你。'
                   : 'Uses smoothed estimates and sample minimums so one lucky hand never skews advice.'}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1">
-              <p className="text-xs font-bold text-sky-300">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
+              <p className="text-xs font-bold text-[#E7C787]">
                 {isZh ? '③ 一键联动谜题练习' : '3. Linked to Quick Puzzles'}
               </p>
-              <p className="text-xs text-[#9BAEC8] leading-relaxed">
+              <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
                   ? '发现薄弱环节后，一键直达对应的 30 秒实战小谜题。'
                   : 'Every focus area links straight to a 30-second puzzle to practice that exact spot.'}
@@ -927,7 +927,7 @@ export function MyGameView({
               type="button"
               data-testid="mygame-start-playing"
               onClick={() => onPlaySolo({ preset: 'welcome_6max' })}
-              className="min-h-[48px] px-6 py-3 rounded-xl font-bold text-sm sm:text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center gap-2 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(242,196,90,0.28)]"
+              className="min-h-[48px] px-6 py-3 rounded-xl font-bold text-sm sm:text-[15px] bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center gap-2 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(217,179,108,0.26)]"
             >
               <Play className="w-4 h-4 fill-current" aria-hidden="true" />
               <span>{isZh ? '去打一手牌' : 'Deal Me In'}</span>
@@ -935,9 +935,9 @@ export function MyGameView({
             <button
               type="button"
               onClick={() => onOpenPuzzle()}
-              className="min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm bg-[#192840] hover:bg-[#243859] text-white border border-white/15 inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm bg-[#1F1915] hover:bg-[#2A221C] text-[#F5EFE6] border border-[#D9B36C]/28 inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               <span>{isZh ? '先玩 30 秒小谜题' : 'Try 30s Puzzles'}</span>
             </button>
           </div>
@@ -951,16 +951,16 @@ export function MyGameView({
           >
             {/* Hands Logged */}
             <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '已记录手数' : 'Hands Logged'}
               </p>
               <p
                 data-testid="mygame-total-hands"
-                className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums"
+                className="font-mono text-2xl sm:text-3xl font-extrabold text-[#F5EFE6] tabular-nums"
               >
                 {report.totalHands.toLocaleString()}
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {report.winPct !== null
                   ? isZh
                     ? `赢下 ${report.handsWon} 手 (${report.winPct}%)`
@@ -973,17 +973,17 @@ export function MyGameView({
 
             {/* Net Results */}
             <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '净盈亏' : 'Net Results'}
               </p>
               <p
                 data-testid="mygame-net-bb"
-                className={`text-2xl sm:text-3xl font-extrabold tabular-nums inline-flex items-center gap-1.5 ${
+                className={`font-mono text-2xl sm:text-3xl font-extrabold tabular-nums inline-flex items-center gap-1.5 ${
                   report.netBb > 0
                     ? 'text-emerald-300'
                     : report.netBb < 0
                       ? 'text-rose-300'
-                      : 'text-white'
+                      : 'text-[#F5EFE6]'
                 }`}
               >
                 {report.netBb > 0 ? (
@@ -993,7 +993,7 @@ export function MyGameView({
                 ) : null}
                 <span>{formatSignedBb(report.netBb)}</span>
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {report.totalHands >= 10 && report.bbPer100 !== null
                   ? `${report.bbPer100 > 0 ? '+' : ''}${report.bbPer100.toFixed(1)} BB/100`
                   : isZh
@@ -1004,13 +1004,13 @@ export function MyGameView({
 
             {/* Decision Rating */}
             <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '决策评分' : 'Decision Rating'}
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">
+              <p className="font-mono text-2xl sm:text-3xl font-extrabold text-[#F5EFE6] tabular-nums">
                 {report.avgDecisionAccuracy !== null ? `${report.avgDecisionAccuracy}%` : '--'}
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {report.gradedDecisionsCount > 0
                   ? isZh
                     ? `基于 ${report.gradedDecisionsCount} 个关键回合`
@@ -1023,31 +1023,31 @@ export function MyGameView({
 
             {/* Playing Style */}
             <div className="club-panel rounded-2xl p-4 sm:p-5 space-y-1.5">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '打法风格' : 'Playing Style'}
               </p>
               {report.style ? (
                 <>
                   <p
                     data-testid="mygame-style-badge"
-                    className="text-lg sm:text-xl font-extrabold text-[#F2C45A] leading-tight"
+                    className="font-display text-lg sm:text-xl font-bold text-[#D9B36C] leading-tight"
                   >
                     {isZh ? report.style.titleZh : report.style.titleEn}
                   </p>
-                  <p className="text-xs text-[#C7D5E8] leading-snug">
+                  <p className="text-xs text-[#DDD3C6] leading-snug">
                     {isZh ? report.style.taglineZh : report.style.taglineEn}
                   </p>
                 </>
               ) : (
                 <div className="space-y-2 pt-1">
-                  <p className="text-sm font-bold text-[#DCE6F5]">
+                  <p className="text-sm font-bold text-[#F5EFE6]">
                     {isZh
                       ? `再打 ${report.handsUntilStyleUnlock} 手解锁`
                       : `${report.handsUntilStyleUnlock} more to unlock`}
                   </p>
-                  <div className="h-2 rounded-full bg-[#18253A] overflow-hidden">
+                  <div className="h-2 rounded-full bg-[#1F1915] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#F2C45A]"
+                      className="h-full rounded-full bg-[#D9B36C]"
                       style={{ width: `${styleProgressPct}%` }}
                     />
                   </div>
@@ -1060,16 +1060,16 @@ export function MyGameView({
           <section aria-labelledby="coaching-heading" className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div className="space-y-0.5">
-                <h2 id="coaching-heading" className="text-xl font-bold text-white">
+                <h2 id="coaching-heading" className="font-display text-xl font-bold text-[#F5EFE6]">
                   {isZh ? '大白话教练建议' : 'Plain Coaching Takeaways'}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#9BAEC8]">
+                <p className="text-xs sm:text-sm text-[#B8ABA0]">
                   {isZh
                     ? '基于平滑统计与最小样本门槛，只呈现有把握的习惯提醒与亮点。'
                     : 'Smoothed for sample size so you only see grounded strengths and habits worth tuning.'}
                 </p>
               </div>
-              <span className="text-xs font-semibold text-[#9BAEC8] tabular-nums">
+              <span className="font-mono text-xs font-semibold text-[#B8ABA0] tabular-nums">
                 {isZh
                   ? `已解开 ${profile.solvedPuzzleIds.length} 道谜题 · ${profile.cupsWon} 座冠军杯`
                   : `${profile.solvedPuzzleIds.length} puzzles solved · ${profile.cupsWon} cups won`}
@@ -1079,10 +1079,10 @@ export function MyGameView({
             {report.totalHands < PREFLOP_MIN_SAMPLE ? (
               <div
                 data-testid="mygame-coaching-warmup"
-                className="club-panel rounded-2xl p-5 sm:p-6 border-l-4 border-l-amber-400 flex flex-col md:flex-row md:items-center justify-between gap-5"
+                className="club-panel rounded-2xl p-5 sm:p-6 border-l-4 border-l-[#D9B36C] flex flex-col md:flex-row md:items-center justify-between gap-5"
               >
                 <div className="space-y-2.5 max-w-2xl">
-                  <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+                  <div className="inline-flex items-center gap-2 font-mono text-xs font-bold text-[#D9B36C]">
                     <Flame className="w-4 h-4" aria-hidden="true" />
                     <span>
                       {isZh
@@ -1090,19 +1090,19 @@ export function MyGameView({
                         : `Warming up (${report.totalHands} / ${PREFLOP_MIN_SAMPLE} hands)`}
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold text-white">
+                  <h3 className="font-display text-lg font-bold text-[#F5EFE6]">
                     {isZh
                       ? `再打 ${report.handsUntilCoachingUnlock} 手牌，开启你的个人习惯诊断`
                       : `Play ${report.handsUntilCoachingUnlock} more hands to unlock personal coaching`}
                   </h3>
-                  <p className="text-sm text-[#C7D5E8] leading-relaxed">
+                  <p className="text-sm text-[#DDD3C6] leading-relaxed">
                     {isZh
                       ? '扑克有短期运气波动，所以我们至少收集 12 手牌后才给出习惯建议。现在你已经可以查看下方每手牌的详细回放。'
                       : 'Short-term card luck swings wildly in poker, so TurnRiver waits for 12 hands before calling out patterns. Meanwhile, you can inspect any hand below.'}
                   </p>
-                  <div className="h-2 max-w-sm rounded-full bg-[#18253A] overflow-hidden">
+                  <div className="h-2 max-w-sm rounded-full bg-[#1F1915] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#F2C45A] transition-all"
+                      className="h-full rounded-full bg-[#D9B36C] transition-all"
                       style={{ width: `${coachingProgressPct}%` }}
                     />
                   </div>
@@ -1112,7 +1112,7 @@ export function MyGameView({
                   <button
                     type="button"
                     onClick={() => onPlaySolo({ preset: 'welcome_6max' })}
-                    className="min-h-[44px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-bold text-sm inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <span>{isZh ? '继续打牌' : 'Back to Table'}</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -1120,7 +1120,7 @@ export function MyGameView({
                   <button
                     type="button"
                     onClick={() => onOpenPuzzle()}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#192840] hover:bg-[#243859] text-white font-semibold text-sm cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/28 text-[#F5EFE6] font-semibold text-sm transition-colors cursor-pointer"
                   >
                     {isZh ? '刷几道小谜题' : 'Play Puzzles'}
                   </button>
@@ -1149,10 +1149,10 @@ export function MyGameView({
             >
               <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="space-y-1">
-                  <h2 id="detailed-stats-heading" className="text-xl font-bold text-white">
+                  <h2 id="detailed-stats-heading" className="font-display text-xl font-bold text-[#F5EFE6]">
                     {isZh ? '平滑习惯指标' : 'Smoothed Playing Numbers'}
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#9BAEC8]">
+                  <p className="text-xs sm:text-sm text-[#B8ABA0]">
                     {isZh
                       ? '每项指标都会根据你打的桌型人数自动调整参考区间，并在样本较少时向稳健均值平滑。'
                       : 'Target zones adjust automatically for the table sizes you played, and small samples are smoothly stabilized.'}
@@ -1169,10 +1169,10 @@ export function MyGameView({
               {/* By Position Responsive Table (Modern Web Guidance responsive-table pattern) */}
               <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="space-y-0.5">
-                  <h3 id="position-table-caption" className="text-lg font-bold text-white">
+                  <h3 id="position-table-caption" className="font-display text-lg font-bold text-[#F5EFE6]">
                     {isZh ? '按座位表现一览' : 'Results by Seat Position'}
                   </h3>
-                  <p className="text-xs text-[#9BAEC8]">
+                  <p className="text-xs text-[#B8ABA0]">
                     {isZh
                       ? '后位（庄位、关煞位）通常更容易盈利，盲注位因强制下注天然更难守住。'
                       : 'Late seats (Button, Cutoff) usually earn the most; blinds start at a natural disadvantage.'}
@@ -1183,7 +1183,7 @@ export function MyGameView({
                   tabIndex={0}
                   role="region"
                   aria-labelledby="position-table-caption"
-                  className="mygame-table-wrapper rounded-xl border border-white/10 bg-[#0C1423]"
+                  className="mygame-table-wrapper rounded-xl border border-[#D9B36C]/20 bg-[#110D0B]"
                 >
                   <table
                     className="mygame-responsive-table w-full text-left border-collapse text-sm"
@@ -1202,7 +1202,7 @@ export function MyGameView({
                       {isZh ? '按牌桌座位统计的战绩明细' : 'Poker results broken down by table position'}
                     </caption>
                     <thead>
-                      <tr className="border-b border-white/10 bg-[#111C30] text-xs font-bold text-[#9BAEC8]">
+                      <tr className="border-b border-[#D9B36C]/20 bg-[#1F1915] text-xs font-bold text-[#B8ABA0]">
                         <th scope="col" className="py-3 px-4">
                           {isZh ? '座位' : 'Seat'}
                         </th>
@@ -1223,39 +1223,39 @@ export function MyGameView({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/8">
+                    <tbody className="divide-y divide-[#D9B36C]/12">
                       {report.byPosition.map((row) => (
-                        <tr key={row.position} className="hover:bg-white/[0.03]">
-                          <th scope="row" className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                        <tr key={row.position} className="hover:bg-[#D9B36C]/[0.04]">
+                          <th scope="row" className="py-3 px-4 font-bold text-[#F5EFE6] whitespace-nowrap">
                             {isZh ? POSITION_LABELS[row.position].zh : POSITION_LABELS[row.position].en}
                           </th>
-                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-[#DDD3C6]">
                             {row.hands}
                           </td>
-                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-[#DDD3C6]">
                             {row.entryPct !== null ? `${row.entryPct}%` : '--'}
                           </td>
-                          <td className="py-3 px-3 text-right tabular-nums text-[#DCE6F5]">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-[#DDD3C6]">
                             {row.raisePct !== null ? `${row.raisePct}%` : '--'}
                           </td>
                           <td
-                            className={`py-3 px-3 text-right tabular-nums font-bold ${
+                            className={`py-3 px-3 text-right font-mono tabular-nums font-bold ${
                               row.netBb > 0
                                 ? 'text-emerald-300'
                                 : row.netBb < 0
                                   ? 'text-rose-300'
-                                  : 'text-[#9BAEC8]'
+                                  : 'text-[#B8ABA0]'
                             }`}
                           >
                             {row.hands > 0 ? formatSignedBb(row.netBb) : '--'}
                           </td>
                           <td
-                            className={`py-3 px-4 text-right tabular-nums font-semibold ${
+                            className={`py-3 px-4 text-right font-mono tabular-nums font-semibold ${
                               row.bbPer100 !== null && row.bbPer100 > 0
                                 ? 'text-emerald-300'
                                 : row.bbPer100 !== null && row.bbPer100 < 0
                                   ? 'text-rose-300'
-                                  : 'text-[#9BAEC8]'
+                                  : 'text-[#B8ABA0]'
                             }`}
                           >
                             {row.bbPer100 !== null
@@ -1271,29 +1271,29 @@ export function MyGameView({
 
               {/* By Bot Difficulty Tier */}
               <div className="club-panel rounded-2xl p-5 sm:p-6 space-y-3">
-                <h3 className="text-lg font-bold text-white">
+                <h3 className="font-display text-lg font-bold text-[#F5EFE6]">
                   {isZh ? '各难度战绩对照' : 'Results by Bot Tier'}
                 </h3>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   {report.byDifficulty.map((row) => (
                     <div
                       key={row.difficulty}
-                      className="rounded-xl bg-[#0D1625] border border-white/10 p-4 space-y-1.5"
+                      className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">
+                        <span className="text-xs sm:text-sm font-bold text-[#F5EFE6] whitespace-nowrap">
                           {isZh
                             ? DIFFICULTY_LABELS[row.difficulty].zh
                             : DIFFICULTY_LABELS[row.difficulty].en}
                         </span>
-                        <span className="text-xs text-[#9BAEC8] tabular-nums whitespace-nowrap">
+                        <span className="font-mono text-xs text-[#B8ABA0] tabular-nums whitespace-nowrap">
                           {row.hands} {isZh ? '手' : 'hands'}
                         </span>
                       </div>
                       <p
-                        className={`text-lg font-extrabold tabular-nums ${
+                        className={`font-mono text-lg font-extrabold tabular-nums ${
                           row.hands === 0
-                            ? 'text-[#6E84A3]'
+                            ? 'text-[#B8ABA0]'
                             : row.netBb >= 0
                               ? 'text-emerald-300'
                               : 'text-rose-300'
@@ -1301,7 +1301,7 @@ export function MyGameView({
                       >
                         {row.hands > 0 ? formatSignedBb(row.netBb) : '--'}
                       </p>
-                      <p className="text-xs text-[#9BAEC8] tabular-nums">
+                      <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                         {row.hands > 0
                           ? isZh
                             ? `赢 ${row.wins} 手 (${Math.round((row.wins / row.hands) * 100)}%)`
@@ -1324,10 +1324,10 @@ export function MyGameView({
           <section aria-labelledby="recent-hands-heading" className="club-panel rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <h2 id="recent-hands-heading" className="text-xl font-bold text-white">
+                <h2 id="recent-hands-heading" className="font-display text-xl font-bold text-[#F5EFE6]">
                   {isZh ? '近期牌局记录' : 'Recent Hands'}
                 </h2>
-                <p className="text-xs text-[#9BAEC8]">
+                <p className="text-xs text-[#B8ABA0]">
                   {isZh
                     ? '点击任意一手牌，展开完整行动回放与关键回合点评。'
                     : 'Tap any hand to inspect the full street-by-street replay and key decisions.'}
@@ -1359,8 +1359,8 @@ export function MyGameView({
                       }}
                       className={`min-h-[36px] px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#F2C45A] text-[#111622]'
-                          : 'bg-[#0E1726] text-[#B7C7DF] border border-white/10 hover:text-white'
+                          ? 'bg-[#D9B36C] text-[#14100C]'
+                          : 'bg-[#110D0B] text-[#B8ABA0] border border-[#D9B36C]/18 hover:text-[#F5EFE6] hover:border-[#D9B36C]/40'
                       }`}
                     >
                       {isZh ? tab.zh : tab.en}
@@ -1371,7 +1371,7 @@ export function MyGameView({
             </div>
 
             {filteredRecentHands.length === 0 ? (
-              <p className="text-sm text-[#9BAEC8] py-6 text-center">
+              <p className="text-sm text-[#B8ABA0] py-6 text-center">
                 {isZh ? '这个分类下还没有符合条件的牌局。' : 'No hands match this filter yet.'}
               </p>
             ) : (
@@ -1396,13 +1396,13 @@ export function MyGameView({
                     <div
                       key={hand.id}
                       data-testid={`archived-hand-${hand.id}`}
-                      className="rounded-xl border border-white/10 bg-[#0D1625] overflow-hidden"
+                      className="rounded-xl border border-[#D9B36C]/18 bg-[#110D0B] overflow-hidden"
                     >
                       <button
                         type="button"
                         aria-expanded={expanded}
                         onClick={() => setExpandedHandId(expanded ? null : hand.id)}
-                        className="w-full text-left px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                        className="w-full text-left px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#1F1915]/60 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           {/* Hero Hole Cards */}
@@ -1417,28 +1417,28 @@ export function MyGameView({
                                 />
                               ))
                             ) : (
-                              <span className="text-xs text-[#9BAEC8] px-2">--</span>
+                              <span className="font-mono text-xs text-[#B8ABA0] px-2">--</span>
                             )}
                           </div>
 
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-extrabold px-2 py-0.5 rounded-md bg-[#1A2942] text-amber-200">
+                              <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/30 text-[#E7C787]">
                                 {hand.heroPosition}
                               </span>
-                              <span className="text-xs font-semibold text-white truncate">
+                              <span className="text-xs font-semibold text-[#F5EFE6] truncate">
                                 {handRankLabel}
                               </span>
-                              <span className="text-xs text-[#9BAEC8]">
+                              <span className="text-xs text-[#B8ABA0]">
                                 · {isZh ? DIFFICULTY_LABELS[hand.botDifficulty].zh : DIFFICULTY_LABELS[hand.botDifficulty].en}
                               </span>
                               {hand.source === 'friends' && (
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 text-emerald-200 whitespace-nowrap">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0E4D3A]/45 border border-[#2EB886]/45 text-emerald-200 whitespace-nowrap">
                                   {isZh ? '好友局' : 'Friends'}
                                 </span>
                               )}
                               {hand.matchKind && (
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 whitespace-nowrap">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#D9B36C]/15 border border-[#D9B36C]/40 text-[#E7C787] whitespace-nowrap">
                                   {hand.matchKind === 'hu_freezeout'
                                     ? isZh
                                       ? '淘汰赛'
@@ -1449,7 +1449,7 @@ export function MyGameView({
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-[#9BAEC8] truncate">
+                            <p className="text-xs text-[#B8ABA0] truncate">
                               {isZh ? venue.nameZh : venue.nameEn} ·{' '}
                               {hand.source === 'friends'
                                 ? isZh
@@ -1478,37 +1478,37 @@ export function MyGameView({
                             </div>
                           )}
 
-                          <div className="text-right tabular-nums">
+                          <div className="text-right font-mono tabular-nums">
                             <p
                               className={`text-sm sm:text-base font-extrabold ${
                                 hand.deltaBb > 0
                                   ? 'text-emerald-300'
                                   : hand.deltaBb < 0
                                     ? 'text-rose-300'
-                                    : 'text-[#C7D5E8]'
+                                    : 'text-[#DDD3C6]'
                               }`}
                             >
                               {formatSignedBb(hand.deltaBb)}
                             </p>
-                            <p className="text-[11px] text-[#9BAEC8]">
+                            <p className="text-[11px] text-[#B8ABA0]">
                               {isZh ? `第 ${hand.handNumber} 手` : `Hand #${hand.handNumber}`}
                             </p>
                           </div>
 
                           {expanded ? (
-                            <ChevronUp className="w-4 h-4 text-[#9BAEC8]" aria-hidden="true" />
+                            <ChevronUp className="w-4 h-4 text-[#B8ABA0]" aria-hidden="true" />
                           ) : (
-                            <ChevronDown className="w-4 h-4 text-[#9BAEC8]" aria-hidden="true" />
+                            <ChevronDown className="w-4 h-4 text-[#B8ABA0]" aria-hidden="true" />
                           )}
                         </div>
                       </button>
 
                       {/* Expanded Hand Inspector */}
                       {expanded && (
-                        <div className="border-t border-white/10 bg-[#0A111D] px-4 py-4 space-y-4">
+                        <div className="border-t border-[#D9B36C]/18 bg-[#0D0B0A] px-4 py-4 space-y-4">
                           {hand.board.length > 0 && (
                             <div className="space-y-1.5">
-                              <p className="text-xs font-bold text-[#9BAEC8]">
+                              <p className="text-xs font-bold text-[#B8ABA0]">
                                 {isZh ? '桌面公共牌' : 'Shared Board'}
                               </p>
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1526,22 +1526,22 @@ export function MyGameView({
 
                           {gradedAudits.length > 0 && (
                             <div className="space-y-2">
-                              <p className="text-xs font-bold text-amber-300">
+                              <p className="text-xs font-bold text-[#D9B36C]">
                                 {isZh ? '关键回合复盘' : 'Key Decision Review'}
                               </p>
                               <div className="space-y-1.5">
                                 {gradedAudits.map((a, idx) => (
                                   <div
                                     key={idx}
-                                    className="rounded-lg bg-[#111C30] border border-white/10 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                                    className="rounded-lg bg-[#161210] border border-[#D9B36C]/18 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
                                   >
-                                    <span className="font-semibold text-white">
+                                    <span className="font-semibold text-[#F5EFE6]">
                                       {isZh ? STREET_LABELS[a.street].zh : STREET_LABELS[a.street].en} ·{' '}
                                       {isZh ? `你的选择：${a.chosenAction}` : `You chose ${a.chosenAction}`}
                                     </span>
-                                    <span className="text-[#9BAEC8]">
+                                    <span className="text-[#B8ABA0]">
                                       {isZh ? `推荐：${a.recommendedAction}` : `Suggested: ${a.recommendedAction}`} ·{' '}
-                                      <strong className="text-amber-200 tabular-nums">{a.accuracyScore}%</strong>
+                                      <strong className="font-mono text-[#E7C787] tabular-nums">{a.accuracyScore}%</strong>
                                     </span>
                                   </div>
                                 ))}
@@ -1551,25 +1551,25 @@ export function MyGameView({
 
                           {hand.actionLog.length > 0 && (
                             <div className="space-y-2">
-                              <p className="text-xs font-bold text-[#9BAEC8]">
+                              <p className="text-xs font-bold text-[#B8ABA0]">
                                 {isZh ? '行动时间线' : 'Action Timeline'}
                               </p>
-                              <ol className="space-y-1 text-xs text-[#C7D5E8]">
+                              <ol className="space-y-1 text-xs text-[#DDD3C6]">
                                 {hand.actionLog.map((entry, idx) => (
                                   <li key={idx} className="flex items-baseline gap-2">
-                                    <span className="text-[11px] font-bold text-[#6E84A3] w-14 whitespace-nowrap shrink-0">
+                                    <span className="font-mono text-[11px] font-bold text-[#B8ABA0] w-14 whitespace-nowrap shrink-0">
                                       {isZh
                                         ? STREET_LABELS[entry.street].zh
                                         : STREET_LABELS[entry.street].en}
                                     </span>
                                     <span
                                       className={
-                                        entry.isHero ? 'font-bold text-amber-200' : 'text-[#DCE6F5]'
+                                        entry.isHero ? 'font-bold text-[#E7C787]' : 'text-[#F5EFE6]'
                                       }
                                     >
                                       {entry.seatName} ({entry.position})
                                     </span>
-                                    <span className="text-[#9BAEC8]">{entry.text}</span>
+                                    <span className="text-[#B8ABA0]">{entry.text}</span>
                                   </li>
                                 ))}
                               </ol>
@@ -1585,7 +1585,7 @@ export function MyGameView({
                   <button
                     type="button"
                     onClick={() => setVisibleCount((prev) => prev + 20)}
-                    className="w-full min-h-[42px] rounded-xl bg-[#131F32] hover:bg-[#1B2B45] border border-white/12 text-xs sm:text-sm font-bold text-[#DCE6F5] transition-colors cursor-pointer"
+                    className="w-full min-h-[42px] rounded-xl bg-[#161210] hover:bg-[#1F1915] border border-[#D9B36C]/22 text-xs sm:text-sm font-bold text-[#F5EFE6] transition-colors cursor-pointer"
                   >
                     {isZh
                       ? `加载更多（剩余 ${filteredRecentHands.length - visibleCount} 手）`
@@ -1603,15 +1603,15 @@ export function MyGameView({
         <section
           data-testid="mygame-match-ledger"
           aria-labelledby="match-ledger-heading"
-          className="club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#F2C45A]"
+          className="club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#D9B36C]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D9B36C]">
                 <Award className="w-4 h-4" aria-hidden="true" />
                 <span>{isZh ? '大师级赛果档案' : 'Stakes & Match Ledger'}</span>
               </div>
-              <h2 id="match-ledger-heading" className="text-xl font-bold text-white">
+              <h2 id="match-ledger-heading" className="font-display text-xl font-bold text-[#F5EFE6]">
                 {isZh ? '定级挑战与 1v1 淘汰赛战绩' : 'Rated Challenges & Freezeout Duels'}
               </h2>
             </div>
@@ -1620,7 +1620,7 @@ export function MyGameView({
               <button
                 type="button"
                 onClick={() => onPlaySolo({ preset: 'hu_freezeout' })}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Swords className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{isZh ? '1v1 淘汰赛' : '1v1 Freezeout'}</span>
@@ -1628,51 +1628,51 @@ export function MyGameView({
               <button
                 type="button"
                 onClick={() => onPlaySolo({ preset: 'rated_cash_50' })}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#192840] hover:bg-[#233758] border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/28 text-[#F5EFE6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Flame className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                <Flame className="w-3.5 h-3.5 text-[#2EB886]" aria-hidden="true" />
                 <span>{isZh ? '50 手定级赛' : '50-Hand Rated'}</span>
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '1v1 淘汰赛战绩' : '1v1 Freezeout Record'}
               </p>
               <p
                 data-testid="mygame-freezeout-record"
-                className="text-xl font-extrabold text-white tabular-nums"
+                className="font-mono text-xl font-extrabold text-[#F5EFE6] tabular-nums"
               >
                 {matchLedger.freezeoutWins}W – {matchLedger.freezeoutLosses}L
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {isZh
                   ? `大师胜场 ${matchLedger.freezeoutExpertWins} · 最长连胜 ${matchLedger.freezeoutWinStreak}`
                   : `${matchLedger.freezeoutExpertWins} vs Expert · Best streak ${matchLedger.freezeoutWinStreak}`}
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '定级挑战总盈亏' : 'Rated Cash Overall'}
               </p>
               <p
                 data-testid="mygame-rated-overall"
-                className={`text-xl font-extrabold tabular-nums ${
+                className={`font-mono text-xl font-extrabold tabular-nums ${
                   matchLedger.ratedNetBbTotal > 0
                     ? 'text-emerald-300'
                     : matchLedger.ratedNetBbTotal < 0
                       ? 'text-rose-300'
-                      : 'text-white'
+                      : 'text-[#F5EFE6]'
                 }`}
               >
                 {matchLedger.ratedCompleted > 0
                   ? formatSignedBb(matchLedger.ratedNetBbTotal)
                   : '--'}
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {matchLedger.ratedAvgBbPer100 !== null
                   ? `${matchLedger.ratedAvgBbPer100 > 0 ? '+' : ''}${matchLedger.ratedAvgBbPer100.toFixed(1)} BB/100 (${matchLedger.ratedHandsTotal} ${isZh ? '手' : 'hands'})`
                   : isZh
@@ -1681,16 +1681,16 @@ export function MyGameView({
               </p>
             </div>
 
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
-              <p className="text-xs font-semibold text-[#9BAEC8]">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#B8ABA0]">
                 {isZh ? '单场最佳 BB/100' : 'Best Rated Pace'}
               </p>
-              <p className="text-xl font-extrabold text-amber-200 tabular-nums">
+              <p className="font-mono text-xl font-extrabold text-[#E7C787] tabular-nums">
                 {matchLedger.bestRatedBbPer100 !== null
                   ? `${matchLedger.bestRatedBbPer100 > 0 ? '+' : ''}${matchLedger.bestRatedBbPer100.toFixed(1)}`
                   : '--'}
               </p>
-              <p className="text-xs text-[#9BAEC8] tabular-nums">
+              <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                 {isZh
                   ? `共完赛 ${matchLedger.ratedCompleted} 场定级赛`
                   : `${matchLedger.ratedCompleted} rated ${matchLedger.ratedCompleted === 1 ? 'run' : 'runs'} completed`}
@@ -1716,14 +1716,14 @@ export function MyGameView({
                 <div
                   key={m.id}
                   data-testid={`match-ledger-row-${m.id}`}
-                  className="rounded-xl bg-[#0D1625] border border-white/10 px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 border ${
                         m.won
-                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                          : 'bg-rose-500/12 border-rose-400/30 text-rose-300'
+                          ? 'bg-[#0E4D3A]/40 border-[#2EB886]/45 text-emerald-300'
+                          : 'bg-[#D94254]/14 border-[#D94254]/40 text-rose-300'
                       }`}
                     >
                       {m.kind === 'hu_freezeout' ? (
@@ -1738,19 +1738,19 @@ export function MyGameView({
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-bold text-white whitespace-nowrap">
+                        <span className="text-sm font-bold text-[#F5EFE6] whitespace-nowrap">
                           {kindLabel}
                         </span>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1A2942] text-amber-200 whitespace-nowrap">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/28 text-[#E7C787] whitespace-nowrap">
                           {isZh
                             ? DIFFICULTY_LABELS[m.botDifficulty].zh
                             : DIFFICULTY_LABELS[m.botDifficulty].en}
                         </span>
                         <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                             m.won
-                              ? 'bg-emerald-500/15 text-emerald-200'
-                              : 'bg-white/8 text-[#C7D5E8]'
+                              ? 'bg-[#0E4D3A]/45 border-[#2EB886]/35 text-emerald-200'
+                              : 'bg-[#1F1915] border-[#D9B36C]/18 text-[#DDD3C6]'
                           }`}
                         >
                           {m.kind === 'hu_freezeout'
@@ -1770,7 +1770,7 @@ export function MyGameView({
                                 : 'Finished'}
                         </span>
                       </div>
-                      <p className="text-xs text-[#9BAEC8] tabular-nums">
+                      <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                         {m.dateKey} · {m.handsPlayed} {isZh ? '手' : 'hands'} ·{' '}
                         {isZh
                           ? `赢 ${m.handsWon} 手`
@@ -1782,19 +1782,19 @@ export function MyGameView({
                     </div>
                   </div>
 
-                  <div className="text-right tabular-nums ml-auto shrink-0">
+                  <div className="text-right font-mono tabular-nums ml-auto shrink-0">
                     <p
                       className={`text-sm sm:text-base font-extrabold ${
                         m.netBb > 0
                           ? 'text-emerald-300'
                           : m.netBb < 0
                             ? 'text-rose-300'
-                            : 'text-[#DCE6F5]'
+                            : 'text-[#DDD3C6]'
                       }`}
                     >
                       {formatSignedBb(m.netBb)}
                     </p>
-                    <p className="text-xs text-[#9BAEC8]">
+                    <p className="text-xs text-[#B8ABA0]">
                       {m.bbPer100 > 0 ? '+' : ''}
                       {m.bbPer100.toFixed(1)} BB/100
                     </p>
@@ -1820,18 +1820,18 @@ export function MyGameView({
         data-testid="mygame-backup-panel"
         className="club-panel rounded-2xl overflow-hidden group"
       >
-        <summary className="px-5 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none font-bold text-sm sm:text-base text-white hover:bg-white/[0.03]">
+        <summary className="px-5 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none font-bold text-sm sm:text-base text-[#F5EFE6] hover:bg-[#1F1915]/60 transition-colors">
           <span className="inline-flex items-center gap-2.5">
-            <Download className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+            <Download className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
             <span>{isZh ? '本地数据备份与迁移' : 'Local Backup & Transfer'}</span>
           </span>
-          <span className="text-xs font-medium text-[#9BAEC8]">
+          <span className="font-mono text-xs font-medium text-[#B8ABA0] tabular-nums">
             {isZh ? `已保存 ${hands.length} 手牌` : `${hands.length} hands stored`}
           </span>
         </summary>
 
-        <div className="border-t border-white/10 p-5 space-y-4 bg-[#0C1423]">
-          <p className="text-xs sm:text-sm text-[#9BAEC8] leading-relaxed">
+        <div className="border-t border-[#D9B36C]/18 p-5 space-y-4 bg-[#110D0B]">
+          <p className="text-xs sm:text-sm text-[#B8ABA0] leading-relaxed">
             {isZh
               ? '你的筹码、谜题奖章与所有牌局记录均保存在本机浏览器中。换设备或清理浏览器前，可一键导出 JSON 备份文件或复制备份码。'
               : 'Your bankroll, puzzle medals, and hand archive live privately on this device. Export a JSON backup file or backup code anytime to move devices safely.'}
@@ -1842,9 +1842,9 @@ export function MyGameView({
               type="button"
               data-testid="mygame-export-json"
               onClick={handleDownloadBackup}
-              className="min-h-[42px] px-4 rounded-xl bg-[#1B2B45] hover:bg-[#253A5C] border border-white/15 text-sm font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/35 text-sm font-bold text-[#F5EFE6] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+              <Download className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               <span>{isZh ? '下载备份 (.json)' : 'Download Backup (.json)'}</span>
             </button>
 
@@ -1852,9 +1852,9 @@ export function MyGameView({
               type="button"
               data-testid="mygame-copy-code"
               onClick={handleCopyBackupCode}
-              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#161210] hover:bg-[#1F1915] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Copy className="w-4 h-4 text-amber-300" aria-hidden="true" />
+              <Copy className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               <span>{isZh ? '复制备份码' : 'Copy Backup Code'}</span>
             </button>
 
@@ -1869,9 +1869,9 @@ export function MyGameView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#161210] hover:bg-[#1F1915] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+              <Upload className="w-4 h-4 text-[#2EB886]" aria-hidden="true" />
               <span>{isZh ? '从文件恢复' : 'Restore from File'}</span>
             </button>
 
@@ -1880,7 +1880,7 @@ export function MyGameView({
                 type="button"
                 data-testid="mygame-clear-btn"
                 onClick={() => setConfirmClearArmed(true)}
-                className="min-h-[42px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/30 text-sm font-semibold text-rose-200 inline-flex items-center gap-2 cursor-pointer ml-auto"
+                className="min-h-[42px] px-4 rounded-xl bg-[#D94254]/14 hover:bg-[#D94254]/24 border border-[#D94254]/40 text-sm font-semibold text-rose-200 inline-flex items-center gap-2 transition-colors cursor-pointer ml-auto"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                 <span>{isZh ? '清空牌局记录' : 'Clear Hand Archive'}</span>
@@ -1893,14 +1893,14 @@ export function MyGameView({
                   type="button"
                   data-testid="mygame-clear-confirm"
                   onClick={handleConfirmClearArchive}
-                  className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#B82E40] hover:bg-[#C9374A] text-sm font-bold text-[#F5EFE6] transition-colors cursor-pointer"
                 >
                   {isZh ? '确认清空' : 'Confirm Clear'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearArmed(false)}
-                  className="min-h-[42px] px-3 rounded-xl bg-[#162338] text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/22 text-sm font-semibold text-[#DDD3C6] transition-colors cursor-pointer"
                 >
                   {isZh ? '取消' : 'Cancel'}
                 </button>
@@ -1910,7 +1910,7 @@ export function MyGameView({
 
           {/* Paste backup code / JSON */}
           <div className="space-y-2 pt-1">
-            <label htmlFor="mygame-restore-textarea" className="block text-xs font-semibold text-[#C7D5E8]">
+            <label htmlFor="mygame-restore-textarea" className="block text-xs font-semibold text-[#DDD3C6]">
               {isZh ? '或粘贴备份码（TR1 / TR2）或 JSON 内容：' : 'Or paste a backup code (TR1 / TR2) or JSON:'}
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -1921,14 +1921,14 @@ export function MyGameView({
                 value={restoreText}
                 onChange={(e) => setRestoreText(e.target.value)}
                 placeholder={isZh ? '在此粘贴 TR2:... 备份码' : 'Paste TR2:... backup code or JSON here'}
-                className="flex-1 rounded-xl bg-[#090F1A] border border-white/15 px-3 py-2 text-xs text-white placeholder:text-[#6E84A3] focus:border-amber-300/60 focus:outline-none"
+                className="flex-1 rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/22 px-3 py-2 font-mono text-xs text-[#F5EFE6] placeholder:text-[#8F8277] focus:border-[#D9B36C] focus:outline-none"
               />
               <button
                 type="button"
                 data-testid="mygame-restore-btn"
                 disabled={!restoreText.trim()}
                 onClick={() => void runRestore(restoreText)}
-                className="min-h-[44px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-45 disabled:cursor-not-allowed text-[#111622] text-sm font-bold shrink-0 cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] disabled:opacity-45 disabled:cursor-not-allowed text-[#14100C] text-sm font-bold shrink-0 transition-colors cursor-pointer"
               >
                 {isZh ? '立即恢复' : 'Restore'}
               </button>
@@ -1942,8 +1942,8 @@ export function MyGameView({
               data-testid="mygame-backup-notice"
               className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
                 backupNotice.tone === 'ok'
-                  ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
-                  : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+                  ? 'bg-[#0E4D3A]/40 border-[#2EB886]/45 text-emerald-200'
+                  : 'bg-[#D94254]/16 border-[#D94254]/45 text-rose-200'
               }`}
             >
               {backupNotice.text}

@@ -26,13 +26,13 @@ export function LearnView({
   return (
     <div className="max-w-[1100px] mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-14 space-y-12">
       {/* Play-to-Learn Hero: 5 Guided Hands */}
-      <section className="club-panel rounded-2xl p-6 sm:p-8 border-t-2 border-t-emerald-400 space-y-6">
+      <section className="club-panel rounded-2xl p-6 sm:p-8 border-t-2 border-t-[#D9B36C] space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
-            <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#F5EFE6] tracking-[-0.02em]">
               {isZh ? '打 5 手真牌，轻松学会德州。' : 'Learn poker by playing 5 real hands.'}
             </h1>
-            <p className="text-sm sm:text-base text-[#B7C7DF] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#B8ABA0] leading-relaxed">
               {isZh
                 ? '没有冗长教材，也不考枯燥公式。直接坐上牌桌，每手只看一句温柔小提示，随时暂停或跳过。'
                 : 'No rulebook walls and no math exams. Sit at a calm table with one short tip per hand, untimed and stress-free.'}
@@ -42,7 +42,7 @@ export function LearnView({
             type="button"
             data-testid="learn-start-guided"
             onClick={onStartGuidedHands}
-            className="min-h-[52px] px-6 py-3 rounded-xl font-bold text-[15px] bg-emerald-400 hover:bg-emerald-300 text-[#0B1713] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer shadow-[0_10px_24px_rgba(52,211,153,0.28)]"
+            className="min-h-[52px] px-6 py-3 rounded-xl font-bold text-[15px] bg-[#2EB886] hover:bg-[#38C994] text-[#0D0B0A] inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(46,184,134,0.28)]"
           >
             <Play className="w-4 h-4 fill-current" aria-hidden="true" />
             <span>
@@ -66,17 +66,17 @@ export function LearnView({
                 key={step.step}
                 className={`rounded-xl p-3.5 border space-y-1.5 ${
                   done
-                    ? 'bg-emerald-500/12 border-emerald-400/40'
-                    : 'bg-[#0E1624] border-white/10'
+                    ? 'bg-[#0E4D3A]/35 border-[#2EB886]/50'
+                    : 'bg-[#110D0B] border-[#D9B36C]/18'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-amber-300">
+                  <span className="font-mono text-xs font-bold text-[#D9B36C] tabular-nums">
                     {isZh ? `第 ${step.step} 手` : `Hand ${step.step}`}
                   </span>
-                  {done && <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />}
+                  {done && <CheckCircle2 className="w-4 h-4 text-[#2EB886]" aria-hidden="true" />}
                 </div>
-                <p className="text-sm font-bold text-white">
+                <p className="text-sm font-bold text-[#F5EFE6]">
                   {isZh ? step.titleZh : step.titleEn}
                 </p>
               </div>
@@ -89,10 +89,10 @@ export function LearnView({
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-2xl font-bold text-white">
+            <h2 className="font-display text-2xl font-bold text-[#F5EFE6]">
               {isZh ? '牌型大小一览（从大到小）' : 'What beats what (strongest to weakest)'}
             </h2>
-            <p className="text-sm text-[#9BAEC8]">
+            <p className="text-sm text-[#B8ABA0]">
               {isZh
                 ? '点击任意牌型，立刻查看 5 张牌图解。'
                 : 'Tap any hand to see its exact 5-card example.'}
@@ -101,7 +101,7 @@ export function LearnView({
           <button
             type="button"
             onClick={onOpenPuzzles}
-            className="text-sm font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+            className="text-sm font-semibold text-[#D9B36C] hover:text-[#E7C787] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4" aria-hidden="true" />
             <span>{isZh ? '用小谜题练练眼力' : 'Test yourself with quick puzzles'}</span>
@@ -121,13 +121,13 @@ export function LearnView({
                   onClick={() => setSelectedRank(item.rank)}
                   className={`min-h-[46px] text-left rounded-xl px-3.5 py-2.5 border flex items-center gap-2.5 transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#F2C45A] text-[#111622] border-[#F2C45A] font-extrabold'
-                      : 'bg-[#121B2B] text-[#DCE6F5] border-white/10 hover:border-white/25 font-semibold'
+                      ? 'bg-[#D9B36C] text-[#14100C] border-[#D9B36C] font-extrabold shadow-[0_6px_18px_rgba(217,179,108,0.22)]'
+                      : 'bg-[#161210] text-[#F5EFE6] border-[#D9B36C]/18 hover:border-[#D9B36C]/45 hover:bg-[#1F1915] font-semibold'
                   }`}
                 >
                   <span
-                    className={`text-xs font-extrabold tabular-nums w-5 ${
-                      selected ? 'text-[#111622]/75' : 'text-amber-300'
+                    className={`font-mono text-xs font-extrabold tabular-nums w-6 ${
+                      selected ? 'text-[#14100C]/75' : 'text-[#D9B36C]'
                     }`}
                   >
                     #{item.rank}
@@ -139,15 +139,15 @@ export function LearnView({
           </div>
 
           {/* Live 5-Card Visual Preview */}
-          <div className="lg:col-span-7 felt-brooklyn rounded-2xl p-6 sm:p-8 border border-white/15 space-y-5 text-center">
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-amber-200">
+          <div className="lg:col-span-7 felt-brooklyn rounded-2xl p-6 sm:p-8 border border-[#D9B36C]/35 space-y-5 text-center">
+            <div className="space-y-2">
+              <p className="inline-flex items-center px-3 py-0.5 rounded-full bg-[#0D0B0A]/50 border border-[#D9B36C]/35 font-mono text-xs font-bold text-[#E7C787] tabular-nums">
                 #{activeRank.rank} / 10
               </p>
-              <h3 className="text-2xl font-extrabold text-white">
+              <h3 className="font-display text-2xl font-bold text-[#F5EFE6]">
                 {isZh ? activeRank.nameZh : activeRank.nameEn}
               </h3>
-              <p className="text-sm sm:text-base text-[#E2EEF0] max-w-md mx-auto">
+              <p className="text-sm sm:text-base text-[#F5EFE6]/90 max-w-md mx-auto leading-relaxed">
                 {isZh ? activeRank.shortZh : activeRank.shortEn}
               </p>
             </div>
@@ -172,10 +172,10 @@ export function LearnView({
       {/* Essential Poker Words — Few, Necessary, Always Explained */}
       <section className="space-y-5">
         <div className="space-y-1">
-          <h2 className="text-2xl font-bold text-white">
+          <h2 className="font-display text-2xl font-bold text-[#F5EFE6]">
             {isZh ? '牌桌常用词（只讲真正用得上的）' : 'The only poker words you need'}
           </h2>
-          <p className="text-sm text-[#9BAEC8]">
+          <p className="text-sm text-[#B8ABA0]">
             {isZh
               ? '不用背复杂黑话，这几个词就足够畅玩任何一局德州。'
               : 'Skip the confusing jargon. These plain everyday words cover an entire night of poker.'}
@@ -188,11 +188,13 @@ export function LearnView({
             return (
               <div
                 key={id}
-                className="club-panel rounded-xl p-4 space-y-1.5"
+                className="club-panel rounded-xl p-4 sm:p-5 space-y-2"
               >
-                <h3 className="text-base font-bold text-amber-200">{term.label}</h3>
-                <p className="text-sm text-[#DCE6F5] leading-relaxed">{term.short}</p>
-                <p className="text-[13px] text-[#8FA4C2] leading-snug">{term.example}</p>
+                <h3 className="font-display text-base font-bold text-[#E7C787]">{term.label}</h3>
+                <p className="text-sm text-[#F5EFE6] leading-relaxed">{term.short}</p>
+                <p className="text-[13px] text-[#B8ABA0] leading-snug pt-1.5 border-t border-[#D9B36C]/15">
+                  {term.example}
+                </p>
               </div>
             );
           })}

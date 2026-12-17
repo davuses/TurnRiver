@@ -72,36 +72,36 @@ export function CloudSyncPanel({
   const badge = (() => {
     if (cloud.status === 'syncing') {
       return {
-        tone: 'bg-sky-500/15 border-sky-400/35 text-sky-200',
+        tone: 'bg-[#D9B36C]/15 border-[#D9B36C]/40 text-[#E7C787]',
         label: isZh ? '同步中…' : 'Syncing…',
       };
     }
     if (cloud.status === 'synced') {
       return {
-        tone: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+        tone: 'bg-[#0E4D3A]/45 border-[#2EB886]/45 text-emerald-200',
         label: isZh ? '云同步已开启' : 'Synced',
       };
     }
     if (cloud.status === 'offline') {
       return {
-        tone: 'bg-amber-400/15 border-amber-300/35 text-amber-200',
+        tone: 'bg-[#D9B36C]/16 border-[#D9B36C]/45 text-[#E7C787]',
         label: isZh ? '离线 · 本机保存中' : 'Offline · Local safe',
       };
     }
     if (cloud.status === 'error') {
       return {
-        tone: 'bg-rose-500/15 border-rose-400/35 text-rose-200',
+        tone: 'bg-[#D94254]/18 border-[#D94254]/45 text-rose-200',
         label: isZh ? '同步暂缓' : 'Sync paused',
       };
     }
     if (!cloud.isConfigured) {
       return {
-        tone: 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200',
+        tone: 'bg-[#0E4D3A]/40 border-[#2EB886]/40 text-emerald-200',
         label: isZh ? '免账号本机模式' : 'Local-first',
       };
     }
     return {
-      tone: 'bg-white/8 border-white/15 text-[#C7D5E8]',
+      tone: 'bg-[#1F1915] border-[#D9B36C]/22 text-[#DDD3C6]',
       label: isZh ? '可选 · 未开启' : 'Optional · Off',
     };
   })();
@@ -117,12 +117,12 @@ export function CloudSyncPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h2
               id="cloud-sync-heading"
-              className="text-base sm:text-lg font-bold text-white inline-flex items-center gap-2"
+              className="font-display text-base sm:text-lg font-bold text-[#F5EFE6] inline-flex items-center gap-2"
             >
               {cloud.status === 'offline' ? (
-                <CloudOff className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                <CloudOff className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               ) : (
-                <Cloud className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+                <Cloud className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               )}
               <span>{isZh ? '跨设备云同步（可选）' : 'Cross-Device Cloud Sync (Optional)'}</span>
             </h2>
@@ -133,7 +133,7 @@ export function CloudSyncPanel({
               {badge.label}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-[#9BAEC8] max-w-[66ch]">
+          <p className="text-xs sm:text-sm text-[#B8ABA0] max-w-[66ch] leading-relaxed">
             {cloud.session
               ? isZh
                 ? `已连接账号 ${cloud.session.email}。你的筹码、进度、定级赛与最多 5,000 手牌局会按批次无损合并同步。`
@@ -149,7 +149,7 @@ export function CloudSyncPanel({
             type="button"
             data-testid="mygame-cloud-signin-btn"
             onClick={onOpenAccountDialog}
-            className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer shrink-0"
+            className="min-h-[42px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
           >
             <Cloud className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -168,24 +168,24 @@ export function CloudSyncPanel({
       {cloud.session ? (
         <div className="space-y-3 pt-1">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 px-3.5 py-2.5">
-              <p className="text-[#9BAEC8]">{isZh ? '上次同步' : 'Last Synced'}</p>
-              <p className="font-bold text-white mt-0.5 tabular-nums">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5">
+              <p className="text-[#B8ABA0]">{isZh ? '上次同步' : 'Last Synced'}</p>
+              <p className="font-mono font-bold text-[#F5EFE6] mt-0.5 tabular-nums">
                 {formatSyncTime(cloud.lastSyncedAt, isZh)}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 px-3.5 py-2.5">
-              <p className="text-[#9BAEC8]">{isZh ? '已归档牌局' : 'Synced Hand Archive'}</p>
-              <p className="font-bold text-white mt-0.5 tabular-nums">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5">
+              <p className="text-[#B8ABA0]">{isZh ? '已归档牌局' : 'Synced Hand Archive'}</p>
+              <p className="font-mono font-bold text-[#F5EFE6] mt-0.5 tabular-nums">
                 {isZh
                   ? `${localHandsCount} 手（按月分批）`
                   : `${localHandsCount} hands (batched)`}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1625] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div>
-                <p className="text-[#9BAEC8]">{isZh ? '自动同步' : 'Auto-Sync'}</p>
-                <p className="font-bold text-white mt-0.5">
+                <p className="text-[#B8ABA0]">{isZh ? '自动同步' : 'Auto-Sync'}</p>
+                <p className="font-bold text-[#F5EFE6] mt-0.5">
                   {cloud.autoSync
                     ? isZh
                       ? '已开启'
@@ -202,10 +202,10 @@ export function CloudSyncPanel({
                 aria-label={isZh ? '切换自动云同步' : 'Toggle automatic cloud sync'}
                 onClick={() => cloud.setAutoSync(!cloud.autoSync)}
                 className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 cursor-pointer ${
-                  cloud.autoSync ? 'bg-[#F2C45A] justify-end' : 'bg-[#263650] justify-start'
+                  cloud.autoSync ? 'bg-[#D9B36C] justify-end' : 'bg-[#2C231D] justify-start'
                 }`}
               >
-                <span className="w-5 h-5 rounded-full bg-[#0B111B] shadow-sm" />
+                <span className="w-5 h-5 rounded-full bg-[#0D0B0A] shadow-sm" />
               </button>
             </div>
           </div>
@@ -216,7 +216,7 @@ export function CloudSyncPanel({
               data-testid="mygame-cloud-sync-now"
               disabled={cloud.status === 'syncing' || cloud.status === 'offline'}
               onClick={() => void handleSyncNow()}
-              className="min-h-[42px] px-4 rounded-xl bg-[#1B2B45] hover:bg-[#253A5C] disabled:opacity-50 border border-amber-300/35 text-sm font-bold text-amber-200 inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] disabled:opacity-50 border border-[#D9B36C]/40 hover:border-[#D9B36C]/70 text-sm font-bold text-[#E7C787] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               {cloud.status === 'syncing' ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -229,9 +229,9 @@ export function CloudSyncPanel({
             <button
               type="button"
               onClick={onOpenAccountDialog}
-              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#161210] hover:bg-[#1F1915] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 text-[#2EB886]" aria-hidden="true" />
               <span>{isZh ? '管理账号' : 'Account'}</span>
             </button>
 
@@ -239,9 +239,9 @@ export function CloudSyncPanel({
               type="button"
               data-testid="mygame-cloud-signout"
               onClick={() => void cloud.signOut()}
-              className="min-h-[42px] px-4 rounded-xl bg-[#142034] hover:bg-[#1E2F4A] border border-white/15 text-sm font-semibold text-[#DCE6F5] inline-flex items-center gap-2 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-xl bg-[#161210] hover:bg-[#1F1915] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <LogOut className="w-4 h-4 text-[#9BAEC8]" aria-hidden="true" />
+              <LogOut className="w-4 h-4 text-[#B8ABA0]" aria-hidden="true" />
               <span>{isZh ? '退出登录' : 'Sign Out'}</span>
             </button>
 
@@ -250,7 +250,7 @@ export function CloudSyncPanel({
                 type="button"
                 data-testid="mygame-cloud-clear-btn"
                 onClick={() => setConfirmClearCloud(true)}
-                className="min-h-[42px] px-3.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/30 text-xs sm:text-sm font-semibold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer sm:ml-auto"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#D94254]/14 hover:bg-[#D94254]/24 border border-[#D94254]/40 text-xs sm:text-sm font-semibold text-rose-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer sm:ml-auto"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                 <span>{isZh ? '清空云端牌局' : 'Clear Cloud Hands'}</span>
@@ -261,14 +261,14 @@ export function CloudSyncPanel({
                   type="button"
                   data-testid="mygame-cloud-clear-confirm"
                   onClick={() => void handleClearCloudArchive()}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs sm:text-sm font-bold text-white cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#B82E40] hover:bg-[#C9374A] text-xs sm:text-sm font-bold text-[#F5EFE6] transition-colors cursor-pointer"
                 >
                   {isZh ? '确认清空云端' : 'Confirm Clear Cloud'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearCloud(false)}
-                  className="min-h-[42px] px-3 rounded-xl bg-[#162338] text-xs sm:text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/22 text-xs sm:text-sm font-semibold text-[#DDD3C6] transition-colors cursor-pointer"
                 >
                   {isZh ? '取消' : 'Cancel'}
                 </button>
@@ -277,8 +277,8 @@ export function CloudSyncPanel({
           </div>
         </div>
       ) : (
-        <div className="rounded-xl bg-[#0D1625] border border-white/10 px-4 py-3 flex items-center gap-2.5 text-xs text-[#9BAEC8]">
-          <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+        <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-4 py-3 flex items-center gap-2.5 text-xs text-[#B8ABA0]">
+          <ShieldCheck className="w-4 h-4 text-[#2EB886] shrink-0" aria-hidden="true" />
           <span>
             {isZh
               ? '本机已保存的筹码、小谜题与历史牌局均不会丢失；你也可以直接展开下方「本地数据备份与迁移」导出 JSON 文件。'
@@ -294,8 +294,8 @@ export function CloudSyncPanel({
           data-testid="mygame-cloud-notice"
           className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
             notice?.tone === 'ok' && !cloud.errorMessage
-              ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
-              : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+              ? 'bg-[#0E4D3A]/40 border-[#2EB886]/45 text-emerald-200'
+              : 'bg-[#D94254]/16 border-[#D94254]/45 text-rose-200'
           }`}
         >
           {cloud.errorMessage ?? notice?.text}

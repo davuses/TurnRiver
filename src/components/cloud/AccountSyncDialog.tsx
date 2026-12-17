@@ -212,36 +212,36 @@ export function AccountSyncDialog({
   const statusPill = (() => {
     if (cloud.status === 'syncing') {
       return {
-        tone: 'bg-sky-500/15 border-sky-400/35 text-sky-200',
+        tone: 'bg-[#D9B36C]/15 border-[#D9B36C]/40 text-[#E7C787]',
         label: isZh ? '正在同步…' : 'Syncing…',
       };
     }
     if (cloud.status === 'synced') {
       return {
-        tone: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+        tone: 'bg-[#0E4D3A]/45 border-[#2EB886]/45 text-emerald-200',
         label: isZh ? '已同步' : 'Synced',
       };
     }
     if (cloud.status === 'offline') {
       return {
-        tone: 'bg-amber-400/15 border-amber-300/35 text-amber-200',
+        tone: 'bg-[#D9B36C]/16 border-[#D9B36C]/45 text-[#E7C787]',
         label: isZh ? '离线 · 本机保存中' : 'Offline · Saved locally',
       };
     }
     if (cloud.status === 'error') {
       return {
-        tone: 'bg-rose-500/15 border-rose-400/35 text-rose-200',
+        tone: 'bg-[#D94254]/18 border-[#D94254]/45 text-rose-200',
         label: isZh ? '同步暂缓' : 'Sync paused',
       };
     }
     if (!cloud.isConfigured) {
       return {
-        tone: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+        tone: 'bg-[#0E4D3A]/40 border-[#2EB886]/40 text-emerald-200',
         label: isZh ? '仅本机保存' : 'Local-first mode',
       };
     }
     return {
-      tone: 'bg-white/8 border-white/15 text-[#C7D5E8]',
+      tone: 'bg-[#1F1915] border-[#D9B36C]/22 text-[#DDD3C6]',
       label: isZh ? '未登录（本机保存）' : 'Not signed in',
     };
   })();
@@ -266,21 +266,21 @@ export function AccountSyncDialog({
           pressedOutsideRef.current = false;
         }
       }}
-      className="p-0 bg-transparent text-[#F4F7FB] w-[min(480px,calc(100vw-1.5rem))] rounded-2xl overflow-visible"
+      className="p-0 bg-transparent text-[#F5EFE6] w-[min(480px,calc(100vw-1.5rem))] rounded-2xl overflow-visible"
     >
-      <div className="club-panel rounded-2xl border border-[#2C405F] overflow-hidden shadow-2xl">
+      <div className="club-panel rounded-2xl border border-[#D9B36C]/30 overflow-hidden shadow-2xl">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 bg-[#101A2B]">
+        <div className="px-5 py-4 border-b border-[#D9B36C]/20 flex items-center justify-between gap-3 bg-[#161210]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-amber-400/14 border border-amber-300/30 flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/35 flex items-center justify-center shrink-0">
               {cloud.status === 'offline' ? (
-                <CloudOff className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                <CloudOff className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               ) : (
-                <Cloud className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+                <Cloud className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
               )}
             </span>
             <div className="min-w-0">
-              <h1 id={titleId} className="text-lg font-extrabold text-white leading-tight truncate">
+              <h1 id={titleId} className="font-display text-lg font-bold text-[#F5EFE6] leading-tight truncate">
                 {isZh ? '可选跨设备云同步' : 'Optional Cloud Sync'}
               </h1>
               <span
@@ -296,28 +296,28 @@ export function AccountSyncDialog({
             data-testid="account-dialog-close"
             onClick={() => dialogRef.current?.close()}
             aria-label={isZh ? '关闭云同步弹窗' : 'Close cloud sync dialog'}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/22 text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 space-y-4 max-h-[calc(100dvh-7.5rem)] overflow-y-auto bg-[#0D1524]">
+        <div className="p-5 space-y-4 max-h-[calc(100dvh-7.5rem)] overflow-y-auto bg-[#110D0B]">
           {cloud.passwordRecoveryRequired && cloud.session ? (
             /* Password Recovery completion view */
             <div data-testid="auth-recovery-form" className="space-y-4">
-              <div className="rounded-xl bg-amber-400/10 border border-amber-300/30 p-4 flex items-start gap-3">
-                <KeyRound className="w-5 h-5 text-[#F2C45A] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="rounded-xl bg-[#D9B36C]/12 border border-[#D9B36C]/35 p-4 flex items-start gap-3">
+                <KeyRound className="w-5 h-5 text-[#D9B36C] shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1 min-w-0">
-                  <p className="text-sm font-bold text-white">
+                  <p className="text-sm font-bold text-[#F5EFE6]">
                     {isZh ? '为你的账号设置新密码' : 'Choose a new password'}
                   </p>
-                  <p className="text-xs text-[#C7D5E8] leading-relaxed break-words">
+                  <p className="text-xs text-[#DDD3C6] leading-relaxed break-words">
                     {isZh ? (
                       <>
                         已通过重置邮件验证账号{' '}
-                        <span className="font-semibold text-white break-all">
+                        <span className="font-semibold text-[#F5EFE6] break-all">
                           {cloud.session.email}
                         </span>
                         。设置新密码后即可继续跨设备同步。
@@ -325,7 +325,7 @@ export function AccountSyncDialog({
                     ) : (
                       <>
                         Verified reset link for{' '}
-                        <span className="font-semibold text-white break-all">
+                        <span className="font-semibold text-[#F5EFE6] break-all">
                           {cloud.session.email}
                         </span>
                         . Set a new password below to finish.
@@ -339,7 +339,7 @@ export function AccountSyncDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="turnriver-recovery-password"
-                    className="block text-xs font-bold text-[#DCE6F5]"
+                    className="block text-xs font-bold text-[#DDD3C6]"
                   >
                     {isZh ? '新密码（至少 6 位）' : 'New password (6+ characters)'}
                   </label>
@@ -356,7 +356,7 @@ export function AccountSyncDialog({
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder={isZh ? '输入新密码' : 'Enter new password'}
-                      className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none pl-3.5 pr-12 text-sm text-white placeholder:text-[#6E84A3]"
+                      className="w-full min-h-[44px] rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/24 focus:border-[#D9B36C] focus:outline-none pl-3.5 pr-12 text-sm text-[#F5EFE6] placeholder:text-[#8F8277]"
                     />
                     <button
                       type="button"
@@ -371,7 +371,7 @@ export function AccountSyncDialog({
                             : 'Show new password'
                       }
                       onClick={() => setShowNewPassword((prev) => !prev)}
-                      className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#9BAEC8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                      className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer"
                     >
                       {showNewPassword ? (
                         <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -385,7 +385,7 @@ export function AccountSyncDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="turnriver-recovery-confirm"
-                    className="block text-xs font-bold text-[#DCE6F5]"
+                    className="block text-xs font-bold text-[#DDD3C6]"
                   >
                     {isZh ? '确认新密码' : 'Confirm new password'}
                   </label>
@@ -401,7 +401,7 @@ export function AccountSyncDialog({
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder={isZh ? '再次输入新密码' : 'Re-enter new password'}
-                    className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none px-3.5 text-sm text-white placeholder:text-[#6E84A3]"
+                    className="w-full min-h-[44px] rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/24 focus:border-[#D9B36C] focus:outline-none px-3.5 text-sm text-[#F5EFE6] placeholder:text-[#8F8277]"
                   />
                 </div>
 
@@ -410,7 +410,7 @@ export function AccountSyncDialog({
                     type="submit"
                     data-testid="auth-update-password-btn"
                     disabled={submitting}
-                    className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-55 text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] disabled:opacity-55 text-[#14100C] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     {submitting ? (
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -427,7 +427,7 @@ export function AccountSyncDialog({
                       setFeedback(null);
                       cloud.cancelPasswordRecovery();
                     }}
-                    className="min-h-[46px] px-4 rounded-xl bg-[#162338] hover:bg-[#1E304B] border border-white/12 text-xs sm:text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                    className="min-h-[46px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/24 text-xs sm:text-sm font-semibold text-[#DDD3C6] transition-colors cursor-pointer"
                   >
                     {isZh ? '稍后设置' : 'Skip for now'}
                   </button>
@@ -437,9 +437,9 @@ export function AccountSyncDialog({
           ) : cloud.session ? (
             /* Signed-in view */
             <div className="space-y-4">
-              <div className="rounded-xl bg-[#121F35] border border-white/10 p-4 space-y-2">
+              <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/22 p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#9BAEC8]">
+                  <span className="text-xs font-semibold text-[#B8ABA0]">
                     {isZh ? '当前已登录账号' : 'Signed in as'}
                   </span>
                   <span className="text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1">
@@ -449,11 +449,11 @@ export function AccountSyncDialog({
                 </div>
                 <p
                   data-testid="account-signed-in-email"
-                  className="text-sm sm:text-base font-bold text-white break-all"
+                  className="text-sm sm:text-base font-bold text-[#F5EFE6] break-all"
                 >
                   {cloud.session.email}
                 </p>
-                <p className="text-xs text-[#9BAEC8] tabular-nums">
+                <p className="font-mono text-xs text-[#B8ABA0] tabular-nums">
                   {isZh ? '上次同步：' : 'Last synced: '}
                   {formatSyncTimestamp(cloud.lastSyncedAt, isZh)}
                   {cloud.lastSummary
@@ -465,12 +465,12 @@ export function AccountSyncDialog({
               </div>
 
               {/* Auto-sync switch */}
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#111B2E] border border-white/10 px-4 py-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[#161210] border border-[#D9B36C]/20 px-4 py-3">
                 <div className="space-y-0.5">
-                  <p className="text-sm font-bold text-white">
+                  <p className="text-sm font-bold text-[#F5EFE6]">
                     {isZh ? '对局时自动同步' : 'Auto-sync while playing'}
                   </p>
-                  <p className="text-xs text-[#9BAEC8]">
+                  <p className="text-xs text-[#B8ABA0]">
                     {isZh
                       ? '后台自动合并筹码、谜题、定级赛与牌局记录。'
                       : 'Quietly merges bankroll, puzzles, matches, and hands in the background.'}
@@ -484,10 +484,10 @@ export function AccountSyncDialog({
                   onClick={() => cloud.setAutoSync(!cloud.autoSync)}
                   aria-label={isZh ? '开关对局自动同步' : 'Toggle auto-sync while playing'}
                   className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 cursor-pointer ${
-                    cloud.autoSync ? 'bg-[#F2C45A] justify-end' : 'bg-[#263650] justify-start'
+                    cloud.autoSync ? 'bg-[#D9B36C] justify-end' : 'bg-[#2C231D] justify-start'
                   }`}
                 >
-                  <span className="w-5 h-5 rounded-full bg-[#0B111B] shadow-sm" />
+                  <span className="w-5 h-5 rounded-full bg-[#0D0B0A] shadow-sm" />
                 </button>
               </div>
 
@@ -497,7 +497,7 @@ export function AccountSyncDialog({
                   data-testid="account-sync-now-btn"
                   disabled={cloud.status === 'syncing' || cloud.status === 'offline'}
                   onClick={() => void handleManualSync()}
-                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-50 disabled:cursor-not-allowed text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] disabled:opacity-50 disabled:cursor-not-allowed text-[#14100C] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {cloud.status === 'syncing' ? (
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -514,14 +514,14 @@ export function AccountSyncDialog({
                     dialogRef.current?.close();
                     onOpenMyGame();
                   }}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#16243B] hover:bg-[#1E314F] border border-white/15 text-sm font-semibold text-[#DCE6F5] cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/28 text-sm font-semibold text-[#F5EFE6] transition-colors cursor-pointer"
                 >
                   {isZh ? '查看同步详情' : 'Sync Details'}
                 </button>
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-[#9BAEC8]">
+              <div className="pt-2 border-t border-[#D9B36C]/18 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#B8ABA0]">
                   {isZh
                     ? '退出后所有记录仍保留在本机。'
                     : 'Signing out keeps all data safely on this device.'}
@@ -530,7 +530,7 @@ export function AccountSyncDialog({
                   type="button"
                   data-testid="account-signout-btn"
                   onClick={() => void handleSignOut()}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/30 text-xs sm:text-sm font-bold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#D94254]/14 hover:bg-[#D94254]/24 border border-[#D94254]/40 text-xs sm:text-sm font-bold text-rose-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{isZh ? '退出登录' : 'Sign Out'}</span>
@@ -540,7 +540,7 @@ export function AccountSyncDialog({
           ) : !cloud.isConfigured ? (
             /* Unconfigured local-first explanation + Local Backup shortcut */
             <div data-testid="account-local-only-info" className="space-y-4">
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/30 p-4 flex items-start gap-3">
+              <div className="rounded-xl bg-[#0E4D3A]/35 border border-[#2EB886]/45 p-4 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-emerald-100">
@@ -548,7 +548,7 @@ export function AccountSyncDialog({
                       ? '无需账号，所有记录已安全保存在本机'
                       : 'No account needed — everything is saved on this device'}
                   </p>
-                  <p className="text-xs text-emerald-200/85 leading-relaxed">
+                  <p className="text-xs text-emerald-200/90 leading-relaxed">
                     {isZh
                       ? '你的免费筹码、引导进度、小谜题、定级赛与历史牌局都以本机优先方式存储，离线也能随时畅玩。'
                       : 'Your play chips, guided progress, puzzles, matches, and hand archive stay private in your browser and work offline.'}
@@ -556,16 +556,16 @@ export function AccountSyncDialog({
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#111B2E] border border-white/10 p-4 space-y-2">
-                <p className="text-xs font-bold text-[#F2C45A]">
+              <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/20 p-4 space-y-2">
+                <p className="text-xs font-bold text-[#D9B36C]">
                   {isZh ? '需要更换设备？现在就能直接迁移' : 'Moving to another device right now?'}
                 </p>
-                <p className="text-xs text-[#C7D5E8] leading-relaxed">
+                <p className="text-xs text-[#DDD3C6] leading-relaxed">
                   {isZh
                     ? '在「我的战绩」中可一键导出 JSON 备份文件或复制 TR2 备份码，立即把筹码和牌局迁到新设备。'
                     : 'Use Local Backup & Transfer in My Game to export a JSON file or TR2 backup code in one click.'}
                 </p>
-                <p className="text-[11px] text-[#9BAEC8] leading-relaxed pt-1">
+                <p className="text-[11px] text-[#B8ABA0] leading-relaxed pt-1">
                   {isZh
                     ? '站长/自托管部署只需配置 VITE_SUPABASE_URL 与 VITE_SUPABASE_PUBLISHABLE_KEY 并执行 RLS 迁移脚本，即可开启自动云同步。'
                     : 'For hosted deployments, set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY with the included Supabase RLS migration to enable live cloud accounts.'}
@@ -576,7 +576,7 @@ export function AccountSyncDialog({
                 <button
                   type="button"
                   onClick={() => dialogRef.current?.close()}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#162338] hover:bg-[#1E304B] text-sm font-semibold text-[#C7D5E8] cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/22 text-sm font-semibold text-[#DDD3C6] transition-colors cursor-pointer"
                 >
                   {isZh ? '继续本地游玩' : 'Stay Local-Only'}
                 </button>
@@ -587,7 +587,7 @@ export function AccountSyncDialog({
                     dialogRef.current?.close();
                     onOpenMyGame();
                   }}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
                   <span>{isZh ? '前往本地备份' : 'Open Local Backup'}</span>
@@ -597,7 +597,7 @@ export function AccountSyncDialog({
           ) : (
             /* Signed-out & Configured Auth Form */
             <div className="space-y-4">
-              <p className="text-xs sm:text-sm text-[#C7D5E8] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#DDD3C6] leading-relaxed">
                 {isZh
                   ? '登录后可跨手机与电脑同步筹码、谜题、定级赛与牌局复盘。本机现有进度会自动安全合并，不会被覆盖。'
                   : 'Sync your chips, puzzles, match ledger, and hand archive across devices. Existing local progress merges safely without overwriting.'}
@@ -605,10 +605,10 @@ export function AccountSyncDialog({
 
               {/* Auth Mode Tabs or Reset Header */}
               {tab === 'reset' ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#111B2E] border border-white/10 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#161210] border border-[#D9B36C]/22 px-3.5 py-2.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <KeyRound className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
-                    <span className="text-xs sm:text-sm font-bold text-white truncate">
+                    <KeyRound className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                    <span className="text-xs sm:text-sm font-bold text-[#F5EFE6] truncate">
                       {isZh ? '重置登录密码' : 'Reset your password'}
                     </span>
                   </div>
@@ -619,7 +619,7 @@ export function AccountSyncDialog({
                       setTab('signin');
                       setFeedback(null);
                     }}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-white/6 hover:bg-white/12 text-xs font-semibold text-[#C7D5E8] hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-[32px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2A221C] border border-[#D9B36C]/22 text-xs font-semibold text-[#DDD3C6] hover:text-[#F5EFE6] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{isZh ? '返回登录' : 'Back to Sign In'}</span>
@@ -629,7 +629,7 @@ export function AccountSyncDialog({
                 <div
                   role="tablist"
                   aria-label={isZh ? '登录方式' : 'Sign-in method'}
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09101C] border border-white/10"
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/20"
                 >
                   {(
                     [
@@ -652,8 +652,8 @@ export function AccountSyncDialog({
                         }}
                         className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#F2C45A] text-[#111622]'
-                            : 'text-[#9BAEC8] hover:text-white'
+                            ? 'bg-[#D9B36C] text-[#14100C]'
+                            : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
                         }`}
                       >
                         {isZh ? item.zh : item.en}
@@ -667,7 +667,7 @@ export function AccountSyncDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="turnriver-auth-email"
-                    className="block text-xs font-bold text-[#DCE6F5]"
+                    className="block text-xs font-bold text-[#DDD3C6]"
                   >
                     {isZh ? '电子邮箱' : 'Email address'}
                   </label>
@@ -683,7 +683,7 @@ export function AccountSyncDialog({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none px-3.5 text-sm text-white placeholder:text-[#6E84A3]"
+                    className="w-full min-h-[44px] rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/24 focus:border-[#D9B36C] focus:outline-none px-3.5 text-sm text-[#F5EFE6] placeholder:text-[#8F8277]"
                   />
                 </div>
 
@@ -692,7 +692,7 @@ export function AccountSyncDialog({
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="turnriver-auth-password"
-                        className="block text-xs font-bold text-[#DCE6F5]"
+                        className="block text-xs font-bold text-[#DDD3C6]"
                       >
                         {isZh ? '密码（至少 6 位）' : 'Password (6+ characters)'}
                       </label>
@@ -705,7 +705,7 @@ export function AccountSyncDialog({
                             setPassword('');
                             setFeedback(null);
                           }}
-                          className="min-h-[28px] px-1.5 text-xs font-semibold text-[#F2C45A] hover:text-[#F7D177] underline-offset-2 hover:underline cursor-pointer"
+                          className="min-h-[28px] px-1.5 text-xs font-semibold text-[#D9B36C] hover:text-[#E7C787] underline-offset-2 hover:underline cursor-pointer"
                         >
                           {isZh ? '忘记密码？' : 'Forgot password?'}
                         </button>
@@ -724,7 +724,7 @@ export function AccountSyncDialog({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder={isZh ? '输入密码' : 'Enter password'}
-                        className="w-full min-h-[44px] rounded-xl bg-[#09101C] border border-white/15 focus:border-[#F2C45A] focus:outline-none pl-3.5 pr-12 text-sm text-white placeholder:text-[#6E84A3]"
+                        className="w-full min-h-[44px] rounded-xl bg-[#0D0B0A] border border-[#D9B36C]/24 focus:border-[#D9B36C] focus:outline-none pl-3.5 pr-12 text-sm text-[#F5EFE6] placeholder:text-[#8F8277]"
                       />
                       <button
                         type="button"
@@ -739,7 +739,7 @@ export function AccountSyncDialog({
                               : 'Show password'
                         }
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#9BAEC8] hover:text-white inline-flex items-center justify-center cursor-pointer"
+                        className="absolute right-1.5 min-h-[36px] min-w-[36px] rounded-lg text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -755,7 +755,7 @@ export function AccountSyncDialog({
                   type="submit"
                   data-testid="auth-submit-btn"
                   disabled={submitting}
-                  className="w-full min-h-[46px] rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] disabled:opacity-55 text-[#111622] text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[46px] rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] disabled:opacity-55 text-[#14100C] text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -786,7 +786,7 @@ export function AccountSyncDialog({
                 </button>
               </form>
 
-              <p className="text-[11px] text-[#9BAEC8] text-center">
+              <p className="text-[11px] text-[#B8ABA0] text-center">
                 {isZh
                   ? '完全可选 · 你也可以随时继续免账号本机游玩。'
                   : '100% optional — keep playing locally anytime without an account.'}
@@ -802,8 +802,8 @@ export function AccountSyncDialog({
               data-testid="account-sync-feedback"
               className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border ${
                 feedback?.tone === 'ok' && !cloud.errorMessage
-                  ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
-                  : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+                  ? 'bg-[#0E4D3A]/40 border-[#2EB886]/45 text-emerald-200'
+                  : 'bg-[#D94254]/16 border-[#D94254]/45 text-rose-200'
               }`}
             >
               {cloud.errorMessage ?? feedback?.text}
