@@ -20,28 +20,28 @@ const FELT_PALETTES: Record<
   }
 > = {
   emerald: {
-    center: '#18674a',
-    mid: '#0f4732',
-    edge: '#07241a',
-    weaveLight: 'rgba(110, 231, 183, 0.05)',
-    weaveDark: 'rgba(3, 18, 13, 0.22)',
-    accentGold: 'rgba(242, 196, 90, 0.46)',
+    center: '#16664D',
+    mid: '#0E4836',
+    edge: '#07271D',
+    weaveLight: 'rgba(217, 179, 108, 0.055)',
+    weaveDark: 'rgba(4, 18, 13, 0.22)',
+    accentGold: 'rgba(217, 179, 108, 0.48)',
   },
   navy: {
-    center: '#143f6b',
-    mid: '#0d294a',
-    edge: '#071529',
-    weaveLight: 'rgba(56, 189, 248, 0.055)',
-    weaveDark: 'rgba(4, 11, 24, 0.24)',
-    accentGold: 'rgba(56, 189, 248, 0.42)',
+    center: '#1A4B78',
+    mid: '#102F4F',
+    edge: '#08182B',
+    weaveLight: 'rgba(217, 198, 165, 0.05)',
+    weaveDark: 'rgba(4, 11, 22, 0.24)',
+    accentGold: 'rgba(221, 198, 154, 0.44)',
   },
   crimson: {
-    center: '#711c2f',
-    mid: '#4a111f',
-    edge: '#23070e',
-    weaveLight: 'rgba(255, 175, 190, 0.05)',
-    weaveDark: 'rgba(20, 4, 8, 0.25)',
-    accentGold: 'rgba(242, 196, 90, 0.52)',
+    center: '#781E36',
+    mid: '#4E1222',
+    edge: '#270710',
+    weaveLight: 'rgba(231, 199, 135, 0.055)',
+    weaveDark: 'rgba(20, 4, 8, 0.26)',
+    accentGold: 'rgba(217, 179, 108, 0.54)',
   },
 };
 
@@ -145,25 +145,25 @@ export function createFeltTextures(
   ctx.ellipse(cx, cy, w * 0.375, h * 0.355, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(218, 182, 102, 0.22)';
+  ctx.strokeStyle = 'rgba(217, 179, 108, 0.24)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.ellipse(cx, cy, w * 0.365, h * 0.342, 0, 0, Math.PI * 2);
   ctx.stroke();
 
   // 4. Subtle embossed club emblem & 5 community card slot hairlines (aligned 1:1 to 3D board at z = -0.08)
-  ctx.fillStyle = 'rgba(242, 196, 90, 0.19)';
-  ctx.font = '700 22px "Space Grotesk", Georgia, serif';
+  ctx.fillStyle = 'rgba(217, 179, 108, 0.2)';
+  ctx.font = '700 22px "Fraunces", Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('TURNRIVER  ·  POKER CLUB', cx, cy - 150);
 
-  ctx.fillStyle = 'rgba(242, 196, 90, 0.13)';
+  ctx.fillStyle = 'rgba(217, 179, 108, 0.14)';
   ctx.font = '600 13px "JetBrains Mono", monospace';
   ctx.fillText('NO-LIMIT TEXAS HOLD’EM', cx, cy + 148);
 
-  // 5 faint gold-hairline community card outlines matching 3D board spacing (0.44u -> 77px)
-  ctx.strokeStyle = 'rgba(225, 195, 125, 0.18)';
+  // 5 faint brass-hairline community card outlines matching 3D board spacing (0.44u -> 77px)
+  ctx.strokeStyle = 'rgba(217, 179, 108, 0.18)';
   ctx.lineWidth = 1.5;
   const slotW = 64;
   const slotH = 104;
@@ -321,28 +321,28 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Deep midnight-navy club lounge floor carpet with subtle slate-gold architectural weave
+ * Deep obsidian-espresso club lounge floor carpet with subtle champagne-brass architectural weave
  */
 export function createStudioFloorTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
 
-  ctx.fillStyle = '#09101c';
+  ctx.fillStyle = '#0D0B0A';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle woven midnight-navy carpet fibers
+  // Subtle woven warm obsidian-espresso carpet fibers
   const rand = mulberry32(909);
   for (let i = 0; i < 9000; i++) {
     const x = Math.floor(rand() * size);
     const y = Math.floor(rand() * size);
-    const v = Math.floor(11 + rand() * 14);
-    ctx.fillStyle = `rgb(${v}, ${v + 5}, ${v + 14})`;
+    const v = Math.floor(13 + rand() * 14);
+    ctx.fillStyle = `rgb(${v + 4}, ${v + 1}, ${v})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Refined champagne-gold & slate-blue geometric lounge diamond trellis
+  // Refined champagne-brass geometric Savile Salon diamond trellis
   const tile = 128;
-  ctx.strokeStyle = 'rgba(242, 196, 90, 0.055)';
+  ctx.strokeStyle = 'rgba(217, 179, 108, 0.065)';
   ctx.lineWidth = 1.5;
   for (let y = 0; y < size; y += tile) {
     for (let x = 0; x < size; x += tile) {
@@ -356,11 +356,11 @@ export function createStudioFloorTexture(maxAnisotropy: number): THREE.CanvasTex
       ctx.closePath();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
+      ctx.strokeStyle = 'rgba(245, 239, 230, 0.035)';
       ctx.beginPath();
       ctx.arc(mx, my, 18, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(242, 196, 90, 0.055)';
+      ctx.strokeStyle = 'rgba(217, 179, 108, 0.065)';
     }
   }
 
@@ -379,16 +379,16 @@ function suitHex(suit: Suit, fourColor: boolean): string {
   if (fourColor) {
     switch (suit) {
       case 's':
-        return '#050505';
+        return '#181514';
       case 'h':
-        return '#b80a12';
+        return '#C82337';
       case 'd':
-        return '#0d47a1';
+        return '#1D5AC8';
       case 'c':
-        return '#0b6b2b';
+        return '#0F7648';
     }
   }
-  return suit === 'h' || suit === 'd' ? '#b80a12' : '#050505';
+  return suit === 'h' || suit === 'd' ? '#C82337' : '#181514';
 }
 
 function drawVectorSuitPip(
@@ -542,7 +542,8 @@ export function createCardFaceTexture(
   };
 
   const paintAuthenticCardImage = (img: HTMLImageElement) => {
-    ctx.fillStyle = '#ffffff';
+    // Warm Savile Salon linen-ivory card stock
+    ctx.fillStyle = '#F9F5EC';
     ctx.fillRect(0, 0, w, h);
 
     const source: CanvasImageSource =
@@ -551,9 +552,13 @@ export function createCardFaceTexture(
         : img;
 
     // Inset court cards slightly so crisp corner indices never touch the royal frame
+    // Multiply blends white PNG paper cleanly into linen-ivory #F9F5EC while preserving dark pips & art
     const padX = isCourt ? 38 : 20;
     const padY = isCourt ? 18 : 16;
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(source, padX, padY, w - padX * 2, h - padY * 2);
+    ctx.restore();
 
     // Mask out the original thin PNG corner indices in both corners, preserving center pips & court frame
     const maskCorner = (inverted: boolean) => {
@@ -562,7 +567,7 @@ export function createCardFaceTexture(
         ctx.translate(w, h);
         ctx.rotate(Math.PI);
       }
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#F9F5EC';
       if (isCourt) {
         ctx.fillRect(0, 0, 93, 194);
         ctx.fillRect(0, 0, 105, 76);
@@ -579,7 +584,7 @@ export function createCardFaceTexture(
     drawCornerIndex(true);
 
     drawRoundedRect(6, 6, w - 12, h - 12, 20);
-    ctx.strokeStyle = 'rgba(24, 24, 24, 0.14)';
+    ctx.strokeStyle = 'rgba(138, 121, 93, 0.28)';
     ctx.lineWidth = 2;
     ctx.stroke();
   };
@@ -594,16 +599,16 @@ export function createCardFaceTexture(
     return tex;
   }
 
-  // Warm-bright classic printed playing-card stock (matching real matte paper finish)
+  // Warm linen-ivory playing-card stock (Savile Salon matte finish)
   const paperGrad = ctx.createRadialGradient(w * 0.48, h * 0.42, 40, w / 2, h / 2, w * 0.95);
-  paperGrad.addColorStop(0, '#ffffff');
-  paperGrad.addColorStop(0.75, '#fcfbf8');
-  paperGrad.addColorStop(1, '#f4f2ec');
+  paperGrad.addColorStop(0, '#FBF8F1');
+  paperGrad.addColorStop(0.7, '#F9F5EC');
+  paperGrad.addColorStop(1, '#EFE7D8');
   ctx.fillStyle = paperGrad;
   ctx.fillRect(0, 0, w, h);
 
   drawRoundedRect(8, 8, w - 16, h - 16, 22);
-  ctx.strokeStyle = 'rgba(24, 24, 24, 0.16)';
+  ctx.strokeStyle = 'rgba(138, 121, 93, 0.28)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -685,27 +690,27 @@ export function createCardFaceTexture(
     const fw = w - fx * 2;
     const fh = h - fy * 2;
 
-    // Clean pure white rectangular court panel with crisp dark ink frame (classic deck style)
-    ctx.fillStyle = '#ffffff';
+    // Clean linen-ivory rectangular court panel with crisp obsidian ink frame
+    ctx.fillStyle = '#F9F5EC';
     ctx.fillRect(fx, fy, fw, fh);
-    ctx.strokeStyle = '#181818';
+    ctx.strokeStyle = '#181514';
     ctx.lineWidth = 3.5;
     ctx.strokeRect(fx, fy, fw, fh);
 
-    // Traditional classic playing-card royal robe palette (crimson, royal navy, bright gold)
+    // Traditional classic playing-card royal robe palette harmonized to WCAG-AA jewel tones
     const isRedSuit = card.suit === 'h' || card.suit === 'd';
     const robePrimary =
       fourColor && card.suit === 'd'
-        ? '#1557b0'
+        ? '#1D5AC8'
         : fourColor && card.suit === 'c'
-          ? '#117a37'
+          ? '#0F7648'
           : isRedSuit
-            ? '#c4161c'
+            ? '#C82337'
             : '#1c2e4a';
-    const robeAccent = isRedSuit ? '#1c2e4a' : '#c4161c';
-    const goldFill = '#eab308';
+    const robeAccent = isRedSuit ? '#1c2e4a' : '#C82337';
+    const goldFill = '#D9B36C';
     const goldDark = '#78500b';
-    const inkStroke = '#181818';
+    const inkStroke = '#181514';
 
     // Clip all interior court artwork cleanly inside the crisp rectangular frame
     ctx.save();
@@ -1064,8 +1069,8 @@ export function createCardFaceTexture(
       ctx.save();
       ctx.translate(px, py);
       if (inverted) ctx.rotate(Math.PI);
-      // Clean white halo so the large suit emblem pops cleanly over royal art
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      // Clean linen-ivory halo so the large suit emblem pops cleanly over royal art
+      ctx.fillStyle = 'rgba(249, 245, 236, 0.94)';
       ctx.beginPath();
       ctx.arc(0, 0, 44, 0, Math.PI * 2);
       ctx.fill();
@@ -1078,7 +1083,7 @@ export function createCardFaceTexture(
     ctx.restore(); // end court frame clip
 
     // Crisp classic dark rectangular court border
-    ctx.strokeStyle = '#181818';
+    ctx.strokeStyle = '#181514';
     ctx.lineWidth = 3.5;
     ctx.strokeRect(fx, fy, fw, fh);
   };
@@ -1158,20 +1163,20 @@ export function createCardBackTexture(): THREE.CanvasTexture {
   const h = 720;
   const [canvas, ctx] = makeCanvas(w, h);
 
-  // Warm matte ivory outer casino border (calibrated to avoid spotlight glare)
-  ctx.fillStyle = '#cbc1ad';
+  // Warm matte linen-ivory outer casino border (calibrated to avoid spotlight glare)
+  ctx.fillStyle = '#DDD2BF';
   ctx.fillRect(0, 0, w, h);
 
-  // Rich Monte-Carlo midnight-plum inner field
-  const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, h * 0.55);
-  bgGrad.addColorStop(0, '#271329');
-  bgGrad.addColorStop(0.6, '#170c1c');
-  bgGrad.addColorStop(1, '#0e0712');
+  // Rich Savile Salon oxblood/espresso inner field (#4A1922 -> #240B10)
+  const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 24, w / 2, h / 2, h * 0.56);
+  bgGrad.addColorStop(0, '#4A1922');
+  bgGrad.addColorStop(0.58, '#341018');
+  bgGrad.addColorStop(1, '#240B10');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(24, 24, w - 48, h - 48);
 
-  // Ornate gilded diamond guilloché lattice
-  ctx.strokeStyle = 'rgba(218, 178, 96, 0.34)';
+  // Ornate champagne-brass (#D9B36C) geometric diamond lattice
+  ctx.strokeStyle = 'rgba(217, 179, 108, 0.36)';
   ctx.lineWidth = 2;
   for (let y = 46; y < h - 46; y += 34) {
     for (let x = 46; x < w - 46; x += 34) {
@@ -1185,32 +1190,32 @@ export function createCardBackTexture(): THREE.CanvasTexture {
     }
   }
 
-  // Double metallic gold border frames
-  ctx.strokeStyle = '#d4a94d';
+  // Double champagne-brass border frames
+  ctx.strokeStyle = '#D9B36C';
   ctx.lineWidth = 6;
   ctx.strokeRect(38, 38, w - 76, h - 76);
 
-  ctx.strokeStyle = 'rgba(244, 214, 138, 0.55)';
+  ctx.strokeStyle = 'rgba(231, 199, 135, 0.52)';
   ctx.lineWidth = 2;
   ctx.strokeRect(50, 50, w - 100, h - 100);
 
   // Central heraldic medallion crest
-  ctx.fillStyle = '#180d20';
+  ctx.fillStyle = '#240B10';
   ctx.beginPath();
   ctx.arc(w / 2, h / 2, 74, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#e0b75e';
+  ctx.strokeStyle = '#D9B36C';
   ctx.lineWidth = 5;
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(224, 183, 94, 0.45)';
+  ctx.strokeStyle = 'rgba(217, 179, 108, 0.48)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(w / 2, h / 2, 62, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = '#f6e3b6';
-  ctx.font = 'bold 54px Georgia, serif';
+  ctx.fillStyle = '#F5EFE6';
+  ctx.font = 'bold 54px "Fraunces", Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('TR', w / 2, h / 2 + 2);
@@ -1478,36 +1483,36 @@ export function createSeatPlaqueTexture(
   const [canvas, ctx] = makeCanvas(Math.round(w * scale), Math.round(h * scale));
   ctx.scale(scale, scale);
 
-  // TurnRiver Club midnight-navy card surface matching 2D Table2DStage seat cards
+  // Savile Salon obsidian-espresso card surface
   ctx.fillStyle = folded
-    ? '#0b111e'
+    ? '#110D0B'
     : isWinner
-      ? '#1d170b'
+      ? '#241B10'
       : isActive
-        ? '#142035'
+        ? '#1F1915'
         : isHero
-          ? '#111d30'
-          : '#0e1726';
+          ? '#1B1612'
+          : '#161210';
   ctx.fillRect(0, 0, w, h);
 
   // Subtle top sheen gradient for depth
   const sheen = ctx.createLinearGradient(0, 0, 0, h);
-  sheen.addColorStop(0, folded ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.06)');
-  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0, folded ? 'rgba(245,239,230,0.02)' : 'rgba(245,239,230,0.06)');
+  sheen.addColorStop(0.45, 'rgba(245,239,230,0)');
   sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, w, h);
 
-  // Crisp Champagne-Gold active/winner rim or sleek club hairline border
+  // Crisp Champagne-Brass active/winner rim or sleek club hairline border
   ctx.strokeStyle = isWinner
-    ? '#f2c45a'
+    ? '#D9B36C'
     : isActive
-      ? '#f2c45a'
+      ? '#D9B36C'
       : isHero
-        ? 'rgba(242, 196, 90, 0.55)'
+        ? 'rgba(217, 179, 108, 0.55)'
         : folded
-          ? 'rgba(148, 163, 184, 0.28)'
-          : 'rgba(255, 255, 255, 0.22)';
+          ? 'rgba(184, 171, 160, 0.25)'
+          : 'rgba(217, 179, 108, 0.24)';
   ctx.lineWidth = isActive || isWinner ? 12 : 7;
   ctx.strokeRect(6, 6, w - 12, h - 12);
 
@@ -1772,15 +1777,15 @@ export function createFeltBadgeTexture(text: string, variant: 'pot' | 'bet'): TH
   ctx.lineTo(x0 + r, y0 + ph);
   ctx.arc(x0 + r, y0 + r, r, Math.PI / 2, (Math.PI * 3) / 2);
   ctx.closePath();
-  ctx.fillStyle = variant === 'pot' ? '#0b1220' : '#111b2b';
+  ctx.fillStyle = variant === 'pot' ? '#110D0B' : '#161210';
   ctx.fill();
   ctx.lineWidth = variant === 'pot' ? 6 : 4.5;
-  ctx.strokeStyle = variant === 'pot' ? '#f2c45a' : 'rgba(255, 255, 255, 0.28)';
+  ctx.strokeStyle = variant === 'pot' ? '#D9B36C' : 'rgba(217, 179, 108, 0.34)';
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = variant === 'pot' ? '#f2c45a' : '#f8fafc';
+  ctx.fillStyle = variant === 'pot' ? '#D9B36C' : '#F5EFE6';
   let fontSize = variant === 'pot' ? 50 : 54;
   ctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
   while (fontSize > 24 && ctx.measureText(text).width > w - 56) {
