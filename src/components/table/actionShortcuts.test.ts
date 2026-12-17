@@ -113,8 +113,21 @@ describe('Table Action Keyboard Shortcuts', () => {
     assert.equal(resolveTableActionShortcut(makeKey('f', { metaKey: true }), ctx, null), null);
     assert.equal(resolveTableActionShortcut(makeKey('c', { altKey: true }), ctx, null), null);
 
-    // IME composing, defaultPrevented, auto-repeat
+    // IME composing without physical code, defaultPrevented, auto-repeat
     assert.equal(resolveTableActionShortcut(makeKey('f', { isComposing: true }), ctx, null), null);
+    // Physical key code fallback works when IME is active on non-editable surface, but stays blocked inside text inputs
+    assert.equal(
+      resolveTableActionShortcut(makeKey('Process', { code: 'KeyF', isComposing: true }), ctx, null),
+      'fold'
+    );
+    assert.equal(
+      resolveTableActionShortcut(
+        makeKey('Process', { code: 'KeyR', isComposing: true }),
+        ctx,
+        { tagName: 'INPUT', inputType: 'text' }
+      ),
+      null
+    );
     assert.equal(resolveTableActionShortcut(makeKey('f', { defaultPrevented: true }), ctx, null), null);
     assert.equal(resolveTableActionShortcut(makeKey('f', { repeat: true }), ctx, null), null);
     assert.equal(resolveTableActionShortcut(makeKey('r', { repeat: true }), makeCtx({ raiseOpen: true }), null), null);

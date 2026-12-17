@@ -147,6 +147,7 @@ export function TableSettingsDialog({
       {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
       data-testid="table-settings-dialog"
+      onCancel={onClose}
       onClose={onClose}
       onPointerDown={(e) => {
         if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {

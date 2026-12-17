@@ -10,6 +10,7 @@ export type TableActionShortcutIntent =
 
 export interface TableShortcutKeyInput {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
@@ -92,6 +93,50 @@ function isBlockingEditableTarget(
   return false;
 }
 
+function normalizeShortcutKey(event: TableShortcutKeyInput): string {
+  const key = event.key.toLowerCase();
+  if (
+    key === 'f' ||
+    key === 'c' ||
+    key === 'x' ||
+    key === 'r' ||
+    key === 'escape' ||
+    key === 'enter' ||
+    key === '-' ||
+    key === '_' ||
+    key === '+' ||
+    key === '='
+  ) {
+    return key;
+  }
+
+  // Fallback to physical key code when an IME (e.g., Chinese/Japanese/Korean) or non-Latin
+  // layout is active on a non-editable game surface (text inputs are already blocked before this).
+  switch (event.code) {
+    case 'KeyF':
+      return 'f';
+    case 'KeyC':
+      return 'c';
+    case 'KeyX':
+      return 'x';
+    case 'KeyR':
+      return 'r';
+    case 'Escape':
+      return 'escape';
+    case 'Enter':
+    case 'NumpadEnter':
+      return 'enter';
+    case 'Minus':
+    case 'NumpadSubtract':
+      return '-';
+    case 'Equal':
+    case 'NumpadAdd':
+      return '+';
+    default:
+      return key;
+  }
+}
+
 /**
  * Resolves a keyboard event into a deterministic poker table action intent.
  * Returns null whenever the key should be ignored (modifiers, dialogs, inputs,
@@ -104,14 +149,18 @@ export function resolveTableActionShortcut(
 ): TableActionShortcutIntent | null {
   if (event.defaultPrevented) return null;
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  if (event.isComposing) return null;
   if (ctx.shortcutsDisabled || ctx.hasOpenDialog) return null;
   if (!ctx.isHeroTurn || ctx.isShowdown || ctx.isWaitingOpponent || ctx.hasMatchFinished) {
     return null;
   }
 
-  const key = event.key.toLowerCase();
+  const key = normalizeShortcutKey(event);
   if (isBlockingEditableTarget(target, ctx.raiseOpen, key)) {
+    return null;
+  }
+  // If composing with an IME outside a text field, still allow physical-code fallback
+  // only when event.code explicitly mapped to a known table shortcut; otherwise ignore.
+  if (event.isComposing && !event.code) {
     return null;
   }
 
