@@ -2280,6 +2280,7 @@ export function FriendsView({
                 onRaiseTo={(total) => handleMyAction('raise', total)}
                 onNextHand={handleHostNextHand}
                 inTheater={inFriendsTheater}
+                shortcutsDisabled={controlsOpen}
               />
             </div>
           </div>

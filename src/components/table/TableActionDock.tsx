@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Award, Eye, Lightbulb, RotateCcw, Swords, Trophy, Undo2 } from 'lucide-react';
 import type { MatchKind } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
+import { inspectShortcutTarget, resolveTableActionShortcut } from './actionShortcuts';
 
 export interface TableActionDockProps {
   isHeroTurn: boolean;
@@ -42,6 +43,7 @@ export interface TableActionDockProps {
   canRewind?: boolean;
   onRewind?: () => void;
   inTheater?: boolean;
+  shortcutsDisabled?: boolean;
 }
 
 export function TableActionDock({
@@ -77,6 +79,7 @@ export function TableActionDock({
   canRewind = false,
   onRewind,
   inTheater = false,
+  shortcutsDisabled = false,
 }: TableActionDockProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -109,6 +112,119 @@ export function TableActionDock({
     setConfirmAllIn(false);
     onRaiseTo(targetChips);
   };
+
+  // Global keyboard shortcuts for Fold (F), Check/Call (C; X check-only), and Raise/Bet (R; -/+ adjust, R/Enter confirm, Esc cancel)
+  const shortcutRuntimeRef = useRef({
+    isHeroTurn,
+    isShowdown,
+    isWaitingOpponent,
+    hasMatchFinished: Boolean(matchFinished),
+    shortcutsDisabled,
+    allInOrFoldOnly,
+    raiseOpen,
+    canFold,
+    canCheck,
+    canCall,
+    canRaise,
+    minRaiseToChips,
+    maxRaiseToChips,
+    bigBlindChips,
+    onFold,
+    onCheckOrCall,
+    onRaiseTo,
+    clampTarget,
+    handleConfirmRaise,
+  });
+  shortcutRuntimeRef.current = {
+    isHeroTurn,
+    isShowdown,
+    isWaitingOpponent,
+    hasMatchFinished: Boolean(matchFinished),
+    shortcutsDisabled,
+    allInOrFoldOnly,
+    raiseOpen,
+    canFold,
+    canCheck,
+    canCall,
+    canRaise,
+    minRaiseToChips,
+    maxRaiseToChips,
+    bigBlindChips,
+    onFold,
+    onCheckOrCall,
+    onRaiseTo,
+    clampTarget,
+    handleConfirmRaise,
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const rt = shortcutRuntimeRef.current;
+      const hasOpenDialog = Boolean(
+        document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
+      );
+      const intent = resolveTableActionShortcut(
+        e,
+        {
+          isHeroTurn: rt.isHeroTurn,
+          isShowdown: rt.isShowdown,
+          isWaitingOpponent: rt.isWaitingOpponent,
+          hasMatchFinished: rt.hasMatchFinished,
+          shortcutsDisabled: rt.shortcutsDisabled,
+          hasOpenDialog,
+          allInOrFoldOnly: rt.allInOrFoldOnly,
+          raiseOpen: rt.raiseOpen,
+          canFold: rt.canFold,
+          canCheck: rt.canCheck,
+          canCall: rt.canCall,
+          canRaise: rt.canRaise,
+        },
+        inspectShortcutTarget(e.target)
+      );
+      if (!intent) return;
+
+      e.preventDefault();
+      switch (intent) {
+        case 'fold':
+          rt.onFold();
+          break;
+        case 'check_or_call':
+          rt.onCheckOrCall();
+          break;
+        case 'open_raise':
+          setTargetChips(rt.minRaiseToChips);
+          setConfirmAllIn(false);
+          setRaiseOpen(true);
+          break;
+        case 'confirm_raise':
+          rt.handleConfirmRaise();
+          break;
+        case 'cancel_raise':
+          e.stopImmediatePropagation();
+          setRaiseOpen(false);
+          setConfirmAllIn(false);
+          break;
+        case 'decrease_raise':
+          setTargetChips((v) => rt.clampTarget(v - rt.bigBlindChips));
+          setConfirmAllIn(false);
+          break;
+        case 'increase_raise':
+          setTargetChips((v) => rt.clampTarget(v + rt.bigBlindChips));
+          setConfirmAllIn(false);
+          break;
+        case 'all_in_or_fold_shove':
+          if (rt.canRaise) {
+            rt.onRaiseTo(rt.maxRaiseToChips);
+          } else {
+            rt.onCheckOrCall();
+          }
+          break;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   return (
     <div
@@ -331,9 +447,19 @@ export function TableActionDock({
             data-testid="action-fold"
             onClick={onFold}
             disabled={!canFold}
+            aria-keyshortcuts={canFold ? 'f' : undefined}
+            title={canFold ? (isZh ? '弃牌 (F)' : 'Fold (F)') : undefined}
             className="flex-1 h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors"
           >
-            <span className="text-[15px] font-bold leading-tight">{isZh ? '弃牌' : 'Fold'}</span>
+            <span className="inline-flex items-center justify-center gap-1.5 text-[15px] font-bold leading-tight">
+              <span>{isZh ? '弃牌' : 'Fold'}</span>
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#E2ECF8] border border-white/25"
+              >
+                F
+              </kbd>
+            </span>
             <span className="text-[12px] text-[#9BAEC8] leading-tight">
               {isZh ? '放弃这手' : 'Give up'}
             </span>
@@ -342,10 +468,18 @@ export function TableActionDock({
             type="button"
             data-testid="action-allin"
             onClick={() => (canRaise ? onRaiseTo(maxRaiseToChips) : onCheckOrCall())}
+            aria-keyshortcuts={canRaise ? 'r' : 'r c'}
+            title={isZh ? '全下 (R)' : 'All-In (R)'}
             className="flex-1 h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-3 py-1.5 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
           >
-            <span className="text-[15px] font-extrabold leading-tight">
-              {isZh ? '全下！' : 'All-In!'}
+            <span className="inline-flex items-center justify-center gap-1.5 text-[15px] font-extrabold leading-tight">
+              <span>{isZh ? '全下！' : 'All-In!'}</span>
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+              >
+                R
+              </kbd>
             </span>
             <span className="text-[12px] text-[#FFE8EC] tabular-nums leading-tight">
               {maxRaiseToChips.toLocaleString()}
@@ -460,31 +594,49 @@ export function TableActionDock({
                 setRaiseOpen(false);
                 setConfirmAllIn(false);
               }}
-              className="min-h-[48px] rounded-xl bg-[#1A263B] hover:bg-[#24344F] text-[#C7D5E8] font-semibold text-sm cursor-pointer"
+              aria-keyshortcuts="Escape"
+              title={isZh ? '取消 (Esc)' : 'Cancel (Esc)'}
+              className="min-h-[48px] rounded-xl bg-[#1A263B] hover:bg-[#24344F] text-[#C7D5E8] font-semibold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              {isZh ? '取消' : 'Cancel'}
+              <span>{isZh ? '取消' : 'Cancel'}</span>
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center px-1.5 h-[18px] rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#DCE6F5] border border-white/20"
+              >
+                Esc
+              </kbd>
             </button>
             <button
               type="button"
               data-testid="confirm-raise-btn"
               onClick={handleConfirmRaise}
-              className="col-span-2 min-h-[48px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-extrabold text-[15px] tabular-nums cursor-pointer shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
+              aria-keyshortcuts="r Enter"
+              title={isZh ? '确认下注 (R / Enter)' : 'Confirm bet (R / Enter)'}
+              className="col-span-2 min-h-[48px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-extrabold text-[15px] tabular-nums inline-flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(200,38,65,0.3)]"
             >
-              {confirmAllIn
-                ? isZh
-                  ? `再次点击确认全下 (${maxRaiseToChips.toLocaleString()})`
-                  : `Tap again to confirm All-In (${maxRaiseToChips.toLocaleString()})`
-                : isTargetAllIn
-                ? isZh
-                  ? `全下 ${maxRaiseToChips.toLocaleString()}`
-                  : `All-In ${maxRaiseToChips.toLocaleString()}`
-                : isBet
-                ? isZh
-                  ? `下注 ${targetChips.toLocaleString()}`
-                  : `Bet ${targetChips.toLocaleString()}`
-                : isZh
-                ? `加注到 ${targetChips.toLocaleString()}`
-                : `Raise to ${targetChips.toLocaleString()}`}
+              <span>
+                {confirmAllIn
+                  ? isZh
+                    ? `再次点击确认全下 (${maxRaiseToChips.toLocaleString()})`
+                    : `Tap again to confirm All-In (${maxRaiseToChips.toLocaleString()})`
+                  : isTargetAllIn
+                  ? isZh
+                    ? `全下 ${maxRaiseToChips.toLocaleString()}`
+                    : `All-In ${maxRaiseToChips.toLocaleString()}`
+                  : isBet
+                  ? isZh
+                    ? `下注 ${targetChips.toLocaleString()}`
+                    : `Bet ${targetChips.toLocaleString()}`
+                  : isZh
+                  ? `加注到 ${targetChips.toLocaleString()}`
+                  : `Raise to ${targetChips.toLocaleString()}`}
+              </span>
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+              >
+                R
+              </kbd>
             </button>
           </div>
         </div>
@@ -496,10 +648,18 @@ export function TableActionDock({
             data-testid="action-fold"
             onClick={onFold}
             disabled={!canFold}
+            aria-keyshortcuts={canFold ? 'f' : undefined}
+            title={canFold ? (isZh ? '弃牌 (F)' : 'Fold (F)') : undefined}
             className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#1A263B] hover:bg-[#23334F] disabled:opacity-40 text-white border border-white/15 flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors"
           >
-            <span className="text-[14px] sm:text-[15px] font-bold leading-tight whitespace-nowrap">
-              {isZh ? '弃牌' : 'Fold'}
+            <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold leading-tight whitespace-nowrap">
+              <span>{isZh ? '弃牌' : 'Fold'}</span>
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B1220] text-[#E2ECF8] border border-white/25"
+              >
+                F
+              </kbd>
             </span>
             <span className="text-[11px] sm:text-[12px] text-[#9BAEC8] leading-tight whitespace-nowrap">
               {isZh ? '放弃这手' : 'Give up'}
@@ -511,12 +671,30 @@ export function TableActionDock({
             data-testid="action-check-call"
             onClick={onCheckOrCall}
             disabled={!canCheck && !canCall}
+            aria-keyshortcuts={canCheck ? 'c x' : canCall ? 'c' : undefined}
+            title={
+              canCheck
+                ? isZh
+                  ? '过牌 (C / X)'
+                  : 'Check (C / X)'
+                : canCall
+                  ? isZh
+                    ? '跟注 (C)'
+                    : 'Call (C)'
+                  : undefined
+            }
             className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#184B47] hover:bg-[#1E5E59] disabled:opacity-40 text-white border border-emerald-400/35 flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors"
           >
             {canCheck ? (
               <>
-                <span className="text-[14px] sm:text-[15px] font-bold leading-tight whitespace-nowrap">
-                  {isZh ? '过牌' : 'Check'}
+                <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold leading-tight whitespace-nowrap">
+                  <span>{isZh ? '过牌' : 'Check'}</span>
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B2927] text-[#DCFCE7] border border-emerald-200/35"
+                  >
+                    C
+                  </kbd>
                 </span>
                 <span className="text-[11px] sm:text-[12px] text-emerald-200 leading-tight whitespace-nowrap">
                   {isZh ? '免费' : 'Free'}
@@ -524,8 +702,16 @@ export function TableActionDock({
               </>
             ) : (
               <>
-                <span className="text-[14px] sm:text-[15px] font-bold tabular-nums leading-tight whitespace-nowrap">
-                  {isZh ? `跟注 ${callChips.toLocaleString()}` : `Call ${callChips.toLocaleString()}`}
+                <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-bold tabular-nums leading-tight whitespace-nowrap">
+                  <span>
+                    {isZh ? `跟注 ${callChips.toLocaleString()}` : `Call ${callChips.toLocaleString()}`}
+                  </span>
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#0B2927] text-[#DCFCE7] border border-emerald-200/35"
+                  >
+                    C
+                  </kbd>
                 </span>
                 <span className="text-[11px] sm:text-[12px] text-emerald-200 tabular-nums leading-tight whitespace-nowrap">
                   {isZh
@@ -544,10 +730,18 @@ export function TableActionDock({
                 setTargetChips(minRaiseToChips);
                 setRaiseOpen(true);
               }}
+              aria-keyshortcuts="r"
+              title={isBet ? (isZh ? '下注 (R)' : 'Bet (R)') : isZh ? '加注 (R)' : 'Raise (R)'}
               className="flex-1 min-w-0 h-[54px] rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white flex flex-col items-center justify-center px-1.5 sm:px-2 py-1.5 cursor-pointer transition-colors shadow-[0_8px_20px_rgba(200,38,65,0.28)]"
             >
-              <span className="text-[14px] sm:text-[15px] font-extrabold leading-tight whitespace-nowrap">
-                {isBet ? (isZh ? '下注' : 'Bet') : isZh ? '加注' : 'Raise'}
+              <span className="inline-flex items-center justify-center gap-1.5 text-[14px] sm:text-[15px] font-extrabold leading-tight whitespace-nowrap">
+                <span>{isBet ? (isZh ? '下注' : 'Bet') : isZh ? '加注' : 'Raise'}</span>
+                <kbd
+                  aria-hidden="true"
+                  className="hidden sm:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-mono font-bold leading-none bg-[#6E1223] text-white border border-white/35"
+                >
+                  R
+                </kbd>
               </span>
               <span className="text-[11px] sm:text-[12px] text-[#FFE8EC] leading-tight whitespace-nowrap">
                 {isZh ? '选择金额' : 'Pick size'}

@@ -1507,4 +1507,157 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 15: Keyboard shortcuts for Fold (F), Check/Call (C/X), and Raise (R / - / + / Esc / Enter) across Solo, Theater, and Friends', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      if (text.includes("WebSocket connection to 'wss://")) return;
+      consoleErrors.push(text);
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play&preset=heads_up');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    const foldBtn = page.getByTestId('action-fold');
+    const checkCallBtn = page.getByTestId('action-check-call');
+    const raiseBtn = page.getByTestId('action-raise');
+    const nextHandBtn = page.getByTestId('dock-next-hand');
+    const raiseDrawer = page.getByTestId('raise-sizing-drawer');
+    const confirmRaiseBtn = page.getByTestId('confirm-raise-btn');
+
+    // Wait for a decision point where Hero can Fold, Call, and Raise
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await expect(foldBtn.or(nextHandBtn)).toBeVisible({ timeout: 10_000 });
+      if ((await foldBtn.isVisible()) && (await foldBtn.isEnabled()) && (await raiseBtn.isVisible())) {
+        break;
+      }
+      if (await nextHandBtn.isVisible()) {
+        await nextHandBtn.click();
+      } else if (await checkCallBtn.isVisible()) {
+        await checkCallBtn.click();
+      }
+    }
+    await expect(foldBtn).toBeEnabled({ timeout: 10_000 });
+    await expect(checkCallBtn).toBeEnabled();
+    await expect(raiseBtn).toBeVisible();
+
+    // Verify ARIA keyshortcuts metadata & WCAG 2.2 AA contrast on keycap badges
+    await expect(foldBtn).toHaveAttribute('aria-keyshortcuts', 'f');
+    await expect(checkCallBtn).toHaveAttribute('aria-keyshortcuts', /c/);
+    await expect(raiseBtn).toHaveAttribute('aria-keyshortcuts', 'r');
+
+    const axePrimaryDock = await new AxeBuilder({ page })
+      .include('[data-testid="table-action-dock"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axePrimaryDock.violations, 'Axe violations on TableActionDock with kbd badges').toEqual([]);
+
+    // 1. Raise flow: R opens drawer, + / - adjusts size, Esc cancels drawer cleanly
+    await page.keyboard.press('r');
+    await expect(raiseDrawer).toBeVisible();
+    await expect(confirmRaiseBtn).toHaveAttribute('aria-keyshortcuts', 'r Enter');
+
+    const axeRaiseDrawer = await new AxeBuilder({ page })
+      .include('[data-testid="table-action-dock"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeRaiseDrawer.violations, 'Axe violations on Raise Sizing Drawer').toEqual([]);
+
+    const initialRaiseText = (await confirmRaiseBtn.textContent()) ?? '';
+    await page.keyboard.press('+');
+    await expect(confirmRaiseBtn).not.toHaveText(initialRaiseText);
+    await page.keyboard.press('-');
+    await expect(confirmRaiseBtn).toHaveText(initialRaiseText);
+
+    // Pressing F while raise drawer is open must NOT accidentally fold
+    await page.keyboard.press('f');
+    await expect(raiseDrawer).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(raiseDrawer).not.toBeVisible();
+    await expect(foldBtn).toBeVisible();
+
+    // 2. Theater Mode: Esc closes raise drawer FIRST without exiting Theater Mode
+    const theaterToggle = page.getByTestId('toggle-theater-mode');
+    await theaterToggle.click();
+    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('r');
+    await expect(raiseDrawer).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(raiseDrawer).not.toBeVisible();
+    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'true');
+    // Second Escape exits Theater Mode
+    await page.keyboard.press('Escape');
+    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'false');
+
+    // 3. Dialog guard: pressing F while Table Settings modal is open must NOT fold
+    await page.getByTestId('open-table-settings').click();
+    await expect(page.getByTestId('table-settings-dialog')).toBeVisible();
+    await page.keyboard.press('f');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('table-settings-dialog')).not.toBeVisible();
+    await expect(foldBtn).toBeEnabled();
+
+    // 4. R -> R confirms Raise; then Z rewinds back to Hero's turn
+    const potBeforeRaise = (await page.getByTestId('table-pot-pill').textContent()) ?? '';
+    await page.keyboard.press('r');
+    await expect(raiseDrawer).toBeVisible();
+    await page.keyboard.press('r');
+    await expect(raiseDrawer).not.toBeVisible();
+    await expect(page.getByTestId('action-rewind')).toBeEnabled({ timeout: 10_000 });
+    await expect(page.getByTestId('table-pot-pill')).not.toHaveText(potBeforeRaise);
+
+    // Rewind to exact decision point -> press F to Fold -> immediate Heads-Up showdown
+    await page.keyboard.press('z');
+    await expect(foldBtn).toBeEnabled({ timeout: 5_000 });
+    await page.keyboard.press('f');
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+
+    // Rewind again -> press C to Call/Check cleanly
+    await page.keyboard.press('z');
+    await expect(checkCallBtn).toBeEnabled({ timeout: 5_000 });
+    await page.keyboard.press('c');
+    await expect(page.getByTestId('action-rewind')).toBeEnabled({ timeout: 10_000 });
+
+    // 5. Friends table: typing "fcr" in table chat never triggers table actions; blurring lets R/Esc/C act
+    await page.goto('/?view=friends');
+    await page.getByTestId('friends-create-btn').click();
+    await page.getByTestId('friends-start-deal-btn').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await expect(checkCallBtn.or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
+      if (await checkCallBtn.isVisible()) break;
+      await nextHandBtn.click();
+    }
+    await expect(checkCallBtn).toBeVisible({ timeout: 12_000 });
+
+    // Open table chat and type f, c, r inside the chat input
+    await page.getByRole('button', { name: /Chat/i }).click();
+    const chatInput = page.locator('input[name="chatMessage"]');
+    await expect(chatInput).toBeVisible();
+    await chatInput.focus();
+    await page.keyboard.type('fcr');
+    await expect(chatInput).toHaveValue('fcr');
+    await expect(raiseDrawer).not.toBeVisible();
+    await expect(checkCallBtn).toBeVisible();
+
+    // Blur chat input -> shortcuts work normally on Friends table
+    await chatInput.blur();
+    if (await raiseBtn.isVisible()) {
+      await page.keyboard.press('r');
+      await expect(raiseDrawer).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(raiseDrawer).not.toBeVisible();
+    }
+    await page.keyboard.press('c');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

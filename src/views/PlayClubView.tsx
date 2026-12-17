@@ -1755,6 +1755,9 @@ export function PlayClubView({
             onRequestCoachHint={() => setCoachHint(buildPlainCoachHint(table, 0, locale))}
             handRecap={handRecap}
             inTheater={theaterMode}
+            shortcutsDisabled={Boolean(
+              settingsOpen || selectedBot || matchSummaryRecord || table.awaitingRunItTwiceChoice
+            )}
           />
         </div>
       </div>
