@@ -570,6 +570,9 @@ export function MyGameView({
         if (formatFilter === 'matches' && !h.matchKind && h.arenaFormat !== 'hu_freezeout') {
           return false;
         }
+        if (formatFilter === 'friends' && h.source !== 'friends') {
+          return false;
+        }
         if (difficultyFilter !== 'all' && h.botDifficulty !== difficultyFilter) return false;
         if (handListFilter === 'wins') return h.heroWon;
         if (handListFilter === 'big_pots') return h.potBb >= 15 || Math.abs(h.deltaBb) >= 10;
@@ -775,6 +778,7 @@ export function MyGameView({
                 { id: 'cash', en: 'Cash Games', zh: '常规桌' },
                 { id: 'cups', en: 'Cups', zh: '冠军杯' },
                 { id: 'matches', en: 'Rated & Duels', zh: '定级与淘汰赛' },
+                { id: 'friends', en: 'Friends', zh: '好友局' },
               ] as const
             ).map((opt) => {
               const active = formatFilter === opt.id;
@@ -782,6 +786,7 @@ export function MyGameView({
                 <button
                   key={opt.id}
                   type="button"
+                  data-testid={`mygame-filter-${opt.id}`}
                   aria-pressed={active}
                   onClick={() => setFormatFilter(opt.id)}
                   className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer ${
@@ -1399,6 +1404,11 @@ export function MyGameView({
                               <span className="text-xs text-[#9BAEC8]">
                                 · {isZh ? DIFFICULTY_LABELS[hand.botDifficulty].zh : DIFFICULTY_LABELS[hand.botDifficulty].en}
                               </span>
+                              {hand.source === 'friends' && (
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 text-emerald-200 whitespace-nowrap">
+                                  {isZh ? '好友局' : 'Friends'}
+                                </span>
+                              )}
                               {hand.matchKind && (
                                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 whitespace-nowrap">
                                   {hand.matchKind === 'hu_freezeout'
@@ -1413,8 +1423,14 @@ export function MyGameView({
                             </div>
                             <p className="text-xs text-[#9BAEC8] truncate">
                               {isZh ? venue.nameZh : venue.nameEn} ·{' '}
-                              {isZh ? preset.titleZh : preset.titleEn} ·{' '}
-                              {isZh ? `底池 ${hand.potBb.toFixed(1)} BB` : `Pot ${hand.potBb.toFixed(1)} BB`}
+                              {hand.source === 'friends'
+                                ? isZh
+                                  ? '好友私局'
+                                  : 'Private Table'
+                                : isZh
+                                  ? preset.titleZh
+                                  : preset.titleEn}{' '}
+                              · {isZh ? `底池 ${hand.potBb.toFixed(1)} BB` : `Pot ${hand.potBb.toFixed(1)} BB`}
                             </p>
                           </div>
                         </div>

@@ -291,5 +291,13 @@ describe('Regularized Player Intelligence & Leak Diagnostics', () => {
     const cupsOnly = analyzePlayerIntelligence(hands, { format: 'cups' });
     assert.equal(cupsOnly.totalHands, 1);
     assert.equal(cupsOnly.netBb, 6);
+
+    const mixedWithFriends: ArchivedHandRecord[] = [
+      ...hands,
+      makeHand({ source: 'friends', heroPosition: 'CO', botDifficulty: 'sharp', deltaBb: 8.5, heroWon: true, arenaFormat: 'cash' }, 4),
+    ];
+    const friendsOnly = analyzePlayerIntelligence(mixedWithFriends, { format: 'friends' });
+    assert.equal(friendsOnly.totalHands, 1);
+    assert.equal(friendsOnly.netBb, 8.5);
   });
 });
