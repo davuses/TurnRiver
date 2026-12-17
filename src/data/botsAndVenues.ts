@@ -261,12 +261,17 @@ export const VENUE_BY_ID: Record<VenueId, VenueSpec> = Object.fromEntries(
   VENUES.map((v) => [v.id, v])
 ) as Record<VenueId, VenueSpec>;
 
+export type MatchKind = 'hu_freezeout' | 'rated_cash_50' | 'rated_cash_100';
+
 export type PlayPresetId =
   | 'welcome_6max'
   | 'heads_up'
   | 'cup_sprint_3'
   | 'cup_champ_6'
-  | 'allin_fold';
+  | 'allin_fold'
+  | 'hu_freezeout'
+  | 'rated_cash_50'
+  | 'rated_cash_100';
 
 export interface PlayPresetSpec {
   id: PlayPresetId;
@@ -280,6 +285,8 @@ export interface PlayPresetSpec {
   startingStackBb: 50 | 100;
   botIds: BotId[];
   allInOrFold?: boolean;
+  matchKind?: MatchKind;
+  ratedHandsTarget?: 50 | 100;
 }
 
 export const PLAY_PRESETS: PlayPresetSpec[] = [
@@ -343,6 +350,47 @@ export const PLAY_PRESETS: PlayPresetSpec[] = [
     startingStackBb: 50,
     botIds: ['rico', 'sam', 'chloe'],
     allInOrFold: true,
+  },
+  {
+    id: 'hu_freezeout',
+    titleEn: 'Expert Freezeout Duel',
+    titleZh: '大师 1v1 淘汰赛',
+    descEn: '1v1 100 BB showdown with zero rebuys against Expert AI. Take every chip to win.',
+    descZh: '100 BB 无补码一对一淘汰赛，直面大师电脑，赢光对手全部筹码才算胜。',
+    tableSize: 2,
+    format: 'hu_freezeout',
+    difficulty: 'expert',
+    startingStackBb: 100,
+    botIds: ['ace'],
+    matchKind: 'hu_freezeout',
+  },
+  {
+    id: 'rated_cash_50',
+    titleEn: '50-Hand Rated Cash',
+    titleZh: '50 手现金定级赛',
+    descEn: 'Fixed 50-hand Expert session tracking Net BB & BB/100 into your match ledger.',
+    descZh: '50 手固定局数大师挑战，全程统计净大盲与每百手成绩并载入战绩簿。',
+    tableSize: 2,
+    format: 'cash',
+    difficulty: 'expert',
+    startingStackBb: 100,
+    botIds: ['ace'],
+    matchKind: 'rated_cash_50',
+    ratedHandsTarget: 50,
+  },
+  {
+    id: 'rated_cash_100',
+    titleEn: '100-Hand Rated Cash',
+    titleZh: '100 手现金定级赛',
+    descEn: 'Full 100-hand Expert marathon for a sharper BB/100 benchmark score.',
+    descZh: '100 手完整定级马拉松，测出你在大师牌桌上的真实每百手大盲成绩。',
+    tableSize: 2,
+    format: 'cash',
+    difficulty: 'expert',
+    startingStackBb: 100,
+    botIds: ['ace'],
+    matchKind: 'rated_cash_100',
+    ratedHandsTarget: 100,
   },
 ];
 

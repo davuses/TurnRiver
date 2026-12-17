@@ -56,7 +56,7 @@ export type BotDifficulty =
   | 'casual'
   | 'standard'
   | 'pro';
-export type ArenaFormat = 'cash' | 'sng_turbo_3' | 'sng_6max';
+export type ArenaFormat = 'cash' | 'sng_turbo_3' | 'sng_6max' | 'hu_freezeout';
 
 /**
  * Computes the interval (in ms) before a bot executes its next decision.
@@ -91,13 +91,20 @@ export function computeBotThinkDelayMs(
 export const SNG_BLIND_MULTIPLIERS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 25] as const;
 
 export function isSngFormat(format?: ArenaFormat): boolean {
-  return format === 'sng_turbo_3' || format === 'sng_6max';
+  return format === 'sng_turbo_3' || format === 'sng_6max' || format === 'hu_freezeout';
+}
+
+export function isFreezeoutFormat(format?: ArenaFormat): boolean {
+  return format === 'hu_freezeout';
 }
 
 export function getSngBlindLevel(
   handNumber: number,
   format?: ArenaFormat
 ): { level: number; multiplier: number; handsPerLevel: number } {
+  if (format === 'hu_freezeout') {
+    return { level: 1, multiplier: 1, handsPerLevel: 0 };
+  }
   const handsPerLevel = format === 'sng_turbo_3' ? 3 : 5;
   const idx = Math.min(
     SNG_BLIND_MULTIPLIERS.length - 1,

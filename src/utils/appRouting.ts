@@ -17,6 +17,9 @@ const VALID_PRESETS = new Set<PlayPresetId>([
   'cup_sprint_3',
   'cup_champ_6',
   'allin_fold',
+  'hu_freezeout',
+  'rated_cash_50',
+  'rated_cash_100',
 ]);
 
 const VALID_VENUES = new Set<VenueId>(['brooklyn', 'tokyo', 'montecarlo']);

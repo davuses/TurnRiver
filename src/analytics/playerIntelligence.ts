@@ -99,7 +99,7 @@ export interface TrendPoint {
 }
 
 export interface HandFilterOptions {
-  format?: 'all' | 'cash' | 'cups';
+  format?: 'all' | 'cash' | 'cups' | 'matches';
   difficulty?: 'all' | AiDifficulty;
   tableGroup?: 'all' | 'heads_up' | 'ring';
 }
@@ -217,7 +217,12 @@ export function filterArchivedHands(
 ): ArchivedHandRecord[] {
   return hands.filter((h) => {
     if (filter.format === 'cash' && h.arenaFormat !== 'cash') return false;
-    if (filter.format === 'cups' && h.arenaFormat === 'cash') return false;
+    if (filter.format === 'cups' && h.arenaFormat !== 'sng_turbo_3' && h.arenaFormat !== 'sng_6max') {
+      return false;
+    }
+    if (filter.format === 'matches' && !h.matchKind && h.arenaFormat !== 'hu_freezeout') {
+      return false;
+    }
     if (filter.difficulty && filter.difficulty !== 'all' && h.botDifficulty !== filter.difficulty) {
       return false;
     }

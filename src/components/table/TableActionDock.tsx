@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Eye, Lightbulb, RotateCcw, Trophy, Undo2 } from 'lucide-react';
+import { ArrowRight, Award, Eye, Lightbulb, RotateCcw, Swords, Trophy, Undo2 } from 'lucide-react';
+import type { MatchKind } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
 
 export interface TableActionDockProps {
@@ -25,6 +26,15 @@ export interface TableActionDockProps {
   onNextHand: () => void;
   cupFinished?: { won: boolean; place: number; total: number } | null;
   onRestartCup?: () => void;
+  matchFinished?: {
+    kind: MatchKind;
+    won: boolean;
+    netBb: number;
+    bbPer100: number;
+    handsPlayed: number;
+  } | null;
+  onViewMatchSummary?: () => void;
+  onRestartMatch?: () => void;
   coachHint?: string | null;
   onRequestCoachHint?: () => void;
   handRecap?: { badge: string; tone: 'gold' | 'emerald' | 'amber'; line: string } | null;
@@ -57,6 +67,9 @@ export function TableActionDock({
   onNextHand,
   cupFinished,
   onRestartCup,
+  matchFinished,
+  onViewMatchSummary,
+  onRestartMatch,
   coachHint,
   onRequestCoachHint,
   handRecap,
@@ -140,8 +153,72 @@ export function TableActionDock({
       )}
 
       {/* SHOWDOWN / NEXT HAND STATE */}
-      {isShowdown ? (
-        cupFinished ? (
+      {isShowdown || Boolean(matchFinished) ? (
+        matchFinished ? (
+          <div
+            data-testid="dock-match-finished"
+            className={
+              inTheater
+                ? 'h-[54px] flex items-center justify-between gap-2'
+                : 'flex flex-col sm:flex-row items-center justify-between gap-3'
+            }
+          >
+            <div className="flex items-center gap-2 font-bold text-xs sm:text-base min-w-0">
+              {matchFinished.kind === 'hu_freezeout' ? (
+                matchFinished.won ? (
+                  <Trophy className="w-5 h-5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+                ) : (
+                  <Swords className="w-5 h-5 text-rose-300 shrink-0" aria-hidden="true" />
+                )
+              ) : (
+                <Award className="w-5 h-5 text-[#F2C45A] shrink-0" aria-hidden="true" />
+              )}
+              <span className={`${inTheater ? 'truncate' : ''} text-amber-100 tabular-nums`}>
+                {matchFinished.kind === 'hu_freezeout'
+                  ? matchFinished.won
+                    ? isZh
+                      ? `1v1 淘汰赛夺冠！（${matchFinished.handsPlayed} 手）`
+                      : `Freezeout Champion! (${matchFinished.handsPlayed} hands)`
+                    : isZh
+                      ? `1v1 淘汰赛结束 · 坚持 ${matchFinished.handsPlayed} 手`
+                      : `Freezeout finished · ${matchFinished.handsPlayed} hands`
+                  : isZh
+                    ? `${matchFinished.handsPlayed} 手定级完成 · ${matchFinished.netBb >= 0 ? '+' : ''}${matchFinished.netBb.toFixed(1)} BB (${matchFinished.bbPer100 >= 0 ? '+' : ''}${matchFinished.bbPer100.toFixed(1)} BB/100)`
+                    : `${matchFinished.handsPlayed}-Hand Rated Complete · ${matchFinished.netBb >= 0 ? '+' : ''}${matchFinished.netBb.toFixed(1)} BB (${matchFinished.bbPer100 >= 0 ? '+' : ''}${matchFinished.bbPer100.toFixed(1)} BB/100)`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              {onViewMatchSummary && (
+                <button
+                  type="button"
+                  data-testid="dock-match-report"
+                  onClick={onViewMatchSummary}
+                  className={`${
+                    inTheater
+                      ? 'h-[46px] px-3 text-xs whitespace-nowrap'
+                      : 'min-h-[48px] flex-1 sm:flex-initial px-4 py-2.5 text-sm'
+                  } rounded-xl font-bold bg-[#162338] hover:bg-[#1F304D] border border-amber-300/35 text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+                >
+                  <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isZh ? '赛果报告' : 'Match Report'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="dock-restart-match"
+                onClick={onRestartMatch ?? onNextHand}
+                className={`${
+                  inTheater
+                    ? 'h-[46px] px-4 text-xs sm:text-sm whitespace-nowrap'
+                    : 'min-h-[48px] flex-1 sm:flex-initial px-5 py-2.5 text-sm sm:text-[15px]'
+                } rounded-xl font-bold bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-1.5 cursor-pointer`}
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{isZh ? '再来一场' : 'Rematch'}</span>
+              </button>
+            </div>
+          </div>
+        ) : cupFinished ? (
           <div
             className={
               inTheater

@@ -1,5 +1,11 @@
 import { normalizeAiDifficulty, type AiDifficulty } from '../ai/types';
-import { PLAY_PRESET_BY_ID, VENUE_BY_ID, type PlayPresetId, type VenueId } from '../data/botsAndVenues';
+import {
+  PLAY_PRESET_BY_ID,
+  VENUE_BY_ID,
+  type MatchKind,
+  type PlayPresetId,
+  type VenueId,
+} from '../data/botsAndVenues';
 import { evaluateHand, HandCategory } from '../poker/evaluator';
 import type {
   ArenaFormat,
@@ -75,6 +81,8 @@ export interface ArchivedHandRecord {
   winnerSummary: string | null;
   audits: ArchivedHandAudit[];
   actionLog: ArchivedActionEntry[];
+  matchId?: string;
+  matchKind?: MatchKind;
 }
 
 export interface BuildArchivedHandParams {
@@ -88,6 +96,8 @@ export interface BuildArchivedHandParams {
   id?: string;
   /** Optional override when Fast-Fold skips the showdown transition. */
   fastFolded?: boolean;
+  matchId?: string;
+  matchKind?: MatchKind;
 }
 
 export interface HandArchiveStore {
@@ -112,7 +122,8 @@ const VALID_GRADES = new Set<DecisionGrade>([
   'Mistake',
   'Blunder',
 ]);
-const VALID_FORMATS = new Set<ArenaFormat>(['cash', 'sng_turbo_3', 'sng_6max']);
+const VALID_FORMATS = new Set<ArenaFormat>(['cash', 'sng_turbo_3', 'sng_6max', 'hu_freezeout']);
+const VALID_MATCH_KINDS = new Set<MatchKind>(['hu_freezeout', 'rated_cash_50', 'rated_cash_100']);
 const VALID_TABLE_SIZES = new Set<ArenaSize>([2, 3, 4, 6]);
 const VALID_REASONS = new Set<AuditBaseReason>([
   'strong_value',
@@ -299,6 +310,8 @@ export function buildArchivedHandRecord(params: BuildArchivedHandParams): Archiv
     winnerSummary: params.fastFolded ? 'You folded' : (table.winnerSummary ?? null),
     audits,
     actionLog,
+    ...(params.matchId ? { matchId: params.matchId } : {}),
+    ...(params.matchKind ? { matchKind: params.matchKind } : {}),
   };
 }
 
@@ -422,6 +435,15 @@ export function sanitizeArchivedHandRecord(raw: unknown): ArchivedHandRecord | n
       ? (r.heroHandCategory as HandCategory)
       : undefined;
 
+  const matchId =
+    typeof r.matchId === 'string' && r.matchId.trim().length > 0 && r.matchId.length <= 96
+      ? r.matchId.trim()
+      : undefined;
+  const matchKind =
+    typeof r.matchKind === 'string' && VALID_MATCH_KINDS.has(r.matchKind as MatchKind)
+      ? (r.matchKind as MatchKind)
+      : undefined;
+
   return {
     id: r.id.trim(),
     schemaVersion: 1,
@@ -472,6 +494,8 @@ export function sanitizeArchivedHandRecord(raw: unknown): ArchivedHandRecord | n
     winnerSummary: typeof r.winnerSummary === 'string' ? r.winnerSummary.slice(0, 120) : null,
     audits,
     actionLog,
+    ...(matchId ? { matchId } : {}),
+    ...(matchKind ? { matchKind } : {}),
   };
 }
 

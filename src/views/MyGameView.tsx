@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   ArrowRight,
+  Award,
   BarChart3,
   CheckCircle2,
   ChevronDown,
@@ -12,9 +13,11 @@ import {
   Play,
   ShieldCheck,
   Sparkles,
+  Swords,
   Trash2,
   TrendingDown,
   TrendingUp,
+  Trophy,
   Upload,
 } from 'lucide-react';
 import type { AiDifficulty } from '../ai/types';
@@ -35,6 +38,7 @@ import {
   type ArchivedHandRecord,
   type HandArchiveStore,
 } from '../storage/handArchiveDb';
+import { computeMatchLedgerSummary } from '../storage/matchRecords';
 import type { ClubProfileState } from '../store/useClubStore';
 import { formatHandCategoryPlain } from '../utils/plainCoach';
 import {
@@ -551,11 +555,21 @@ export function MyGameView({
     [hands, formatFilter, difficultyFilter]
   );
 
+  const matchLedger = useMemo(
+    () => computeMatchLedgerSummary(profile.matchHistory),
+    [profile.matchHistory]
+  );
+
   const filteredRecentHands = useMemo(() => {
     const base = hands
       .filter((h) => {
         if (formatFilter === 'cash' && h.arenaFormat !== 'cash') return false;
-        if (formatFilter === 'cups' && h.arenaFormat === 'cash') return false;
+        if (formatFilter === 'cups' && h.arenaFormat !== 'sng_turbo_3' && h.arenaFormat !== 'sng_6max') {
+          return false;
+        }
+        if (formatFilter === 'matches' && !h.matchKind && h.arenaFormat !== 'hu_freezeout') {
+          return false;
+        }
         if (difficultyFilter !== 'all' && h.botDifficulty !== difficultyFilter) return false;
         if (handListFilter === 'wins') return h.heroWon;
         if (handListFilter === 'big_pots') return h.potBb >= 15 || Math.abs(h.deltaBb) >= 10;
@@ -760,6 +774,7 @@ export function MyGameView({
                 { id: 'all', en: 'All Tables', zh: '全部牌桌' },
                 { id: 'cash', en: 'Cash Games', zh: '常规桌' },
                 { id: 'cups', en: 'Cups', zh: '冠军杯' },
+                { id: 'matches', en: 'Rated & Duels', zh: '定级与淘汰赛' },
               ] as const
             ).map((opt) => {
               const active = formatFilter === opt.id;
@@ -1384,6 +1399,17 @@ export function MyGameView({
                               <span className="text-xs text-[#9BAEC8]">
                                 · {isZh ? DIFFICULTY_LABELS[hand.botDifficulty].zh : DIFFICULTY_LABELS[hand.botDifficulty].en}
                               </span>
+                              {hand.matchKind && (
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-200 whitespace-nowrap">
+                                  {hand.matchKind === 'hu_freezeout'
+                                    ? isZh
+                                      ? '淘汰赛'
+                                      : 'Freezeout'
+                                    : isZh
+                                      ? '定级赛'
+                                      : 'Rated'}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-[#9BAEC8] truncate">
                               {isZh ? venue.nameZh : venue.nameEn} ·{' '}
@@ -1526,6 +1552,214 @@ export function MyGameView({
             )}
           </section>
         </>
+      )}
+
+      {/* Rated Matches & Freezeout Ledger */}
+      {profile.matchHistory.length > 0 && (
+        <section
+          data-testid="mygame-match-ledger"
+          aria-labelledby="match-ledger-heading"
+          className="club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#F2C45A]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                <Award className="w-4 h-4" aria-hidden="true" />
+                <span>{isZh ? '大师级赛果档案' : 'Stakes & Match Ledger'}</span>
+              </div>
+              <h2 id="match-ledger-heading" className="text-xl font-bold text-white">
+                {isZh ? '定级挑战与 1v1 淘汰赛战绩' : 'Rated Challenges & Freezeout Duels'}
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onPlaySolo({ preset: 'hu_freezeout' })}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isZh ? '1v1 淘汰赛' : '1v1 Freezeout'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onPlaySolo({ preset: 'rated_cash_50' })}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#192840] hover:bg-[#233758] border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Flame className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                <span>{isZh ? '50 手定级赛' : '50-Hand Rated'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '1v1 淘汰赛战绩' : '1v1 Freezeout Record'}
+              </p>
+              <p
+                data-testid="mygame-freezeout-record"
+                className="text-xl font-extrabold text-white tabular-nums"
+              >
+                {matchLedger.freezeoutWins}W – {matchLedger.freezeoutLosses}L
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {isZh
+                  ? `大师胜场 ${matchLedger.freezeoutExpertWins} · 最长连胜 ${matchLedger.freezeoutWinStreak}`
+                  : `${matchLedger.freezeoutExpertWins} vs Expert · Best streak ${matchLedger.freezeoutWinStreak}`}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '定级挑战总盈亏' : 'Rated Cash Overall'}
+              </p>
+              <p
+                data-testid="mygame-rated-overall"
+                className={`text-xl font-extrabold tabular-nums ${
+                  matchLedger.ratedNetBbTotal > 0
+                    ? 'text-emerald-300'
+                    : matchLedger.ratedNetBbTotal < 0
+                      ? 'text-rose-300'
+                      : 'text-white'
+                }`}
+              >
+                {matchLedger.ratedCompleted > 0
+                  ? formatSignedBb(matchLedger.ratedNetBbTotal)
+                  : '--'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {matchLedger.ratedAvgBbPer100 !== null
+                  ? `${matchLedger.ratedAvgBbPer100 > 0 ? '+' : ''}${matchLedger.ratedAvgBbPer100.toFixed(1)} BB/100 (${matchLedger.ratedHandsTotal} ${isZh ? '手' : 'hands'})`
+                  : isZh
+                    ? '暂未完成定级赛'
+                    : 'No rated sessions yet'}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#0D1625] border border-white/10 p-3.5 space-y-1">
+              <p className="text-xs font-semibold text-[#9BAEC8]">
+                {isZh ? '单场最佳 BB/100' : 'Best Rated Pace'}
+              </p>
+              <p className="text-xl font-extrabold text-amber-200 tabular-nums">
+                {matchLedger.bestRatedBbPer100 !== null
+                  ? `${matchLedger.bestRatedBbPer100 > 0 ? '+' : ''}${matchLedger.bestRatedBbPer100.toFixed(1)}`
+                  : '--'}
+              </p>
+              <p className="text-xs text-[#9BAEC8] tabular-nums">
+                {isZh
+                  ? `共完赛 ${matchLedger.ratedCompleted} 场定级赛`
+                  : `${matchLedger.ratedCompleted} rated ${matchLedger.ratedCompleted === 1 ? 'run' : 'runs'} completed`}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {profile.matchHistory.slice(0, 10).map((m) => {
+              const kindLabel =
+                m.kind === 'hu_freezeout'
+                  ? isZh
+                    ? '1v1 淘汰赛'
+                    : '1v1 Freezeout'
+                  : m.kind === 'rated_cash_100'
+                    ? isZh
+                      ? '100 手定级赛'
+                      : '100-Hand Rated'
+                    : isZh
+                      ? '50 手定级赛'
+                      : '50-Hand Rated';
+              return (
+                <div
+                  key={m.id}
+                  data-testid={`match-ledger-row-${m.id}`}
+                  className="rounded-xl bg-[#0D1625] border border-white/10 px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0 border ${
+                        m.won
+                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                          : 'bg-rose-500/12 border-rose-400/30 text-rose-300'
+                      }`}
+                    >
+                      {m.kind === 'hu_freezeout' ? (
+                        m.won ? (
+                          <Trophy className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Swords className="w-4 h-4" aria-hidden="true" />
+                        )
+                      ) : (
+                        <Flame className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-bold text-white whitespace-nowrap">
+                          {kindLabel}
+                        </span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1A2942] text-amber-200 whitespace-nowrap">
+                          {isZh
+                            ? DIFFICULTY_LABELS[m.botDifficulty].zh
+                            : DIFFICULTY_LABELS[m.botDifficulty].en}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                            m.won
+                              ? 'bg-emerald-500/15 text-emerald-200'
+                              : 'bg-white/8 text-[#C7D5E8]'
+                          }`}
+                        >
+                          {m.kind === 'hu_freezeout'
+                            ? m.won
+                              ? isZh
+                                ? '夺冠'
+                                : 'Won'
+                              : isZh
+                                ? '惜败'
+                                : 'Lost'
+                            : m.won
+                              ? isZh
+                                ? '盈利'
+                                : 'Winning'
+                              : isZh
+                                ? '完赛'
+                                : 'Finished'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#9BAEC8] tabular-nums">
+                        {m.dateKey} · {m.handsPlayed} {isZh ? '手' : 'hands'} ·{' '}
+                        {isZh
+                          ? `赢 ${m.handsWon} 手`
+                          : `${m.handsWon} won`}
+                        {m.avgDecisionAccuracy !== null
+                          ? ` · ${isZh ? '评分' : 'Rating'} ${m.avgDecisionAccuracy}%`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right tabular-nums ml-auto shrink-0">
+                    <p
+                      className={`text-sm sm:text-base font-extrabold ${
+                        m.netBb > 0
+                          ? 'text-emerald-300'
+                          : m.netBb < 0
+                            ? 'text-rose-300'
+                            : 'text-[#DCE6F5]'
+                      }`}
+                    >
+                      {formatSignedBb(m.netBb)}
+                    </p>
+                    <p className="text-xs text-[#9BAEC8]">
+                      {m.bbPer100 > 0 ? '+' : ''}
+                      {m.bbPer100.toFixed(1)} BB/100
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Collapsible Local Backup & Storage Controls (<details> per Modern Web Guidance) */}

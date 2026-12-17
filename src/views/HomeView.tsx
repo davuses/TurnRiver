@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, BookOpen, Coins, Sparkles, Trophy, Users } from 'lucide-react';
+import { ArrowRight, Award, BarChart3, BookOpen, Coins, Flame, Sparkles, Swords, Trophy, Users } from 'lucide-react';
 import {
   BOT_ROSTER,
   PLAY_PRESETS,
@@ -6,6 +6,7 @@ import {
   type PlayPresetId,
   type VenueId,
 } from '../data/botsAndVenues';
+import { computeMatchLedgerSummary } from '../storage/matchRecords';
 import type { ClubProfileState } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { BotAvatar } from '../components/ui/BotAvatar';
@@ -35,6 +36,7 @@ export function HomeView({
   const saved = profile.savedTable;
   const savedVenue = saved ? VENUE_BY_ID[saved.venueId] : null;
   const dailyCount = profile.dailySolvedSlots.length;
+  const matchSummary = computeMatchLedgerSummary(profile.matchHistory);
 
   return (
     <div className="pb-24 lg:pb-16">
@@ -264,7 +266,7 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {PLAY_PRESETS.filter((p) => p.id !== 'welcome_6max').map((preset) => (
+            {PLAY_PRESETS.filter((p) => p.id !== 'welcome_6max' && !p.matchKind).map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -290,6 +292,129 @@ export function HomeView({
                 </span>
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* Expert Stakes & Rated Match Challenges */}
+        <section
+          data-testid="home-expert-stakes"
+          aria-labelledby="expert-stakes-heading"
+          className="space-y-5"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1">
+              <h2 id="expert-stakes-heading" className="text-2xl sm:text-3xl font-bold text-white">
+                {isZh ? '大师级定级赛与淘汰对决' : 'Expert Stakes & Rated Matches'}
+              </h2>
+              <p className="text-sm text-[#9BAEC8]">
+                {isZh
+                  ? '直面大师级电脑，打一场真刀真枪的无补码 1v1 淘汰赛，或挑战 50/100 手定级赛记录你的 BB/100 成绩。'
+                  : 'Test yourself against Expert AI in a zero-rebuy 1v1 freezeout or a fixed-length rated cash challenge logged to My Game.'}
+              </p>
+            </div>
+            {matchSummary.totalMatches > 0 && (
+              <button
+                type="button"
+                onClick={onOpenMyGame}
+                className="text-sm font-semibold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Award className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {isZh
+                    ? `查看 ${matchSummary.totalMatches} 场赛果记录`
+                    : `View ${matchSummary.totalMatches} match results`}
+                </span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            {/* Card 1: 1v1 Freezeout Duel */}
+            <article className="club-panel club-card-gloss rounded-2xl p-6 border-t-2 border-t-[#F2C45A] flex flex-col justify-between gap-5">
+              <header className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-xs font-bold text-amber-200">
+                    <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isZh ? '1v1 · 100 BB · 无补码' : '1v1 · 100 BB · No Rebuys'}</span>
+                  </span>
+                  {matchSummary.freezeoutWins + matchSummary.freezeoutLosses > 0 && (
+                    <span className="text-xs font-bold text-emerald-300 tabular-nums">
+                      {isZh
+                        ? `战绩 ${matchSummary.freezeoutWins} 胜 ${matchSummary.freezeoutLosses} 负`
+                        : `Record ${matchSummary.freezeoutWins}W – ${matchSummary.freezeoutLosses}L`}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xl font-bold text-white">
+                  {isZh ? '大师 1v1 淘汰赛' : 'Expert Freezeout Duel'}
+                </h3>
+              </header>
+              <p className="text-sm text-[#B7C7DF] leading-relaxed">
+                {isZh
+                  ? '双方各持 100 BB 固定盲注展开一对一对决。没有补码、不能撤回，只有拿光对手全部筹码才能捧杯。'
+                  : 'Start even at 100 BB with fixed blinds against Ace Sterling on Expert skill. No rebuys, no rewinds — take every chip to win.'}
+              </p>
+              <footer>
+                <button
+                  type="button"
+                  data-testid="home-start-freezeout"
+                  onClick={() => onPlaySolo({ preset: 'hu_freezeout', venue: profile.activeVenueId })}
+                  className="min-h-[46px] w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(242,196,90,0.24)]"
+                >
+                  <Swords className="w-4 h-4" aria-hidden="true" />
+                  <span>{isZh ? '开启 1v1 淘汰赛' : 'Start 1v1 Freezeout'}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </footer>
+            </article>
+
+            {/* Card 2: Rated Cash Challenge (50 / 100 Hands) */}
+            <article className="club-panel club-card-gloss rounded-2xl p-6 border-t-2 border-t-emerald-400 flex flex-col justify-between gap-5">
+              <header className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-200">
+                    <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isZh ? '50 / 100 手 · BB/100 评分' : '50 or 100 Hands · BB/100 Rated'}</span>
+                  </span>
+                  {matchSummary.bestRatedBbPer100 !== null && (
+                    <span className="text-xs font-bold text-amber-200 tabular-nums">
+                      {isZh ? '最佳 ' : 'Best '}
+                      {matchSummary.bestRatedBbPer100 > 0 ? '+' : ''}
+                      {matchSummary.bestRatedBbPer100.toFixed(1)} BB/100
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xl font-bold text-white">
+                  {isZh ? '现金定级挑战' : 'Rated Cash Challenge'}
+                </h3>
+              </header>
+              <p className="text-sm text-[#B7C7DF] leading-relaxed">
+                {isZh
+                  ? '打满固定 50 手或 100 手大师级现金局，实时追踪净大盲与每百手大盲成绩，完赛自动写入我的战绩。'
+                  : 'Play a fixed 50-hand or 100-hand cash run against Expert AI with live Net BB and BB/100 tracking saved into My Game.'}
+              </p>
+              <footer className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="home-start-rated-50"
+                  onClick={() => onPlaySolo({ preset: 'rated_cash_50', venue: profile.activeVenueId })}
+                  className="min-h-[46px] flex-1 sm:flex-initial px-4 py-2.5 rounded-xl font-bold text-sm bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/45 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>{isZh ? '50 手定级赛' : '50-Hand Rated'}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="home-start-rated-100"
+                  onClick={() => onPlaySolo({ preset: 'rated_cash_100', venue: profile.activeVenueId })}
+                  className="min-h-[46px] flex-1 sm:flex-initial px-4 py-2.5 rounded-xl font-bold text-sm bg-[#192840] hover:bg-[#233758] text-white border border-white/15 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>{isZh ? '100 手马拉松' : '100-Hand Marathon'}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </footer>
+            </article>
           </div>
         </section>
 

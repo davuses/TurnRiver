@@ -17,6 +17,13 @@ import {
   type PlayPresetId,
   type VenueId,
 } from '../data/botsAndVenues';
+import {
+  MAX_MATCH_HISTORY,
+  sanitizeActiveMatchProgress,
+  sanitizeMatchHistory,
+  type ActiveMatchProgress,
+  type CompletedMatchRecord,
+} from '../storage/matchRecords';
 
 export const CLUB_STORAGE_KEY = 'turnriver_club_v1';
 export const ACTIVE_TABLE_STORAGE_KEY = 'turnriver_active_table_v1';
@@ -61,6 +68,7 @@ export interface SavedActiveTableSnapshot {
   settledHandNumber: number;
   guidedMode: boolean;
   guidedHandIdx: number;
+  activeMatch?: ActiveMatchProgress | null;
   updatedAt: number;
 }
 
@@ -82,6 +90,7 @@ export interface ClubProfileState {
   dailySolvedSlots: string[];
   savedTable: SavedTableResume | null;
   savedArenaSettings: SavedArenaSettings | null;
+  matchHistory: CompletedMatchRecord[];
 }
 
 const VALID_TABLE_SIZES: readonly ArenaSize[] = [2, 3, 4, 6];
@@ -178,6 +187,7 @@ export function sanitizeSavedActiveTable(raw: unknown): SavedActiveTableSnapshot
     settledHandNumber,
     guidedMode: Boolean(c.guidedMode),
     guidedHandIdx,
+    activeMatch: sanitizeActiveMatchProgress(c.activeMatch),
     updatedAt: typeof c.updatedAt === 'number' && Number.isFinite(c.updatedAt) ? c.updatedAt : Date.now(),
   };
 }
@@ -312,6 +322,7 @@ export function createDefaultClubProfile(): ClubProfileState {
     dailySolvedSlots: [],
     savedTable: null,
     savedArenaSettings: null,
+    matchHistory: [],
   };
 }
 
@@ -336,6 +347,7 @@ function loadClubProfile(): ClubProfileState {
       dailySolvedSlots:
         sameDay && Array.isArray(parsed.dailySolvedSlots) ? parsed.dailySolvedSlots : [],
       savedArenaSettings: sanitizeSavedArenaSettings(parsed.savedArenaSettings),
+      matchHistory: sanitizeMatchHistory(parsed.matchHistory),
     };
   } catch {
     return fallback;
@@ -426,6 +438,24 @@ export function useClubStore() {
     }));
   }, [updateProfile]);
 
+  const recordMatchCompleted = useCallback((record: CompletedMatchRecord) => {
+    updateProfile((prev) => {
+      if (prev.matchHistory.some((m) => m.id === record.id)) {
+        return prev;
+      }
+      const nextHistory = [record, ...prev.matchHistory]
+        .sort((a, b) => b.finishedAt - a.finishedAt)
+        .slice(0, MAX_MATCH_HISTORY);
+      const xpGain = record.kind === 'hu_freezeout' ? (record.won ? 100 : 30) : 75;
+      return {
+        ...prev,
+        bankrollChips: prev.bankrollChips + record.bonusChips,
+        xp: prev.xp + xpGain,
+        matchHistory: nextHistory,
+      };
+    });
+  }, [updateProfile]);
+
   const advanceGuidedHand = useCallback((handIndex: number) => {
     updateProfile((prev) => {
       const done = Math.max(prev.guidedHandsDone, Math.min(5, handIndex));
@@ -479,6 +509,7 @@ export function useClubStore() {
     setSavedArenaSettings,
     recordHandFinished,
     recordCupWon,
+    recordMatchCompleted,
     advanceGuidedHand,
     recordPuzzleSolved,
     claimTopUp,

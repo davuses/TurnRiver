@@ -315,7 +315,9 @@ function TurnRiverClubShell() {
                 onSaveArenaSettings={club.setSavedArenaSettings}
                 onRecordHandFinished={club.recordHandFinished}
                 onRecordCupWon={club.recordCupWon}
+                onRecordMatchCompleted={club.recordMatchCompleted}
                 onAdvanceGuidedHand={club.advanceGuidedHand}
+                onOpenMyGame={() => navigateTo({ view: 'mygame' })}
                 onSyncPlayRoute={(next) =>
                   navigateTo(
                     { view: 'play', preset: next.preset, venue: next.venue, guided: next.guided },

@@ -16,6 +16,7 @@ export interface TableSettingsDialogProps {
   open: boolean;
   settings: PlayArenaSettings;
   isCupFormat: boolean;
+  isFreezeoutFormat?: boolean;
   bigBlindChips: number;
   onApply: (next: PlayArenaSettings, requiresReset: boolean) => void;
   onResetDefaults: () => PlayArenaSettings;
@@ -56,6 +57,7 @@ export function TableSettingsDialog({
   open,
   settings,
   isCupFormat,
+  isFreezeoutFormat = false,
   bigBlindChips,
   onApply,
   onResetDefaults,
@@ -300,12 +302,13 @@ export function TableSettingsDialog({
                 </div>
                 <button
                   type="button"
+                  disabled={isFreezeoutFormat}
                   data-testid="setting-fast-fold"
-                  aria-pressed={draft.fastFold}
+                  aria-pressed={draft.fastFold && !isFreezeoutFormat}
                   onClick={() => setDraft((p) => ({ ...p, fastFold: !p.fastFold }))}
-                  className={`${pillClass(draft.fastFold)} min-w-[68px]`}
+                  className={`${pillClass(draft.fastFold && !isFreezeoutFormat, isFreezeoutFormat)} min-w-[68px]`}
                 >
-                  {draft.fastFold ? (isZh ? '已开启' : 'On') : isZh ? '关闭' : 'Off'}
+                  {draft.fastFold && !isFreezeoutFormat ? (isZh ? '已开启' : 'On') : isZh ? '关闭' : 'Off'}
                 </button>
               </div>
             </section>
@@ -318,7 +321,13 @@ export function TableSettingsDialog({
                 </h2>
                 {isCupFormat && (
                   <span className="text-[11px] text-amber-300/90">
-                    {isZh ? '杯赛模式固定人数与盲注结构' : 'Cup mode fixes seat count & blinds'}
+                    {isFreezeoutFormat
+                      ? isZh
+                        ? '1v1 淘汰赛固定 2 人与 100 BB 无补码'
+                        : '1v1 Freezeout locks 2 seats & 100 BB'
+                      : isZh
+                        ? '杯赛模式固定人数与盲注结构'
+                        : 'Cup mode fixes seat count & blinds'}
                   </span>
                 )}
               </div>
@@ -354,10 +363,11 @@ export function TableSettingsDialog({
                       <button
                         key={bb}
                         type="button"
+                        disabled={isFreezeoutFormat}
                         data-testid={`setting-stack-${bb}`}
                         aria-pressed={draft.startingStackBb === bb}
                         onClick={() => setDraft((p) => ({ ...p, startingStackBb: bb }))}
-                        className={pillClass(draft.startingStackBb === bb)}
+                        className={pillClass(draft.startingStackBb === bb, isFreezeoutFormat)}
                       >
                         <span className="block leading-tight">{bb} BB</span>
                         <span className="block text-[10px] opacity-75 tabular-nums">

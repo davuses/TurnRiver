@@ -19,6 +19,7 @@ import {
   DEFAULT_ARENA_CONFIG,
   getLegalActions,
   getSngTournamentStatus,
+  isFreezeoutFormat,
   isSngFormat,
   rebuyHeroTo100,
   resolveRunItTwice,
@@ -52,12 +53,23 @@ import {
 import { useLocale } from '../i18n/LocaleContext';
 import { buildPlainCoachHint, buildPlainHandRecap } from '../utils/plainCoach';
 import { buildArchivedHandRecord, sharedHandArchiveStore } from '../storage/handArchiveDb';
+import {
+  advanceActiveMatchAfterHand,
+  computeMatchBbPer100,
+  createActiveMatchProgress,
+  getMatchKindForPreset,
+  resolveMatchRatingTier,
+  type ActiveMatchProgress,
+  type CompletedMatchRecord,
+} from '../storage/matchRecords';
 import { playPokerSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { GuidedHandsStrip } from '../components/table/GuidedHandsStrip';
 import { BotBioDialog } from '../components/table/BotBioDialog';
 import { TableSettingsDialog } from '../components/table/TableSettingsDialog';
+import { MatchProgressBanner } from '../components/table/MatchProgressBanner';
+import { MatchSummaryDialog } from '../components/table/MatchSummaryDialog';
 import { PokerCard } from '../components/ui/PokerCard';
 import type { Seat3DSpec } from '../three/models';
 
@@ -77,7 +89,9 @@ export interface PlayClubViewProps {
   onSaveArenaSettings: (saved: SavedArenaSettings) => void;
   onRecordHandFinished: (deltaChips: number, won: boolean, resume: SavedTableResume) => void;
   onRecordCupWon: (bonusChips: number) => void;
+  onRecordMatchCompleted: (record: CompletedMatchRecord) => void;
   onAdvanceGuidedHand: (handIndex: number) => void;
+  onOpenMyGame: () => void;
   onSyncPlayRoute?: (next: {
     preset: PlayPresetId;
     venue: VenueId;
@@ -122,7 +136,7 @@ function buildConfigFromSettings(
   const config: ArenaConfig = {
     ...DEFAULT_ARENA_CONFIG,
     tableSize,
-    startingStackBb: settings.startingStackBb,
+    startingStackBb: isFreezeoutFormat(preset.format) ? 100 : settings.startingStackBb,
     arenaFormat: preset.format,
     anteBb: isCup ? 0 : settings.anteBb,
     straddleEnabled: isCup ? false : settings.straddleEnabled && tableSize >= 4,
@@ -134,7 +148,7 @@ function buildConfigFromSettings(
       : settings.heroPositionLock === 'CO' && tableSize < 4
         ? 'ROTATE'
         : settings.heroPositionLock,
-    fastFold: settings.fastFold,
+    fastFold: isFreezeoutFormat(preset.format) ? false : settings.fastFold,
     speed: settings.speed,
     botDifficulty: settings.botDifficulty,
   };
@@ -223,6 +237,40 @@ function resolveInitialPlayConfig(
   };
 }
 
+function buildCompletedSummaryFromMatch(match: ActiveMatchProgress): CompletedMatchRecord {
+  const handsPlayed = Math.max(1, match.handsPlayed);
+  const bbPer100 = computeMatchBbPer100(match.netBb, handsPlayed);
+  const won = Boolean(match.won);
+  const finishedAt = match.finishedAt ?? Date.now();
+  const d = new Date(finishedAt);
+  const dateKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    d.getUTCDate()
+  ).padStart(2, '0')}`;
+  return {
+    id: match.matchId,
+    schemaVersion: 1,
+    kind: match.kind,
+    startedAt: match.startedAt,
+    finishedAt,
+    dateKey,
+    venueId: match.venueId,
+    tableSize: match.tableSize,
+    botDifficulty: match.botDifficulty,
+    opponentBotIds: [...match.opponentBotIds],
+    handsPlayed,
+    handsWon: match.handsWon,
+    targetHands: match.targetHands,
+    netBb: match.netBb,
+    bbPer100,
+    netChips: match.netChips,
+    avgDecisionAccuracy:
+      match.gradedDecisions > 0 ? Math.round(match.accuracySum / match.gradedDecisions) : null,
+    won,
+    bonusChips: match.bonusChipsAwarded ?? 0,
+    ratingTier: resolveMatchRatingTier(match.kind, won, bbPer100),
+  };
+}
+
 function resolveInitialPlaySession(
   profile: ClubProfileState,
   initialPreset?: PlayPresetId,
@@ -238,6 +286,7 @@ function resolveInitialPlaySession(
   settledHandNumber: number;
   guidedMode: boolean;
   guidedHandIdx: number;
+  activeMatch: ActiveMatchProgress | null;
 } {
   const savedSnapshot = loadSavedActiveTable();
   if (savedSnapshot) {
@@ -245,6 +294,20 @@ function resolveInitialPlaySession(
     const venueMatches = !initialVenue || savedSnapshot.venueId === initialVenue;
     const guidedMatches = initialGuided ? savedSnapshot.guidedMode : !savedSnapshot.guidedMode;
     if (presetMatches && venueMatches && guidedMatches) {
+      const expectedMatchKind = getMatchKindForPreset(savedSnapshot.presetId);
+      const restoredMatch =
+        expectedMatchKind && savedSnapshot.activeMatch?.kind === expectedMatchKind
+          ? savedSnapshot.activeMatch
+          : expectedMatchKind
+            ? createActiveMatchProgress({
+                presetId: savedSnapshot.presetId,
+                venueId: savedSnapshot.venueId,
+                tableSize: savedSnapshot.arenaSettings.tableSize,
+                startingStackBb: savedSnapshot.arenaSettings.startingStackBb,
+                botDifficulty: normalizeAiDifficulty(savedSnapshot.arenaSettings.botDifficulty),
+                opponentBotIds: savedSnapshot.botIds,
+              })
+            : null;
       return {
         presetId: savedSnapshot.presetId,
         venueId: savedSnapshot.venueId,
@@ -255,6 +318,7 @@ function resolveInitialPlaySession(
         settledHandNumber: savedSnapshot.settledHandNumber,
         guidedMode: savedSnapshot.guidedMode,
         guidedHandIdx: savedSnapshot.guidedHandIdx,
+        activeMatch: restoredMatch,
       };
     }
   }
@@ -266,6 +330,16 @@ function resolveInitialPlaySession(
       ? 1
       : Math.max(1, Math.min(5, profile.guidedHandsDone + 1))
     : 1;
+  const activeMatch = initialGuided
+    ? null
+    : createActiveMatchProgress({
+        presetId: resolved.presetId,
+        venueId: resolved.venueId,
+        tableSize: resolved.settings.tableSize,
+        startingStackBb: resolved.settings.startingStackBb,
+        botDifficulty: normalizeAiDifficulty(resolved.settings.botDifficulty),
+        opponentBotIds: boot.botIds,
+      });
   return {
     presetId: resolved.presetId,
     venueId: resolved.venueId,
@@ -276,6 +350,7 @@ function resolveInitialPlaySession(
     settledHandNumber: 0,
     guidedMode: initialGuided,
     guidedHandIdx: nextGuidedIdx,
+    activeMatch,
   };
 }
 
@@ -291,7 +366,9 @@ export function PlayClubView({
   onSaveArenaSettings,
   onRecordHandFinished,
   onRecordCupWon,
+  onRecordMatchCompleted,
   onAdvanceGuidedHand,
+  onOpenMyGame,
   onSyncPlayRoute,
   onOpenTerms,
 }: PlayClubViewProps) {
@@ -316,6 +393,12 @@ export function PlayClubView({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [guidedMode, setGuidedMode] = useState<boolean>(initialSession.guidedMode);
   const [guidedHandIdx, setGuidedHandIdx] = useState<number>(initialSession.guidedHandIdx);
+  const [activeMatch, setActiveMatch] = useState<ActiveMatchProgress | null>(
+    initialSession.activeMatch
+  );
+  const activeMatchRef = useRef<ActiveMatchProgress | null>(activeMatch);
+  activeMatchRef.current = activeMatch;
+  const [matchSummaryRecord, setMatchSummaryRecord] = useState<CompletedMatchRecord | null>(null);
   const [coachHint, setCoachHint] = useState<string | null>(null);
   const [selectedBot, setSelectedBot] = useState<{ bot: BotCharacter; stackChips: number } | null>(
     null
@@ -375,7 +458,7 @@ export function PlayClubView({
       ) {
         return;
       }
-      if (document.querySelector('dialog[open]') || settingsOpen || selectedBot) {
+      if (document.querySelector('dialog[open]') || settingsOpen || selectedBot || matchSummaryRecord) {
         return;
       }
       if (e.key === 'Escape' && theaterMode) {
@@ -385,6 +468,7 @@ export function PlayClubView({
         e.preventDefault();
         toggleTheaterMode();
       } else if (e.key.toLowerCase() === 'z' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (activeMatchRef.current) return;
         e.preventDefault();
         handleRewindRef.current();
       }
@@ -395,7 +479,7 @@ export function PlayClubView({
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [theaterMode, settingsOpen, selectedBot, toggleTheaterMode]);
+  }, [theaterMode, settingsOpen, selectedBot, matchSummaryRecord, toggleTheaterMode]);
 
   const [{ table, botIds, rewindStack }, setSession] = useState<{
     table: PokerTableState;
@@ -422,6 +506,7 @@ export function PlayClubView({
     settledHandNumber: settledHandNumberRef.current,
     guidedMode,
     guidedHandIdx,
+    activeMatch,
     updatedAt: Date.now(),
   });
   latestSnapshotRef.current = {
@@ -435,16 +520,18 @@ export function PlayClubView({
     settledHandNumber: settledHandNumberRef.current,
     guidedMode,
     guidedHandIdx,
+    activeMatch,
     updatedAt: Date.now(),
   };
 
   useEffect(() => {
     saveActiveTableSnapshot(latestSnapshotRef.current);
-  }, [table, botIds, presetId, venueId, arenaSettings, guidedMode, guidedHandIdx]);
+  }, [table, botIds, presetId, venueId, arenaSettings, guidedMode, guidedHandIdx, activeMatch]);
 
   const venue = VENUE_BY_ID[venueId];
   const preset = PLAY_PRESET_BY_ID[presetId];
   const isCupFormat = isSngFormat(preset.format);
+  const isFreezeout = isFreezeoutFormat(preset.format);
   const defaultArenaSettings = useMemo(
     () => buildDefaultArenaSettings(presetId, venueId),
     [presetId, venueId]
@@ -468,12 +555,23 @@ export function PlayClubView({
   const switchTable = useCallback(
     (nextPreset: PlayPresetId, nextVenue: VenueId, nextGuided = false) => {
       const prev = arenaSettingsRef.current;
+      const presetDef = PLAY_PRESET_BY_ID[nextPreset];
       const nextSettings: PlayArenaSettings = {
         ...buildDefaultArenaSettings(nextPreset, nextVenue),
         speed: prev.speed,
-        fastFold: prev.fastFold,
+        fastFold: isFreezeoutFormat(presetDef.format) ? false : prev.fastFold,
       };
       const boot = createBootstrappedTable(nextPreset, nextSettings);
+      const nextMatch = nextGuided
+        ? null
+        : createActiveMatchProgress({
+            presetId: nextPreset,
+            venueId: nextVenue,
+            tableSize: nextSettings.tableSize,
+            startingStackBb: nextSettings.startingStackBb,
+            botDifficulty: normalizeAiDifficulty(nextSettings.botDifficulty),
+            opponentBotIds: boot.botIds,
+          });
 
       setPresetId(nextPreset);
       setVenueId(nextVenue);
@@ -484,6 +582,8 @@ export function PlayClubView({
           ? Math.max(1, Math.min(5, profile.guidedHandsDone + 1))
           : 1
       );
+      setActiveMatch(nextMatch);
+      setMatchSummaryRecord(null);
       setCoachHint(null);
       setArenaSettings(nextSettings);
       handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
@@ -495,37 +595,59 @@ export function PlayClubView({
       onSyncPlayRoute?.({ preset: nextPreset, venue: nextVenue, guided: nextGuided });
       playPokerSound('card', profile.soundEnabled);
     },
-    [onSetActiveVenue, onSaveArenaSettings, onSyncPlayRoute, profile.soundEnabled]
+    [onSetActiveVenue, onSaveArenaSettings, onSyncPlayRoute, profile.soundEnabled, profile.guidedCompleted, profile.guidedHandsDone]
   );
 
   const handleApplyArenaSettings = useCallback(
     (nextSettings: PlayArenaSettings, requiresReset: boolean) => {
-      setArenaSettings(nextSettings);
-      onSaveArenaSettings({ presetId, settings: nextSettings });
+      const presetDef = PLAY_PRESET_BY_ID[presetId];
+      const cleanedSettings: PlayArenaSettings = isFreezeoutFormat(presetDef.format)
+        ? { ...nextSettings, tableSize: 2, startingStackBb: 100, fastFold: false }
+        : nextSettings;
+      setArenaSettings(cleanedSettings);
+      onSaveArenaSettings({ presetId, settings: cleanedSettings });
       if (requiresReset) {
         setCoachHint(null);
-        const boot = createBootstrappedTable(presetId, nextSettings);
-        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? nextSettings.startingStackBb;
+        setMatchSummaryRecord(null);
+        const boot = createBootstrappedTable(presetId, cleanedSettings);
+        const nextMatch = createActiveMatchProgress({
+          presetId,
+          venueId,
+          tableSize: cleanedSettings.tableSize,
+          startingStackBb: cleanedSettings.startingStackBb,
+          botDifficulty: normalizeAiDifficulty(cleanedSettings.botDifficulty),
+          opponentBotIds: boot.botIds,
+        });
+        setActiveMatch(nextMatch);
+        handStartHeroBbRef.current = boot.state.seats[0]?.stackBb ?? cleanedSettings.startingStackBb;
         settledHandNumberRef.current = 0;
         setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
         playPokerSound('card', profile.soundEnabled);
       } else {
+        setActiveMatch((prev) =>
+          prev
+            ? {
+                ...prev,
+                botDifficulty: normalizeAiDifficulty(cleanedSettings.botDifficulty),
+              }
+            : prev
+        );
         setSession((prev) => ({
           ...prev,
           table: {
             ...prev.table,
             config: {
               ...prev.table.config,
-              botDifficulty: nextSettings.botDifficulty,
-              speed: nextSettings.speed,
-              fastFold: nextSettings.fastFold,
-              runItTwiceEnabled: nextSettings.runItTwiceEnabled,
+              botDifficulty: cleanedSettings.botDifficulty,
+              speed: cleanedSettings.speed,
+              fastFold: cleanedSettings.fastFold,
+              runItTwiceEnabled: cleanedSettings.runItTwiceEnabled,
             },
           },
         }));
       }
     },
-    [presetId, onSaveArenaSettings, profile.soundEnabled]
+    [presetId, venueId, onSaveArenaSettings, profile.soundEnabled]
   );
 
   // Sync incoming route changes (e.g. clicking "Learn in 5 Hands" from Home)
@@ -648,6 +770,7 @@ export function PlayClubView({
       updatedAt: Date.now(),
     });
 
+    const currentMatch = activeMatchRef.current;
     const archivedHand = buildArchivedHandRecord({
       table,
       presetId,
@@ -655,16 +778,51 @@ export function PlayClubView({
       bigBlindChips: bbChips,
       handStartHeroBb: handStartHeroBbRef.current,
       source: 'solo',
+      matchId: currentMatch?.matchId,
+      matchKind: currentMatch?.kind,
     });
     if (archivedHand) {
       void sharedHandArchiveStore.saveHand(archivedHand);
+    }
+
+    if (currentMatch && !currentMatch.finished) {
+      const gradedAudits = (table.heroAudits ?? []).filter((a) => !a.ungraded);
+      const accuracySum = gradedAudits.reduce((sum, a) => sum + a.accuracyScore, 0);
+      const { next: nextMatch, completedRecord } = advanceActiveMatchAfterHand(currentMatch, {
+        deltaBb,
+        deltaChips,
+        heroWon,
+        gradedCount: gradedAudits.length,
+        accuracySum,
+        freezeoutResult:
+          currentMatch.kind === 'hu_freezeout'
+            ? { finished: cupStatus.isFinished, heroWon: cupStatus.heroWon }
+            : undefined,
+      });
+      activeMatchRef.current = nextMatch;
+      setActiveMatch(nextMatch);
+      saveActiveTableSnapshot({
+        ...latestSnapshotRef.current,
+        settledHandNumber: table.handNumber,
+        activeMatch: nextMatch,
+        updatedAt: Date.now(),
+      });
+      if (completedRecord) {
+        onRecordMatchCompleted(completedRecord);
+        setMatchSummaryRecord(completedRecord);
+      }
     }
 
     if (guidedMode) {
       onAdvanceGuidedHand(guidedHandIdx);
     }
 
-    if (cupStatus.isSng && cupStatus.isFinished && cupStatus.heroWon) {
+    if (
+      cupStatus.isSng &&
+      cupStatus.isFinished &&
+      cupStatus.heroWon &&
+      !isFreezeoutFormat(table.config.arenaFormat)
+    ) {
       const bonus = presetId === 'cup_champ_6' ? 2500 : 1000;
       onRecordCupWon(bonus);
     }
@@ -673,6 +831,8 @@ export function PlayClubView({
     table.handNumber,
     table.seats,
     table.winnerSeatIndices,
+    table.heroAudits,
+    table.config.arenaFormat,
     bbChips,
     bbToChips,
     presetId,
@@ -684,6 +844,7 @@ export function PlayClubView({
     onRecordHandFinished,
     onAdvanceGuidedHand,
     onRecordCupWon,
+    onRecordMatchCompleted,
   ]);
 
   const heroSeat = table.seats[0];
@@ -695,7 +856,15 @@ export function PlayClubView({
     if (!isHeroTurn) return;
     setCoachHint(null);
     playPokerSound('card', profile.soundEnabled);
-    if (arenaSettings.fastFold && !isSngFormat(table.config.arenaFormat)) {
+    const currentMatch = activeMatchRef.current;
+    const isFinalRatedHand =
+      Boolean(currentMatch) &&
+      currentMatch!.targetHands !== null &&
+      currentMatch!.handsPlayed + 1 >= currentMatch!.targetHands;
+    const allowFastFoldAutoDeal =
+      arenaSettings.fastFold && !isSngFormat(table.config.arenaFormat) && !isFinalRatedHand;
+
+    if (allowFastFoldAutoDeal) {
       const foldedPreview = applyPlayerAction(table, 0, 'fold');
       const archivedFastFold = buildArchivedHandRecord({
         table: foldedPreview,
@@ -705,15 +874,36 @@ export function PlayClubView({
         handStartHeroBb: handStartHeroBbRef.current,
         source: 'solo',
         fastFolded: true,
+        matchId: currentMatch?.matchId,
+        matchKind: currentMatch?.kind,
       });
       if (archivedFastFold) {
         void sharedHandArchiveStore.saveHand(archivedFastFold);
+        if (currentMatch && !currentMatch.finished) {
+          const gradedAudits = (foldedPreview.heroAudits ?? []).filter((a) => !a.ungraded);
+          const accuracySum = gradedAudits.reduce((sum, a) => sum + a.accuracyScore, 0);
+          const { next: nextMatch, completedRecord } = advanceActiveMatchAfterHand(currentMatch, {
+            deltaBb: archivedFastFold.deltaBb,
+            deltaChips: archivedFastFold.deltaChips,
+            heroWon: false,
+            gradedCount: gradedAudits.length,
+            accuracySum,
+          });
+          activeMatchRef.current = nextMatch;
+          setActiveMatch(nextMatch);
+          if (completedRecord) {
+            onRecordMatchCompleted(completedRecord);
+            setMatchSummaryRecord(completedRecord);
+          }
+        }
       }
     }
     setSession((prev) => {
-      const nextStack = [...prev.rewindStack.slice(-19), structuredClone(prev.table)];
+      const nextStack = currentMatch
+        ? []
+        : [...prev.rewindStack.slice(-19), structuredClone(prev.table)];
       const folded = applyPlayerAction(prev.table, 0, 'fold');
-      if (arenaSettings.fastFold && !isSngFormat(folded.config.arenaFormat)) {
+      if (allowFastFoldAutoDeal) {
         let prepared = folded;
         if ((prepared.seats[0]?.stackBb ?? 0) < 5) {
           prepared = rebuyHeroTo100(prepared);
@@ -786,6 +976,7 @@ export function PlayClubView({
   handleRewindRef.current = handleRewind;
 
   const handleNextHand = () => {
+    if (activeMatchRef.current?.finished) return;
     setCoachHint(null);
     playPokerSound('card', profile.soundEnabled);
     if (guidedMode) {
@@ -808,6 +999,12 @@ export function PlayClubView({
 
   const handleRestartCup = () => {
     switchTable(presetId, venueId, false);
+  };
+
+  const handleOpenMatchSummary = () => {
+    if (!activeMatch) return;
+    const saved = profile.matchHistory.find((m) => m.id === activeMatch.matchId);
+    setMatchSummaryRecord(saved ?? buildCompletedSummaryFromMatch(activeMatch));
   };
 
   // Build localized 2D seat view models with bot characters
@@ -1050,6 +1247,17 @@ export function PlayClubView({
           <span className="hidden lg:inline text-xs font-semibold text-[#9BAEC8] tabular-nums pl-1 whitespace-nowrap shrink-0">
             {isZh ? `第 ${table.handNumber} 手` : `Hand ${table.handNumber}`} · {streetLabel}
           </span>
+
+          {theaterMode && activeMatch && (
+            <span
+              data-testid="theater-match-pill"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-300/35 text-[11px] font-bold text-amber-200 tabular-nums whitespace-nowrap shrink-0"
+            >
+              {activeMatch.kind === 'hu_freezeout'
+                ? `${Math.round(heroSeat?.stackBb ?? 0)} vs ${Math.round(table.seats[1]?.stackBb ?? 0)} BB`
+                : `${Math.min(activeMatch.targetHands ?? 50, activeMatch.handsPlayed)}/${activeMatch.targetHands ?? 50} · ${activeMatch.netBb >= 0 ? '+' : ''}${activeMatch.netBb.toFixed(1)} BB`}
+            </span>
+          )}
         </div>
 
         {/* Clean Right Utility Controls: 2D/3D, Settings, Theater, Fullscreen, 4-Color, Sound, Words */}
@@ -1242,6 +1450,17 @@ export function PlayClubView({
         </div>
       </div>
 
+      {/* Live Match Progress Strip (Standard Mode only so Theater Mode stays pixel-locked) */}
+      {!theaterMode && activeMatch && (
+        <MatchProgressBanner
+          match={activeMatch}
+          heroStackBb={heroSeat?.stackBb ?? 0}
+          opponentStackBb={table.seats[1]?.stackBb ?? 0}
+          onSwitchRatedLength={(nextRatedPreset) => switchTable(nextRatedPreset, venueId, false)}
+          onOpenSummary={handleOpenMatchSummary}
+        />
+      )}
+
       {/* Main Table Stage: Atmospheric 2D by default, Optional 3D when toggled */}
       <div className={theaterMode ? 'flex-1 min-h-0 flex flex-col px-0 sm:px-3 pt-0 sm:pt-2' : ''}>
         {profile.tableViewMode === '3d' ? (
@@ -1406,15 +1625,28 @@ export function PlayClubView({
             onCheckOrCall={handleHeroCheckOrCall}
             onRaiseTo={handleHeroRaiseTo}
             onNextHand={handleNextHand}
-            canRewind={rewindStack.length > 0}
-            onRewind={handleRewind}
+            canRewind={!activeMatch && rewindStack.length > 0}
+            onRewind={activeMatch ? undefined : handleRewind}
             onRabbitHunt={
               table.phase === 'SHOWDOWN' && table.board.length < 5 && !table.rabbitHuntBoard
                 ? handleRabbitHunt
                 : undefined
             }
+            matchFinished={
+              activeMatch?.finished
+                ? {
+                    kind: activeMatch.kind,
+                    won: Boolean(activeMatch.won),
+                    netBb: activeMatch.netBb,
+                    bbPer100: computeMatchBbPer100(activeMatch.netBb, Math.max(1, activeMatch.handsPlayed)),
+                    handsPlayed: activeMatch.handsPlayed,
+                  }
+                : null
+            }
+            onViewMatchSummary={handleOpenMatchSummary}
+            onRestartMatch={handleRestartCup}
             cupFinished={
-              cupStatus.isSng && cupStatus.isFinished
+              !activeMatch && cupStatus.isSng && cupStatus.isFinished
                 ? {
                     won: cupStatus.heroWon,
                     place: cupStatus.heroFinishPlace ?? cupStatus.totalSeats,
@@ -1441,10 +1673,18 @@ export function PlayClubView({
         open={settingsOpen}
         settings={arenaSettings}
         isCupFormat={isCupFormat}
+        isFreezeoutFormat={isFreezeout}
         bigBlindChips={bbChips}
         onApply={handleApplyArenaSettings}
         onResetDefaults={() => defaultArenaSettings}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <MatchSummaryDialog
+        record={matchSummaryRecord}
+        onRematch={handleRestartCup}
+        onOpenMyGame={onOpenMyGame}
+        onClose={() => setMatchSummaryRecord(null)}
       />
     </div>
   );

@@ -792,4 +792,143 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 11: Expert Stakes & Match Wrappers (1v1 Freezeout Duel + 50-Hand Rated Cash Challenge + My Game Ledger)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // 1. Home surfaces Expert Stakes & Rated Matches -> launch 1v1 Freezeout Duel
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(page.getByTestId('home-expert-stakes')).toBeVisible();
+    await page.getByTestId('home-start-freezeout').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.getByTestId('match-progress-banner')).toBeVisible();
+    await expect(page.getByTestId('match-progress-banner')).toContainText('1v1 Freezeout');
+    await expect(page.getByTestId('match-progress-banner')).toContainText('Expert');
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(1);
+    await expect(page.getByTestId('action-rewind')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+
+    // Accessibility check on Freezeout table with Match Progress HUD
+    const axeFreezeout = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeFreezeout.violations, 'Axe violations on Freezeout Duel').toEqual([]);
+
+    // 2. Simulate decisive Freezeout knockout win on reload -> settles cleanly into Match Summary & My Game Ledger
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected active table snapshot');
+      const snap = JSON.parse(raw);
+      snap.handStartHeroBb = 100;
+      snap.settledHandNumber = 0;
+      snap.table.phase = 'SHOWDOWN';
+      snap.table.actingSeatIndex = null;
+      snap.table.handNumber = 12;
+      snap.table.seats[0].stackBb = 200;
+      snap.table.seats[1].stackBb = 0;
+      snap.table.winnerSeatIndices = [0];
+      snap.table.winnerSpec = {
+        type: 'showdown',
+        winners: [{ name: 'You', isHero: true, position: snap.table.seats[0].position }],
+        potBb: 200,
+        isSplit: false,
+      };
+      snap.activeMatch.handsPlayed = 11;
+      snap.activeMatch.handsWon = 7;
+      snap.activeMatch.netBb = 0;
+      snap.activeMatch.finished = false;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('match-summary-dialog')).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByTestId('match-summary-dialog')).toContainText('Freezeout Duel Champion!');
+    await expect(page.getByTestId('match-summary-netbb')).toContainText('+100.0 BB');
+
+    // Navigate directly from Match Summary to My Game and verify Freezeout Ledger & archived hand
+    await page.getByTestId('match-summary-open-mygame').click();
+    await expect(page.getByTestId('mygame-match-ledger')).toBeVisible();
+    await expect(page.getByTestId('mygame-freezeout-record')).toHaveText('1W – 0L');
+
+    // 3. Launch 50-Hand Rated Cash Challenge from Home, test 50H/100H toggle, complete hand 50 -> Summary + Ledger
+    await page.goto('/', { waitUntil: 'load' });
+    await page.getByTestId('home-start-rated-50').click();
+    await expect(page.getByTestId('match-progress-banner')).toBeVisible();
+    await expect(page.getByTestId('match-hands-counter')).toHaveText('0 / 50');
+    await expect(page.getByTestId('match-progress-bar')).toBeVisible();
+
+    // Switch to 100H and back to 50H before hand 1 finishes
+    await page.getByTestId('switch-rated-100').click();
+    await expect(page.getByTestId('match-hands-counter')).toHaveText('0 / 100');
+    await page.getByTestId('switch-rated-50').click();
+    await expect(page.getByTestId('match-hands-counter')).toHaveText('0 / 50');
+
+    // Simulate hand 50 settlement with +15.0 BB total net (+30.0 BB/100)
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected rated cash snapshot');
+      const snap = JSON.parse(raw);
+      snap.handStartHeroBb = 100;
+      snap.settledHandNumber = 0;
+      snap.table.phase = 'SHOWDOWN';
+      snap.table.actingSeatIndex = null;
+      snap.table.handNumber = 50;
+      snap.table.seats[0].stackBb = 105;
+      snap.table.seats[1].stackBb = 95;
+      snap.table.winnerSeatIndices = [0];
+      snap.table.winnerSpec = {
+        type: 'showdown',
+        winners: [{ name: 'You', isHero: true, position: snap.table.seats[0].position }],
+        potBb: 10,
+        isSplit: false,
+      };
+      snap.activeMatch.handsPlayed = 49;
+      snap.activeMatch.handsWon = 26;
+      snap.activeMatch.netBb = 10;
+      snap.activeMatch.netChips = 200;
+      snap.activeMatch.finished = false;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('match-summary-dialog')).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByTestId('match-summary-dialog')).toContainText('50-Hand Challenge Complete');
+    await expect(page.getByTestId('match-summary-netbb')).toContainText('+15.0 BB');
+    await expect(page.getByTestId('match-summary-bb100')).toContainText('+30.0');
+
+    // Open My Game -> confirm both Freezeout and Rated Cash records survive reload + pass WCAG 2.2 AA
+    await page.getByTestId('match-summary-open-mygame').click();
+    await expect(page.getByTestId('mygame-match-ledger')).toBeVisible();
+    await expect(page.getByTestId('mygame-freezeout-record')).toHaveText('1W – 0L');
+    await expect(page.getByTestId('mygame-rated-overall')).toContainText('+15.0 BB');
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-match-ledger')).toBeVisible();
+    await expect(page.getByTestId('mygame-rated-overall')).toContainText('+15.0 BB');
+
+    const axeMyGame = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeMyGame.violations, 'Axe violations on My Game with Match Ledger').toEqual([]);
+
+    // Mobile 390x844 zh-CN zero-overflow check on Rated Cash table + My Game Ledger
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?lang=zh-CN&view=play&preset=rated_cash_50', { waitUntil: 'load' });
+    await expect(page.getByTestId('match-progress-banner')).toContainText('50 手现金定级赛');
+    await assertNoHorizontalOverflow(page);
+
+    await page.goto('/?lang=zh-CN&view=mygame', { waitUntil: 'load' });
+    await expect(page.getByTestId('mygame-match-ledger')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });
