@@ -6,7 +6,8 @@ export type TableActionShortcutIntent =
   | 'cancel_raise'
   | 'decrease_raise'
   | 'increase_raise'
-  | 'all_in_or_fold_shove';
+  | 'all_in_or_fold_shove'
+  | 'deal_next_hand';
 
 export interface TableShortcutKeyInput {
   key: string;
@@ -31,6 +32,8 @@ export interface TableShortcutContext {
   isShowdown: boolean;
   isWaitingOpponent: boolean;
   hasMatchFinished: boolean;
+  hasCupFinished?: boolean;
+  canDealNextHand?: boolean;
   shortcutsDisabled: boolean;
   hasOpenDialog: boolean;
   allInOrFoldOnly: boolean;
@@ -102,6 +105,7 @@ function normalizeShortcutKey(event: TableShortcutKeyInput): string {
     key === 'r' ||
     key === 'escape' ||
     key === 'enter' ||
+    key === ' ' ||
     key === '-' ||
     key === '_' ||
     key === '+' ||
@@ -126,6 +130,8 @@ function normalizeShortcutKey(event: TableShortcutKeyInput): string {
     case 'Enter':
     case 'NumpadEnter':
       return 'enter';
+    case 'Space':
+      return ' ';
     case 'Minus':
     case 'NumpadSubtract':
       return '-';
@@ -150,9 +156,6 @@ export function resolveTableActionShortcut(
   if (event.defaultPrevented) return null;
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   if (ctx.shortcutsDisabled || ctx.hasOpenDialog) return null;
-  if (!ctx.isHeroTurn || ctx.isShowdown || ctx.isWaitingOpponent || ctx.hasMatchFinished) {
-    return null;
-  }
 
   const key = normalizeShortcutKey(event);
   if (isBlockingEditableTarget(target, ctx.raiseOpen, key)) {
@@ -161,6 +164,22 @@ export function resolveTableActionShortcut(
   // If composing with an IME outside a text field, still allow physical-code fallback
   // only when event.code explicitly mapped to a known table shortcut; otherwise ignore.
   if (event.isComposing && !event.code) {
+    return null;
+  }
+
+  // Showdown: Deal Next Hand via Enter or Space (never hijacks focused buttons/links)
+  if (ctx.isShowdown && !ctx.hasMatchFinished && !ctx.hasCupFinished && ctx.canDealNextHand !== false) {
+    if (event.repeat) return null;
+    if (key === 'enter' || key === ' ') {
+      if (target && (target.tagName === 'BUTTON' || target.tagName === 'A')) {
+        return null;
+      }
+      return 'deal_next_hand';
+    }
+    return null;
+  }
+
+  if (!ctx.isHeroTurn || ctx.isShowdown || ctx.isWaitingOpponent || ctx.hasMatchFinished) {
     return null;
   }
 

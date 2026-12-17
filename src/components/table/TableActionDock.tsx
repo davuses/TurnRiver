@@ -25,6 +25,7 @@ export interface TableActionDockProps {
   onCheckOrCall: () => void;
   onRaiseTo: (totalChips: number) => void;
   onNextHand: () => void;
+  canDealNextHand?: boolean;
   cupFinished?: { won: boolean; place: number; total: number } | null;
   onRestartCup?: () => void;
   matchFinished?: {
@@ -67,6 +68,7 @@ export function TableActionDock({
   onCheckOrCall,
   onRaiseTo,
   onNextHand,
+  canDealNextHand = true,
   cupFinished,
   onRestartCup,
   matchFinished,
@@ -113,12 +115,14 @@ export function TableActionDock({
     onRaiseTo(targetChips);
   };
 
-  // Global keyboard shortcuts for Fold (F), Check/Call (C; X check-only), and Raise/Bet (R; -/+ adjust, R/Enter confirm, Esc cancel)
+  // Global keyboard shortcuts for Fold (F), Check/Call (C; X check-only), Raise/Bet (R; -/+ adjust, R/Enter confirm, Esc cancel), and Deal Next Hand (Enter / Space)
   const shortcutRuntimeRef = useRef({
     isHeroTurn,
     isShowdown,
     isWaitingOpponent,
     hasMatchFinished: Boolean(matchFinished),
+    hasCupFinished: Boolean(cupFinished),
+    canDealNextHand,
     shortcutsDisabled,
     allInOrFoldOnly,
     raiseOpen,
@@ -132,6 +136,7 @@ export function TableActionDock({
     onFold,
     onCheckOrCall,
     onRaiseTo,
+    onNextHand,
     clampTarget,
     handleConfirmRaise,
   });
@@ -140,6 +145,8 @@ export function TableActionDock({
     isShowdown,
     isWaitingOpponent,
     hasMatchFinished: Boolean(matchFinished),
+    hasCupFinished: Boolean(cupFinished),
+    canDealNextHand,
     shortcutsDisabled,
     allInOrFoldOnly,
     raiseOpen,
@@ -153,6 +160,7 @@ export function TableActionDock({
     onFold,
     onCheckOrCall,
     onRaiseTo,
+    onNextHand,
     clampTarget,
     handleConfirmRaise,
   };
@@ -171,6 +179,8 @@ export function TableActionDock({
           isShowdown: rt.isShowdown,
           isWaitingOpponent: rt.isWaitingOpponent,
           hasMatchFinished: rt.hasMatchFinished,
+          hasCupFinished: rt.hasCupFinished,
+          canDealNextHand: rt.canDealNextHand,
           shortcutsDisabled: rt.shortcutsDisabled,
           hasOpenDialog,
           allInOrFoldOnly: rt.allInOrFoldOnly,
@@ -219,6 +229,9 @@ export function TableActionDock({
           } else {
             rt.onCheckOrCall();
           }
+          break;
+        case 'deal_next_hand':
+          rt.onNextHand();
           break;
       }
     };
@@ -369,17 +382,33 @@ export function TableActionDock({
             </button>
           </div>
         ) : (
-          <div className="flex items-stretch gap-2">
+          <div key="dock-showdown-bar" className="flex items-stretch gap-2">
             <button
               type="button"
               data-testid="dock-next-hand"
               onClick={onNextHand}
+              aria-keyshortcuts={canDealNextHand ? 'Enter Space' : undefined}
+              title={
+                canDealNextHand
+                  ? isZh
+                    ? '发下一手牌 (Enter / Space)'
+                    : 'Deal Next Hand (Enter / Space)'
+                  : undefined
+              }
               className={`${
                 inTheater ? 'h-[54px]' : 'min-h-[48px] sm:min-h-[50px]'
               } flex-1 px-4 sm:px-6 py-2 rounded-xl font-bold text-sm sm:text-[15px] bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer shadow-[0_8px_22px_rgba(242,196,90,0.28)] whitespace-nowrap`}
             >
               <span>{isZh ? '发下一手牌' : 'Deal Next Hand'}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {canDealNextHand && (
+                <kbd
+                  aria-hidden="true"
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 h-[19px] rounded text-[10px] font-mono font-bold leading-none bg-[#111622] text-[#F2C45A] border border-[#111622]/30"
+                >
+                  Enter
+                </kbd>
+              )}
             </button>
             {onRewind && (
               <button

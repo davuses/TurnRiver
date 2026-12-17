@@ -1618,12 +1618,32 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(foldBtn).toBeEnabled({ timeout: 5_000 });
     await page.keyboard.press('f');
     await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+    await expect(nextHandBtn).toHaveAttribute('aria-keyshortcuts', 'Enter Space');
+
+    const axeShowdownDock = await new AxeBuilder({ page })
+      .include('[data-testid="table-action-dock"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(axeShowdownDock.violations, 'Axe violations on Showdown dock with Enter badge').toEqual([]);
 
     // Rewind again -> press C to Call/Check cleanly
     await page.keyboard.press('z');
     await expect(checkCallBtn).toBeEnabled({ timeout: 5_000 });
     await page.keyboard.press('c');
     await expect(page.getByTestId('action-rewind')).toBeEnabled({ timeout: 10_000 });
+
+    // Rewind -> press F to reach Showdown -> press Enter to Deal Next Hand cleanly
+    await page.keyboard.press('z');
+    await expect(foldBtn).toBeEnabled({ timeout: 5_000 });
+    const handMatch = (await page.locator('body').innerText()).match(/Hand (\d+)/);
+    const currentHandNum = handMatch ? Number(handMatch[1]) : 1;
+    await page.keyboard.press('f');
+    await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(new RegExp(`Hand ${currentHandNum + 1}\\b`))).toBeVisible({
+      timeout: 10_000,
+    });
 
     // 5. Friends table: typing "fcr" in table chat never triggers table actions; blurring lets R/Esc/C act
     await page.goto('/?view=friends');

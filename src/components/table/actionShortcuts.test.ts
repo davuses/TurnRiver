@@ -154,4 +154,24 @@ describe('Table Action Keyboard Shortcuts', () => {
     assert.equal(resolveTableActionShortcut(makeKey('f'), makeCtx({ isWaitingOpponent: true }), null), null);
     assert.equal(resolveTableActionShortcut(makeKey('f'), makeCtx({ hasMatchFinished: true }), null), null);
   });
+
+  it('handles Deal Next Hand via Enter or Space at Showdown without hijacking focused controls', () => {
+    const showdown = makeCtx({ isHeroTurn: false, isShowdown: true });
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), showdown, null), 'deal_next_hand');
+    assert.equal(resolveTableActionShortcut(makeKey(' '), showdown, null), 'deal_next_hand');
+    assert.equal(resolveTableActionShortcut(makeKey('Process', { code: 'Space', isComposing: true }), showdown, null), 'deal_next_hand');
+    assert.equal(resolveTableActionShortcut(makeKey('Enter', { repeat: true }), showdown, null), null);
+
+    // Must not hijack Enter/Space when focused on a button, link, or input
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), showdown, { tagName: 'BUTTON' }), null);
+    assert.equal(resolveTableActionShortcut(makeKey(' '), showdown, { tagName: 'BUTTON' }), null);
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), showdown, { tagName: 'A' }), null);
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), showdown, { tagName: 'INPUT', inputType: 'text' }), null);
+
+    // Blocked when cup/match finished, guest cannot deal, or dialog is open
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), makeCtx({ isHeroTurn: false, isShowdown: true, hasCupFinished: true }), null), null);
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), makeCtx({ isHeroTurn: false, isShowdown: true, hasMatchFinished: true }), null), null);
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), makeCtx({ isHeroTurn: false, isShowdown: true, canDealNextHand: false }), null), null);
+    assert.equal(resolveTableActionShortcut(makeKey('Enter'), makeCtx({ isHeroTurn: false, isShowdown: true, hasOpenDialog: true }), null), null);
+  });
 });

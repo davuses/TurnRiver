@@ -2279,6 +2279,7 @@ export function FriendsView({
                 onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
                 onRaiseTo={(total) => handleMyAction('raise', total)}
                 onNextHand={handleHostNextHand}
+                canDealNextHand={role === 'host'}
                 inTheater={inFriendsTheater}
               />
             </div>
