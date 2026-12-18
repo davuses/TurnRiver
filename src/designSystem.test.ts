@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import {
   contrastRatio,
   LEGACY_CLEANUP_TARGETS,
@@ -106,20 +106,50 @@ describe('Savile Salon Design System — WCAG 2.2 Contrast & Token Contract', ()
     }
   });
 
-  it('tracks dead legacy cleanup targets and enforces arena removal in strict mode', () => {
+  it('strictly enforces removal of dead legacy directories and legacy navy hex codes across src/', () => {
     assert.ok(LEGACY_CLEANUP_TARGETS.deadDirectories.includes('src/components/arena'));
     assert.ok(LEGACY_CLEANUP_TARGETS.legacyNavyHexes.length >= 3);
 
-    // Stage 4 integration enables SAVILE_STRICT_CLEANUP=1 (or flips this unconditionally)
-    // once the parallel foundation branch removes src/components/arena.
-    if (process.env.SAVILE_STRICT_CLEANUP === '1') {
-      for (const relDir of LEGACY_CLEANUP_TARGETS.deadDirectories) {
-        assert.equal(
-          existsSync(resolve(process.cwd(), relDir)),
-          false,
-          `Dead legacy directory "${relDir}" must be removed`
-        );
+    for (const relDir of LEGACY_CLEANUP_TARGETS.deadDirectories) {
+      assert.equal(
+        existsSync(resolve(process.cwd(), relDir)),
+        false,
+        `Dead legacy directory "${relDir}" must be removed`
+      );
+    }
+
+    const srcRoot = resolve(process.cwd(), 'src');
+    const sourceFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+          sourceFiles.push(full);
+        }
+      }
+    };
+    walk(srcRoot);
+
+    const legacyHexRegex = new RegExp(
+      LEGACY_CLEANUP_TARGETS.legacyNavyHexes.map((h) => h.replace('#', '#')).join('|'),
+      'i'
+    );
+    const offenders: string[] = [];
+    for (const file of sourceFiles) {
+      const rel = relative(process.cwd(), file).replace(/\\/g, '/');
+      if (rel === 'src/designSystem.ts' || rel === 'src/designSystem.test.ts') continue;
+      const content = readFileSync(file, 'utf8');
+      const match = content.match(legacyHexRegex);
+      if (match) {
+        offenders.push(`${rel} (${match[0]})`);
       }
     }
+    assert.deepEqual(
+      offenders,
+      [],
+      `Legacy navy hex colors found in src/: ${offenders.join(', ')}`
+    );
   });
 });

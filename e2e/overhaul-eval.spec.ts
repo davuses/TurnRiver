@@ -59,15 +59,15 @@ async function waitForHeroTurn(page: Page, maxDeals = 8): Promise<void> {
   const nextHandBtn = page.getByTestId('dock-next-hand');
 
   for (let attempt = 0; attempt < maxDeals; attempt++) {
-    await expect(foldBtn.or(checkCallBtn).or(nextHandBtn)).toBeVisible({ timeout: 12_000 });
-    if (await foldBtn.or(checkCallBtn).isVisible()) {
+    await expect(foldBtn.or(checkCallBtn).or(nextHandBtn).first()).toBeVisible({ timeout: 12_000 });
+    if (await foldBtn.or(checkCallBtn).first().isVisible()) {
       return;
     }
     if (await nextHandBtn.isVisible()) {
       await nextHandBtn.click();
     }
   }
-  await expect(foldBtn.or(checkCallBtn)).toBeVisible({ timeout: 12_000 });
+  await expect(foldBtn.or(checkCallBtn).first()).toBeVisible({ timeout: 12_000 });
 }
 
 async function assertZeroCriticalOrSeriousAxe(page: Page, context: string) {
@@ -123,6 +123,9 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
         { name: 'toggle-view-3d', locator: view3dBtn },
         { name: 'open-table-settings', locator: settingsBtn },
       ];
+
+      // Wait for web fonts to settle before measuring simultaneous control geometry
+      await page.evaluate(() => document.fonts.ready);
 
       const controlBoxes: Array<{ name: string; box: Rect }> = [];
       for (const ctrl of interactiveControls) {
@@ -293,6 +296,10 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
           ).toBe(false);
         }
       }
+
+      // Reset back to 2D so the next viewport iteration starts cleanly in 2D
+      await page.getByTestId('toggle-view-2d').click();
+      await expect(page.getByTestId('table-2d-stage')).toBeVisible();
     }
 
     // Desktop 3D interactive parity: Bot Bio dialog, Camera popover, Live Hero strength & Showdown banner
@@ -404,12 +411,23 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
       await expect(page.getByTestId('threejs-poker-canvas')).toBeVisible({ timeout: 15_000 });
       await assertZeroCriticalOrSeriousAxe(page, `3D Table (${lang})`);
 
-      // 4. Friends Table (active dealt table)
+      // Reset back to 2D before navigating to Friends Table so Friends starts in 2D cleanly
+      await page.getByTestId('toggle-view-2d').click();
+      await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+      // 4. Friends Table (active dealt table — 2D and 3D)
       await page.goto(q('friends'));
       await page.getByTestId('friends-create-btn').click();
       await page.getByTestId('friends-start-deal-btn').click();
       await expect(page.getByTestId('table-2d-stage')).toBeVisible();
-      await assertZeroCriticalOrSeriousAxe(page, `Friends Table (${lang})`);
+      await assertZeroCriticalOrSeriousAxe(page, `Friends Table 2D (${lang})`);
+
+      await page.getByTestId('toggle-view-3d').click();
+      await expect(page.getByTestId('threejs-poker-canvas')).toBeVisible({ timeout: 15_000 });
+      await assertZeroCriticalOrSeriousAxe(page, `Friends Table 3D (${lang})`);
+
+      await page.getByTestId('toggle-view-2d').click();
+      await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
       // 5. Puzzles
       await page.goto(q('puzzles'));

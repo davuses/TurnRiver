@@ -548,12 +548,8 @@ export function Table2DStage({
                 : 'items-end pt-4 sm:pt-2'
             }`}
           >
-            {/* Fanned Warm Linen-Ivory Hero Hole Cards */}
-            <div
-              className={`flex items-center shrink-0 transition-transform duration-200 ${
-                heroSeat.isActiveTurn && !heroSeat.folded ? '-translate-y-0.5' : ''
-              }`}
-            >
+            {/* Fanned Warm Linen-Ivory Hero Hole Cards (pixel-locked across turn/showdown transitions) */}
+            <div className="flex items-center shrink-0">
               {heroSeat.cards ? (
                 <>
                   <PokerCard

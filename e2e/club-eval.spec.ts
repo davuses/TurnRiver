@@ -39,7 +39,9 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.goto('/');
 
     // 5-Second Clarity: friendly hero, 3 clear mode cards, zero solver jargon
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Free poker. Your way.');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Take your seat. Cards are in the air.'
+    );
     const bodyText = await page.locator('body').innerText();
     expect(bodyText.toLowerCase()).not.toContain('reference frequencies');
     expect(bodyText.toLowerCase()).not.toContain('decision trees');
@@ -60,28 +62,24 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('toggle-view-2d').click();
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
-    // Theater Mode expands full-viewport cleanly in 2D and 3D, with T / Esc shortcuts
-    await page.getByTestId('toggle-theater-mode').click();
-    await expect(page.getByTestId('play-theater-container')).toBeVisible();
-    await expect(page.getByTestId('toggle-theater-mode')).toHaveAttribute('aria-pressed', 'true');
+    // Full-viewport by default in both 2D and 3D (main header hidden, zero page scroll)
+    await expect(page.getByTestId('play-table-viewport')).toBeVisible();
+    await expect(page.getByTestId('table-floating-header')).toBeVisible();
+    await expect(page.locator('header')).toBeHidden();
+    const verticalOverflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight
+    );
+    expect(verticalOverflow).toBeLessThanOrEqual(2);
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
     await expect(page.getByTestId('table-action-dock')).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    // Switching to 3D inside Theater Mode keeps Theater active cleanly
+    // Switching to 3D keeps full-viewport table active cleanly and returns cleanly to 2D
     await page.getByTestId('toggle-view-3d').click();
-    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    await expect(page.getByTestId('play-table-viewport')).toBeVisible();
     await expect(page.getByTestId('toggle-view-3d')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('toggle-theater-mode')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('toggle-view-2d').click();
-
-    // Pressing Escape exits Theater Mode cleanly, and T re-enters + exits
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('play-standard-container')).toBeVisible();
-    await page.keyboard.press('t');
-    await expect(page.getByTestId('play-theater-container')).toBeVisible();
-    await page.keyboard.press('t');
-    await expect(page.getByTestId('play-standard-container')).toBeVisible();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
     // Table & Bot Settings dialog opens, applies custom 4-Max + 200 BB + Ante cleanly
     await page.getByTestId('open-table-settings').click();
@@ -92,21 +90,21 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.getByTestId('table-settings-apply').click();
     await expect(page.getByTestId('table-settings-dialog')).not.toBeVisible();
     await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(3);
-    await expect(page.getByTestId('preset-select')).toHaveValue('__custom__');
-    await expect(page.getByTestId('preset-select').locator('option[value="__custom__"]')).toContainText(
-      'Custom 4-Seat Table'
-    );
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText('Custom 4-Seat Table');
 
     // Reloading persists custom 4-Max table settings & synced Mode label
     await page.reload();
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
     await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(3);
-    await expect(page.getByTestId('preset-select')).toHaveValue('__custom__');
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText('Custom 4-Seat Table');
 
-    // Selecting Classic 6-Seat Table from Mode select resets cleanly back to 6-Max
-    await page.getByTestId('preset-select').selectOption('welcome_6max');
+    // Selecting Classic 6-Seat Table from Table Switcher Sheet resets cleanly back to 6-Max
+    await page.getByTestId('table-switcher-trigger').click();
+    await expect(page.getByTestId('table-switcher-sheet')).toBeVisible();
+    await page.getByTestId('switcher-preset-welcome_6max').click();
+    await expect(page.getByTestId('table-switcher-sheet')).not.toBeVisible();
     await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(5);
-    await expect(page.getByTestId('preset-select')).toHaveValue('welcome_6max');
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText('Classic 6-Seat Table');
 
     expect(consoleErrors).toEqual([]);
   });
@@ -174,22 +172,21 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
           expect(gap, `${vp.label}: Button gap < 8px`).toBeGreaterThanOrEqual(8);
         }
 
-        // On mobile, verify Raise drawer confirm button stays strictly above the fixed bottom nav
+        // On mobile full-viewport table, bottom nav is hidden and Raise drawer confirm button stays strictly inside viewport
         if (vp.label === 'mobile' && (await raiseBtn.isVisible())) {
+          await expect(
+            page.getByRole('navigation', { name: /Mobile navigation/i })
+          ).toBeHidden();
           await raiseBtn.click();
           const confirmBtn = page.getByTestId('confirm-raise-btn');
           await expect(confirmBtn).toBeVisible();
           const confirmBox = await confirmBtn.boundingBox();
-          const mobileNavBox = await page
-            .getByRole('navigation', { name: /Mobile navigation/i })
-            .boundingBox();
           expect(confirmBox).not.toBeNull();
-          expect(mobileNavBox).not.toBeNull();
-          if (confirmBox && mobileNavBox) {
+          if (confirmBox) {
             expect(
               confirmBox.y + confirmBox.height,
-              'mobile: confirm raise button overlaps or hides behind bottom nav'
-            ).toBeLessThanOrEqual(mobileNavBox.y + 1);
+              'mobile: confirm raise button clipped below viewport'
+            ).toBeLessThanOrEqual(vp.height + 1);
           }
         }
       }
@@ -265,7 +262,7 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     // Switch to zh-CN on mobile 390x844 and check zero overflow across views
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?lang=zh-CN');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('自由德州');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('请入座。好牌已发在桌面。');
     await assertNoHorizontalOverflow(page);
 
     for (const path of [
@@ -287,11 +284,16 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await page.goto('/?view=play');
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
-    // Switch venue to Tokyo and preset to Heads-Up so folding resolves immediately to Showdown
-    await page.locator('#venue-select').selectOption('tokyo');
-    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
-    await page.getByTestId('preset-select').selectOption('heads_up');
-    await expect(page.getByTestId('preset-select')).toHaveValue('heads_up');
+    // Switch venue to Tokyo and preset to Heads-Up via Table Switcher Sheet so folding resolves immediately to Showdown
+    await page.getByTestId('table-switcher-trigger').click();
+    await expect(page.getByTestId('table-switcher-sheet')).toBeVisible();
+    await page.getByTestId('switcher-venue-tokyo').click();
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText(/Tokyo/i);
+
+    await page.getByTestId('table-switcher-trigger').click();
+    await expect(page.getByTestId('table-switcher-sheet')).toBeVisible();
+    await page.getByTestId('switcher-preset-heads_up').click();
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText(/Heads-Up/i);
 
     // Fold (or wait for showdown) to reach Deal Next Hand
     const foldBtn = page.getByTestId('action-fold');
@@ -307,8 +309,9 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     // Reload and verify Hand 2, Tokyo venue, Heads-Up preset, and handsPlayed progress survive intact
     await page.reload();
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
-    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
-    await expect(page.getByTestId('preset-select')).toHaveValue('heads_up');
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText(/Tokyo/i);
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText(/Heads-Up/i);
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(1);
     await expect(page.getByText(/Hand 2\b/)).toBeVisible();
     const savedHandsPlayed = await page.evaluate(() => {
       const raw = window.localStorage.getItem('turnriver_club_v1');
@@ -377,7 +380,9 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     expect(en6MaxLabels).toEqual(['BB', 'BTN', 'CO', 'HJ', 'SB', 'UTG']);
 
     // 2. Switch to Heads-Up (2-Max): 2 position badges (BTN, BB) and deterministic Solo Rewind flow
-    await page.getByTestId('preset-select').selectOption('heads_up');
+    await page.getByTestId('table-switcher-trigger').click();
+    await expect(page.getByTestId('table-switcher-sheet')).toBeVisible();
+    await page.getByTestId('switcher-preset-heads_up').click();
     await expect(positionBadges).toHaveCount(2);
     const enHeadsUpLabels = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
     expect(enHeadsUpLabels).toEqual(['BB', 'BTN']);
@@ -445,16 +450,20 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(page.getByTestId('action-rewind')).toHaveCount(0);
   });
 
-  test('Gate 8: Mobile Theater (390x844) keeps table & all bot/player avatars pixel-locked across every dock state', async ({
+  test('Gate 8: Mobile Full-Viewport Table (390x844) keeps table & all bot/player avatars pixel-locked across every dock state', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?view=play');
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
 
-    // Enter Mobile Theater Mode
-    await page.getByTestId('toggle-theater-mode').click();
-    await expect(page.getByTestId('play-theater-container')).toBeVisible();
+    // Full-Viewport by Default on Mobile (zero page scroll, pixel-locked viewport)
+    await expect(page.getByTestId('play-table-viewport')).toBeVisible();
+    await expect(page.locator('header')).toBeHidden();
+    const mobileVerticalOverflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight
+    );
+    expect(mobileVerticalOverflow).toBeLessThanOrEqual(2);
     await assertNoHorizontalOverflow(page);
 
     const foldBtn = page.getByTestId('action-fold');
@@ -699,7 +708,8 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     }
     await expect(nextHandBtn).toBeVisible({ timeout: 10_000 });
 
-    // Navigate to My Game via top nav link and reload to confirm IndexedDB persistence
+    // Return to Lobby from full-viewport table, then navigate to My Game via top nav link and reload to confirm IndexedDB persistence
+    await page.getByTestId('table-back-lobby').click();
     await page
       .getByRole('navigation', { name: /Primary navigation/i })
       .getByRole('link', { name: 'My Game' })
@@ -1233,7 +1243,7 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     // Cross-device Cash-Table Stack Carryover: entering Play on this synced device opens Tokyo Hand 16 with ~9,250 felt chips
     await page.goto('/?cloudMock=1&view=play', { waitUntil: 'load' });
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
-    await expect(page.locator('#venue-select')).toHaveValue('tokyo');
+    await expect(page.getByTestId('table-switcher-trigger')).toContainText(/Tokyo/i);
     await expect(page.getByText(/Hand 16\b/)).toBeVisible({ timeout: 8_000 });
     await expect(page.getByTestId('hero-seat-zone')).toContainText(/9,2[025]0/);
 
@@ -1583,18 +1593,21 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(raiseDrawer).not.toBeVisible();
     await expect(foldBtn).toBeVisible();
 
-    // 2. Theater Mode: Esc closes raise drawer FIRST without exiting Theater Mode
-    const theaterToggle = page.getByTestId('toggle-theater-mode');
-    await theaterToggle.click();
-    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'true');
+    // 2. Full-Viewport Table & Switcher Sheet guard: Esc closes raise drawer cleanly without leaving full-viewport table,
+    // and pressing F while Table Switcher Sheet is open must NOT accidentally fold
+    await expect(page.getByTestId('play-table-viewport')).toBeVisible();
     await page.keyboard.press('r');
     await expect(raiseDrawer).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(raiseDrawer).not.toBeVisible();
-    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'true');
-    // Second Escape exits Theater Mode
+    await expect(page.getByTestId('play-table-viewport')).toBeVisible();
+
+    await page.getByTestId('table-switcher-trigger').click();
+    await expect(page.getByTestId('table-switcher-sheet')).toBeVisible();
+    await page.keyboard.press('f');
     await page.keyboard.press('Escape');
-    await expect(theaterToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('table-switcher-sheet')).not.toBeVisible();
+    await expect(foldBtn).toBeEnabled();
 
     // 3. Dialog guard: pressing F while Table Settings modal is open must NOT fold
     await page.getByTestId('open-table-settings').click();
