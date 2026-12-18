@@ -293,10 +293,10 @@ export function RoomControlsDialog({
   const pillClass = (active: boolean, disabled = false) =>
     `min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap inline-flex items-center justify-center ${
       disabled
-        ? 'bg-[#0C1320] border-white/8 text-[#5C708D] cursor-not-allowed opacity-55'
+        ? 'bg-[#110D0B] border-[#D9B36C]/10 text-[#7A6F67] cursor-not-allowed opacity-55'
         : active
-          ? 'bg-[#F2C45A] border-[#F2C45A] text-[#111622] cursor-pointer'
-          : 'bg-[#0D1524] border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30 cursor-pointer'
+          ? 'bg-[#D9B36C] border-[#D9B36C] text-[#14100C] cursor-pointer shadow-sm'
+          : 'bg-[#1F1915] border-[#D9B36C]/22 text-[#F5EFE6] hover:border-[#D9B36C]/50 hover:bg-[#2B231D] cursor-pointer'
     }`;
 
   return (
@@ -319,884 +319,886 @@ export function RoomControlsDialog({
           pressedOutsideRef.current = false;
         }
       }}
-      className="p-0 bg-transparent text-[#F4F7FB] w-[min(600px,calc(100vw-1.5rem))] rounded-2xl overflow-visible"
+      className="p-0 bg-transparent text-[#F5EFE6] w-[min(600px,calc(100vw-1.5rem))] rounded-2xl overflow-visible"
     >
-      <div className="club-panel rounded-2xl border border-[#2C405F] overflow-hidden shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)]">
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 bg-[#101A2B] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-amber-400/14 border border-amber-300/30 flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h1 id={titleId} className="text-base sm:text-lg font-extrabold text-white leading-tight truncate">
-                {isHost
-                  ? isZh
-                    ? '房间管理与补码'
-                    : 'Room Controls & Rebuys'
-                  : isZh
-                    ? '补充筹码与牌桌信息'
-                    : 'Rebuys & Table Info'}
-              </h1>
-              <p className="text-xs text-[#9BAEC8] truncate tabular-nums">
-                {activeSettings?.roomCode}
-                {' · '}
-                {isPlaying
-                  ? isZh
-                    ? `第 ${snapshot?.handNumber ?? 1} 手进行中`
-                    : `Hand #${snapshot?.handNumber ?? 1}`
-                  : isZh
-                    ? '等待开局大厅'
-                    : 'Waiting Lobby'}
-              </p>
+      {open && (
+        <div className="club-panel rounded-2xl border border-[#D9B36C]/30 overflow-hidden shadow-[0_24px_64px_rgba(4,2,2,0.82)] flex flex-col max-h-[calc(100dvh-2rem)]">
+          {/* Header */}
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#D9B36C]/18 flex items-center justify-between gap-3 bg-[#110D0B] shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/32 flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h1 id={titleId} className="text-base sm:text-lg font-extrabold text-[#F5EFE6] leading-tight truncate">
+                  {isHost
+                    ? isZh
+                      ? '房间管理与补码'
+                      : 'Room Controls & Rebuys'
+                    : isZh
+                      ? '补充筹码与牌桌信息'
+                      : 'Rebuys & Table Info'}
+                </h1>
+                <p className="text-xs font-mono text-[#B8ABA0] truncate tabular-nums">
+                  {activeSettings?.roomCode}
+                  {' · '}
+                  {isPlaying
+                    ? isZh
+                      ? `第 ${snapshot?.handNumber ?? 1} 手进行中`
+                      : `Hand #${snapshot?.handNumber ?? 1}`
+                    : isZh
+                      ? '等待开局大厅'
+                      : 'Waiting Lobby'}
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              data-testid="room-controls-close"
+              onClick={() => dialogRef.current?.close()}
+              aria-label={isZh ? '关闭房间管理弹窗' : 'Close room controls dialog'}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            data-testid="room-controls-close"
-            onClick={() => dialogRef.current?.close()}
-            aria-label={isZh ? '关闭房间管理弹窗' : 'Close room controls dialog'}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-[#C7D5E8] hover:text-white inline-flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Single-row accessible Tablist (shape underline + color, never color alone) */}
-        <div
-          role="tablist"
-          aria-label={isZh ? '房间管理分区' : 'Room control sections'}
-          onKeyDown={handleTabKeyDown}
-          className="grid grid-cols-2 bg-[#0B1220] border-b border-white/10 px-2 sm:px-4 shrink-0"
-        >
-          <button
-            ref={seatsTabRef}
-            id={seatsTabId}
-            type="button"
-            role="tab"
-            data-testid="room-controls-tab-seats"
-            aria-selected={activeTab === 'seats'}
-            tabIndex={activeTab === 'seats' ? 0 : -1}
-            onClick={() => setActiveTab('seats')}
-            className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
-              activeTab === 'seats' ? 'text-[#F2C45A]' : 'text-[#9BAEC8] hover:text-white'
-            }`}
-          >
-            <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{isZh ? '座位与补码' : 'Seats & Rebuys'}</span>
-            {activeTab === 'seats' && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#F2C45A]"
-              />
-            )}
-          </button>
-
-          <button
-            ref={rulesTabRef}
-            id={rulesTabId}
-            type="button"
-            role="tab"
-            data-testid="room-controls-tab-rules"
-            aria-selected={activeTab === 'rules'}
-            tabIndex={activeTab === 'rules' ? 0 : -1}
-            onClick={() => setActiveTab('rules')}
-            className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
-              activeTab === 'rules' ? 'text-[#F2C45A]' : 'text-[#9BAEC8] hover:text-white'
-            }`}
-          >
-            <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{isZh ? '牌桌规则' : 'Table Rules'}</span>
-            {pendingDiffItems.length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-            )}
-            {activeTab === 'rules' && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#F2C45A]"
-              />
-            )}
-          </button>
-        </div>
-
-        {/* Scrollable Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto bg-[#0D1524] flex-1 min-h-0">
-          {/* TAB 1: SEATS & REBUYS */}
+          {/* Single-row accessible Tablist (shape underline + color, never color alone) */}
           <div
-            role="tabpanel"
-            aria-labelledby={seatsTabId}
-            hidden={activeTab !== 'seats'}
+            role="tablist"
+            aria-label={isZh ? '房间管理分区' : 'Room control sections'}
+            onKeyDown={handleTabKeyDown}
+            className="grid grid-cols-2 bg-[#110D0B] border-b border-[#D9B36C]/18 px-2 sm:px-4 shrink-0"
           >
-            <div className="space-y-4">
-              {/* Quick Self Rebuy Card (Live Game) */}
-              {isPlaying && mySeat && (
-                <section
-                  data-testid="friends-self-rebuy-card"
-                  aria-label={isZh ? '我的筹码与补码' : 'Your stack and rebuy'}
-                  className="rounded-2xl bg-[#121F35] border border-amber-300/25 p-3.5 sm:p-4 space-y-3"
-                >
+            <button
+              ref={seatsTabRef}
+              id={seatsTabId}
+              type="button"
+              role="tab"
+              data-testid="room-controls-tab-seats"
+              aria-selected={activeTab === 'seats'}
+              tabIndex={activeTab === 'seats' ? 0 : -1}
+              onClick={() => setActiveTab('seats')}
+              className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+                activeTab === 'seats' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isZh ? '座位与补码' : 'Seats & Rebuys'}</span>
+              {activeTab === 'seats' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
+                />
+              )}
+            </button>
+
+            <button
+              ref={rulesTabRef}
+              id={rulesTabId}
+              type="button"
+              role="tab"
+              data-testid="room-controls-tab-rules"
+              aria-selected={activeTab === 'rules'}
+              tabIndex={activeTab === 'rules' ? 0 : -1}
+              onClick={() => setActiveTab('rules')}
+              className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+                activeTab === 'rules' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isZh ? '牌桌规则' : 'Table Rules'}</span>
+              {pendingDiffItems.length > 0 && (
+                <span className="w-2 h-2 rounded-full bg-[#D9B36C] shrink-0" aria-hidden="true" />
+              )}
+              {activeTab === 'rules' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
+                />
+              )}
+            </button>
+          </div>
+
+          {/* Scrollable Body */}
+          <div className="p-4 sm:p-5 overflow-y-auto bg-[#161210] flex-1 min-h-0">
+            {/* TAB 1: SEATS & REBUYS */}
+            <div
+              role="tabpanel"
+              aria-labelledby={seatsTabId}
+              hidden={activeTab !== 'seats'}
+            >
+              <div className="space-y-4">
+                {/* Quick Self Rebuy Card (Live Game) */}
+                {isPlaying && mySeat && (
+                  <section
+                    data-testid="friends-self-rebuy-card"
+                    aria-label={isZh ? '我的筹码与补码' : 'Your stack and rebuy'}
+                    className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/28 p-3.5 sm:p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Coins className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                        <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                          {isZh ? '补充筹码（免费娱乐筹码）' : 'Rebuy / Top Up Stack'}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-[#E7C787] tabular-nums">
+                        {formatBb(mySeat.stackBb)} BB ({Math.round(mySeat.stackBb * bbChips).toLocaleString()})
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#B8ABA0]">
+                      {isBetweenHands
+                        ? isZh
+                          ? '当前处于两手之间，补码会立即加到你的桌上筹码中。'
+                          : 'Between hands — chips are added to your stack right away.'
+                        : isZh
+                          ? '当前牌局进行中，补码会安全排队并在下一手开始前自动加码。'
+                          : 'Mid-hand — rebuy queues safely and adds automatically before the next hand.'}
+                    </p>
+
+                    {(mySeat.pendingRebuyBb ?? 0) > 0 && (
+                      <div
+                        data-testid="friends-my-pending-rebuy"
+                        className="rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/40 px-3 py-2 text-xs font-bold text-[#E7C787] font-mono tabular-nums"
+                      >
+                        {isZh
+                          ? `已预约下局自动补码：+${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`
+                          : `Queued for next hand: +${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        data-testid="friends-rebuy-topup"
+                        disabled={!canMyTopUp}
+                        onClick={() => onRequestRebuy(mySeatIndex, 'top_up')}
+                        className={pillClass(canMyTopUp, !canMyTopUp)}
+                      >
+                        {isZh ? `补满 ${targetStartBb} BB` : `Top up ${targetStartBb} BB`}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="friends-rebuy-add50"
+                        disabled={!canMyAdd50}
+                        onClick={() => onRequestRebuy(mySeatIndex, 'add_50')}
+                        className={pillClass(false, !canMyAdd50)}
+                      >
+                        +50 BB
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="friends-rebuy-add100"
+                        disabled={!canMyAdd100}
+                        onClick={() => onRequestRebuy(mySeatIndex, 'add_100')}
+                        className={pillClass(false, !canMyAdd100)}
+                      >
+                        +100 BB
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* Seats Roster */}
+                <section className="space-y-2.5" aria-label={isZh ? '牌桌座位管理' : 'Table seats'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Coins className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
-                      <h2 className="text-sm font-extrabold text-white">
-                        {isZh ? '补充筹码（免费娱乐筹码）' : 'Rebuy / Top Up Stack'}
+                      <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                        {isZh ? '座位与筹码总览' : 'Table Seats & Stacks'}
                       </h2>
+                      <span className="text-xs font-mono font-bold text-[#B8ABA0] tabular-nums">
+                        ({seats.length} / {activeSettings?.maxSeats ?? 6})
+                      </span>
                     </div>
-                    <span className="text-xs font-bold text-amber-200 tabular-nums">
-                      {formatBb(mySeat.stackBb)} BB ({Math.round(mySeat.stackBb * bbChips).toLocaleString()})
-                    </span>
-                  </div>
 
-                  <p className="text-xs text-[#9BAEC8]">
-                    {isBetweenHands
-                      ? isZh
-                        ? '当前处于两手之间，补码会立即加到你的桌上筹码中。'
-                        : 'Between hands — chips are added to your stack right away.'
-                      : isZh
-                        ? '当前牌局进行中，补码会安全排队并在下一手开始前自动加码。'
-                        : 'Mid-hand — rebuy queues safely and adds automatically before the next hand.'}
-                  </p>
-
-                  {(mySeat.pendingRebuyBb ?? 0) > 0 && (
-                    <div
-                      data-testid="friends-my-pending-rebuy"
-                      className="rounded-xl bg-amber-400/12 border border-amber-300/35 px-3 py-2 text-xs font-bold text-amber-100 tabular-nums"
-                    >
-                      {isZh
-                        ? `已预约下局自动补码：+${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`
-                        : `Queued for next hand: +${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      data-testid="friends-rebuy-topup"
-                      disabled={!canMyTopUp}
-                      onClick={() => onRequestRebuy(mySeatIndex, 'top_up')}
-                      className={pillClass(canMyTopUp, !canMyTopUp)}
-                    >
-                      {isZh ? `补满 ${targetStartBb} BB` : `Top up ${targetStartBb} BB`}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="friends-rebuy-add50"
-                      disabled={!canMyAdd50}
-                      onClick={() => onRequestRebuy(mySeatIndex, 'add_50')}
-                      className={pillClass(false, !canMyAdd50)}
-                    >
-                      +50 BB
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="friends-rebuy-add100"
-                      disabled={!canMyAdd100}
-                      onClick={() => onRequestRebuy(mySeatIndex, 'add_100')}
-                      className={pillClass(false, !canMyAdd100)}
-                    >
-                      +100 BB
-                    </button>
-                  </div>
-                </section>
-              )}
-
-              {/* Seats Roster */}
-              <section className="space-y-2.5" aria-label={isZh ? '牌桌座位管理' : 'Table seats'}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-extrabold text-white">
-                      {isZh ? '座位与筹码总览' : 'Table Seats & Stacks'}
-                    </h2>
-                    <span className="text-xs font-bold text-[#9BAEC8] tabular-nums">
-                      ({seats.length} / {activeSettings?.maxSeats ?? 6})
-                    </span>
-                  </div>
-
-                  {isHost && !isPlaying && seats.length < (activeSettings?.maxSeats ?? 6) && (
-                    <button
-                      type="button"
-                      data-testid="friends-add-lobby-bot"
-                      onClick={onAddLobbyBot}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-[#16253D] hover:bg-[#1E3354] border border-white/15 text-xs font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{isZh ? '添加电脑' : 'Add Bot'}</span>
-                    </button>
-                  )}
-
-                  {isHost && isPlaying && isBetweenHands && (
-                    <div className="flex items-center gap-1.5">
-                      {confirmResetStacks ? (
-                        <>
-                          <button
-                            type="button"
-                            data-testid="friends-confirm-reset-stacks"
-                            onClick={() => {
-                              onResetAllStacks();
-                              setConfirmResetStacks(false);
-                            }}
-                            className="min-h-[34px] px-2.5 rounded-lg bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-extrabold cursor-pointer"
-                          >
-                            {isZh ? '确认重置全桌' : 'Confirm Reset'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmResetStacks(false)}
-                            className="min-h-[34px] px-2.5 rounded-lg bg-[#152236] border border-white/15 text-xs font-semibold text-[#C7D5E8] cursor-pointer"
-                          >
-                            {isZh ? '取消' : 'Cancel'}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid="friends-reset-stacks"
-                          onClick={() => setConfirmResetStacks(true)}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-xs font-semibold text-[#DCE6F5] inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                          <span>{isZh ? '重置全桌筹码' : 'Reset All Stacks'}</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  {seats.map((seat) => {
-                    const isMe = seat.seatIndex === mySeatIndex;
-                    const seatEffectiveBb = seat.stackBb + (seat.pendingRebuyBb ?? 0);
-                    const canTopUpSeat = seatEffectiveBb < targetStartBb - 0.01;
-                    const canAddSeat50 = seatEffectiveBb < MAX_FRIEND_STACK_BB - 0.01;
-                    const isConfirmingKick = confirmKickSeat === seat.seatIndex;
-
-                    return (
-                      <div
-                        key={seat.seatIndex}
-                        data-testid={`room-seat-row-${seat.seatIndex}`}
-                        className="rounded-xl bg-[#111C2F] border border-white/10 p-3 flex flex-col gap-2.5"
+                    {isHost && !isPlaying && seats.length < (activeSettings?.maxSeats ?? 6) && (
+                      <button
+                        type="button"
+                        data-testid="friends-add-lobby-bot"
+                        onClick={onAddLobbyBot}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/28 text-xs font-bold text-[#E7C787] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              aria-hidden="true"
-                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                                seat.kind === 'bot'
-                                  ? 'bg-sky-400'
-                                  : seat.connected
-                                    ? 'bg-emerald-400'
-                                    : 'bg-rose-400'
-                              }`}
-                            />
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-sm font-extrabold text-white truncate">
-                                  {seat.name}
-                                </span>
-                                <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white/8 text-[#B7C7DF]">
-                                  {seat.kind === 'host'
-                                    ? isZh
-                                      ? '房主'
-                                      : 'Host'
-                                    : seat.kind === 'bot'
-                                      ? isZh
-                                        ? '电脑'
-                                        : 'Bot'
-                                      : isMe
-                                        ? isZh
-                                          ? '你'
-                                          : 'You'
-                                        : seat.connected
-                                          ? isZh
-                                            ? '牌友'
-                                            : 'Friend'
-                                          : isZh
-                                            ? '离线'
-                                            : 'Offline'}
-                                </span>
-                                {seat.position && (
-                                  <span className="text-[11px] font-bold text-amber-300">
-                                    {seat.position}
-                                  </span>
-                                )}
-                              </div>
+                        <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isZh ? '添加电脑' : 'Add Bot'}</span>
+                      </button>
+                    )}
 
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#9BAEC8] mt-0.5 tabular-nums">
-                                <span>
-                                  {formatBb(seat.stackBb)} BB ({Math.round(seat.stackBb * bbChips).toLocaleString()})
-                                </span>
-                                {(seat.totalRebuyBb ?? 0) > 0 && (
-                                  <span className="text-emerald-300 font-semibold">
-                                    {isZh
-                                      ? `累计补码 +${formatBb(seat.totalRebuyBb ?? 0)} BB`
-                                      : `Rebought +${formatBb(seat.totalRebuyBb ?? 0)} BB`}
+                    {isHost && isPlaying && isBetweenHands && (
+                      <div className="flex items-center gap-1.5">
+                        {confirmResetStacks ? (
+                          <>
+                            <button
+                              type="button"
+                              data-testid="friends-confirm-reset-stacks"
+                              onClick={() => {
+                                onResetAllStacks();
+                                setConfirmResetStacks(false);
+                              }}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-extrabold cursor-pointer transition-colors"
+                            >
+                              {isZh ? '确认重置全桌' : 'Confirm Reset'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmResetStacks(false)}
+                              className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
+                            >
+                              {isZh ? '取消' : 'Cancel'}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="friends-reset-stacks"
+                            onClick={() => setConfirmResetStacks(true)}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                            <span>{isZh ? '重置全桌筹码' : 'Reset All Stacks'}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {seats.map((seat) => {
+                      const isMe = seat.seatIndex === mySeatIndex;
+                      const seatEffectiveBb = seat.stackBb + (seat.pendingRebuyBb ?? 0);
+                      const canTopUpSeat = seatEffectiveBb < targetStartBb - 0.01;
+                      const canAddSeat50 = seatEffectiveBb < MAX_FRIEND_STACK_BB - 0.01;
+                      const isConfirmingKick = confirmKickSeat === seat.seatIndex;
+
+                      return (
+                        <div
+                          key={seat.seatIndex}
+                          data-testid={`room-seat-row-${seat.seatIndex}`}
+                          className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3 flex flex-col gap-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                aria-hidden="true"
+                                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                  seat.kind === 'bot'
+                                    ? 'bg-[#D9B36C]'
+                                    : seat.connected
+                                      ? 'bg-[#2EB886]'
+                                      : 'bg-[#D94254]'
+                                }`}
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-sm font-extrabold text-[#F5EFE6] truncate">
+                                    {seat.name}
                                   </span>
-                                )}
-                                {(seat.pendingRebuyBb ?? 0) > 0 && (
-                                  <span
-                                    data-testid={`seat-pending-rebuy-${seat.seatIndex}`}
-                                    className="text-amber-200 font-semibold"
-                                  >
-                                    {isZh
-                                      ? `下局 +${formatBb(seat.pendingRebuyBb ?? 0)} BB`
-                                      : `+${formatBb(seat.pendingRebuyBb ?? 0)} BB next hand`}
+                                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/18 text-[#B8ABA0]">
+                                    {seat.kind === 'host'
+                                      ? isZh
+                                        ? '房主'
+                                        : 'Host'
+                                      : seat.kind === 'bot'
+                                        ? isZh
+                                          ? '电脑'
+                                          : 'Bot'
+                                        : isMe
+                                          ? isZh
+                                            ? '你'
+                                            : 'You'
+                                          : seat.connected
+                                            ? isZh
+                                              ? '牌友'
+                                              : 'Friend'
+                                            : isZh
+                                              ? '离线'
+                                              : 'Offline'}
                                   </span>
-                                )}
+                                  {seat.position && (
+                                    <span className="text-[11px] font-bold text-[#E7C787]">
+                                      {seat.position}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono text-[#B8ABA0] mt-0.5 tabular-nums">
+                                  <span>
+                                    {formatBb(seat.stackBb)} BB ({Math.round(seat.stackBb * bbChips).toLocaleString()})
+                                  </span>
+                                  {(seat.totalRebuyBb ?? 0) > 0 && (
+                                    <span className="text-[#6EE7B7] font-semibold">
+                                      {isZh
+                                        ? `累计补码 +${formatBb(seat.totalRebuyBb ?? 0)} BB`
+                                        : `Rebought +${formatBb(seat.totalRebuyBb ?? 0)} BB`}
+                                    </span>
+                                  )}
+                                  {(seat.pendingRebuyBb ?? 0) > 0 && (
+                                    <span
+                                      data-testid={`seat-pending-rebuy-${seat.seatIndex}`}
+                                      className="text-[#E7C787] font-semibold"
+                                    >
+                                      {isZh
+                                        ? `下局 +${formatBb(seat.pendingRebuyBb ?? 0)} BB`
+                                        : `+${formatBb(seat.pendingRebuyBb ?? 0)} BB next hand`}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
+
+                            {/* Lobby Reorder Controls for non-host seats */}
+                            {isHost && !isPlaying && seat.seatIndex >= 1 && seats.length > 2 && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={seat.seatIndex <= 1}
+                                  onClick={() => onMoveLobbySeat(seat.seatIndex, 'up')}
+                                  aria-label={
+                                    isZh
+                                      ? `将 ${seat.name} 往前调一位`
+                                      : `Move ${seat.name} earlier in seat order`
+                                  }
+                                  className="min-h-[32px] min-w-[32px] rounded-lg bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-35 border border-[#D9B36C]/20 text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={seat.seatIndex >= seats.length - 1}
+                                  onClick={() => onMoveLobbySeat(seat.seatIndex, 'down')}
+                                  aria-label={
+                                    isZh
+                                      ? `将 ${seat.name} 往后调一位`
+                                      : `Move ${seat.name} later in seat order`
+                                  }
+                                  className="min-h-[32px] min-w-[32px] rounded-lg bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-35 border border-[#D9B36C]/20 text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
                           </div>
 
-                          {/* Lobby Reorder Controls for non-host seats */}
-                          {isHost && !isPlaying && seat.seatIndex >= 1 && seats.length > 2 && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={seat.seatIndex <= 1}
-                                onClick={() => onMoveLobbySeat(seat.seatIndex, 'up')}
-                                aria-label={
-                                  isZh
-                                    ? `将 ${seat.name} 往前调一位`
-                                    : `Move ${seat.name} earlier in seat order`
-                                }
-                                className="min-h-[32px] min-w-[32px] rounded-lg bg-[#16243B] hover:bg-[#1F3354] disabled:opacity-35 border border-white/12 text-[#C7D5E8] inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={seat.seatIndex >= seats.length - 1}
-                                onClick={() => onMoveLobbySeat(seat.seatIndex, 'down')}
-                                aria-label={
-                                  isZh
-                                    ? `将 ${seat.name} 往后调一位`
-                                    : `Move ${seat.name} later in seat order`
-                                }
-                                className="min-h-[32px] min-w-[32px] rounded-lg bg-[#16243B] hover:bg-[#1F3354] disabled:opacity-35 border border-white/12 text-[#C7D5E8] inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
+                          {/* Host Per-Seat Actions */}
+                          {isHost && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              {isPlaying && (
+                                <button
+                                  type="button"
+                                  data-testid={`seat-rebuy-${seat.seatIndex}`}
+                                  disabled={!canTopUpSeat && !canAddSeat50}
+                                  onClick={() =>
+                                    onRequestRebuy(seat.seatIndex, canTopUpSeat ? 'top_up' : 'add_50')
+                                  }
+                                  className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-40 border border-[#D9B36C]/28 text-xs font-bold text-[#E7C787] inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>
+                                    {canTopUpSeat
+                                      ? isZh
+                                        ? `补满 ${targetStartBb} BB`
+                                        : `Top up ${targetStartBb} BB`
+                                      : '50 BB'}
+                                  </span>
+                                </button>
+                              )}
+
+                              {seat.kind === 'bot' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    data-testid={`seat-swap-bot-${seat.seatIndex}`}
+                                    onClick={() => onSwapBot(seat.seatIndex)}
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                                    <span>{isZh ? '更换电脑风格' : 'Swap Bot'}</span>
+                                  </button>
+
+                                  {!isPlaying && (
+                                    <button
+                                      type="button"
+                                      data-testid={`seat-remove-bot-${seat.seatIndex}`}
+                                      onClick={() => onRemoveLobbyBot(seat.seatIndex)}
+                                      className="min-h-[34px] px-2.5 rounded-lg bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/45 text-xs font-semibold text-[#FDA4AF] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>{isZh ? '移除电脑' : 'Remove Bot'}</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+
+                              {seat.kind === 'peer' && (
+                                <>
+                                  {isPlaying && (
+                                    <button
+                                      type="button"
+                                      data-testid={`seat-replace-bot-${seat.seatIndex}`}
+                                      onClick={() => {
+                                        setConfirmKickSeat(null);
+                                        onKickSeat(seat.seatIndex, false);
+                                      }}
+                                      className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/28 text-xs font-semibold text-[#E7C787] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>{isZh ? '换为电脑接管' : 'Replace w/ Bot'}</span>
+                                    </button>
+                                  )}
+
+                                  {isConfirmingKick ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        data-testid={`seat-confirm-kick-${seat.seatIndex}`}
+                                        onClick={() => {
+                                          onKickSeat(seat.seatIndex, true);
+                                          setConfirmKickSeat(null);
+                                        }}
+                                        className="min-h-[34px] px-2.5 rounded-lg bg-[#A61E31] hover:bg-[#BE243A] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                      >
+                                        <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>{isZh ? '确认移出' : 'Confirm Kick'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmKickSeat(null)}
+                                        className="min-h-[34px] px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
+                                      >
+                                        {isZh ? '取消' : 'Cancel'}
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      data-testid={`seat-kick-${seat.seatIndex}`}
+                                      onClick={() => setConfirmKickSeat(seat.seatIndex)}
+                                      className="min-h-[34px] px-2.5 rounded-lg bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/45 text-xs font-bold text-[#FDA4AF] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>
+                                        {isPlaying
+                                          ? isZh
+                                            ? '移出并补电脑'
+                                            : 'Kick Seat'
+                                          : isZh
+                                            ? '移出房间'
+                                            : 'Kick'}
+                                      </span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
-
-                        {/* Host Per-Seat Actions */}
-                        {isHost && (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {isPlaying && (
-                              <button
-                                type="button"
-                                data-testid={`seat-rebuy-${seat.seatIndex}`}
-                                disabled={!canTopUpSeat && !canAddSeat50}
-                                onClick={() =>
-                                  onRequestRebuy(seat.seatIndex, canTopUpSeat ? 'top_up' : 'add_50')
-                                }
-                                className="min-h-[34px] px-2.5 rounded-lg bg-[#16253D] hover:bg-[#1F3456] disabled:opacity-40 border border-white/14 text-xs font-bold text-amber-200 inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                              >
-                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>
-                                  {canTopUpSeat
-                                    ? isZh
-                                      ? `补满 ${targetStartBb} BB`
-                                      : `Top up ${targetStartBb} BB`
-                                    : '50 BB'}
-                                </span>
-                              </button>
-                            )}
-
-                            {seat.kind === 'bot' && (
-                              <>
-                                <button
-                                  type="button"
-                                  data-testid={`seat-swap-bot-${seat.seatIndex}`}
-                                  onClick={() => onSwapBot(seat.seatIndex)}
-                                  className="min-h-[34px] px-2.5 rounded-lg bg-[#16253D] hover:bg-[#1F3456] border border-white/14 text-xs font-semibold text-sky-200 inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>{isZh ? '更换电脑风格' : 'Swap Bot'}</span>
-                                </button>
-
-                                {!isPlaying && (
-                                  <button
-                                    type="button"
-                                    data-testid={`seat-remove-bot-${seat.seatIndex}`}
-                                    onClick={() => onRemoveLobbyBot(seat.seatIndex)}
-                                    className="min-h-[34px] px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/30 text-xs font-semibold text-rose-200 inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>{isZh ? '移除电脑' : 'Remove Bot'}</span>
-                                  </button>
-                                )}
-                              </>
-                            )}
-
-                            {seat.kind === 'peer' && (
-                              <>
-                                {isPlaying && (
-                                  <button
-                                    type="button"
-                                    data-testid={`seat-replace-bot-${seat.seatIndex}`}
-                                    onClick={() => {
-                                      setConfirmKickSeat(null);
-                                      onKickSeat(seat.seatIndex, false);
-                                    }}
-                                    className="min-h-[34px] px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-semibold text-sky-200 inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Bot className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>{isZh ? '换为电脑接管' : 'Replace w/ Bot'}</span>
-                                  </button>
-                                )}
-
-                                {isConfirmingKick ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      data-testid={`seat-confirm-kick-${seat.seatIndex}`}
-                                      onClick={() => {
-                                        onKickSeat(seat.seatIndex, true);
-                                        setConfirmKickSeat(null);
-                                      }}
-                                      className="min-h-[34px] px-2.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                                      <span>{isZh ? '确认移出' : 'Confirm Kick'}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmKickSeat(null)}
-                                      className="min-h-[34px] px-2.5 rounded-lg bg-[#152236] border border-white/15 text-xs font-semibold text-[#C7D5E8] cursor-pointer"
-                                    >
-                                      {isZh ? '取消' : 'Cancel'}
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    data-testid={`seat-kick-${seat.seatIndex}`}
-                                    onClick={() => setConfirmKickSeat(seat.seatIndex)}
-                                    className="min-h-[34px] px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/30 text-xs font-bold text-rose-200 inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>
-                                      {isPlaying
-                                        ? isZh
-                                          ? '移出并补电脑'
-                                          : 'Kick Seat'
-                                        : isZh
-                                          ? '移出房间'
-                                          : 'Kick'}
-                                    </span>
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Removed / Kicked Players List (Host only) */}
-              {isHost && kickedPeers.length > 0 && (
-                <section
-                  data-testid="friends-kicked-list"
-                  className="rounded-xl bg-rose-500/8 border border-rose-400/25 p-3.5 space-y-2"
-                >
-                  <h2 className="text-xs font-extrabold text-rose-200">
-                    {isZh ? '已移出的玩家（禁止自动重连）' : 'Removed Players (Blocked from auto-rejoin)'}
-                  </h2>
-                  <div className="space-y-1.5">
-                    {kickedPeers.map((kp) => (
-                      <div
-                        key={kp.clientToken}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="font-bold text-white truncate">{kp.name}</span>
-                        <button
-                          type="button"
-                          data-testid={`allow-rejoin-${kp.clientToken}`}
-                          onClick={() => onAllowRejoin(kp.clientToken)}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-xs font-bold text-emerald-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{isZh ? '允许重新加入' : 'Allow Rejoin'}</span>
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
-              )}
-            </div>
-          </div>
 
-          {/* TAB 2: TABLE RULES */}
-          <div
-            role="tabpanel"
-            aria-labelledby={rulesTabId}
-            hidden={activeTab !== 'rules'}
-          >
-            <div className="space-y-4">
-              {!isHost && (
-                <div className="rounded-xl bg-[#121F35] border border-white/10 px-3.5 py-2.5 text-xs text-[#C7D5E8]">
-                  {isZh
-                    ? '仅房主可修改房间规则。以下为当前牌桌生效中的全部规则。'
-                    : 'Only the host can edit room rules. Here are the active settings for this table.'}
-                </div>
-              )}
-
-              {pendingDiffItems.length > 0 && (
-                <div
-                  data-testid="room-pending-rules-banner"
-                  className="rounded-xl bg-amber-400/12 border border-amber-300/35 px-3.5 py-2.5 text-xs text-amber-100 space-y-1"
-                >
-                  <p className="font-extrabold">
-                    {isZh ? '已预约下一手生效的改动：' : 'Queued for the next hand:'}
-                  </p>
-                  <p className="text-amber-200/90">{pendingDiffItems.join(' · ')}</p>
-                </div>
-              )}
-
-              {/* Immediate Live Settings Group */}
-              <div className="rounded-2xl bg-[#111C2F] border border-white/10 p-3.5 sm:p-4 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-extrabold text-white">
-                    {isZh ? '实时体验设置' : 'Live Table Settings'}
-                  </h2>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200">
-                    {isZh ? '立即生效' : 'Applies now'}
-                  </span>
-                </div>
-
-                {/* Venue */}
-                <div className="space-y-1.5">
-                  <label htmlFor="rc-venue" className="text-xs font-bold text-[#B7C7DF]">
-                    {isZh ? '场馆风格' : 'Lounge venue'}
-                  </label>
-                  <select
-                    id="rc-venue"
-                    data-testid="rc-venue-select"
-                    disabled={!isHost}
-                    value={draftVenue}
-                    onChange={(e) => {
-                      setDraftVenue(e.target.value as VenueId);
-                      setRulesSavedFeedback(null);
-                    }}
-                    className="club-select min-h-[42px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-sm text-white font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                {/* Removed / Kicked Players List (Host only) */}
+                {isHost && kickedPeers.length > 0 && (
+                  <section
+                    data-testid="friends-kicked-list"
+                    className="rounded-xl bg-[#2A1217]/75 border border-[#D94254]/35 p-3.5 space-y-2"
                   >
-                    {VENUES.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {isZh ? v.nameZh : v.nameEn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Turn Timer */}
-                <fieldset className="space-y-1.5" disabled={!isHost}>
-                  <legend className="text-xs font-bold text-[#B7C7DF]">
-                    {isZh ? '单步出牌限时' : 'Turn timer'}
-                  </legend>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {TIMER_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        data-testid={`rc-timer-${opt.value}`}
-                        disabled={!isHost}
-                        aria-pressed={draftTurnTimerSec === opt.value}
-                        onClick={() => {
-                          setDraftTurnTimerSec(opt.value);
-                          setRulesSavedFeedback(null);
-                        }}
-                        className={pillClass(draftTurnTimerSec === opt.value, !isHost)}
-                      >
-                        {isZh ? opt.zh : opt.en}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                {/* Bot Skill Tier */}
-                <fieldset className="space-y-1.5" disabled={!isHost}>
-                  <legend className="text-xs font-bold text-[#B7C7DF]">
-                    {isZh ? '电脑牌友强度' : 'Bot skill tier'}
-                  </legend>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {BOT_TIERS.map((tier) => (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        data-testid={`rc-bot-tier-${tier.id}`}
-                        disabled={!isHost}
-                        aria-pressed={draftBotDifficulty === tier.id}
-                        onClick={() => {
-                          setDraftBotDifficulty(tier.id);
-                          setRulesSavedFeedback(null);
-                        }}
-                        className={pillClass(draftBotDifficulty === tier.id, !isHost)}
-                      >
-                        {isZh ? tier.zh : tier.en}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                {/* Allow Late Join into Bot Seat */}
-                <div className="rounded-xl bg-[#0D1524] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <label
-                      htmlFor="rc-late-join"
-                      className={`text-xs sm:text-sm font-semibold block ${
-                        isHost ? 'text-[#DCE6F5] cursor-pointer' : 'text-[#9BAEC8]'
-                      }`}
-                    >
-                      {isZh ? '允许中途加入的朋友接管电脑座位' : 'Allow late-joining friends to take a bot seat'}
-                    </label>
-                    <p className="text-[11px] text-[#8DA2C0]">
-                      {isZh
-                        ? '开局后朋友点开链接时，可自动顶替一位电脑牌友入座。'
-                        : 'Friends opening your invite link mid-game seamlessly replace an open bot.'}
-                    </p>
-                  </div>
-                  <input
-                    id="rc-late-join"
-                    data-testid="rc-late-join-toggle"
-                    type="checkbox"
-                    disabled={!isHost}
-                    checked={draftAllowLateJoin}
-                    onChange={(e) => {
-                      setDraftAllowLateJoin(e.target.checked);
-                      setRulesSavedFeedback(null);
-                    }}
-                    className="w-5 h-5 accent-[#F2C45A] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </div>
+                    <h2 className="font-sans text-xs font-extrabold text-[#FDA4AF]">
+                      {isZh ? '已移出的玩家（禁止自动重连）' : 'Removed Players (Blocked from auto-rejoin)'}
+                    </h2>
+                    <div className="space-y-1.5">
+                      {kickedPeers.map((kp) => (
+                        <div
+                          key={kp.clientToken}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-bold text-[#F5EFE6] truncate">{kp.name}</span>
+                          <button
+                            type="button"
+                            data-testid={`allow-rejoin-${kp.clientToken}`}
+                            onClick={() => onAllowRejoin(kp.clientToken)}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-[#0F261E] hover:bg-[#14352A] border border-[#2EB886]/45 text-xs font-bold text-[#A7F3D0] inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{isZh ? '允许重新加入' : 'Allow Rejoin'}</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
+            </div>
 
-              {/* Structural Rules Group (Immediate in Lobby, Next Hand during Live Game) */}
-              <div className="rounded-2xl bg-[#111C2F] border border-white/10 p-3.5 sm:p-4 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-extrabold text-white">
-                    {isZh ? '盲注与筹码结构' : 'Stakes & Table Structure'}
-                  </h2>
-                  <span
-                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                      isPlaying
-                        ? 'bg-amber-400/15 border-amber-300/35 text-amber-200'
-                        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
-                    }`}
-                  >
-                    {isPlaying
-                      ? isZh
-                        ? '下一手生效'
-                        : 'Applies next hand'
-                      : isZh
-                        ? '立即生效'
-                        : 'Applies now'}
-                  </span>
-                </div>
-
-                {/* Lobby-only Table Size & Fill Bots */}
-                {!isPlaying && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label htmlFor="rc-seats" className="text-xs font-bold text-[#B7C7DF]">
-                        {isZh ? '座位数' : 'Table size'}
-                      </label>
-                      <select
-                        id="rc-seats"
-                        data-testid="rc-max-seats-select"
-                        disabled={!isHost}
-                        value={draftMaxSeats}
-                        onChange={(e) => {
-                          const nextSize = Number(e.target.value) as ArenaSize;
-                          setDraftMaxSeats(nextSize);
-                          if (nextSize < 4) setDraftStraddleEnabled(false);
-                          setRulesSavedFeedback(null);
-                        }}
-                        className="club-select min-h-[42px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-sm text-white font-semibold cursor-pointer disabled:opacity-60"
-                      >
-                        <option value={2} disabled={seats.length > 2}>
-                          {isZh ? '2 人单挑' : '2 Players'}
-                        </option>
-                        <option value={4} disabled={seats.length > 4}>
-                          {isZh ? '4 人桌' : '4 Players'}
-                        </option>
-                        <option value={6}>{isZh ? '6 人桌' : '6 Players'}</option>
-                      </select>
-                    </div>
-
-                    <div className="rounded-xl bg-[#0D1524] border border-white/10 px-3 py-2 flex items-center justify-between gap-2 self-end min-h-[42px]">
-                      <label htmlFor="rc-fill-bots" className="text-xs font-semibold text-[#DCE6F5] cursor-pointer">
-                        {isZh ? '空位补齐电脑' : 'Fill empty seats w/ bots'}
-                      </label>
-                      <input
-                        id="rc-fill-bots"
-                        type="checkbox"
-                        disabled={!isHost}
-                        checked={draftFillWithBots}
-                        onChange={(e) => {
-                          setDraftFillWithBots(e.target.checked);
-                          setRulesSavedFeedback(null);
-                        }}
-                        className="w-4 h-4 accent-[#F2C45A] shrink-0 cursor-pointer disabled:opacity-50"
-                      />
-                    </div>
+            {/* TAB 2: TABLE RULES */}
+            <div
+              role="tabpanel"
+              aria-labelledby={rulesTabId}
+              hidden={activeTab !== 'rules'}
+            >
+              <div className="space-y-4">
+                {!isHost && (
+                  <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 text-xs text-[#B8ABA0]">
+                    {isZh
+                      ? '仅房主可修改房间规则。以下为当前牌桌生效中的全部规则。'
+                      : 'Only the host can edit room rules. Here are the active settings for this table.'}
                   </div>
                 )}
 
-                {/* Blinds */}
-                <fieldset className="space-y-1.5" disabled={!isHost}>
-                  <legend className="text-xs font-bold text-[#B7C7DF]">
-                    {isZh ? '盲注级别' : 'Blinds'}
-                  </legend>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {BLIND_OPTIONS.map((bb) => (
-                      <button
-                        key={bb}
-                        type="button"
-                        data-testid={`rc-blinds-${bb}`}
-                        disabled={!isHost}
-                        aria-pressed={draftBigBlind === bb}
-                        onClick={() => {
-                          setDraftBigBlind(bb);
-                          setRulesSavedFeedback(null);
-                        }}
-                        className={pillClass(draftBigBlind === bb, !isHost)}
-                      >
-                        {bb / 2} / {bb}
-                      </button>
-                    ))}
+                {pendingDiffItems.length > 0 && (
+                  <div
+                    data-testid="room-pending-rules-banner"
+                    className="rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/40 px-3.5 py-2.5 text-xs text-[#E7C787] space-y-1"
+                  >
+                    <p className="font-extrabold">
+                      {isZh ? '已预约下一手生效的改动：' : 'Queued for the next hand:'}
+                    </p>
+                    <p className="text-[#F5EFE6]">{pendingDiffItems.join(' · ')}</p>
                   </div>
-                </fieldset>
+                )}
 
-                {/* Starting Stack & Ante */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <fieldset className="space-y-1.5" disabled={!isHost}>
-                    <legend className="text-xs font-bold text-[#B7C7DF]">
-                      {isZh ? '默认起始 / 补满深度' : 'Starting / top-up stack'}
-                    </legend>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {STACK_OPTIONS.map((bb) => (
-                        <button
-                          key={bb}
-                          type="button"
-                          data-testid={`rc-stack-${bb}`}
-                          disabled={!isHost}
-                          aria-pressed={draftStartingStackBb === bb}
-                          onClick={() => {
-                            setDraftStartingStackBb(bb);
-                            setRulesSavedFeedback(null);
-                          }}
-                          className={pillClass(draftStartingStackBb === bb, !isHost)}
-                        >
-                          {bb} BB
-                        </button>
+                {/* Immediate Live Settings Group */}
+                <div className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 sm:p-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                      {isZh ? '实时体验设置' : 'Live Table Settings'}
+                    </h2>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0F261E] border border-[#2EB886]/40 text-[#A7F3D0]">
+                      {isZh ? '立即生效' : 'Applies now'}
+                    </span>
+                  </div>
+
+                  {/* Venue */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="rc-venue" className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '场馆风格' : 'Lounge venue'}
+                    </label>
+                    <select
+                      id="rc-venue"
+                      data-testid="rc-venue-select"
+                      disabled={!isHost}
+                      value={draftVenue}
+                      onChange={(e) => {
+                        setDraftVenue(e.target.value as VenueId);
+                        setRulesSavedFeedback(null);
+                      }}
+                      className="club-select min-h-[42px] w-full rounded-xl bg-[#1F1915] border border-[#D9B36C]/24 px-3 text-sm text-[#F5EFE6] font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {VENUES.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {isZh ? v.nameZh : v.nameEn}
+                        </option>
                       ))}
-                    </div>
-                  </fieldset>
+                    </select>
+                  </div>
 
+                  {/* Turn Timer */}
                   <fieldset className="space-y-1.5" disabled={!isHost}>
-                    <legend className="text-xs font-bold text-[#B7C7DF]">
-                      {isZh ? '每手前注' : 'Table ante'}
+                    <legend className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '单步出牌限时' : 'Turn timer'}
                     </legend>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {ANTE_OPTIONS.map((opt) => (
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {TIMER_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
-                          data-testid={`rc-ante-${opt.value}`}
+                          data-testid={`rc-timer-${opt.value}`}
                           disabled={!isHost}
-                          aria-pressed={draftAnteBb === opt.value}
+                          aria-pressed={draftTurnTimerSec === opt.value}
                           onClick={() => {
-                            setDraftAnteBb(opt.value);
+                            setDraftTurnTimerSec(opt.value);
                             setRulesSavedFeedback(null);
                           }}
-                          className={pillClass(draftAnteBb === opt.value, !isHost)}
+                          className={pillClass(draftTurnTimerSec === opt.value, !isHost)}
                         >
                           {isZh ? opt.zh : opt.en}
                         </button>
                       ))}
                     </div>
                   </fieldset>
+
+                  {/* Bot Skill Tier */}
+                  <fieldset className="space-y-1.5" disabled={!isHost}>
+                    <legend className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '电脑牌友强度' : 'Bot skill tier'}
+                    </legend>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {BOT_TIERS.map((tier) => (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          data-testid={`rc-bot-tier-${tier.id}`}
+                          disabled={!isHost}
+                          aria-pressed={draftBotDifficulty === tier.id}
+                          onClick={() => {
+                            setDraftBotDifficulty(tier.id);
+                            setRulesSavedFeedback(null);
+                          }}
+                          className={pillClass(draftBotDifficulty === tier.id, !isHost)}
+                        >
+                          {isZh ? tier.zh : tier.en}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {/* Allow Late Join into Bot Seat */}
+                  <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="rc-late-join"
+                        className={`text-xs sm:text-sm font-semibold block ${
+                          isHost ? 'text-[#F5EFE6] cursor-pointer' : 'text-[#B8ABA0]'
+                        }`}
+                      >
+                        {isZh ? '允许中途加入的朋友接管电脑座位' : 'Allow late-joining friends to take a bot seat'}
+                      </label>
+                      <p className="text-[11px] text-[#B8ABA0]">
+                        {isZh
+                          ? '开局后朋友点开链接时，可自动顶替一位电脑牌友入座。'
+                          : 'Friends opening your invite link mid-game seamlessly replace an open bot.'}
+                      </p>
+                    </div>
+                    <input
+                      id="rc-late-join"
+                      data-testid="rc-late-join-toggle"
+                      type="checkbox"
+                      disabled={!isHost}
+                      checked={draftAllowLateJoin}
+                      onChange={(e) => {
+                        setDraftAllowLateJoin(e.target.checked);
+                        setRulesSavedFeedback(null);
+                      }}
+                      className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                  </div>
                 </div>
 
-                {/* Straddle Toggle */}
-                <div className="rounded-xl bg-[#0D1524] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <label
-                      htmlFor="rc-straddle-toggle"
-                      className={`text-xs sm:text-sm font-semibold block ${
-                        !isHost || !straddleAllowed
-                          ? 'text-[#6C809E]'
-                          : 'text-[#DCE6F5] cursor-pointer'
+                {/* Structural Rules Group (Immediate in Lobby, Next Hand during Live Game) */}
+                <div className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 sm:p-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                      {isZh ? '盲注与筹码结构' : 'Stakes & Table Structure'}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                        isPlaying
+                          ? 'bg-[#D9B36C]/15 border-[#D9B36C]/40 text-[#E7C787]'
+                          : 'bg-[#0F261E] border-[#2EB886]/40 text-[#A7F3D0]'
                       }`}
                     >
-                      {isZh ? 'UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
-                    </label>
-                    <p className="text-[11px] text-[#8DA2C0]">
-                      {!straddleAllowed
+                      {isPlaying
                         ? isZh
-                          ? '仅 4 人桌或 6 人桌可用'
-                          : 'Available on 4- or 6-player tables'
+                          ? '下一手生效'
+                          : 'Applies next hand'
                         : isZh
-                          ? '枪口位翻前自动加倍盲注并保留行动权'
-                          : 'First to act posts a live 2× blind with last preflop option'}
-                    </p>
+                          ? '立即生效'
+                          : 'Applies now'}
+                    </span>
                   </div>
-                  <input
-                    id="rc-straddle-toggle"
-                    data-testid="rc-straddle-toggle"
-                    type="checkbox"
-                    disabled={!isHost || !straddleAllowed}
-                    checked={straddleAllowed && draftStraddleEnabled}
-                    onChange={(e) => {
-                      setDraftStraddleEnabled(e.target.checked);
-                      setRulesSavedFeedback(null);
-                    }}
-                    className="w-5 h-5 accent-[#F2C45A] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                  />
-                </div>
-              </div>
 
-              {rulesSavedFeedback && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  data-testid="room-rules-saved-feedback"
-                  className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3.5 py-2.5 text-xs font-bold text-emerald-100 flex items-center gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                  <span>{rulesSavedFeedback}</span>
+                  {/* Lobby-only Table Size & Fill Bots */}
+                  {!isPlaying && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label htmlFor="rc-seats" className="text-xs font-bold text-[#D9B36C]">
+                          {isZh ? '座位数' : 'Table size'}
+                        </label>
+                        <select
+                          id="rc-seats"
+                          data-testid="rc-max-seats-select"
+                          disabled={!isHost}
+                          value={draftMaxSeats}
+                          onChange={(e) => {
+                            const nextSize = Number(e.target.value) as ArenaSize;
+                            setDraftMaxSeats(nextSize);
+                            if (nextSize < 4) setDraftStraddleEnabled(false);
+                            setRulesSavedFeedback(null);
+                          }}
+                          className="club-select min-h-[42px] w-full rounded-xl bg-[#1F1915] border border-[#D9B36C]/24 px-3 text-sm text-[#F5EFE6] font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          <option value={2} disabled={seats.length > 2}>
+                            {isZh ? '2 人单挑' : '2 Players'}
+                          </option>
+                          <option value={4} disabled={seats.length > 4}>
+                            {isZh ? '4 人桌' : '4 Players'}
+                          </option>
+                          <option value={6}>{isZh ? '6 人桌' : '6 Players'}</option>
+                        </select>
+                      </div>
+
+                      <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/18 px-3 py-2 flex items-center justify-between gap-2 self-end min-h-[42px]">
+                        <label htmlFor="rc-fill-bots" className="text-xs font-semibold text-[#F5EFE6] cursor-pointer">
+                          {isZh ? '空位补齐电脑' : 'Fill empty seats w/ bots'}
+                        </label>
+                        <input
+                          id="rc-fill-bots"
+                          type="checkbox"
+                          disabled={!isHost}
+                          checked={draftFillWithBots}
+                          onChange={(e) => {
+                            setDraftFillWithBots(e.target.checked);
+                            setRulesSavedFeedback(null);
+                          }}
+                          className="w-4 h-4 accent-[#D9B36C] shrink-0 cursor-pointer disabled:opacity-50"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Blinds */}
+                  <fieldset className="space-y-1.5" disabled={!isHost}>
+                    <legend className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '盲注级别' : 'Blinds'}
+                    </legend>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {BLIND_OPTIONS.map((bb) => (
+                        <button
+                          key={bb}
+                          type="button"
+                          data-testid={`rc-blinds-${bb}`}
+                          disabled={!isHost}
+                          aria-pressed={draftBigBlind === bb}
+                          onClick={() => {
+                            setDraftBigBlind(bb);
+                            setRulesSavedFeedback(null);
+                          }}
+                          className={pillClass(draftBigBlind === bb, !isHost)}
+                        >
+                          {bb / 2} / {bb}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {/* Starting Stack & Ante */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <fieldset className="space-y-1.5" disabled={!isHost}>
+                      <legend className="text-xs font-bold text-[#D9B36C]">
+                        {isZh ? '默认起始 / 补满深度' : 'Starting / top-up stack'}
+                      </legend>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {STACK_OPTIONS.map((bb) => (
+                          <button
+                            key={bb}
+                            type="button"
+                            data-testid={`rc-stack-${bb}`}
+                            disabled={!isHost}
+                            aria-pressed={draftStartingStackBb === bb}
+                            onClick={() => {
+                              setDraftStartingStackBb(bb);
+                              setRulesSavedFeedback(null);
+                            }}
+                            className={pillClass(draftStartingStackBb === bb, !isHost)}
+                          >
+                            {bb} BB
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+
+                    <fieldset className="space-y-1.5" disabled={!isHost}>
+                      <legend className="text-xs font-bold text-[#D9B36C]">
+                        {isZh ? '每手前注' : 'Table ante'}
+                      </legend>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {ANTE_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            data-testid={`rc-ante-${opt.value}`}
+                            disabled={!isHost}
+                            aria-pressed={draftAnteBb === opt.value}
+                            onClick={() => {
+                              setDraftAnteBb(opt.value);
+                              setRulesSavedFeedback(null);
+                            }}
+                            className={pillClass(draftAnteBb === opt.value, !isHost)}
+                          >
+                            {isZh ? opt.zh : opt.en}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  {/* Straddle Toggle */}
+                  <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="rc-straddle-toggle"
+                        className={`text-xs sm:text-sm font-semibold block ${
+                          !isHost || !straddleAllowed
+                            ? 'text-[#7A6F67]'
+                            : 'text-[#F5EFE6] cursor-pointer'
+                        }`}
+                      >
+                        {isZh ? 'UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
+                      </label>
+                      <p className="text-[11px] text-[#B8ABA0]">
+                        {!straddleAllowed
+                          ? isZh
+                            ? '仅 4 人桌或 6 人桌可用'
+                            : 'Available on 4- or 6-player tables'
+                          : isZh
+                            ? '枪口位翻前自动加倍盲注并保留行动权'
+                            : 'First to act posts a live 2× blind with last preflop option'}
+                      </p>
+                    </div>
+                    <input
+                      id="rc-straddle-toggle"
+                      data-testid="rc-straddle-toggle"
+                      type="checkbox"
+                      disabled={!isHost || !straddleAllowed}
+                      checked={straddleAllowed && draftStraddleEnabled}
+                      onChange={(e) => {
+                        setDraftStraddleEnabled(e.target.checked);
+                        setRulesSavedFeedback(null);
+                      }}
+                      className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                  </div>
                 </div>
-              )}
+
+                {rulesSavedFeedback && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-testid="room-rules-saved-feedback"
+                    className="rounded-xl bg-[#0F261E] border border-[#2EB886]/45 px-3.5 py-2.5 text-xs font-bold text-[#A7F3D0] flex items-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#6EE7B7] shrink-0" aria-hidden="true" />
+                    <span>{rulesSavedFeedback}</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Pinned Footer for Table Rules Save Action (always above the fold on desktop & mobile) */}
-        {activeTab === 'rules' && isHost && (
-          <div className="px-4 sm:px-5 py-3 border-t border-white/10 bg-[#101A2B] flex flex-wrap items-center justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => dialogRef.current?.close()}
-              className="min-h-[42px] px-4 rounded-xl bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-sm font-semibold text-[#C7D5E8] cursor-pointer"
-            >
-              {isZh ? '关闭' : 'Close'}
-            </button>
-            <button
-              type="button"
-              data-testid="room-rules-apply-btn"
-              onClick={handleSaveRules}
-              className="min-h-[42px] px-5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-sm font-extrabold cursor-pointer"
-            >
-              {isZh ? '保存规则改动' : 'Apply Rules'}
-            </button>
-          </div>
-        )}
-      </div>
+          {/* Pinned Footer for Table Rules Save Action (always above the fold on desktop & mobile) */}
+          {activeTab === 'rules' && isHost && (
+            <div className="px-4 sm:px-5 py-3 border-t border-[#D9B36C]/18 bg-[#110D0B] flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => dialogRef.current?.close()}
+                className="min-h-[42px] px-4 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-sm font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
+              >
+                {isZh ? '关闭' : 'Close'}
+              </button>
+              <button
+                type="button"
+                data-testid="room-rules-apply-btn"
+                onClick={handleSaveRules}
+                className="min-h-[42px] px-5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-sm font-extrabold cursor-pointer transition-colors shadow-sm"
+              >
+                {isZh ? '保存规则改动' : 'Apply Rules'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </dialog>
   );
 }
