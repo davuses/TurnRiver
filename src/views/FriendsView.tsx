@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkCheck,
   Check,
@@ -6,9 +6,7 @@ import {
   Coins,
   Copy,
   LogOut,
-  Maximize2,
   MessageSquare,
-  Minimize2,
   Play,
   RefreshCw,
   Send,
@@ -24,8 +22,9 @@ import {
   type ArenaSize,
   type PokerTableState,
 } from '../poker/tableEngine';
+import { evaluateHand } from '../poker/evaluator';
 import { sharedBotAiClient } from '../workers/botAiClient';
-import type { Card } from '../poker/types';
+import type { Card, Position } from '../poker/types';
 import {
   addLobbyBotSeatOnHost,
   allowKickedPeerRejoin,
@@ -67,16 +66,23 @@ import {
   type RoomSeatMeta,
 } from '../multiplayer/friendsEngine';
 import { sharedHandArchiveStore } from '../storage/handArchiveDb';
-import { BOT_BY_ID, VENUE_BY_ID, VENUES, type VenueId } from '../data/botsAndVenues';
+import { BOT_BY_ID, VENUE_BY_ID, VENUES, type BotId, type VenueId } from '../data/botsAndVenues';
 import type { ClubProfileState } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
+import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
 import { playPokerSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
+import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
 import {
   RoomControlsDialog,
   type RoomControlsTab,
 } from '../components/friends/RoomControlsDialog';
+import type { Seat3DSpec } from '../three/models';
+
+const Studio3DTable = lazy(() =>
+  import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
+);
 
 export interface FriendsViewProps {
   profile: ClubProfileState;
@@ -153,7 +159,7 @@ export function FriendsView({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [theaterMode, setTheaterMode] = useState(false);
+  const [tableViewMode, setTableViewMode] = useState<'2d' | '3d'>(profile.tableViewMode);
   const [turnRemainingMsUi, setTurnRemainingMsUi] = useState<number | null>(null);
   const [resumableSession, setResumableSession] = useState<FriendsSessionSnapshot | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -469,7 +475,6 @@ export function FriendsView({
     setMyPrivateCards(null);
     setMessages([]);
     setConnectionNote('');
-    setTheaterMode(false);
     setTurnRemainingMsUi(null);
     onSyncRoomUrl(undefined);
   }, [onSyncRoomUrl]);
@@ -677,35 +682,15 @@ export function FriendsView({
     }
   }, [archiveEnabled, role, activeRoomCode, mySeatIndex, persistHostSession, persistGuestSession]);
 
-  // Theater mode keyboard Escape & scroll lock
+  // Lock document scroll only while the full-viewport live Friends table is active
   useEffect(() => {
-    const activeTheater = theaterMode && publicSnap?.status === 'playing';
-    if (!activeTheater || typeof document === 'undefined') return;
+    if (!isLiveFriendsTable || typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-      if (document.querySelector('dialog[open]')) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setTheaterMode(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [theaterMode, publicSnap?.status]);
+  }, [isLiveFriendsTable]);
 
   useEffect(() => {
     return () => {
@@ -1274,10 +1259,10 @@ export function FriendsView({
   const pillClass = (active: boolean, disabled = false) =>
     `min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap inline-flex items-center justify-center ${
       disabled
-        ? 'bg-[#0C1320] border-white/8 text-[#5C708D] cursor-not-allowed opacity-55'
+        ? 'bg-[#110D0B] border-[#D9B36C]/10 text-[#7A6F67] cursor-not-allowed opacity-55'
         : active
-          ? 'bg-[#F2C45A] border-[#F2C45A] text-[#111622] cursor-pointer'
-          : 'bg-[#0D1524] border-white/15 text-[#C7D5E8] hover:text-white hover:border-white/30 cursor-pointer'
+          ? 'bg-[#D9B36C] border-[#D9B36C] text-[#14100C] cursor-pointer shadow-sm'
+          : 'bg-[#110D0B] border-[#D9B36C]/22 text-[#F5EFE6] hover:border-[#D9B36C]/50 hover:bg-[#1F1915] cursor-pointer'
     }`;
 
   // --- LOBBY SCREEN (Create or Join Room) ---
@@ -1288,15 +1273,19 @@ export function FriendsView({
     return (
       <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-6 pb-24 lg:pb-14 space-y-6 sm:space-y-8">
         <div className="space-y-1.5">
-          {isInviteLanding && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-200 mb-1">
+          {isInviteLanding ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0F261E] border border-[#2EB886]/40 text-xs font-bold text-[#A7F3D0] mb-1">
               <Users className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
                 {isZh ? `好友邀请 · 房间 ${inviteCode}` : `Table Invite · ${inviteCode}`}
               </span>
             </span>
+          ) : (
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D9B36C]">
+              {isZh ? '私人俱乐部包间' : 'Private Salon Tables'}
+            </p>
           )}
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white">
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-[#F5EFE6]">
             {isInviteLanding
               ? isZh
                 ? `加入私人牌桌 ${inviteCode}`
@@ -1305,7 +1294,7 @@ export function FriendsView({
                 ? '和朋友开一桌私局'
                 : 'Play poker with friends'}
           </h1>
-          <p className="text-sm sm:text-base text-[#9BAEC8] max-w-2xl">
+          <p className="text-sm sm:text-base text-[#B8ABA0] max-w-2xl">
             {isInviteLanding
               ? isZh
                 ? '填好你的牌桌昵称，点击下方按钮立刻入座，无需注册。'
@@ -1322,14 +1311,14 @@ export function FriendsView({
             role="status"
             aria-live="polite"
             data-testid="friends-kicked-banner"
-            className="rounded-2xl bg-rose-500/12 border border-rose-400/35 px-4 py-3 flex items-center justify-between gap-3 text-sm text-rose-100"
+            className="rounded-2xl bg-[#2A1217] border border-[#D94254]/45 px-4 py-3 flex items-center justify-between gap-3 text-sm text-[#FFE4E8]"
           >
             <span>{kickedBanner}</span>
             <button
               type="button"
               onClick={() => setKickedBanner('')}
               aria-label={isZh ? '关闭提示' : 'Dismiss notice'}
-              className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-rose-400/20 inline-flex items-center justify-center cursor-pointer shrink-0"
+              className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-[#3A1921] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -1340,13 +1329,15 @@ export function FriendsView({
         {resumableSession && !isInviteLanding && (
           <div
             data-testid="friends-resume-banner"
-            className="club-panel rounded-2xl border border-amber-300/35 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+            className="club-panel rounded-2xl border border-[#D9B36C]/40 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <RefreshCw className="w-4 h-4 text-[#F2C45A] shrink-0" aria-hidden="true" />
-              <div className="text-sm text-[#DCE6F5]">
-                <span className="font-bold text-white">{resumableSession.roomCode}</span>
-                <span className="text-[#9BAEC8] ml-2">
+              <RefreshCw className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+              <div className="text-sm text-[#F5EFE6]">
+                <span className="font-mono font-bold text-[#E7C787]">
+                  {resumableSession.roomCode}
+                </span>
+                <span className="text-[#B8ABA0] ml-2">
                   {resumableSession.role === 'host' && resumableSession.table
                     ? isZh
                       ? `进行中的房主牌桌（第 ${resumableSession.table.handNumber} 手）`
@@ -1362,7 +1353,7 @@ export function FriendsView({
                 type="button"
                 data-testid="friends-resume-session-btn"
                 onClick={() => resumeSavedSession(resumableSession)}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '恢复牌桌' : 'Resume Table'}
               </button>
@@ -1372,7 +1363,7 @@ export function FriendsView({
                   clearFriendsSession();
                   setResumableSession(null);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-xs font-semibold text-[#C7D5E8] cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '忽略' : 'Dismiss'}
               </button>
@@ -1382,7 +1373,7 @@ export function FriendsView({
 
         {/* Shared Nickname Field */}
         <div className="club-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3">
-          <label htmlFor="friends-nickname" className="text-sm font-bold text-white shrink-0">
+          <label htmlFor="friends-nickname" className="text-sm font-bold text-[#F5EFE6] shrink-0">
             {isZh ? '你的牌桌昵称' : 'Your table name'}
           </label>
           <input
@@ -1395,7 +1386,7 @@ export function FriendsView({
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             placeholder={isZh ? '例如：小王 / Alex' : 'e.g. Alex'}
-            className="min-h-[44px] flex-1 rounded-xl bg-[#0D1524] border border-white/15 px-3.5 text-base sm:text-sm text-white placeholder:text-slate-500"
+            className="min-h-[44px] flex-1 rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3.5 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
           />
         </div>
 
@@ -1407,15 +1398,15 @@ export function FriendsView({
               e.preventDefault();
               startHosting();
             }}
-            className={`club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#E63E56] ${
+            className={`club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#D9B36C] ${
               isInviteLanding ? 'order-2' : 'order-1'
             }`}
           >
             <div className="space-y-1">
-              <h2 id="friends-host-heading" className="text-xl font-bold text-white">
+              <h2 id="friends-host-heading" className="text-xl font-bold text-[#F5EFE6]">
                 {isZh ? '创建私人牌桌' : 'Host a private table'}
               </h2>
-              <p className="text-sm text-[#9BAEC8]">
+              <p className="text-sm text-[#B8ABA0]">
                 {isZh
                   ? '配置牌桌规则与电脑牌友强度，生成专属链接邀请好友。'
                   : 'Configure table rules and bot skill, then share your invite link.'}
@@ -1425,7 +1416,7 @@ export function FriendsView({
             <div className="space-y-3.5 text-sm">
               {/* Venue + Seats + Blinds */}
               <div className="space-y-1">
-                <label htmlFor="host-venue" className="text-xs font-bold text-[#B7C7DF]">
+                <label htmlFor="host-venue" className="text-xs font-bold text-[#D9B36C]">
                   {isZh ? '场馆风格' : 'Lounge venue'}
                 </label>
                 <select
@@ -1433,7 +1424,7 @@ export function FriendsView({
                   name="venue"
                   value={hostVenue}
                   onChange={(e) => setHostVenue(e.target.value as VenueId)}
-                  className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
+                  className="club-select min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-[#F5EFE6] font-semibold cursor-pointer"
                 >
                   {VENUES.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -1445,7 +1436,7 @@ export function FriendsView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="host-seats" className="text-xs font-bold text-[#B7C7DF]">
+                  <label htmlFor="host-seats" className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '座位数' : 'Table size'}
                   </label>
                   <select
@@ -1453,7 +1444,7 @@ export function FriendsView({
                     name="maxSeats"
                     value={hostMaxSeats}
                     onChange={(e) => handleHostSeatsChange(Number(e.target.value) as ArenaSize)}
-                    className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
+                    className="club-select min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-[#F5EFE6] font-semibold cursor-pointer"
                   >
                     <option value={2}>{isZh ? '2 人单挑' : '2 Players'}</option>
                     <option value={4}>{isZh ? '4 人桌' : '4 Players'}</option>
@@ -1462,7 +1453,7 @@ export function FriendsView({
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="host-blinds" className="text-xs font-bold text-[#B7C7DF]">
+                  <label htmlFor="host-blinds" className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '起始盲注' : 'Starting blinds'}
                   </label>
                   <select
@@ -1470,7 +1461,7 @@ export function FriendsView({
                     name="bigBlind"
                     value={hostBigBlind}
                     onChange={(e) => setHostBigBlind(Number(e.target.value) as 20 | 50 | 100)}
-                    className="club-select min-h-[44px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-3 text-white font-semibold cursor-pointer"
+                    className="club-select min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-[#F5EFE6] font-semibold cursor-pointer"
                   >
                     <option value={20}>10 / 20</option>
                     <option value={50}>25 / 50</option>
@@ -1482,7 +1473,7 @@ export function FriendsView({
               {/* Starting Stack & Antes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <fieldset className="space-y-1.5">
-                  <legend className="text-xs font-bold text-[#B7C7DF]">
+                  <legend className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '起始筹码深度' : 'Starting stack'}
                   </legend>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -1502,7 +1493,7 @@ export function FriendsView({
                 </fieldset>
 
                 <fieldset className="space-y-1.5">
-                  <legend className="text-xs font-bold text-[#B7C7DF]">
+                  <legend className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '每手前注' : 'Table ante'}
                   </legend>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -1524,7 +1515,7 @@ export function FriendsView({
 
               {/* Optional Turn Timer */}
               <fieldset className="space-y-1.5">
-                <legend className="text-xs font-bold text-[#B7C7DF]">
+                <legend className="text-xs font-bold text-[#D9B36C]">
                   {isZh ? '单步出牌限时' : 'Turn timer'}
                 </legend>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1544,17 +1535,17 @@ export function FriendsView({
               </fieldset>
 
               {/* Straddle Toggle */}
-              <div className="rounded-xl bg-[#0D1524] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <label
                     htmlFor="friends-straddle-toggle"
                     className={`text-xs sm:text-sm font-semibold block ${
-                      hostMaxSeats < 4 ? 'text-[#6C809E]' : 'text-[#DCE6F5] cursor-pointer'
+                      hostMaxSeats < 4 ? 'text-[#7A6F67]' : 'text-[#F5EFE6] cursor-pointer'
                     }`}
                   >
                     {isZh ? '开启 UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
                   </label>
-                  <p className="text-[11px] text-[#8DA2C0]">
+                  <p className="text-[11px] text-[#B8ABA0]">
                     {hostMaxSeats < 4
                       ? isZh
                         ? '仅 4 人桌或 6 人桌可用'
@@ -1571,16 +1562,16 @@ export function FriendsView({
                   disabled={hostMaxSeats < 4}
                   checked={hostMaxSeats >= 4 && hostStraddleEnabled}
                   onChange={(e) => setHostStraddleEnabled(e.target.checked)}
-                  className="w-5 h-5 accent-[#F2C45A] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 />
               </div>
 
               {/* Bot Fill & 4-Tier Bot Skill */}
-              <div className="rounded-xl bg-[#0D1524] border border-white/10 p-3.5 space-y-2.5">
+              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor="friends-fill-bots-toggle"
-                    className="text-xs sm:text-sm font-semibold text-[#DCE6F5] cursor-pointer"
+                    className="text-xs sm:text-sm font-semibold text-[#F5EFE6] cursor-pointer"
                   >
                     {isZh ? '空位由电脑牌友自动补齐' : 'Fill empty seats with bots'}
                   </label>
@@ -1590,12 +1581,12 @@ export function FriendsView({
                     type="checkbox"
                     checked={fillWithBots}
                     onChange={(e) => setFillWithBots(e.target.checked)}
-                    className="w-5 h-5 accent-[#F2C45A] shrink-0 cursor-pointer"
+                    className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer"
                   />
                 </div>
 
                 <fieldset className="space-y-1.5" disabled={!fillWithBots}>
-                  <legend className="text-xs font-bold text-[#9BAEC8]">
+                  <legend className="text-xs font-bold text-[#B8ABA0]">
                     {isZh ? '电脑牌友强度（4 档）' : 'Bot skill tier'}
                   </legend>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -1624,11 +1615,11 @@ export function FriendsView({
                   type="checkbox"
                   checked={archiveEnabled}
                   onChange={(e) => setArchiveEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-[#F2C45A] cursor-pointer shrink-0"
+                  className="w-4 h-4 accent-[#D9B36C] cursor-pointer shrink-0"
                 />
                 <label
                   htmlFor="friends-host-archive-toggle"
-                  className="text-xs sm:text-sm text-[#DCE6F5] cursor-pointer"
+                  className="text-xs sm:text-sm text-[#F5EFE6] cursor-pointer"
                 >
                   {isZh
                     ? '将打完的好友局牌局保存到“我的战绩”（可选）'
@@ -1640,7 +1631,7 @@ export function FriendsView({
             <button
               type="submit"
               data-testid="friends-create-btn"
-              className="min-h-[50px] w-full rounded-xl bg-[#C82641] hover:bg-[#D8314D] text-white font-bold text-[15px] cursor-pointer shadow-[0_8px_22px_rgba(200,38,65,0.28)]"
+              className="min-h-[50px] w-full rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-extrabold text-[15px] cursor-pointer transition-colors shadow-[0_10px_24px_rgba(217,179,108,0.28)]"
             >
               {isZh ? '创建私人牌桌' : 'Create Private Table'}
             </button>
@@ -1653,16 +1644,16 @@ export function FriendsView({
               e.preventDefault();
               joinExistingRoom();
             }}
-            className={`club-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 border-t-2 border-t-emerald-400 ${
-              isInviteLanding ? 'order-1 ring-1 ring-emerald-400/35' : 'order-2'
+            className={`club-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 border-t-2 border-t-[#2EB886] ${
+              isInviteLanding ? 'order-1 ring-1 ring-[#2EB886]/40' : 'order-2'
             }`}
           >
             <div className="space-y-4">
               <div className="space-y-1">
-                <h2 id="friends-join-heading" className="text-xl font-bold text-white">
+                <h2 id="friends-join-heading" className="text-xl font-bold text-[#F5EFE6]">
                   {isZh ? '加入朋友的房间' : "Join a friend's room"}
                 </h2>
-                <p className="text-sm text-[#9BAEC8]">
+                <p className="text-sm text-[#B8ABA0]">
                   {isZh
                     ? '输入朋友发给你的 6 位房间码（例如 TR-4K9M），或直接打开分享链接。刷新页面后会自动回到你的原座位。'
                     : 'Enter the room code your friend shared (like TR-4K9M) to sit right down. Refreshing mid-hand reconnects you to your seat.'}
@@ -1670,7 +1661,7 @@ export function FriendsView({
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="join-code" className="text-xs font-bold text-[#B7C7DF]">
+                <label htmlFor="join-code" className="text-xs font-bold text-[#D9B36C]">
                   {isZh ? '房间码' : 'Room code'}
                 </label>
                 <input
@@ -1685,7 +1676,7 @@ export function FriendsView({
                   value={joinCodeInput}
                   onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                   placeholder="TR-4K9M"
-                  className="min-h-[48px] w-full rounded-xl bg-[#0D1524] border border-white/15 px-4 text-base font-bold tracking-widest text-amber-200 placeholder:text-slate-600 uppercase"
+                  className="min-h-[48px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-4 font-mono text-base font-bold tracking-widest text-[#E7C787] placeholder:text-[#7A6F67] uppercase"
                 />
               </div>
 
@@ -1695,11 +1686,11 @@ export function FriendsView({
                   type="checkbox"
                   checked={archiveEnabled}
                   onChange={(e) => setArchiveEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-[#F2C45A] cursor-pointer shrink-0"
+                  className="w-4 h-4 accent-[#D9B36C] cursor-pointer shrink-0"
                 />
                 <label
                   htmlFor="friends-guest-archive-toggle"
-                  className="text-xs sm:text-sm text-[#DCE6F5] cursor-pointer"
+                  className="text-xs sm:text-sm text-[#F5EFE6] cursor-pointer"
                 >
                   {isZh
                     ? '把这桌打完的手牌存进我的本机战绩'
@@ -1712,7 +1703,7 @@ export function FriendsView({
               type="submit"
               data-testid="friends-join-btn"
               disabled={!normalizeRoomCode(joinCodeInput)}
-              className="min-h-[50px] w-full rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-[#0A1813] font-bold text-[15px] cursor-pointer"
+              className="min-h-[50px] w-full rounded-xl bg-[#16664D] hover:bg-[#1C7C5E] disabled:opacity-40 text-[#F5EFE6] border border-[#2EB886]/45 font-bold text-[15px] cursor-pointer transition-colors"
             >
               {isZh ? '加入牌桌' : 'Join Table'}
             </button>
@@ -1827,8 +1818,6 @@ export function FriendsView({
     };
   });
 
-  const inFriendsTheater = isPlaying && theaterMode;
-
   const ruleBadges: string[] = [];
   if (activeSettings) {
     ruleBadges.push(`${activeSettings.bigBlindChips / 2}/${activeSettings.bigBlindChips}`);
@@ -1851,269 +1840,144 @@ export function FriendsView({
     }
   }
 
-  return (
-    <div
-      data-testid={inFriendsTheater ? 'friends-theater-container' : 'friends-standard-container'}
-      className={
-        inFriendsTheater
-          ? 'fixed inset-0 z-50 h-[100dvh] bg-[#080E18] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]'
-          : 'max-w-[1160px] mx-auto px-2.5 sm:px-6 pt-3 pb-24 lg:pb-10 space-y-3'
-      }
-    >
-      {/* Room Header Bar */}
+  // --- PRE-DEAL WAITING ROOM ---
+  if (!isPlaying || !publicSnap) {
+    return (
       <div
-        className={
-          inFriendsTheater
-            ? 'shrink-0 border-b border-white/10 bg-[#0A111D]/95 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2'
-            : 'club-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3'
-        }
+        data-testid="friends-waiting-room"
+        className="max-w-[1100px] mx-auto px-2.5 sm:px-6 pt-4 pb-24 lg:pb-10 space-y-4"
       >
-        <div
-          className={
-            inFriendsTheater
-              ? 'flex flex-nowrap items-center gap-1.5 sm:gap-2.5 min-w-0'
-              : 'flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0'
-          }
-        >
-          <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-amber-200 tabular-nums whitespace-nowrap">
-            <Wifi className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span data-testid="active-room-code">{activeRoomCode}</span>
-          </span>
-
-          <button
-            type="button"
-            data-testid="copy-invite-btn"
-            onClick={handleCopyInvite}
-            className={`min-h-[36px] sm:min-h-[38px] rounded-lg bg-[#1A2A44] hover:bg-[#23395B] border border-white/15 text-xs sm:text-sm font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-            }`}
-          >
-            {copiedInvite ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                <span>{isZh ? '链接已复制' : 'Invite Copied'}</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                <span className={inFriendsTheater ? 'sr-only sm:not-sr-only' : ''}>
-                  {isZh ? '复制邀请链接' : 'Copy Invite Link'}
-                </span>
-              </>
-            )}
-          </button>
-
-          <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-[#9BAEC8]">
-            <Users className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>
-              {publicSnap?.seats.length ?? 1} / {activeSettings?.maxSeats ?? hostMaxSeats}
+        {/* Savile Salon Waiting Room Header */}
+        <div className="club-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-mono font-extrabold text-[#E7C787] tabular-nums whitespace-nowrap">
+              <Wifi className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2EB886] shrink-0" aria-hidden="true" />
+              <span data-testid="active-room-code">{activeRoomCode}</span>
             </span>
-          </span>
 
-          {/* Compact inline turn timer pill in Theater Mode so table stays pixel-locked */}
-          {inFriendsTheater && showTurnTimer && (
-            <span
-              data-testid="friends-theater-timer-pill"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums border whitespace-nowrap shrink-0 ${
-                timerUrgent
-                  ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                  : 'bg-amber-400/15 border-amber-300/40 text-amber-200'
-              }`}
-            >
-              <Clock className="w-3 h-3" aria-hidden="true" />
-              <span>{timerRemainingSec}s</span>
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {isPlaying && mySeat && (
             <button
               type="button"
-              data-testid="friends-quick-rebuy-btn"
-              onClick={() => handleOpenRoomControls('seats')}
-              title={isZh ? '补充筹码或查看座位' : 'Rebuy chips or view seats'}
-              className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-              } ${
-                myStackShort
-                  ? 'bg-[#F2C45A]/18 border-[#F2C45A]/55 text-[#F2C45A] hover:bg-[#F2C45A]/28'
-                  : myPendingRebuyBb > 0
-                    ? 'bg-emerald-500/18 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/25'
-                    : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
-              }`}
+              data-testid="copy-invite-btn"
+              onClick={handleCopyInvite}
+              className="min-h-[38px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
-              <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className={inFriendsTheater ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
-                {myPendingRebuyBb > 0
-                  ? `+${Math.round(myPendingRebuyBb)} BB`
-                  : isZh
-                    ? '补码'
-                    : 'Rebuy'}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            data-testid="friends-room-controls-btn"
-            onClick={() => handleOpenRoomControls(isPlaying ? 'seats' : 'rules')}
-            title={
-              role === 'host'
-                ? isZh
-                  ? '房间规则、补码与座位管理'
-                  : 'Room rules, rebuys & seat management'
-                : isZh
-                  ? '查看牌桌规则与座位'
-                  : 'View table rules & seats'
-            }
-            className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-            } ${
-              publicSnap?.pendingSettings
-                ? 'bg-amber-400/15 border-amber-300/45 text-amber-200 hover:bg-amber-400/25'
-                : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className={inFriendsTheater ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
-              {role === 'host'
-                ? isZh
-                  ? '房间管理'
-                  : 'Room Controls'
-                : isZh
-                  ? '牌桌规则'
-                  : 'Table Rules'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="friends-live-archive-toggle"
-            aria-pressed={archiveEnabled}
-            onClick={() => setArchiveEnabled((v) => !v)}
-            title={
-              isZh
-                ? '开关“保存牌局到我的战绩”'
-                : 'Toggle saving finished hands to My Game'
-            }
-            className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-            } ${
-              archiveEnabled
-                ? 'bg-emerald-500/18 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/25'
-                : 'bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#9BAEC8]'
-            }`}
-          >
-            <BookmarkCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className={inFriendsTheater ? 'sr-only md:not-sr-only' : 'sr-only sm:not-sr-only'}>
-              {archiveEnabled
-                ? isZh
-                  ? `记录中${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
-                  : `Saving${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
-                : isZh
-                  ? '保存战绩'
-                  : 'Save Hands'}
-            </span>
-          </button>
-
-          {isPlaying && (
-            <button
-              type="button"
-              data-testid="friends-toggle-theater"
-              aria-pressed={theaterMode}
-              onClick={() => setTheaterMode((v) => !v)}
-              className={`min-h-[36px] sm:min-h-[38px] rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                inFriendsTheater
-                  ? 'px-2 sm:px-3 bg-[#F2C45A]/15 border-[#F2C45A]/55 text-[#F2C45A] hover:bg-[#F2C45A]/25'
-                  : 'px-2.5 sm:px-3 bg-[#152236] hover:bg-[#1E304C] border-white/15 text-[#DCE6F5]'
-              }`}
-            >
-              {inFriendsTheater ? (
+              {copiedInvite ? (
                 <>
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">{isZh ? '退出大屏' : 'Exit'}</span>
+                  <Check className="w-3.5 h-3.5 text-[#2EB886]" aria-hidden="true" />
+                  <span>{isZh ? '链接已复制' : 'Invite Copied'}</span>
                 </>
               ) : (
                 <>
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">{isZh ? '大屏' : 'Theater'}</span>
+                  <Copy className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                  <span>{isZh ? '复制邀请链接' : 'Copy Invite Link'}</span>
                 </>
               )}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setChatOpen((v) => !v)}
-            className={`min-h-[36px] sm:min-h-[38px] rounded-lg bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-            <span className={inFriendsTheater ? 'sr-only sm:not-sr-only' : ''}>
-              {isZh ? '聊天' : 'Chat'} ({messages.length})
-            </span>
-          </button>
-          <button
-            type="button"
-            data-testid="friends-leave-btn"
-            onClick={leaveRoom}
-            className={`min-h-[36px] sm:min-h-[38px] rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-xs font-semibold text-rose-200 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              inFriendsTheater ? 'px-2 sm:px-3' : 'px-2.5 sm:px-3'
-            }`}
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className={inFriendsTheater ? 'sr-only sm:not-sr-only' : ''}>
-              {isZh ? '离开房间' : 'Leave'}
-            </span>
-          </button>
-        </div>
-      </div>
 
-      {connectionNote && !inFriendsTheater && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="friends-status-note"
-          className="rounded-xl bg-amber-400/12 border border-amber-300/35 px-4 py-2.5 text-sm text-amber-100"
-        >
-          {connectionNote}
-        </div>
-      )}
-
-      {/* Host Offline-Peer Recovery Strip */}
-      {isOfflinePeerBlocking && actingSeat && !inFriendsTheater && (
-        <div
-          data-testid="friends-offline-recovery"
-          className="rounded-xl bg-rose-500/12 border border-rose-400/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2 text-sm text-rose-100">
-            <WifiOff className="w-4 h-4 text-rose-300 shrink-0" aria-hidden="true" />
-            <span>
-              {isZh
-                ? `${actingSeat.name} 暂时离线，正在等待重连。`
-                : `${actingSeat.name} is offline and reconnecting.`}
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-mono font-semibold text-[#B8ABA0] tabular-nums">
+              <Users className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+              <span>
+                {publicSnap?.seats.length ?? 1} / {activeSettings?.maxSeats ?? hostMaxSeats}
+              </span>
             </span>
           </div>
-          <button
-            type="button"
-            data-testid="friends-recover-offline-btn"
-            onClick={handleHostRecoverOfflineSeat}
-            className="min-h-[36px] px-3 rounded-lg bg-rose-400 hover:bg-rose-300 text-[#1A0910] text-xs font-extrabold cursor-pointer whitespace-nowrap"
-          >
-            {isZh ? '代为过牌 / 弃牌' : 'Auto Check / Fold'}
-          </button>
-        </div>
-      )}
 
-      {/* Pre-Deal Waiting Lobby OR Live Table */}
-      {!isPlaying ? (
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="friends-room-controls-btn"
+              onClick={() => handleOpenRoomControls('rules')}
+              title={
+                role === 'host'
+                  ? isZh
+                    ? '房间规则、补码与座位管理'
+                    : 'Room rules, rebuys & seat management'
+                  : isZh
+                    ? '查看牌桌规则与座位'
+                    : 'View table rules & seats'
+              }
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">
+                {role === 'host'
+                  ? isZh
+                    ? '房间管理'
+                    : 'Room Controls'
+                  : isZh
+                    ? '牌桌规则'
+                    : 'Table Rules'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="friends-live-archive-toggle"
+              aria-pressed={archiveEnabled}
+              onClick={() => setArchiveEnabled((v) => !v)}
+              title={
+                isZh
+                  ? '开关“保存牌局到我的战绩”'
+                  : 'Toggle saving finished hands to My Game'
+              }
+              className={`min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                archiveEnabled
+                  ? 'bg-[#0F261E] border-[#2EB886]/45 text-[#A7F3D0] hover:bg-[#14352A]'
+                  : 'bg-[#1F1915] hover:bg-[#2B231D] border-[#D9B36C]/22 text-[#B8ABA0]'
+              }`}
+            >
+              <BookmarkCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">
+                {archiveEnabled
+                  ? isZh
+                    ? `记录中${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
+                    : `Saving${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
+                  : isZh
+                    ? '保存战绩'
+                    : 'Save Hands'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setChatOpen((v) => !v)}
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+              <span>
+                {isZh ? '聊天' : 'Chat'} ({messages.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="friends-leave-btn"
+              onClick={leaveRoom}
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/45 text-xs font-semibold text-[#FDA4AF] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isZh ? '离开房间' : 'Leave'}</span>
+            </button>
+          </div>
+        </div>
+
+        {connectionNote && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="friends-status-note"
+            className="rounded-xl bg-[#1F1915] border border-[#D9B36C]/35 px-4 py-2.5 text-sm text-[#E7C787]"
+          >
+            {connectionNote}
+          </div>
+        )}
+
         <div className="club-panel rounded-2xl p-6 sm:p-8 text-center space-y-5">
           <div className="space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#F5EFE6]">
               {isZh ? '等待朋友入座' : 'Waiting at the table'}
             </h2>
-            <p className="text-sm text-[#9BAEC8]">
+            <p className="text-sm text-[#B8ABA0]">
               {isZh
                 ? '把房间链接发给朋友。房主随时可以点击“开始发牌”。'
                 : 'Share the invite link above. The host can start dealing whenever everyone is ready.'}
@@ -2125,13 +1989,13 @@ export function FriendsView({
             data-testid="friends-room-rules"
             className="flex flex-wrap items-center justify-center gap-1.5"
           >
-            <span className="px-2.5 py-1 rounded-full bg-[#131F32] border border-white/12 text-xs font-semibold text-[#DCE6F5]">
+            <span className="px-3 py-1 rounded-full bg-[#110D0B] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6]">
               {isZh ? venue.nameZh : venue.nameEn}
             </span>
             {ruleBadges.map((badge) => (
               <span
                 key={badge}
-                className="px-2.5 py-1 rounded-full bg-[#131F32] border border-white/12 text-xs font-semibold text-amber-200 tabular-nums"
+                className="px-3 py-1 rounded-full bg-[#110D0B] border border-[#D9B36C]/24 text-xs font-mono font-semibold text-[#E7C787] tabular-nums"
               >
                 {badge}
               </span>
@@ -2142,17 +2006,17 @@ export function FriendsView({
             {(publicSnap?.seats ?? []).map((s) => (
               <div
                 key={s.seatIndex}
-                className="px-4 py-2 rounded-xl bg-[#0E1624] border border-white/15 text-sm font-bold text-white inline-flex items-center gap-2"
+                className="px-4 py-2 rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 text-sm font-bold text-[#F5EFE6] inline-flex items-center gap-2"
               >
                 <span
                   aria-hidden="true"
                   className={`w-2 h-2 rounded-full ${
-                    s.connected ? 'bg-emerald-400' : 'bg-rose-400'
+                    s.connected ? 'bg-[#2EB886]' : 'bg-[#D94254]'
                   }`}
                 />
                 <span>{s.name}</span>
                 {s.kind === 'host' && (
-                  <span className="text-xs text-amber-300">
+                  <span className="text-xs text-[#D9B36C]">
                     ({isZh ? '房主' : 'Host'})
                   </span>
                 )}
@@ -2166,16 +2030,16 @@ export function FriendsView({
                 type="button"
                 data-testid="friends-lobby-controls-btn"
                 onClick={() => handleOpenRoomControls('rules')}
-                className="min-h-[50px] px-5 py-3 rounded-xl bg-[#152236] hover:bg-[#1E304C] border border-white/15 text-[#DCE6F5] font-bold text-sm inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[50px] px-5 py-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-sm inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <SlidersHorizontal className="w-4 h-4 text-[#F2C45A]" aria-hidden="true" />
+                <SlidersHorizontal className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
                 <span>{isZh ? '调整规则 / 座位' : 'Edit Rules & Seats'}</span>
               </button>
               <button
                 type="button"
                 data-testid="friends-start-deal-btn"
                 onClick={handleHostDealFirstHand}
-                className="min-h-[50px] px-7 py-3 rounded-xl bg-[#F2C45A] hover:bg-[#F7D177] text-[#111622] font-extrabold text-[15px] inline-flex items-center gap-2 cursor-pointer shadow-[0_10px_24px_rgba(242,196,90,0.28)]"
+                className="min-h-[50px] px-7 py-3 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-extrabold text-[15px] inline-flex items-center gap-2 cursor-pointer transition-colors shadow-[0_10px_24px_rgba(217,179,108,0.28)]"
               >
                 <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                 <span>{isZh ? '开始发牌' : 'Start Dealing'}</span>
@@ -2183,143 +2047,19 @@ export function FriendsView({
             </div>
           )}
         </div>
-      ) : (
-        <>
-          {/* Standard-mode Live Turn Countdown Bar */}
-          {showTurnTimer && !inFriendsTheater && actingSeat && (
-            <div
-              data-testid="friends-turn-timer"
-              className={`club-panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 border ${
-                timerUrgent ? 'border-rose-400/50' : 'border-amber-300/25'
-              }`}
-            >
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white whitespace-nowrap">
-                <Clock
-                  className={`w-4 h-4 shrink-0 ${timerUrgent ? 'text-rose-300' : 'text-[#F2C45A]'}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {actingSeat.seatIndex === mySeatIndex
-                    ? isZh
-                      ? '轮到你行动'
-                      : 'Your turn'
-                    : isZh
-                      ? `${actingSeat.name} 思考中`
-                      : `${actingSeat.name}'s turn`}
-                </span>
-              </div>
 
-              <progress
-                className="match-progress flex-1 h-2 min-w-[80px]"
-                value={Math.max(0, turnRemainingMsUi ?? 0)}
-                max={turnTimerSec * 1000}
-                aria-label={
-                  isZh
-                    ? `剩余行动时间 ${timerRemainingSec} 秒`
-                    : `${timerRemainingSec} seconds remaining to act`
-                }
-                style={
-                  {
-                    '--progress-bar-fill': timerUrgent ? '#FB7185' : '#F2C45A',
-                  } as CSSProperties
-                }
-              />
-
-              <span
-                data-testid="friends-turn-timer-seconds"
-                className={`text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${
-                  timerUrgent ? 'text-rose-300' : 'text-amber-200'
-                }`}
-              >
-                {timerRemainingSec}s
-              </span>
-            </div>
-          )}
-
-          <div className={inFriendsTheater ? 'flex-1 min-h-0 flex flex-col px-0 sm:px-3 pt-0 sm:pt-2' : ''}>
-            <Table2DStage
-              venue={venue}
-              seats={seatViews}
-              board={publicSnap.board}
-              potChips={bbToChips(publicSnap.potBb)}
-              phase={publicSnap.phase}
-              fourColorDeck={profile.fourColorDeck}
-              winnerBanner={
-                publicSnap.phase === 'SHOWDOWN'
-                  ? publicSnap.winnerSeatIndices
-                      .map((i) => publicSnap.seats[i]?.name)
-                      .filter(Boolean)
-                      .join(' & ') + (isZh ? ' 赢下底池' : ' won the pot')
-                  : null
-              }
-              handNumber={publicSnap.handNumber}
-              fillParent={inFriendsTheater}
-              onOpenTerms={onOpenTerms}
-            />
-          </div>
-
-          <div
-            className={
-              inFriendsTheater
-                ? 'relative z-40 shrink-0 px-2 sm:px-4 py-2 bg-[#0A111D]/94 border-t border-white/10'
-                : ''
-            }
-          >
-            <div className={inFriendsTheater ? 'relative max-w-[1140px] mx-auto' : ''}>
-              <TableActionDock
-                isHeroTurn={isMyTurn}
-                isShowdown={publicSnap.phase === 'SHOWDOWN'}
-                waitingText={
-                  publicSnap.phase === 'SHOWDOWN' && role !== 'host'
-                    ? isZh
-                      ? '等待房主发下一手牌…'
-                      : 'Waiting for host to deal next hand…'
-                    : isZh
-                      ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
-                      : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
-                }
-                canFold={!canCheck}
-                canCheck={canCheck}
-                canCall={!canCheck && myStackChips > 0}
-                callChips={callChips}
-                leavesAfterCallChips={Math.max(0, myStackChips - callChips)}
-                canRaise={myStackChips > callChips}
-                isBet={publicSnap.currentBetBb === 0}
-                minRaiseToChips={minRaiseToChips}
-                maxRaiseToChips={maxRaiseToChips}
-                potChips={bbToChips(publicSnap.potBb)}
-                bigBlindChips={bbChips}
-                onFold={() => handleMyAction('fold')}
-                onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
-                onRaiseTo={(total) => handleMyAction('raise', total)}
-                onNextHand={handleHostNextHand}
-                canDealNextHand={role === 'host'}
-                inTheater={inFriendsTheater}
-              />
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Collapsible Table Chat (overlays above dock in Theater so table/avatars never shift) */}
-      {chatOpen && (
-        <div
-          className={
-            inFriendsTheater
-              ? 'fixed inset-x-0 bottom-[91px] z-50 border-t border-b border-white/15 bg-[#0D1626]/98 px-3 py-2.5 shadow-2xl backdrop-blur-md'
-              : 'club-panel rounded-2xl p-4 space-y-3'
-          }
-        >
-          <div className={inFriendsTheater ? 'max-w-[1140px] mx-auto space-y-2' : 'space-y-3'}>
+        {/* Collapsible Waiting Room Chat */}
+        {chatOpen && (
+          <div className="club-panel rounded-2xl p-4 space-y-3">
             <div className="max-h-36 overflow-y-auto space-y-1.5 text-sm">
               {messages.length === 0 ? (
-                <p className="text-xs text-[#9BAEC8]">
+                <p className="text-xs text-[#B8ABA0]">
                   {isZh ? '还没有聊天消息，打个招呼吧！' : 'No messages yet. Say hello to the table!'}
                 </p>
               ) : (
                 messages.map((m) => (
-                  <p key={m.id} className="text-[#DCE6F5]">
-                    <span className="font-bold text-amber-200 mr-1.5">{m.sender}:</span>
+                  <p key={m.id} className="text-[#F5EFE6]">
+                    <span className="font-bold text-[#E7C787] mr-1.5">{m.sender}:</span>
                     <span>{m.text}</span>
                   </p>
                 ))
@@ -2340,20 +2080,541 @@ export function FriendsView({
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder={isZh ? '说点什么…' : 'Say something…'}
                 aria-label={isZh ? '输入牌桌聊天消息' : 'Type a table chat message'}
-                className="min-h-[42px] flex-1 rounded-xl bg-[#0D1524] border border-white/15 px-3 text-base sm:text-sm text-white"
+                className="min-h-[42px] flex-1 rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
               />
               <button
                 type="submit"
                 aria-label={isZh ? '发送消息' : 'Send message'}
-                className="min-h-[42px] px-4 rounded-xl bg-[#F2C45A] text-[#111622] font-bold inline-flex items-center justify-center cursor-pointer"
+                className="min-h-[42px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-bold inline-flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Send className="w-4 h-4" aria-hidden="true" />
               </button>
             </form>
           </div>
+        )}
+
+        <RoomControlsDialog
+          open={controlsOpen}
+          initialTab={controlsInitialTab}
+          role={role}
+          snapshot={publicSnap}
+          mySeatIndex={mySeatIndex}
+          kickedPeers={kickedPeersUi}
+          onClose={() => setControlsOpen(false)}
+          onRequestRebuy={handleRequestRebuy}
+          onApplySettings={handleApplyRoomSettings}
+          onKickSeat={handleKickOrReplaceSeat}
+          onAllowRejoin={handleAllowRejoin}
+          onSwapBot={handleSwapBot}
+          onAddLobbyBot={handleAddLobbyBot}
+          onRemoveLobbyBot={handleRemoveLobbyBot}
+          onMoveLobbySeat={handleMoveLobbySeat}
+          onResetAllStacks={handleResetAllStacks}
+        />
+      </div>
+    );
+  }
+
+  // --- ACTIVE FULL-VIEWPORT LIVE FRIENDS TABLE (2D & 3D Parity) ---
+  const friendsWonByFold =
+    publicSnap.phase === 'SHOWDOWN' &&
+    publicSnap.seats.filter((s) => !s.folded).length <= 1;
+
+  const friendsWinnerBanner =
+    publicSnap.phase === 'SHOWDOWN' && publicSnap.winnerSeatIndices.length > 0
+      ? publicSnap.winnerSeatIndices
+          .map((i) => publicSnap.seats[i]?.name)
+          .filter(Boolean)
+          .join(' & ') + (isZh ? ' 赢下底池' : ' won the pot')
+      : null;
+
+  const friendsWinningReasonLabel = (() => {
+    if (publicSnap.phase !== 'SHOWDOWN') return null;
+    if (friendsWonByFold) {
+      return isZh ? '所有人弃牌' : 'Everyone folded';
+    }
+    if (publicSnap.board.length < 3) return null;
+    const firstWinner = seatViews.find((s) => s.isWinner && s.cards && s.revealCards);
+    if (!firstWinner?.cards) return null;
+    const evaluated = evaluateHand([...firstWinner.cards, ...publicSnap.board]);
+    return formatHandCategoryPlain(evaluated.category, locale);
+  })();
+
+  const friendsHeroHandLabel =
+    mySeat && !mySeat.folded
+      ? getLiveHandStrengthLabel(myPrivateCards, publicSnap.board, locale)
+      : null;
+
+  const friendsStreetLabel =
+    publicSnap.phase === 'PREFLOP'
+      ? isZh
+        ? '翻牌前'
+        : 'Before the Flop'
+      : publicSnap.phase === 'FLOP'
+        ? isZh
+          ? '翻牌'
+          : 'Flop'
+        : publicSnap.phase === 'TURN'
+          ? isZh
+            ? '转牌'
+            : 'Turn'
+          : publicSnap.phase === 'RIVER'
+            ? isZh
+              ? '河牌'
+              : 'River'
+            : friendsWonByFold
+              ? isZh
+                ? '所有人弃牌'
+                : 'Everyone folded'
+              : isZh
+                ? '摊牌'
+                : 'Showdown';
+
+  const seats3D: Seat3DSpec[] = seatViews.map((sv, idx) => {
+    const raw = publicSnap.seats[idx];
+    const validPos: Position =
+      sv.position === 'BTN' ||
+      sv.position === 'SB' ||
+      sv.position === 'BB' ||
+      sv.position === 'UTG' ||
+      sv.position === 'HJ' ||
+      sv.position === 'CO'
+        ? sv.position
+        : 'BTN';
+    return {
+      seatIndex: sv.seatIndex,
+      label: sv.name,
+      position: validPos,
+      stackBb: raw?.stackBb ?? 0,
+      stackText: sv.stackChips.toLocaleString(),
+      streetBetBb: raw?.streetBetBb ?? 0,
+      betText: sv.streetBetChips > 0 ? sv.streetBetChips.toLocaleString() : undefined,
+      cards: sv.cards,
+      revealCards: sv.revealCards,
+      folded: sv.folded,
+      isHero: sv.isHero,
+      isDealer: sv.isDealer,
+      isActiveTurn: sv.isActiveTurn,
+      isWinner: sv.isWinner,
+      isAllIn: sv.allIn,
+      actionText: sv.statusTag,
+      accentColor: sv.accentColor,
+    };
+  });
+
+  const seatAvatars: Record<number, BotId | 'hero' | 'friend'> = {};
+  for (const sv of seatViews) {
+    seatAvatars[sv.seatIndex] = sv.avatarId;
+  }
+
+  const friendsCenterBadge = (
+    <div className="flex items-center gap-1.5 min-w-0">
+      <div className="club-pill min-h-[40px] px-2 sm:px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#E7C787] tabular-nums whitespace-nowrap">
+        <Wifi className="w-3.5 h-3.5 text-[#2EB886] shrink-0" aria-hidden="true" />
+        <span data-testid="active-room-code">{activeRoomCode}</span>
+        <button
+          type="button"
+          data-testid="copy-invite-btn"
+          onClick={handleCopyInvite}
+          title={isZh ? '复制邀请链接' : 'Copy invite link'}
+          aria-label={isZh ? '复制邀请链接' : 'Copy invite link'}
+          className="hidden sm:inline-flex min-h-[28px] px-1.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-[11px] font-sans font-semibold text-[#F5EFE6] items-center gap-1 cursor-pointer transition-colors"
+        >
+          {copiedInvite ? (
+            <>
+              <Check className="w-3 h-3 text-[#2EB886]" aria-hidden="true" />
+              <span className="hidden lg:inline">{isZh ? '已复制' : 'Copied'}</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3 h-3 text-[#D9B36C]" aria-hidden="true" />
+              <span className="hidden lg:inline">{isZh ? '邀请' : 'Invite'}</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {showTurnTimer && actingSeat && (
+        <div
+          data-testid="friends-turn-timer"
+          className={`min-h-[40px] px-2 sm:px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-extrabold font-mono tabular-nums whitespace-nowrap backdrop-blur-md ${
+            timerUrgent
+              ? 'bg-[#2A1217]/95 border-[#D94254]/55 text-[#FDA4AF]'
+              : 'club-pill border-[#D9B36C]/45 text-[#E7C787]'
+          }`}
+        >
+          <Clock
+            className={`w-3.5 h-3.5 shrink-0 ${timerUrgent ? 'text-[#FDA4AF]' : 'text-[#D9B36C]'}`}
+            aria-hidden="true"
+          />
+          <span className="hidden md:inline font-sans font-semibold text-[#F5EFE6]">
+            {actingSeat.seatIndex === mySeatIndex
+              ? isZh
+                ? '轮到你'
+                : 'Your turn'
+              : actingSeat.name}
+          </span>
+          <span data-testid="friends-turn-timer-seconds">{timerRemainingSec}s</span>
         </div>
       )}
-      {/* Room Controls & Rebuy Modal Dialog (Top-layer, zero layout shift in Theater mode) */}
+
+      {publicSnap.pendingSettings && (
+        <button
+          type="button"
+          data-testid="friends-pending-rules-pill"
+          onClick={() => handleOpenRoomControls('rules')}
+          className="hidden lg:inline-flex min-h-[40px] px-2.5 rounded-xl bg-[#D9B36C]/18 border border-[#D9B36C]/50 text-[11px] font-bold text-[#E7C787] items-center gap-1 cursor-pointer whitespace-nowrap backdrop-blur-md transition-colors hover:bg-[#D9B36C]/26"
+        >
+          <span>{isZh ? '下局规则待生效' : 'Rules queued'}</span>
+        </button>
+      )}
+    </div>
+  );
+
+  const friendsExtraRight = (
+    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      {mySeat && (
+        <button
+          type="button"
+          data-testid="friends-quick-rebuy-btn"
+          onClick={() => handleOpenRoomControls('seats')}
+          title={isZh ? '补充筹码或查看座位' : 'Rebuy chips or view seats'}
+          aria-label={isZh ? '补充筹码或查看座位' : 'Rebuy chips or view seats'}
+          className={`hidden sm:inline-flex min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+            myStackShort
+              ? 'bg-[#D9B36C]/18 border-[#D9B36C]/60 text-[#E7C787] backdrop-blur-md'
+              : myPendingRebuyBb > 0
+                ? 'bg-[#0F261E]/90 border-[#2EB886]/50 text-[#A7F3D0] backdrop-blur-md'
+                : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
+          }`}
+        >
+          <Coins className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+          <span className="hidden xl:inline">
+            {myPendingRebuyBb > 0
+              ? `+${Math.round(myPendingRebuyBb)} BB`
+              : isZh
+                ? '补码'
+                : 'Rebuy'}
+          </span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        data-testid="friends-room-controls-btn"
+        onClick={() => handleOpenRoomControls('seats')}
+        title={
+          role === 'host'
+            ? isZh
+              ? '房间规则、补码与座位管理'
+              : 'Room rules, rebuys & seat management'
+            : isZh
+              ? '查看牌桌规则与座位'
+              : 'View table rules & seats'
+        }
+        aria-label={
+          role === 'host'
+            ? isZh
+              ? '房间规则、补码与座位管理'
+              : 'Room rules, rebuys & seat management'
+            : isZh
+              ? '查看牌桌规则与座位'
+              : 'View table rules & seats'
+        }
+        className={`min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+          publicSnap.pendingSettings
+            ? 'bg-[#D9B36C]/18 border-[#D9B36C]/60 text-[#E7C787] backdrop-blur-md'
+            : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
+        }`}
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+        <span className="hidden xl:inline">
+          {role === 'host'
+            ? isZh
+              ? '房间管理'
+              : 'Controls'
+            : isZh
+              ? '规则'
+              : 'Rules'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="friends-live-archive-toggle"
+        aria-pressed={archiveEnabled}
+        onClick={() => setArchiveEnabled((v) => !v)}
+        title={
+          isZh
+            ? '开关“保存牌局到我的战绩”'
+            : 'Toggle saving finished hands to My Game'
+        }
+        aria-label={
+          isZh
+            ? '开关保存牌局到我的战绩'
+            : 'Toggle saving finished hands to My Game'
+        }
+        className={`hidden md:inline-flex min-h-[40px] min-w-[40px] px-2.5 rounded-xl border text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+          archiveEnabled
+            ? 'bg-[#0F261E]/90 border-[#2EB886]/50 text-[#A7F3D0] backdrop-blur-md'
+            : 'club-pill text-[#B8ABA0] hover:text-[#F5EFE6] hover:border-[#D9B36C]/50'
+        }`}
+      >
+        <BookmarkCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span className="sr-only xl:not-sr-only">
+          {archiveEnabled
+            ? isZh
+              ? `记录中${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
+              : `Saving${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
+            : isZh
+              ? '保存战绩'
+              : 'Save Hands'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setChatOpen((v) => !v)}
+        aria-pressed={chatOpen}
+        aria-label={isZh ? `聊天 (${messages.length})` : `Chat (${messages.length})`}
+        title={isZh ? '牌桌聊天' : 'Table chat'}
+        className={`min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+          chatOpen
+            ? 'bg-[#D9B36C]/18 border-[#D9B36C]/60 text-[#E7C787] backdrop-blur-md'
+            : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
+        }`}
+      >
+        <MessageSquare className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+        <span className="hidden lg:inline tabular-nums">
+          {isZh ? '聊天' : 'Chat'} ({messages.length})
+        </span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="friends-leave-btn"
+        onClick={leaveRoom}
+        aria-label={isZh ? '离开房间' : 'Leave room'}
+        title={isZh ? '离开房间' : 'Leave room'}
+        className="min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl bg-[#2A1217]/92 hover:bg-[#3A1921] border border-[#D94254]/45 text-xs font-semibold text-[#FDA4AF] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap backdrop-blur-md transition-colors"
+      >
+        <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span className="hidden lg:inline">{isZh ? '离开' : 'Leave'}</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <div
+      data-testid="friends-table-viewport"
+      className="h-[100dvh] bg-[#0D0B0A] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+    >
+      {/* Full-Bleed Friends Table Stage (2D & 3D Parity) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <div className="absolute top-0 inset-x-0 z-30 pointer-events-none">
+          <TableFloatingHeader
+            switcherLabel={isZh ? venue.nameZh : venue.nameEn}
+            switcherSubLabel={`${publicSnap.seats.length}/${activeSettings?.maxSeats ?? hostMaxSeats} · ${
+              isZh ? `第 ${publicSnap.handNumber} 手` : `Hand ${publicSnap.handNumber}`
+            } · ${friendsStreetLabel}`}
+            tableViewMode={tableViewMode}
+            onSetTableViewMode={setTableViewMode}
+            onOpenTerms={onOpenTerms}
+            centerBadge={friendsCenterBadge}
+            extraRight={friendsExtraRight}
+          />
+        </div>
+
+        {/* Non-blocking Floating Status Toast (never pushes viewport into vertical scroll) */}
+        {connectionNote && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="friends-status-note"
+            className="absolute top-[58px] left-1/2 -translate-x-1/2 z-30 w-[min(560px,calc(100vw-1.5rem))] rounded-xl bg-[#161210]/95 backdrop-blur-md border border-[#D9B36C]/40 px-3.5 py-2 text-xs sm:text-sm text-[#E7C787] shadow-[0_12px_30px_rgba(4,2,2,0.72)] flex items-center justify-between gap-2"
+          >
+            <span className="leading-snug">{connectionNote}</span>
+            <button
+              type="button"
+              onClick={() => setConnectionNote('')}
+              aria-label={isZh ? '关闭提示' : 'Dismiss notice'}
+              className="min-h-[28px] min-w-[28px] rounded-lg hover:bg-[#1F1915] text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Host Offline-Peer Recovery Floating Banner */}
+        {isOfflinePeerBlocking && actingSeat && (
+          <div
+            data-testid="friends-offline-recovery"
+            className={`absolute ${
+              connectionNote ? 'top-[108px]' : 'top-[58px]'
+            } left-1/2 -translate-x-1/2 z-35 w-[min(560px,calc(100vw-1.5rem))] rounded-xl bg-[#2A1217]/96 backdrop-blur-md border border-[#D94254]/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-[0_14px_34px_rgba(4,2,2,0.78)]`}
+          >
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-[#FFE4E8]">
+              <WifiOff className="w-4 h-4 text-[#FDA4AF] shrink-0" aria-hidden="true" />
+              <span>
+                {isZh
+                  ? `${actingSeat.name} 暂时离线，正在等待重连。`
+                  : `${actingSeat.name} is offline and reconnecting.`}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="friends-recover-offline-btn"
+              onClick={handleHostRecoverOfflineSeat}
+              className="min-h-[34px] px-3 rounded-lg bg-[#D94254] hover:bg-[#E55365] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              {isZh ? '代为过牌 / 弃牌' : 'Auto Check / Fold'}
+            </button>
+          </div>
+        )}
+
+        {/* Active Stage: 2D Velvet Salon or 3D Hybrid WebGL Stage */}
+        {tableViewMode === '3d' ? (
+          <div className="relative w-full h-full min-h-0 overflow-hidden bg-[#0D0B0A]">
+            <Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center text-sm text-[#B8ABA0]">
+                  {isZh ? '正在加载 3D 牌桌…' : 'Loading 3D table…'}
+                </div>
+              }
+            >
+              <Studio3DTable
+                board={publicSnap.board}
+                potBb={publicSnap.potBb}
+                potText={bbToChips(publicSnap.potBb).toLocaleString()}
+                streetLabel={friendsStreetLabel}
+                seats={seats3D}
+                venueId={venue.id}
+                fourColorDeck={profile.fourColorDeck}
+                soundEnabled={profile.soundEnabled}
+                showSoundToggle={false}
+                fillParent
+                topSafeInsetPx={64}
+                bottomSafeInsetPx={24}
+                winnerBanner={friendsWinnerBanner}
+                winningReasonLabel={friendsWinningReasonLabel}
+                heroHandLabel={friendsHeroHandLabel}
+                phase={publicSnap.phase}
+                seatAvatars={seatAvatars}
+                onFallbackTo2D={() => setTableViewMode('2d')}
+              />
+            </Suspense>
+          </div>
+        ) : (
+          <Table2DStage
+            venue={venue}
+            seats={seatViews}
+            board={publicSnap.board}
+            potChips={bbToChips(publicSnap.potBb)}
+            phase={publicSnap.phase}
+            fourColorDeck={profile.fourColorDeck}
+            winnerBanner={friendsWinnerBanner}
+            handNumber={publicSnap.handNumber}
+            fillParent
+            topSafeInsetPx={64}
+            onOpenTerms={onOpenTerms}
+          />
+        )}
+      </div>
+
+      {/* Pinned Bottom Action Dock + Floating Chat Overlay */}
+      <div className="relative z-40 shrink-0 px-2 sm:px-4 pt-1 pb-2 bg-gradient-to-t from-[#0D0B0A] via-[#0D0B0A]/94 to-transparent">
+        <div className="relative max-w-[1140px] mx-auto">
+          {chatOpen && (
+            <div className="absolute inset-x-0 bottom-[calc(100%+8px)] z-50 club-panel backdrop-blur-md bg-[#161210]/96 rounded-2xl border border-[#D9B36C]/35 p-3 sm:p-3.5 space-y-2.5 shadow-[0_18px_48px_rgba(4,2,2,0.86)]">
+              <div className="flex items-center justify-between gap-2 border-b border-[#D9B36C]/15 pb-1.5">
+                <span className="text-xs font-bold text-[#D9B36C]">
+                  {isZh ? '牌桌聊天' : 'Table Chat'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(false)}
+                  aria-label={isZh ? '关闭聊天' : 'Close chat'}
+                  className="min-h-[28px] min-w-[28px] rounded-lg hover:bg-[#1F1915] text-[#B8ABA0] hover:text-[#F5EFE6] inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 text-sm">
+                {messages.length === 0 ? (
+                  <p className="text-xs text-[#B8ABA0]">
+                    {isZh ? '还没有聊天消息，打个招呼吧！' : 'No messages yet. Say hello to the table!'}
+                  </p>
+                ) : (
+                  messages.map((m) => (
+                    <p key={m.id} className="text-[#F5EFE6]">
+                      <span className="font-bold text-[#E7C787] mr-1.5">{m.sender}:</span>
+                      <span>{m.text}</span>
+                    </p>
+                  ))
+                )}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSendChat();
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  name="chatMessage"
+                  enterKeyHint="send"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={isZh ? '说点什么…' : 'Say something…'}
+                  aria-label={isZh ? '输入牌桌聊天消息' : 'Type a table chat message'}
+                  className="min-h-[42px] flex-1 rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
+                />
+                <button
+                  type="submit"
+                  aria-label={isZh ? '发送消息' : 'Send message'}
+                  className="min-h-[42px] px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-bold inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </form>
+            </div>
+          )}
+
+          <TableActionDock
+            isHeroTurn={isMyTurn}
+            isShowdown={publicSnap.phase === 'SHOWDOWN'}
+            waitingText={
+              publicSnap.phase === 'SHOWDOWN' && role !== 'host'
+                ? isZh
+                  ? '等待房主发下一手牌…'
+                  : 'Waiting for host to deal next hand…'
+                : isZh
+                  ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
+                  : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+            }
+            canFold={!canCheck}
+            canCheck={canCheck}
+            canCall={!canCheck && myStackChips > 0}
+            callChips={callChips}
+            leavesAfterCallChips={Math.max(0, myStackChips - callChips)}
+            canRaise={myStackChips > callChips}
+            isBet={publicSnap.currentBetBb === 0}
+            minRaiseToChips={minRaiseToChips}
+            maxRaiseToChips={maxRaiseToChips}
+            potChips={bbToChips(publicSnap.potBb)}
+            bigBlindChips={bbChips}
+            onFold={() => handleMyAction('fold')}
+            onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
+            onRaiseTo={(total) => handleMyAction('raise', total)}
+            onNextHand={handleHostNextHand}
+            canDealNextHand={role === 'host'}
+            inTheater
+          />
+        </div>
+      </div>
+
+      {/* Room Controls & Rebuy Modal Dialog */}
       <RoomControlsDialog
         open={controlsOpen}
         initialTab={controlsInitialTab}
