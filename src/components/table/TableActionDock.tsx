@@ -548,10 +548,10 @@ export function TableActionDock({
           }
           data-testid="raise-sizing-drawer"
         >
-          {/* Row 1: Compact Quick-Size Pills + Stepper & Brass Slider (28px single strip across mobile & desktop) */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+          {/* Row 1 (2 stacked touch rows on mobile, single compact strip on sm+): Quick-Size Pills + Stepper & Brass Slider */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 min-w-0">
             {/* Tactile Min / ½ Pot / Pot / All-In Pills */}
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -559,7 +559,7 @@ export function TableActionDock({
                   setTargetChips(minRaiseToChips);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] px-1.5 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-[11px] sm:text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] sm:min-h-[30px] sm:h-[30px] px-2 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '最小' : 'Min'}
               </button>
@@ -570,7 +570,7 @@ export function TableActionDock({
                   setTargetChips(halfPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] px-1.5 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-[11px] sm:text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] sm:min-h-[30px] sm:h-[30px] px-2 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '半池' : '½ Pot'}
               </button>
@@ -581,7 +581,7 @@ export function TableActionDock({
                   setTargetChips(fullPotTarget);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] px-1.5 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-[11px] sm:text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] sm:min-h-[30px] sm:h-[30px] px-2 sm:px-2.5 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '满池' : 'Pot'}
               </button>
@@ -592,14 +592,14 @@ export function TableActionDock({
                   setTargetChips(maxRaiseToChips);
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] px-1.5 sm:px-2.5 rounded-lg bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/50 text-[11px] sm:text-xs font-bold text-[#FDA4AF] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] sm:min-h-[30px] sm:h-[30px] px-2 sm:px-2.5 rounded-lg bg-[#2A1217] hover:bg-[#3A1921] border border-[#D94254]/50 text-xs font-bold text-[#FDA4AF] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '全下' : 'All-In'}
               </button>
             </div>
 
-            {/* Stepper + Brass Range Slider */}
-            <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
+            {/* Stepper + Brass Range Slider (separated onto its own full-width row on mobile so All-In never sits beside −) */}
+            <div className="flex items-center gap-2 sm:gap-1.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => {
@@ -607,7 +607,7 @@ export function TableActionDock({
                   setTargetChips((v) => clampTarget(v - bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] w-[28px] sm:w-[30px] shrink-0 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-sm leading-none inline-flex items-center justify-center cursor-pointer transition-colors"
+                className="min-h-[38px] h-[38px] w-[42px] sm:min-h-[30px] sm:h-[30px] sm:w-[30px] shrink-0 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-base sm:text-sm leading-none inline-flex items-center justify-center cursor-pointer transition-colors"
                 aria-label={isZh ? '减少下注额' : 'Decrease bet'}
               >
                 −
@@ -624,7 +624,7 @@ export function TableActionDock({
                   setConfirmAllIn(false);
                 }}
                 aria-label={isZh ? '选择下注金额' : 'Choose bet amount'}
-                className="club-range flex-1 min-w-[48px] h-6"
+                className="club-range flex-1 min-w-[48px] h-8 sm:h-6"
               />
               <button
                 type="button"
@@ -633,7 +633,7 @@ export function TableActionDock({
                   setTargetChips((v) => clampTarget(v + bigBlindChips));
                   setConfirmAllIn(false);
                 }}
-                className="min-h-[28px] h-[28px] w-[28px] sm:w-[30px] shrink-0 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-sm leading-none inline-flex items-center justify-center cursor-pointer transition-colors"
+                className="min-h-[38px] h-[38px] w-[42px] sm:min-h-[30px] sm:h-[30px] sm:w-[30px] shrink-0 rounded-lg bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/26 text-[#F5EFE6] font-bold text-base sm:text-sm leading-none inline-flex items-center justify-center cursor-pointer transition-colors"
                 aria-label={isZh ? '增加下注额' : 'Increase bet'}
               >
                 +

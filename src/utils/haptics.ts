@@ -26,6 +26,10 @@ function prefersReducedMotion(): boolean {
 export function triggerHaptic(kind: HapticKind, enabled = true): boolean {
   if (!enabled) return false;
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+  // Avoid Chromium intervention console errors if triggered before the first user gesture
+  const activation = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } })
+    .userActivation;
+  if (activation && activation.hasBeenActive === false) return false;
   if (prefersReducedMotion()) return false;
   try {
     return Boolean(navigator.vibrate(HAPTIC_PATTERNS[kind]));

@@ -1139,7 +1139,7 @@ export class PokerScene3D {
   private getCardFaceTexture(
     card: Card,
     fourColor: boolean,
-    cardStyle: CardStyle = 'classic'
+    cardStyle: CardStyle = 'jumbo'
   ): THREE.CanvasTexture {
     const key = `${card.rank}${card.suit}_${fourColor ? '4' : '2'}_${cardStyle}`;
     let tex = this.cardFaceTexCache.get(key);
@@ -1387,7 +1387,7 @@ export class PokerScene3D {
   private rebuildHandLayer(
     data: Pick<Scene3DHandData, 'board' | 'potBb' | 'potText' | 'seats' | 'fourColorDeck' | 'cardStyle'>
   ) {
-    const cardStyle: CardStyle = data.cardStyle ?? 'classic';
+    const cardStyle: CardStyle = data.cardStyle ?? 'jumbo';
     // Keep FX tweens and persistent card tweens running; only drop tweens of meshes about to be disposed
     this.activeTweens = this.activeTweens.filter(
       (tw) => tw.disposeOnEnd || tw.obj.parent === this.cardsGroup
@@ -1447,8 +1447,9 @@ export class PokerScene3D {
 
     const reducedMotion = this.prefersReducedMotion();
 
-    // On real GPUs (and without reduced motion), animate the very first hand deal smoothly so the studio comes alive on open
-    const animateInitialEntrance = !this.initializedHandOnce && !this.isSoftwareGl && !reducedMotion;
+    // Snap already-dealt cards on initial 3D mount (prevents mid-hand 2D -> 3D view switches from
+    // replaying deal flights); subsequent new deals & street peels animate normally.
+    const animateInitialEntrance = false;
 
     // 1. Community Board Cards — face-down flight from dealer stub with crisp mid-air 180° flip & settle bounce!
     const boardCount = data.board.length;
@@ -1465,8 +1466,8 @@ export class PokerScene3D {
       const boardKey = `${i}|${nextBoardKeys[i]}|${data.fourColorDeck ? 4 : 2}|${cardStyle}`;
       seenBoardKeys.add(boardKey);
       const isWinningBoardCard = winningCardKeys.has(cardKey(data.board[i]));
-      const boardLiftY = isWinningBoardCard ? 0.032 : 0;
-      const boardTiltX = isWinningBoardCard ? 0.12 : 0;
+      const boardLiftY = isWinningBoardCard ? 0.036 : 0.005;
+      const boardTiltX = isWinningBoardCard ? 0.16 : 0.065;
       const targetPos = new THREE.Vector3(startX + i * cardSpacing, FELT_Y + 0.002 + boardLiftY, -0.08);
       const targetRot = new THREE.Euler(boardTiltX, (i - (boardCount - 1) / 2) * 0.018, 0);
 
@@ -1558,6 +1559,7 @@ export class PokerScene3D {
 
     // 3. Seats: Round-Robin Hole Cards, Active/Winner Felt Halos, Stacks, Staggered Bet Tosses & Plaques
     const activeSeatsCount = Math.min(6, data.seats.length);
+    const isShowdownState = data.seats.some((s) => s.isWinner);
     const anchors = getAnchorsForSeatCount(activeSeatsCount);
     const nextStreetBets = new Map<number, { bet: number; x: number; z: number }>();
     const nextFoldedSeats = new Set<number>();
@@ -1688,10 +1690,11 @@ export class PokerScene3D {
         }
       }
 
-      // Forward street-bet chips pushed toward center betting line whenever seat has bet this street
+      // Forward street-bet chips pushed toward center betting line whenever seat has bet this street.
+      // Clear lingering street-bet stacks & pills once a Showdown winner is decided so revealed hole cards stay 100% unobstructed.
       const betX = anchor.x * 0.45 + (seat.isHero ? 0.52 : 0);
       const betZ = anchor.z * 0.42 + (seat.isHero ? -0.05 : 0);
-      const streetBet = seat.streetBetBb ?? 0;
+      const streetBet = isShowdownState ? 0 : (seat.streetBetBb ?? 0);
       const isAllInNow = Boolean(
         seat.isAllIn ||
           seat.actionKind === 'all_in' ||
@@ -2325,11 +2328,12 @@ export class PokerScene3D {
 
     // 2. Two-finger spring-damped Hero hole-card hover or tap peek (lifts card & fans neighbor slightly aside)
     if (this.activeTweens.length === 0 && this.heroCardTargets.length > 0) {
-      const activePeekIdx =
-        this.hoveredHeroCardIdx >= 0 ? this.hoveredHeroCardIdx : this.pinnedHeroCardIdx;
+      const hasPin = this.pinnedHeroCardIdx >= 0;
+      const activePeekIdx = hasPin ? this.pinnedHeroCardIdx : this.hoveredHeroCardIdx;
+      const peakAmplitude = hasPin ? 1.28 : 0.88;
       for (let i = 0; i < this.heroCardTargets.length; i++) {
         const target = this.heroCardTargets[i];
-        const desiredPeek = activePeekIdx === i ? 1 : 0;
+        const desiredPeek = activePeekIdx === i ? peakAmplitude : 0;
         const desiredSide =
           activePeekIdx === -1 || activePeekIdx === i
             ? 0

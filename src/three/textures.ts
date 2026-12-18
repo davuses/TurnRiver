@@ -470,11 +470,12 @@ function drawVectorSuitPip(
 export function createCardFaceTexture(
   card: Card,
   fourColor: boolean,
-  _style: CardStyle = 'classic'
+  style: CardStyle = 'jumbo'
 ): THREE.CanvasTexture {
   const w = 512;
   const h = 720;
   const [canvas, ctx] = makeCanvas(w, h);
+  const isJumbo = style === 'jumbo';
 
   const drawRoundedRect = (x: number, y: number, rw: number, rh: number, r: number) => {
     ctx.beginPath();
@@ -589,8 +590,8 @@ export function createCardFaceTexture(
     ctx.stroke();
   };
 
-  // Fast path: if the classic PNG is already preloaded, draw it synchronously on frame 0 (zero flash)
-  const preloaded = getLoadedCardImage(card);
+  // Fast path (classic only): if the classic PNG is already preloaded, draw it synchronously on frame 0
+  const preloaded = !isJumbo ? getLoadedCardImage(card) : null;
   if (preloaded) {
     paintAuthenticCardImage(preloaded);
     const tex = new THREE.CanvasTexture(canvas);
@@ -608,12 +609,9 @@ export function createCardFaceTexture(
   ctx.fillRect(0, 0, w, h);
 
   drawRoundedRect(8, 8, w - 16, h - 16, 22);
-  ctx.strokeStyle = 'rgba(138, 121, 93, 0.28)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(138, 121, 93, 0.30)';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
-
-  // Always render Classic multi-pip layout (Jumbo removed)
-  const isJumbo = false;
 
   // Helper: compact royal crest for Jumbo face cards
   const drawCompactCrest = (cx: number, cy: number) => {
@@ -1088,20 +1086,69 @@ export function createCardFaceTexture(
     ctx.strokeRect(fx, fy, fw, fh);
   };
 
-  // Draw center artwork based on style ('classic' vs 'jumbo')
+  // Draw center artwork based on style ('jumbo' broadcast 3D face vs 'classic' multi-pip)
   if (isJumbo) {
-    // Pro-grinder Jumbo layout: clean high-contrast center emblem so cards scan instantaneously
-    drawRoundedRect(126, 124, w - 252, h - 248, 16);
-    ctx.strokeStyle = 'rgba(176, 152, 102, 0.45)';
+    // Savile Salon Broadcast Jumbo 3D Face: unmistakable top-band rank + suit & large center emblem
+    // Tuned specifically for grazing-angle 3D perspective on both desktop and 390px mobile screens
+    drawRoundedRect(22, 22, w - 44, h - 44, 16);
+    ctx.strokeStyle = 'rgba(184, 152, 92, 0.34)';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    if (isCourt) {
-      drawCompactCrest(w / 2, h / 2 - 118);
-      drawVectorSuitPip(ctx, card.suit, w / 2, h / 2 + 26, 86, color);
+    // Giant top-left rank (29% of total card height — legible even foreshortened on 5-card 3D boards)
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const rankX = card.rank === 'T' ? 156 : 138;
+    const rankY = 148;
+    ctx.translate(rankX, rankY);
+    if (card.rank === 'T') {
+      ctx.scale(0.84, 1.04);
+      ctx.font = '800 184px "Space Grotesk", "Inter", system-ui, sans-serif';
+      ctx.lineWidth = 4;
+      ctx.strokeText('10', 0, 0);
+      ctx.fillText('10', 0, 0);
     } else {
-      drawVectorSuitPip(ctx, card.suit, w / 2, h / 2, isAce ? 104 : 92, color);
+      ctx.scale(0.95, 1.04);
+      ctx.font = '800 206px "Space Grotesk", "Inter", system-ui, sans-serif';
+      ctx.lineWidth = 4;
+      ctx.strokeText(rankDisplay, 0, 0);
+      ctx.fillText(rankDisplay, 0, 0);
     }
+    ctx.restore();
+
+    // Bold top-right suit pip paired across the top band
+    drawVectorSuitPip(ctx, card.suit, 392, 148, 62, color);
+
+    // Subtle hairline separating header band from lower center emblem
+    ctx.strokeStyle = 'rgba(184, 152, 92, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 266);
+    ctx.lineTo(w - 48, 266);
+    ctx.stroke();
+
+    if (isCourt) {
+      ctx.save();
+      ctx.translate(w / 2, 350);
+      ctx.scale(1.55, 1.55);
+      drawCompactCrest(0, 0);
+      ctx.restore();
+      drawVectorSuitPip(ctx, card.suit, w / 2, 536, 114, color);
+    } else if (isAce) {
+      drawVectorSuitPip(ctx, card.suit, w / 2, 486, card.suit === 's' ? 168 : 156, color);
+    } else {
+      drawVectorSuitPip(ctx, card.suit, w / 2, 486, 148, color);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
   } else if (isAce) {
     // Iconic bold, uncluttered Ace center pip (classic deck proportion)
     const acePipSize = card.suit === 's' ? 106 : 92;

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { HelpCircle, Palette, RotateCcw, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import type {
   ArenaSize,
   HeroPositionLock,
@@ -18,6 +18,11 @@ export interface TableSettingsDialogProps {
   isCupFormat: boolean;
   isFreezeoutFormat?: boolean;
   bigBlindChips: number;
+  fourColorDeck?: boolean;
+  onToggleFourColor?: () => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
+  onOpenTerms?: () => void;
   onApply: (next: PlayArenaSettings, requiresReset: boolean) => void;
   onResetDefaults: () => PlayArenaSettings;
   onClose: () => void;
@@ -59,6 +64,11 @@ export function TableSettingsDialog({
   isCupFormat,
   isFreezeoutFormat = false,
   bigBlindChips,
+  fourColorDeck = false,
+  onToggleFourColor,
+  soundEnabled = true,
+  onToggleSound,
+  onOpenTerms,
   onApply,
   onResetDefaults,
   onClose,
@@ -197,6 +207,80 @@ export function TableSettingsDialog({
 
           {/* Scrollable Settings Body */}
           <div className="p-5 space-y-5 overflow-y-auto">
+            {/* Quick Display & Audio Controls (always accessible on mobile where header hides secondary tools) */}
+            {(onToggleFourColor || onToggleSound || onOpenTerms) && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
+                    {isZh ? '牌面与音效' : 'Display & Audio'}
+                  </h2>
+                  <span className="text-[11px] text-[#6EE7B7] font-medium">
+                    {isZh ? '即时生效' : 'Applies immediately'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {onToggleFourColor && (
+                    <button
+                      type="button"
+                      data-testid="setting-four-color"
+                      aria-pressed={fourColorDeck}
+                      onClick={onToggleFourColor}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        fourColorDeck
+                          ? 'bg-[#0F4D3A]/85 border-[#2EB886]/55 text-[#A7F3D0]'
+                          : 'bg-[#1F1915] border-[#D9B36C]/22 text-[#F5EFE6] hover:bg-[#2B231D]'
+                      }`}
+                    >
+                      <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{isZh ? '四色牌面' : '4-Color Deck'}</span>
+                    </button>
+                  )}
+                  {onToggleSound && (
+                    <button
+                      type="button"
+                      data-testid="setting-sound"
+                      aria-pressed={soundEnabled}
+                      onClick={onToggleSound}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        soundEnabled
+                          ? 'bg-[#0F4D3A]/85 border-[#2EB886]/55 text-[#A7F3D0]'
+                          : 'bg-[#1F1915] border-[#D9B36C]/22 text-[#B8ABA0] hover:text-[#F5EFE6]'
+                      }`}
+                    >
+                      {soundEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {soundEnabled
+                          ? isZh
+                            ? '音效已开'
+                            : 'Sound On'
+                          : isZh
+                            ? '已静音'
+                            : 'Sound Off'}
+                      </span>
+                    </button>
+                  )}
+                  {onOpenTerms && (
+                    <button
+                      type="button"
+                      data-testid="setting-open-terms"
+                      onClick={() => {
+                        onClose();
+                        onOpenTerms();
+                      }}
+                      className="col-span-2 sm:col-span-1 min-h-[42px] px-3 py-2 rounded-xl border bg-[#1F1915] hover:bg-[#2B231D] border-[#D9B36C]/26 text-xs font-semibold text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{isZh ? '术语速查' : 'Poker Words'}</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* Section 1: Bot Skill & Pace (Applies live) */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">

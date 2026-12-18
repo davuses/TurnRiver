@@ -83,15 +83,18 @@ interface StageLayoutMetrics {
   width: number;
   height: number;
   isCompact: boolean;
+  isCompactPortrait: boolean;
   seatW: number;
   seatH: number;
   effectiveBottomInset: number;
   seatBounds: ViewportBounds;
   potCenterX: number;
   potCenterY: number;
+  boardSplitY: number;
   potTopPx: number;
   potExclHalfW: number;
-  potExclHalfH: number;
+  potExclTopH: number;
+  potExclBottomH: number;
   minGapX: number;
   minGapY: number;
 }
@@ -105,7 +108,8 @@ function computeStageLayoutMetrics(
   const safeW = Math.max(320, width);
   const safeH = Math.max(260, height);
   const isCompact = safeW < 640;
-  const seatW = isCompact ? 122 : 148;
+  const isCompactPortrait = isCompact && safeH > safeW;
+  const seatW = isCompact ? 142 : 148;
   const seatH = isCompact ? 66 : 70;
   const seatHalfW = seatW / 2;
   const seatHalfH = seatH / 2;
@@ -115,11 +119,16 @@ function computeStageLayoutMetrics(
   const effectiveBottomInset = Math.min(bottomSafeInsetPx, Math.round(safeH * 0.34));
 
   const safeX = Math.max(
-    seatHalfW + 3,
-    Math.min(baseBounds.safeX, isCompact ? 64 : 90)
+    seatHalfW + 4,
+    Math.min(baseBounds.safeX, isCompact ? 76 : 90)
   );
-  let safeTop = Math.max(effectiveTopInset + seatHalfH + 14, baseBounds.safeTop);
-  let safeBottom = Math.max(effectiveBottomInset + 56 + seatHalfH + 12, baseBounds.safeBottom);
+  let safeTop = Math.max(effectiveTopInset + seatHalfH + 10, baseBounds.safeTop);
+  // On portrait phones, leave enough room for the Hero HUD + winner banner below, while allowing
+  // lower-side opponent plates to rest cleanly below the 3D table rail instead of overlapping board cards.
+  const portraitBottomFloor = effectiveBottomInset + 106 + seatHalfH;
+  let safeBottom = isCompactPortrait
+    ? Math.min(baseBounds.safeBottom, Math.max(portraitBottomFloor, Math.round(safeH * 0.2)))
+    : Math.max(effectiveBottomInset + 56 + seatHalfH + 12, baseBounds.safeBottom);
 
   const maxAllowedVertical = Math.max(0, safeH - seatH - 20);
   if (safeTop + safeBottom > maxAllowedVertical && safeTop + safeBottom > 0) {
@@ -131,16 +140,29 @@ function computeStageLayoutMetrics(
   const bandTop = safeTop;
   const bandBottom = Math.max(bandTop, safeH - safeBottom);
   const potCenterX = safeW / 2;
-  const potCenterY = Math.round(bandTop + (bandBottom - bandTop) * 0.48);
+  const potCenterY = Math.round(
+    bandTop + (bandBottom - bandTop) * (isCompactPortrait ? 0.42 : 0.48)
+  );
+  // On portrait phones, the 3D table midline (ndcY = 0) sits near 49% of stage height:
+  // far-side opponents (UTG/BB/HJ) project above it, near-side opponents (SB/CO) project below it.
+  const boardSplitY = isCompactPortrait ? Math.round(safeH * 0.49) : potCenterY;
   const potTopPx = Math.max(effectiveTopInset + 10, potCenterY - 18);
 
-  const potExclHalfW = (isCompact ? 94 : 124) + seatHalfW + 10;
-  const potExclHalfH = 22 + seatHalfH + 12;
+  const potExclHalfW = isCompactPortrait
+    ? safeW
+    : (isCompact ? 94 : 124) + seatHalfW + 10;
+  const potExclTopH = 22 + seatHalfH + 12;
+  const desiredPortraitBoardBottomH = Math.round(safeH * 0.24) + seatHalfH;
+  const maxPortraitBottomH = Math.max(potExclTopH, bandBottom - potCenterY - 12);
+  const potExclBottomH = isCompactPortrait
+    ? Math.min(desiredPortraitBoardBottomH, maxPortraitBottomH)
+    : potExclTopH;
 
   return {
     width: safeW,
     height: safeH,
     isCompact,
+    isCompactPortrait,
     seatW,
     seatH,
     effectiveBottomInset,
@@ -153,9 +175,11 @@ function computeStageLayoutMetrics(
     },
     potCenterX,
     potCenterY,
+    boardSplitY,
     potTopPx,
     potExclHalfW,
-    potExclHalfH,
+    potExclTopH,
+    potExclBottomH,
     minGapX: seatW + (isCompact ? 6 : 10),
     minGapY: seatH + (isCompact ? 8 : 10),
   };
@@ -165,7 +189,8 @@ function isInsidePotExclusion(pos: ProjectedSeatHudPos, m: StageLayoutMetrics): 
   return (
     pos.visible &&
     Math.abs(pos.x - m.potCenterX) < m.potExclHalfW &&
-    Math.abs(pos.y - m.potCenterY) < m.potExclHalfH
+    pos.y > m.potCenterY - m.potExclTopH &&
+    pos.y < m.potCenterY + m.potExclBottomH
   );
 }
 
@@ -177,13 +202,22 @@ function pushOutOfPotExclusion(
   const maxX = Math.max(minX, m.width - m.seatBounds.safeX);
   const minY = m.seatBounds.safeTop;
   const maxY = Math.max(minY, m.height - m.seatBounds.safeBottom);
-  const topEdge = m.potCenterY - m.potExclHalfH;
-  const bottomEdge = m.potCenterY + m.potExclHalfH;
+  const topEdge = m.potCenterY - m.potExclTopH;
+  const bottomEdge = m.potCenterY + m.potExclBottomH;
   const leftEdge = m.potCenterX - m.potExclHalfW;
   const rightEdge = m.potCenterX + m.potExclHalfW;
 
   return positions.map((pos) => {
     if (!isInsidePotExclusion(pos, m)) return { ...pos };
+    // On compact portrait viewports, preserve natural far-side (UTG/BB/HJ) vs near-side (SB/CO) halves:
+    // seats below boardSplitY always push cleanly below the 3D table rail so they never cover board or showdown cards.
+    if (m.isCompactPortrait) {
+      const targetY =
+        pos.y > m.boardSplitY
+          ? Math.min(maxY, bottomEdge)
+          : Math.max(minY, topEdge);
+      return { ...pos, y: targetY, clamped: true };
+    }
     const candidates: Array<{ x: number; y: number; dist: number }> = [];
     if (topEdge >= minY) {
       candidates.push({ x: pos.x, y: topEdge, dist: Math.abs(pos.y - topEdge) });
@@ -216,7 +250,7 @@ function resolveOverlapFreeSeatLayout(
   const pushed = pushOutOfPotExclusion(rawPositions, m);
   let resolved = deconflictSeatHudPositions(pushed, m.minGapX, m.minGapY, m.seatBounds);
 
-  // Guarantee deconfliction never pushed any seat back into the center pot exclusion rect
+  // Guarantee deconfliction never pushed any seat back into the center pot/board exclusion rect
   if (resolved.some((p) => isInsidePotExclusion(p, m))) {
     const upper: ProjectedSeatHudPos[] = [];
     const lower: ProjectedSeatHudPos[] = [];
@@ -225,17 +259,17 @@ function resolveOverlapFreeSeatLayout(
     for (const p of resolved) {
       if (!p.visible) {
         hidden.push({ ...p });
-      } else if (p.y <= m.potCenterY) {
+      } else if (p.y <= m.boardSplitY) {
         upper.push({ ...p });
       } else {
         lower.push({ ...p });
       }
     }
 
-    const upperMaxY = Math.max(m.seatBounds.safeTop, m.potCenterY - m.potExclHalfH);
+    const upperMaxY = Math.max(m.seatBounds.safeTop, m.potCenterY - m.potExclTopH);
     const lowerMinY = Math.min(
       Math.max(m.seatBounds.safeTop, m.height - m.seatBounds.safeBottom),
-      m.potCenterY + m.potExclHalfH
+      m.potCenterY + m.potExclBottomH
     );
 
     const upperBounds: ViewportBounds = {
@@ -444,7 +478,7 @@ export function Studio3DTable({
   venueId = 'brooklyn',
   fourColorDeck,
   onToggleFourColor,
-  cardStyle = 'classic',
+  cardStyle = 'jumbo',
   soundEnabled: soundEnabledProp,
   onToggleSound,
   showSoundToggle = true,
@@ -977,10 +1011,43 @@ export function Studio3DTable({
             const clickable = Boolean(onSelectBotSeat && !explicitFriend);
             const posMeta = getPositionBadgeMeta(seat.position, isZh);
             const actionBadge = getActionBadgeStyle(seat);
+            const revealedCards =
+              seat.revealCards && !seat.folded && seat.cards && seat.cards.length === 2
+                ? seat.cards
+                : null;
+            const revealedAriaText = revealedCards
+              ? ` · ${revealedCards.map(formatSpokenCard).join(' ')}`
+              : '';
             const initPos = fallbackPosBySeat.get(seat.seatIndex);
             const initTransform = initPos
               ? `translate3d(${initPos.x.toFixed(1)}px, ${initPos.y.toFixed(1)}px, 0) translate(-50%, -50%)`
               : 'translate3d(50%, 120px, 0) translate(-50%, -50%)';
+
+            const renderMiniCardChip = (card: Card, idx: number) => {
+              const suitGlyph =
+                card.suit === 's' ? '♠' : card.suit === 'h' ? '♥' : card.suit === 'd' ? '♦' : '♣';
+              const suitInk = fourColorDeck
+                ? card.suit === 'h'
+                  ? 'text-[#B81D30]'
+                  : card.suit === 'd'
+                    ? 'text-[#184EA8]'
+                    : card.suit === 'c'
+                      ? 'text-[#0C663D]'
+                      : 'text-[#181514]'
+                : card.suit === 'h' || card.suit === 'd'
+                  ? 'text-[#B81D30]'
+                  : 'text-[#181514]';
+              return (
+                <span
+                  key={`${card.rank}${card.suit}-${idx}`}
+                  data-testid={`projected-seat-card-${seat.seatIndex}-${idx}`}
+                  className={`inline-flex items-center justify-center rounded bg-[#F9F5EC] border border-[#D9B36C]/70 px-1 py-px text-[10px] sm:text-[11px] font-black font-mono leading-none tracking-tight shadow-sm ${suitInk}`}
+                >
+                  {card.rank === 'T' ? '10' : card.rank}
+                  {suitGlyph}
+                </span>
+              );
+            };
 
             return (
               <div
@@ -1000,8 +1067,8 @@ export function Studio3DTable({
                   type="button"
                   disabled={!clickable}
                   onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
-                  aria-label={`${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}`}
-                  className={`group w-[122px] sm:w-[148px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                  aria-label={`${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`}
+                  className={`group w-[142px] sm:w-[148px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
                     clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
                   } ${
                     seat.isWinner
@@ -1070,12 +1137,26 @@ export function Studio3DTable({
                     >
                       {seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}
                     </span>
-                    {actionBadge && (
+                    {revealedCards ? (
                       <span
-                        className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[60px] sm:max-w-[74px] shrink-0 ${actionBadge.className}`}
+                        data-testid={`projected-seat-cards-${seat.seatIndex}`}
+                        className="inline-flex items-center gap-0.5 sm:gap-1 shrink-0"
                       >
-                        {actionBadge.text}
+                        {revealedCards.map(renderMiniCardChip)}
+                        {seat.isWinner && (
+                          <span className="px-1 py-px rounded border text-[9px] font-extrabold leading-none bg-[#D9B36C] text-[#14100C] border-[#E7C787]">
+                            {seat.winnerLabel || 'WIN'}
+                          </span>
+                        )}
                       </span>
+                    ) : (
+                      actionBadge && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[60px] sm:max-w-[74px] shrink-0 ${actionBadge.className}`}
+                        >
+                          {actionBadge.text}
+                        </span>
+                      )
                     )}
                   </div>
                 </button>

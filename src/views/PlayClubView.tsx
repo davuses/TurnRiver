@@ -1646,6 +1646,11 @@ export function PlayClubView({
         isCupFormat={isCupFormat}
         isFreezeoutFormat={isFreezeout}
         bigBlindChips={bbChips}
+        fourColorDeck={profile.fourColorDeck}
+        onToggleFourColor={onToggleFourColor}
+        soundEnabled={profile.soundEnabled}
+        onToggleSound={onToggleSound}
+        onOpenTerms={onOpenTerms}
         onApply={handleApplyArenaSettings}
         onResetDefaults={() => defaultArenaSettings}
         onClose={() => setSettingsOpen(false)}

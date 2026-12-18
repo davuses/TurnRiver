@@ -68,4 +68,35 @@ describe('triggerHaptic', () => {
       Object.defineProperty(globalThis, 'window', { value: origWin, configurable: true });
     }
   });
+
+  it('no-ops before first user gesture when userActivation.hasBeenActive is false', () => {
+    let called = false;
+    const origNav = globalThis.navigator;
+    const origWin = globalThis.window;
+
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {
+        userActivation: { hasBeenActive: false },
+        vibrate: () => {
+          called = true;
+          return true;
+        },
+      },
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        matchMedia: () => ({ matches: false }),
+      },
+      configurable: true,
+    });
+
+    try {
+      assert.equal(triggerHaptic('turn', true), false);
+      assert.equal(called, false);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      Object.defineProperty(globalThis, 'window', { value: origWin, configurable: true });
+    }
+  });
 });
