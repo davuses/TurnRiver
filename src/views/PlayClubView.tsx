@@ -61,7 +61,7 @@ import {
   type ActiveMatchProgress,
   type CompletedMatchRecord,
 } from '../storage/matchRecords';
-import { playPokerSound } from '../utils/sound';
+import { playPokerSound, playTableEventSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
@@ -664,9 +664,12 @@ export function PlayClubView({
         onSaveArenaSettings({ presetId: nextPreset, settings: nextSettings });
       }
       onSyncPlayRoute?.({ preset: nextPreset, venue: nextVenue, guided: nextGuided });
-      playPokerSound('card', profile.soundEnabled);
+      playTableEventSound('card', {
+        enabled: profile.soundEnabled,
+        is3DManaged: profile.tableViewMode === '3d',
+      });
     },
-    [onSetActiveVenue, onSaveArenaSettings, onSyncPlayRoute, profile.soundEnabled, profile.guidedCompleted, profile.guidedHandsDone]
+    [onSetActiveVenue, onSaveArenaSettings, onSyncPlayRoute, profile.soundEnabled, profile.tableViewMode, profile.guidedCompleted, profile.guidedHandsDone]
   );
 
   const handleApplyArenaSettings = useCallback(
@@ -694,7 +697,10 @@ export function PlayClubView({
         handStartHeroBbRef.current = boot.handStartHeroBb;
         settledHandNumberRef.current = 0;
         setSession({ table: boot.state, botIds: boot.botIds, rewindStack: [] });
-        playPokerSound('card', profile.soundEnabled);
+        playTableEventSound('card', {
+          enabled: profile.soundEnabled,
+          is3DManaged: profile.tableViewMode === '3d',
+        });
       } else {
         setActiveMatch((prev) =>
           prev
@@ -800,8 +806,24 @@ export function PlayClubView({
         }
         if (cur.seats[actingIdx]?.isHero) return prev;
         const next = applyPlayerAction(cur, actingIdx, botDecision.type, botDecision.raiseToBb);
+        const is3D = profile.tableViewMode === '3d';
         if (botDecision.type === 'raise' || botDecision.type === 'call') {
-          playPokerSound('chip', profile.soundEnabled);
+          const actedSeat = next.seats[actingIdx];
+          playTableEventSound(actedSeat?.allIn ? 'allin' : 'chip', {
+            enabled: profile.soundEnabled,
+            is3DManaged: is3D,
+            chipCount: botDecision.type === 'raise' ? 3 : 2,
+          });
+        } else if (botDecision.type === 'check') {
+          playTableEventSound('check', {
+            enabled: profile.soundEnabled,
+            is3DManaged: is3D,
+          });
+        } else if (botDecision.type === 'fold') {
+          playTableEventSound('fold', {
+            enabled: profile.soundEnabled,
+            is3DManaged: is3D,
+          });
         }
         return { ...prev, table: next };
       });
@@ -812,7 +834,7 @@ export function PlayClubView({
       if (cleanupTimer) cleanupTimer();
       sharedBotAiClient.cancelPending();
     };
-  }, [table, presetId, venueId, arenaSettings.botDifficulty, arenaSettings.speed, profile.soundEnabled]);
+  }, [table, presetId, venueId, arenaSettings.botDifficulty, arenaSettings.speed, profile.soundEnabled, profile.tableViewMode]);
 
   // Record finished hand once per showdown
   const cupStatus = useMemo(() => getSngTournamentStatus(table), [table]);
@@ -831,8 +853,12 @@ export function PlayClubView({
     const deltaBb = (hero?.stackBb ?? 0) - handStartHeroBbRef.current;
     const deltaChips = Math.round(deltaBb * bbChips);
     const heroWon = table.winnerSeatIndices.includes(0);
+    const isSplitPot = table.winnerSeatIndices.length > 1;
 
-    playPokerSound(heroWon ? 'optimal' : 'card', profile.soundEnabled);
+    playTableEventSound(isSplitPot ? 'split' : heroWon ? 'optimal' : 'mistake', {
+      enabled: profile.soundEnabled,
+      is3DManaged: profile.tableViewMode === '3d',
+    });
 
     const finishedAt = Date.now();
     appliedCarryoverAtRef.current = finishedAt;
@@ -926,10 +952,26 @@ export function PlayClubView({
     table.phase !== 'SHOWDOWN' && table.phase !== 'IDLE' && table.actingSeatIndex === 0;
   const legal = useMemo(() => getLegalActions(table, 0), [table]);
 
+  // 2D Hero turn attention chime + subtle mobile haptic (3D fires its own spatial ping inside PokerScene3D)
+  const prevHeroTurn2DRef = useRef(false);
+  useEffect(() => {
+    const prev = prevHeroTurn2DRef.current;
+    prevHeroTurn2DRef.current = isHeroTurn;
+    if (isHeroTurn && !prev && profile.tableViewMode !== '3d') {
+      playTableEventSound('turn', {
+        enabled: profile.soundEnabled,
+        is3DManaged: false,
+      });
+    }
+  }, [isHeroTurn, profile.soundEnabled, profile.tableViewMode]);
+
   const handleHeroFold = () => {
     if (!isHeroTurn) return;
     setCoachHint(null);
-    playPokerSound('card', profile.soundEnabled);
+    playTableEventSound('fold', {
+      enabled: profile.soundEnabled,
+      is3DManaged: profile.tableViewMode === '3d',
+    });
     const currentMatch = activeMatchRef.current;
     const isFinalRatedHand =
       Boolean(currentMatch) &&
@@ -1013,7 +1055,12 @@ export function PlayClubView({
   const handleHeroCheckOrCall = () => {
     if (!isHeroTurn) return;
     setCoachHint(null);
-    playPokerSound(legal.canCheck ? 'card' : 'chip', profile.soundEnabled);
+    const isAllInCall = !legal.canCheck && heroSeat && legal.callAmountBb >= heroSeat.stackBb - 0.01;
+    playTableEventSound(legal.canCheck ? 'check' : isAllInCall ? 'allin' : 'chip', {
+      enabled: profile.soundEnabled,
+      is3DManaged: profile.tableViewMode === '3d',
+      chipCount: 2,
+    });
     setSession((prev) => ({
       ...prev,
       table: applyPlayerAction(prev.table, 0, legal.canCheck ? 'check' : 'call'),
@@ -1024,11 +1071,16 @@ export function PlayClubView({
   const handleHeroRaiseTo = (totalChips: number) => {
     if (!isHeroTurn) return;
     setCoachHint(null);
-    playPokerSound('chip', profile.soundEnabled);
     const totalBb = Math.max(
       legal.minTotalBetBb,
       Math.min(legal.maxTotalBetBb, totalChips / bbChips)
     );
+    const isAllInRaise = totalBb >= legal.maxTotalBetBb - 0.01;
+    playTableEventSound(isAllInRaise ? 'allin' : 'chip', {
+      enabled: profile.soundEnabled,
+      is3DManaged: profile.tableViewMode === '3d',
+      chipCount: 3,
+    });
     setSession((prev) => ({
       ...prev,
       table: applyPlayerAction(prev.table, 0, 'raise', totalBb),
@@ -1055,7 +1107,10 @@ export function PlayClubView({
   const handleNextHand = () => {
     if (activeMatchRef.current?.finished) return;
     setCoachHint(null);
-    playPokerSound('card', profile.soundEnabled);
+    playTableEventSound('card', {
+      enabled: profile.soundEnabled,
+      is3DManaged: profile.tableViewMode === '3d',
+    });
     if (guidedMode) {
       if (guidedHandIdx >= 5) {
         setGuidedMode(false);
@@ -1558,6 +1613,7 @@ export function PlayClubView({
                 : null
             }
             onRestartCup={handleRestartCup}
+            soundEnabled={profile.soundEnabled}
             coachHint={coachHint}
             onRequestCoachHint={() => setCoachHint(buildPlainCoachHint(table, 0, locale))}
             handRecap={handRecap}

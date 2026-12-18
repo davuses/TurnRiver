@@ -8,6 +8,7 @@ import {
   Move3d,
   Palette,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   Sun,
   Volume2,
@@ -28,6 +29,7 @@ import {
 import type { Seat3DSpec } from '../three/models';
 import type { CardStyle, FeltThemeId } from '../three/textures';
 import { useLocale } from '../i18n/LocaleContext';
+import { playUiDetent } from '../utils/sound';
 import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
 import { BotAvatar } from './ui/BotAvatar';
 import {
@@ -492,6 +494,7 @@ export function Studio3DTable({
   const [orbitEnabled, setOrbitEnabled] = useState<boolean>(
     () => !(typeof window !== 'undefined' && window.innerWidth < 640 && !fullViewport && !isTheater)
   );
+  const [hasOrbited, setHasOrbited] = useState(false);
   const [hasWebglError, setHasWebglError] = useState(false);
 
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() => ({
@@ -646,6 +649,7 @@ export function Studio3DTable({
         soundEnabled: effectiveSoundEnabled,
         useHtmlSeatHud: true,
         onSeatProjections: (projections) => handleSeatProjectionsRef.current(projections),
+        onOrbitStateChange: (orbited) => setHasOrbited(orbited),
       });
       sceneRef.current = controller;
       setHasWebglError(false);
@@ -781,6 +785,9 @@ export function Studio3DTable({
       } else if (e.key === '5') {
         setCameraPreset('rail');
         sceneRef.current?.setCameraPreset('rail');
+      } else if (e.key === '0') {
+        sceneRef.current?.setCameraPreset(cameraPreset);
+        setHasOrbited(false);
       } else if (e.key.toLowerCase() === 'p') {
         setShowProps((v) => !v);
       } else if (e.key.toLowerCase() === 'm') {
@@ -789,11 +796,19 @@ export function Studio3DTable({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cameraPopoverOpen]);
+  }, [cameraPopoverOpen, cameraPreset]);
 
   const handleSelectCamera = (preset: CameraPresetId) => {
+    playUiDetent(effectiveSoundEnabled);
     setCameraPreset(preset);
+    setHasOrbited(false);
     sceneRef.current?.setCameraPreset(preset);
+  };
+
+  const handleResetCamera = () => {
+    playUiDetent(effectiveSoundEnabled);
+    setHasOrbited(false);
+    sceneRef.current?.setCameraPreset(cameraPreset);
   };
 
   const resolvedHeroHandLabel = useMemo(() => {
@@ -1233,7 +1248,10 @@ export function Studio3DTable({
                           key={item.id}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setFeltTheme(item.id)}
+                          onClick={() => {
+                            playUiDetent(effectiveSoundEnabled);
+                            setFeltTheme(item.id);
+                          }}
                           className={`min-h-[36px] px-1.5 sm:px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
@@ -1266,7 +1284,10 @@ export function Studio3DTable({
                           key={item.id}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setLighting(item.id)}
+                          onClick={() => {
+                            playUiDetent(effectiveSoundEnabled);
+                            setLighting(item.id);
+                          }}
                           className={`min-h-[36px] px-1.5 sm:px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
@@ -1287,7 +1308,10 @@ export function Studio3DTable({
                     type="button"
                     data-testid="toggle-table-props"
                     aria-pressed={showProps}
-                    onClick={() => setShowProps((v) => !v)}
+                    onClick={() => {
+                      playUiDetent(effectiveSoundEnabled);
+                      setShowProps((v) => !v);
+                    }}
                     className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       showProps
                         ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]/60'
@@ -1304,7 +1328,10 @@ export function Studio3DTable({
                     type="button"
                     data-testid="studio3d-orbit-toggle"
                     aria-pressed={effectiveOrbit}
-                    onClick={() => setOrbitEnabled((v) => !v)}
+                    onClick={() => {
+                      playUiDetent(effectiveSoundEnabled);
+                      setOrbitEnabled((v) => !v);
+                    }}
                     className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                       effectiveOrbit
                         ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]/60'
@@ -1406,21 +1433,39 @@ export function Studio3DTable({
               </div>
             )}
 
-            <button
-              type="button"
-              data-testid="studio3d-camera-trigger"
-              aria-expanded={cameraPopoverOpen}
-              aria-label={isZh ? '3D 视角与牌桌场景设置' : '3D Camera & Scene'}
-              onClick={() => setCameraPopoverOpen((v) => !v)}
-              className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors ${
-                cameraPopoverOpen
-                  ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
-                  : 'bg-[#161210] text-[#F5EFE6] border-[#D9B36C]/35 hover:border-[#D9B36C]/70'
-              }`}
-            >
-              <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{isZh ? '视角' : 'Camera'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {hasOrbited && (
+                <button
+                  type="button"
+                  data-testid="studio3d-reset-camera"
+                  onClick={handleResetCamera}
+                  aria-label={isZh ? '重置视角 (0)' : 'Reset camera view (0)'}
+                  title={isZh ? '重置视角 · 快捷键 0 或双击牌桌' : 'Reset view · Key 0 or double-click felt'}
+                  className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border bg-[#261D11]/95 hover:bg-[#332717] text-[#E7C787] border-[#D9B36C]/55 inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">{isZh ? '复位' : 'Reset'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="studio3d-camera-trigger"
+                aria-expanded={cameraPopoverOpen}
+                aria-label={isZh ? '3D 视角与牌桌场景设置' : '3D Camera & Scene'}
+                onClick={() => {
+                  playUiDetent(effectiveSoundEnabled);
+                  setCameraPopoverOpen((v) => !v);
+                }}
+                className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors ${
+                  cameraPopoverOpen
+                    ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
+                    : 'bg-[#161210] text-[#F5EFE6] border-[#D9B36C]/35 hover:border-[#D9B36C]/70'
+                }`}
+              >
+                <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{isZh ? '视角' : 'Camera'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

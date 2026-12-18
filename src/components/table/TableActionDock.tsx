@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Award, Eye, Lightbulb, RotateCcw, Swords, Trophy, Undo2 } from 'lucide-react';
 import type { MatchKind } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
+import { playSliderDetent, playUiDetent } from '../../utils/sound';
 import { inspectShortcutTarget, resolveTableActionShortcut } from './actionShortcuts';
 
 export interface TableActionDockProps {
@@ -45,6 +46,7 @@ export interface TableActionDockProps {
   onRewind?: () => void;
   inTheater?: boolean;
   shortcutsDisabled?: boolean;
+  soundEnabled?: boolean;
 }
 
 export function TableActionDock({
@@ -82,6 +84,7 @@ export function TableActionDock({
   onRewind,
   inTheater = false,
   shortcutsDisabled = false,
+  soundEnabled = true,
 }: TableActionDockProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -107,6 +110,7 @@ export function TableActionDock({
 
   const handleConfirmRaise = () => {
     if (isTargetAllIn && !allInOrFoldOnly && !confirmAllIn) {
+      playUiDetent(soundEnabled);
       setConfirmAllIn(true);
       return;
     }
@@ -551,6 +555,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips(minRaiseToChips);
                   setConfirmAllIn(false);
                 }}
@@ -561,6 +566,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips(halfPotTarget);
                   setConfirmAllIn(false);
                 }}
@@ -571,6 +577,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips(fullPotTarget);
                   setConfirmAllIn(false);
                 }}
@@ -581,6 +588,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips(maxRaiseToChips);
                   setConfirmAllIn(false);
                 }}
@@ -595,6 +603,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips((v) => clampTarget(v - bigBlindChips));
                   setConfirmAllIn(false);
                 }}
@@ -610,6 +619,7 @@ export function TableActionDock({
                 step={Math.max(1, Math.round(bigBlindChips / 2))}
                 value={targetChips}
                 onChange={(e) => {
+                  playSliderDetent(soundEnabled);
                   setTargetChips(Number(e.target.value));
                   setConfirmAllIn(false);
                 }}
@@ -619,6 +629,7 @@ export function TableActionDock({
               <button
                 type="button"
                 onClick={() => {
+                  playUiDetent(soundEnabled);
                   setTargetChips((v) => clampTarget(v + bigBlindChips));
                   setConfirmAllIn(false);
                 }}
@@ -635,6 +646,7 @@ export function TableActionDock({
             <button
               type="button"
               onClick={() => {
+                playUiDetent(soundEnabled);
                 setRaiseOpen(false);
                 setConfirmAllIn(false);
               }}
@@ -779,6 +791,7 @@ export function TableActionDock({
               type="button"
               data-testid="action-raise"
               onClick={() => {
+                playUiDetent(soundEnabled);
                 setTargetChips(minRaiseToChips);
                 setRaiseOpen(true);
               }}

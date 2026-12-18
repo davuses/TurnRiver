@@ -70,7 +70,7 @@ import { BOT_BY_ID, VENUE_BY_ID, VENUES, type BotId, type VenueId } from '../dat
 import type { ClubProfileState } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
-import { playPokerSound } from '../utils/sound';
+import { playPokerSound, playTableEventSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
@@ -160,6 +160,8 @@ export function FriendsView({
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [tableViewMode, setTableViewMode] = useState<'2d' | '3d'>(profile.tableViewMode);
+  const tableViewModeRef = useRef(tableViewMode);
+  tableViewModeRef.current = tableViewMode;
   const [turnRemainingMsUi, setTurnRemainingMsUi] = useState<number | null>(null);
   const [resumableSession, setResumableSession] = useState<FriendsSessionSnapshot | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -389,7 +391,17 @@ export function FriendsView({
         const next = validateAndApplyPeerAction(cur, hostSeatMetaRef.current, peerId, payload);
         if (next) {
           hostTableRef.current = next;
-          playPokerSound(payload.action === 'fold' ? 'card' : 'chip', soundEnabledRef.current);
+          playTableEventSound(
+            payload.action === 'fold'
+              ? 'fold'
+              : payload.action === 'check'
+                ? 'check'
+                : 'chip',
+            {
+              enabled: soundEnabledRef.current,
+              is3DManaged: tableViewModeRef.current === '3d',
+            }
+          );
           broadcastHostState();
         }
       });
@@ -772,7 +784,10 @@ export function FriendsView({
       const res = applyTimeoutOrHostRecoveryAction(cur, hostSeatMetaRef.current, actingIdx);
       if (!res) return;
       hostTableRef.current = res.nextTable;
-      playPokerSound('card', soundEnabledRef.current);
+      playTableEventSound(res.action === 'check' ? 'check' : 'fold', {
+        enabled: soundEnabledRef.current,
+        is3DManaged: tableViewModeRef.current === '3d',
+      });
       setConnectionNote(
         isZhRef.current
           ? `${res.seatName} 行动超时，已自动${res.action === 'check' ? '过牌' : '弃牌'}。`
@@ -827,9 +842,17 @@ export function FriendsView({
       }
       const decision = policyDecision.action;
       hostTableRef.current = applyPlayerAction(cur, actingIdx, decision.type, decision.raiseToBb);
-      playPokerSound(
-        decision.type === 'raise' || decision.type === 'call' ? 'chip' : 'card',
-        soundEnabledRef.current
+      playTableEventSound(
+        decision.type === 'raise' || decision.type === 'call'
+          ? 'chip'
+          : decision.type === 'check'
+            ? 'check'
+            : 'fold',
+        {
+          enabled: soundEnabledRef.current,
+          is3DManaged: tableViewModeRef.current === '3d',
+          chipCount: decision.type === 'raise' ? 3 : 2,
+        }
       );
       broadcastHostState();
     });
@@ -958,7 +981,10 @@ export function FriendsView({
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
     setConnectionNote('');
-    playPokerSound('card', profile.soundEnabled);
+    playTableEventSound('card', {
+      enabled: profile.soundEnabled,
+      is3DManaged: tableViewMode === '3d',
+    });
     broadcastHostState();
   };
 
@@ -999,7 +1025,10 @@ export function FriendsView({
     } else {
       setConnectionNote('');
     }
-    playPokerSound('card', profile.soundEnabled);
+    playTableEventSound('card', {
+      enabled: profile.soundEnabled,
+      is3DManaged: tableViewMode === '3d',
+    });
     broadcastHostState();
   };
 
@@ -1214,16 +1243,23 @@ export function FriendsView({
     const bb = publicSnap.settings.bigBlindChips;
     const raiseToBb = typeof raiseToChips === 'number' ? raiseToChips / bb : undefined;
 
+    const soundKind = action === 'fold' ? 'fold' : action === 'check' ? 'check' : 'chip';
     if (role === 'host' && hostTableRef.current) {
       hostTableRef.current = applyPlayerAction(hostTableRef.current, 0, action, raiseToBb);
-      playPokerSound(action === 'fold' ? 'card' : 'chip', profile.soundEnabled);
+      playTableEventSound(soundKind, {
+        enabled: profile.soundEnabled,
+        is3DManaged: tableViewMode === '3d',
+      });
       broadcastHostState();
     } else if (role === 'guest' && channelRef.current) {
       channelRef.current.sendAction(
         { handNumber: publicSnap.handNumber, action, raiseToBb },
         hostPeerIdRef.current ?? undefined
       );
-      playPokerSound(action === 'fold' ? 'card' : 'chip', profile.soundEnabled);
+      playTableEventSound(soundKind, {
+        enabled: profile.soundEnabled,
+        is3DManaged: tableViewMode === '3d',
+      });
     }
   };
 
@@ -2610,6 +2646,7 @@ export function FriendsView({
             onRaiseTo={(total) => handleMyAction('raise', total)}
             onNextHand={handleHostNextHand}
             canDealNextHand={role === 'host'}
+            soundEnabled={profile.soundEnabled}
             inTheater
           />
         </div>

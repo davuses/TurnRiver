@@ -328,6 +328,21 @@
   }
 }
 
+@keyframes cardFlipReveal {
+  0% {
+    opacity: 0.55;
+    transform: perspective(420px) rotateY(88deg) translateY(-4px) scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(420px) rotateY(-8deg) translateY(-1px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(420px) rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
 @keyframes chipGlideIn {
   0% {
     opacity: 0;
@@ -363,6 +378,9 @@
   .animate-card-deal {
     animation: cardDealPop 240ms var(--ease-snappy) both;
     animation-timing-function: var(--ease-spring);
+  }
+  .animate-card-flip {
+    animation: cardFlipReveal 280ms var(--ease-snappy) both;
   }
   .animate-chip-glide {
     animation: chipGlideIn 200ms var(--ease-snappy) both;

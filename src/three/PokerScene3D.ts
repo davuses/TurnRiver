@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Card } from '../poker/types';
+import { cardKey, evaluateHand } from '../poker/evaluator';
+import {
+  buildCenterPotChipSpecs,
+  buildSeatChipSpecs,
+  getBetChipColorHex,
+} from './chipDenominations';
+import { triggerHaptic } from '../utils/haptics';
 import {
   createAmbientPropsGroup,
   createCasinoChairsGroup,
@@ -63,6 +70,7 @@ export interface Scene3DHandData {
   soundEnabled?: boolean;
   useHtmlSeatHud?: boolean;
   onSeatProjections?: (projections: SeatAnchorProjection[]) => void;
+  onOrbitStateChange?: (hasOrbited: boolean) => void;
 }
 
 interface ActiveTween {
@@ -75,6 +83,7 @@ interface ActiveTween {
   fromRot: THREE.Euler;
   toRot: THREE.Euler;
   flipCard?: boolean;
+  peelDrama?: boolean;
   delay: number;
   elapsed: number;
   duration: number;
@@ -111,6 +120,7 @@ interface HeroCardPeekTarget {
 
 interface BoardCardEntry {
   group: THREE.Group;
+  spot: boolean;
 }
 
 interface SeatCardEntry {
@@ -328,6 +338,7 @@ export class PokerScene3D {
   private lastPlaqueRotX = -0.14;
   private useHtmlSeatHud = false;
   private onSeatProjections?: (projections: SeatAnchorProjection[]) => void;
+  private onOrbitStateChange?: (hasOrbited: boolean) => void;
   private seatWorldAnchors: Array<{ seatIndex: number; isHero: boolean; pos: THREE.Vector3 }> = [];
   private lastEmittedProjections: SeatAnchorProjection[] = [];
   private ambientPropsGroup: THREE.Group;
@@ -342,6 +353,8 @@ export class PokerScene3D {
   private boardCardMap = new Map<string, BoardCardEntry>();
   private seatCardMap = new Map<number, SeatCardEntry>();
   private fxGroup: THREE.Group;
+  private flyingChipBodyGeo: THREE.CylinderGeometry;
+  private flyingChipCapGeo: THREE.CylinderGeometry;
   private contactShadowTex: THREE.CanvasTexture;
   private cardBackTex: THREE.CanvasTexture;
   private floorTex: THREE.CanvasTexture;
@@ -373,6 +386,8 @@ export class PokerScene3D {
   private activeHaloMats: THREE.ShaderMaterial[] = [];
   private heroCardTargets: HeroCardPeekTarget[] = [];
   private hoveredHeroCardIdx = -1;
+  private pinnedHeroCardIdx = -1;
+  private pointerDownPos: { x: number; y: number } | null = null;
   private lastRaycastMs = 0;
 
   private prevBoardKeys: string[] = [];
@@ -400,6 +415,13 @@ export class PokerScene3D {
     this.soundEngine.enabled = initialData.soundEnabled ?? true;
     this.useHtmlSeatHud = Boolean(initialData.useHtmlSeatHud);
     this.onSeatProjections = initialData.onSeatProjections;
+    this.onOrbitStateChange = initialData.onOrbitStateChange;
+
+    // Shared flying chip geometries (zero per-bet geometry allocation/disposal)
+    this.flyingChipBodyGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.023, 18, 1, true);
+    this.flyingChipBodyGeo.userData.sharedFxGeo = true;
+    this.flyingChipCapGeo = new THREE.CylinderGeometry(0.095 * 0.99, 0.095 * 0.99, 0.004, 18);
+    this.flyingChipCapGeo.userData.sharedFxGeo = true;
 
     // Detect software WebGL cleanly and release probe context immediately
     const probeCanvas = document.createElement('canvas');
@@ -472,7 +494,10 @@ export class PokerScene3D {
       this.controls.addEventListener('start', () => {
         // Cancel scripted preset glide immediately so camera never fights manual user orbit
         this.camAnimActive = false;
-        this.userHasOrbited = true;
+        if (!this.userHasOrbited) {
+          this.userHasOrbited = true;
+          this.onOrbitStateChange?.(true);
+        }
       });
       this.controls.addEventListener('change', () => {
         this.requestRender();
@@ -617,9 +642,12 @@ export class PokerScene3D {
         this.renderer.compile(this.scene, this.camera);
       }
 
-      // Pointer listeners for Hero hole-card hover peek & WebGL context loss safety
+      // Pointer listeners for Hero hole-card hover/tap peek, dblclick camera reset & WebGL context loss safety
       canvas.addEventListener('pointermove', this.handlePointerMove);
+      canvas.addEventListener('pointerdown', this.handlePointerDown);
+      canvas.addEventListener('pointerup', this.handlePointerUp);
       canvas.addEventListener('pointerleave', this.handlePointerLeave);
+      canvas.addEventListener('dblclick', this.handleDoubleClick);
       canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
       canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
 
@@ -647,26 +675,40 @@ export class PokerScene3D {
     }
   }
 
+  private prefersReducedMotion(): boolean {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    try {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  }
+
+  private hitTestHeroCard(clientX: number, clientY: number): number {
+    if (this.disposed || this.heroCardTargets.length === 0) return -1;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return -1;
+    _pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    _pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    _raycaster.setFromCamera(_pointerNdc, this.camera);
+    for (let i = 0; i < this.heroCardTargets.length; i++) {
+      const hits = _raycaster.intersectObject(this.heroCardTargets[i].group, true);
+      if (hits.length > 0) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   private handlePointerMove = (e: PointerEvent) => {
     if (this.disposed || this.heroCardTargets.length === 0) return;
+    if (e.pointerType === 'touch') return;
     const now = performance.now();
     if (now - this.lastRaycastMs < 40) return;
     this.lastRaycastMs = now;
 
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    _pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    _pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-    _raycaster.setFromCamera(_pointerNdc, this.camera);
-    let hitIdx = -1;
-    for (let i = 0; i < this.heroCardTargets.length; i++) {
-      const hits = _raycaster.intersectObject(this.heroCardTargets[i].group, true);
-      if (hits.length > 0) {
-        hitIdx = i;
-        break;
-      }
-    }
+    const hitIdx = this.hitTestHeroCard(e.clientX, e.clientY);
 
     if (hitIdx !== this.hoveredHeroCardIdx) {
       const wasHovering = this.hoveredHeroCardIdx >= 0;
@@ -674,10 +716,48 @@ export class PokerScene3D {
       this.renderer.domElement.style.cursor = hitIdx >= 0 ? 'pointer' : '';
       if (hitIdx >= 0) {
         this.soundEngine.playCardPeek(true);
-      } else if (wasHovering) {
+      } else if (wasHovering && this.pinnedHeroCardIdx === -1) {
         this.soundEngine.playCardPeek(false);
       }
       this.requestRender();
+    }
+  };
+
+  private handlePointerDown = (e: PointerEvent) => {
+    if (this.disposed) return;
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private handlePointerUp = (e: PointerEvent) => {
+    if (this.disposed || !this.pointerDownPos) return;
+    const dx = e.clientX - this.pointerDownPos.x;
+    const dy = e.clientY - this.pointerDownPos.y;
+    this.pointerDownPos = null;
+    // Only treat short stationary taps (< 8px) as card-peek taps so orbit drags never collide
+    if (dx * dx + dy * dy > 64) return;
+    if (this.heroCardTargets.length === 0) return;
+
+    const hitIdx = this.hitTestHeroCard(e.clientX, e.clientY);
+    if (hitIdx >= 0) {
+      const nextPinned = this.pinnedHeroCardIdx === hitIdx ? -1 : hitIdx;
+      this.pinnedHeroCardIdx = nextPinned;
+      this.soundEngine.playCardPeek(nextPinned >= 0);
+      triggerHaptic('tick', this.soundEngine.enabled);
+      this.requestRender();
+    } else if (this.pinnedHeroCardIdx !== -1) {
+      this.pinnedHeroCardIdx = -1;
+      this.soundEngine.playCardPeek(false);
+      this.requestRender();
+    }
+  };
+
+  private handleDoubleClick = (e: MouseEvent) => {
+    if (this.disposed) return;
+    // Skip camera reset if double-clicking directly on Hero's hole cards
+    if (this.hitTestHeroCard(e.clientX, e.clientY) >= 0) return;
+    if (this.userHasOrbited) {
+      this.soundEngine.playUiTick();
+      this.setCameraPreset(this.currentCameraPreset);
     }
   };
 
@@ -685,7 +765,9 @@ export class PokerScene3D {
     if (this.hoveredHeroCardIdx !== -1) {
       this.hoveredHeroCardIdx = -1;
       this.renderer.domElement.style.cursor = '';
-      this.soundEngine.playCardPeek(false);
+      if (this.pinnedHeroCardIdx === -1) {
+        this.soundEngine.playCardPeek(false);
+      }
       this.requestRender();
     }
   };
@@ -984,9 +1066,13 @@ export class PokerScene3D {
   public setCameraPreset(preset: CameraPresetId) {
     if (this.disposed) return;
     this.currentCameraPreset = preset;
+    const wasOrbited = this.userHasOrbited;
     this.userHasOrbited = false;
+    if (wasOrbited) {
+      this.onOrbitStateChange?.(false);
+    }
     const adapted = this.getAdaptedPreset(preset, this.camera.aspect);
-    if (this.isSoftwareGl) {
+    if (this.isSoftwareGl || this.prefersReducedMotion()) {
       this.camera.position.copy(adapted.pos);
       this.controls.target.copy(adapted.target);
       this.controls.update();
@@ -1080,7 +1166,6 @@ export class PokerScene3D {
     onLandFirst?: () => void,
     onLandLast?: () => void
   ) {
-    const chipRadius = 0.095;
     const chipHeight = 0.023;
     const count = Math.max(1, Math.min(8, chipCount));
 
@@ -1093,7 +1178,6 @@ export class PokerScene3D {
 
     for (let c = 0; c < count; c++) {
       const singleChip = new THREE.Group();
-      const bodyGeo = new THREE.CylinderGeometry(chipRadius, chipRadius, chipHeight, 16, 1, true);
       const bodyMat = new THREE.MeshStandardMaterial({
         color: colorHex,
         map: this.chipSideTex,
@@ -1101,7 +1185,6 @@ export class PokerScene3D {
         metalness: 0.06,
         envMapIntensity: 0.24,
       });
-      const capGeo = new THREE.CylinderGeometry(chipRadius * 0.99, chipRadius * 0.99, 0.004, 16);
       const capColor = new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), 0.2);
       const capMat = new THREE.MeshStandardMaterial({
         color: capColor,
@@ -1111,10 +1194,10 @@ export class PokerScene3D {
         envMapIntensity: 0.22,
       });
 
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      const body = new THREE.Mesh(this.flyingChipBodyGeo, bodyMat);
       body.position.y = chipHeight / 2;
       singleChip.add(body);
-      const cap = new THREE.Mesh(capGeo, capMat);
+      const cap = new THREE.Mesh(this.flyingChipCapGeo, capMat);
       cap.position.y = chipHeight + 0.001;
       singleChip.add(cap);
 
@@ -1216,7 +1299,9 @@ export class PokerScene3D {
     obj.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.geometry?.dispose();
+        if (mesh.geometry && !mesh.geometry.userData?.sharedFxGeo) {
+          mesh.geometry.dispose();
+        }
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const m of mats) {
           if (!m) continue;
@@ -1344,10 +1429,26 @@ export class PokerScene3D {
     if (isNewHoleDeal) {
       for (const entry of this.seatCardMap.values()) this.disposeSeatEntry(entry);
       this.seatCardMap.clear();
+      this.pinnedHeroCardIdx = -1;
     }
 
-    // On real GPUs, animate the very first hand deal smoothly so the studio comes alive on open
-    const animateInitialEntrance = !this.initializedHandOnce && !this.isSoftwareGl;
+    // Compute exact winning 5-card set for contested showdowns so winning board cards lift & glow in 3D too
+    const winningCardKeys = new Set<string>();
+    const nonFoldedSeats = data.seats.filter((s) => !s.folded);
+    if (nonFoldedSeats.length > 1 && data.board.length >= 3) {
+      for (const w of data.seats) {
+        if (!w.isWinner || !w.cards || (!w.isHero && !w.revealCards)) continue;
+        const evaluated = evaluateHand([...w.cards, ...data.board]);
+        for (const c of evaluated.bestFive) {
+          winningCardKeys.add(cardKey(c));
+        }
+      }
+    }
+
+    const reducedMotion = this.prefersReducedMotion();
+
+    // On real GPUs (and without reduced motion), animate the very first hand deal smoothly so the studio comes alive on open
+    const animateInitialEntrance = !this.initializedHandOnce && !this.isSoftwareGl && !reducedMotion;
 
     // 1. Community Board Cards — face-down flight from dealer stub with crisp mid-air 180° flip & settle bounce!
     const boardCount = data.board.length;
@@ -1363,10 +1464,24 @@ export class PokerScene3D {
     for (let i = 0; i < boardCount; i++) {
       const boardKey = `${i}|${nextBoardKeys[i]}|${data.fourColorDeck ? 4 : 2}|${cardStyle}`;
       seenBoardKeys.add(boardKey);
-      const targetPos = new THREE.Vector3(startX + i * cardSpacing, FELT_Y + 0.002, -0.08);
-      const targetRot = new THREE.Euler(0, (i - (boardCount - 1) / 2) * 0.018, 0);
+      const isWinningBoardCard = winningCardKeys.has(cardKey(data.board[i]));
+      const boardLiftY = isWinningBoardCard ? 0.032 : 0;
+      const boardTiltX = isWinningBoardCard ? 0.12 : 0;
+      const targetPos = new THREE.Vector3(startX + i * cardSpacing, FELT_Y + 0.002 + boardLiftY, -0.08);
+      const targetRot = new THREE.Euler(boardTiltX, (i - (boardCount - 1) / 2) * 0.018, 0);
+
+      if (isWinningBoardCard) {
+        const boardHalo = createTurnHaloMesh(0xe7c787, 0.28);
+        boardHalo.position.set(targetPos.x, FELT_Y + 0.004, targetPos.z);
+        this.dynamicGroup.add(boardHalo);
+        this.activeHaloMats.push(boardHalo.material as THREE.ShaderMaterial);
+      }
+
       const existingBoard = this.boardCardMap.get(boardKey);
       if (existingBoard) {
+        if (existingBoard.spot !== isWinningBoardCard) {
+          existingBoard.spot = isWinningBoardCard;
+        }
         this.retargetCard(existingBoard.group, targetPos, targetRot);
         continue;
       }
@@ -1382,14 +1497,16 @@ export class PokerScene3D {
       cardGrp.position.copy(targetPos);
       cardGrp.rotation.copy(targetRot);
       this.cardsGroup.add(cardGrp);
-      this.boardCardMap.set(boardKey, { group: cardGrp });
+      this.boardCardMap.set(boardKey, { group: cardGrp, spot: isWinningBoardCard });
 
       const isNewlyDealt =
         animateInitialEntrance ||
         (this.initializedHandOnce && (isFreshBoard || i >= this.prevBoardKeys.length));
       if (isNewlyDealt) {
         const baseBoardDelay = animateInitialEntrance ? 0.34 : isNewHoleDeal ? 0.42 : 0.08;
-        const delay = baseBoardDelay + boardAnimOrder * (this.isSoftwareGl ? 0.025 : 0.14);
+        const delay = reducedMotion
+          ? 0
+          : baseBoardDelay + boardAnimOrder * (this.isSoftwareGl ? 0.025 : 0.13);
         const startRot = new THREE.Euler(-0.14, 0.56 + Math.PI * 0.25, Math.PI);
         cardGrp.position.copy(deckOrigin);
         cardGrp.rotation.copy(startRot);
@@ -1400,15 +1517,17 @@ export class PokerScene3D {
           obj: cardGrp,
           fromPos: deckOrigin.clone(),
           toPos: targetPos,
-          curveOffset: new THREE.Vector3(0.14, 0, -0.22),
-          arcHeight: isSingleStreetPeel ? 0.31 : 0.21,
-          bounceHeight: 0.022,
+          curveOffset: new THREE.Vector3(isSingleStreetPeel ? 0.22 : 0.14, 0, isSingleStreetPeel ? -0.28 : -0.22),
+          arcHeight: isSingleStreetPeel ? 0.34 : 0.21,
+          bounceHeight: reducedMotion ? 0 : 0.024,
           fromRot: startRot,
           toRot: targetRot,
           flipCard: true,
+          peelDrama: isSingleStreetPeel && !reducedMotion,
           delay,
           elapsed: 0,
-          duration: this.isSoftwareGl ? 0.22 : isSingleStreetPeel ? 0.62 : 0.48,
+          duration:
+            this.isSoftwareGl || reducedMotion ? 0.18 : isSingleStreetPeel ? 0.64 : 0.46,
           initialHidden: true,
           onStart: !animateInitialEntrance
             ? () => this.soundEngine.playCardSlide(0, pan, 0.85)
@@ -1431,24 +1550,11 @@ export class PokerScene3D {
       }
     }
 
-    // 2. Center Pot Clay Chip Stacks ($25 emerald, $100 charcoal, $500 purple, $1000 gold)
-    const chipSpecs: ChipStackSpec[] = [];
+    // 2. Center Pot Clay Chip Stacks (true Paulson denomination breakdown; zero ghost chips when potBb <= 0)
+    const chipSpecs: ChipStackSpec[] = buildCenterPotChipSpecs(data.potBb, 0, -0.64);
     const betEntries: BetChipEntry[] = [];
     const nextHeroTargets: HeroCardPeekTarget[] = [];
     const seenSeatCards = new Set<number>();
-    const potChipsTotal = Math.max(4, Math.min(28, Math.round(data.potBb * 0.7)));
-    const stackColors = [0x0d7a55, 0x1d2432, 0xd97706, 0x6d28d9];
-    const potStackCount = Math.min(4, Math.max(2, Math.ceil(potChipsTotal / 7)));
-    for (let p = 0; p < potStackCount; p++) {
-      const chipsInStack = Math.max(2, Math.min(9, Math.round(potChipsTotal / potStackCount) + (p % 2)));
-      const angle = (p / potStackCount) * Math.PI * 2 + 0.4;
-      chipSpecs.push({
-        x: Math.cos(angle) * 0.28,
-        z: -0.64 + Math.sin(angle) * 0.15,
-        chips: chipsInStack,
-        colorHex: stackColors[p % stackColors.length],
-      });
-    }
 
     // 3. Seats: Round-Robin Hole Cards, Active/Winner Felt Halos, Stacks, Staggered Bet Tosses & Plaques
     const activeSeatsCount = Math.min(6, data.seats.length);
@@ -1566,25 +1672,20 @@ export class PokerScene3D {
         this.activeHaloMats.push(haloMesh.material as THREE.ShaderMaterial);
       }
 
-      // Player chip stacks on felt near seat (offset cleanly from opponent hole cards so Top-Down never overlaps)
+      // Player multi-denomination chip stacks on felt near seat (offset cleanly from opponent hole cards)
       if (seat.stackBb > 0) {
-        const stackA = Math.max(2, Math.min(10, Math.round(seat.stackBb / 12)));
-        const stackB = Math.max(1, Math.min(8, Math.round(seat.stackBb / 18)));
-        const stackBOffsetX = isSideSeat ? Math.sign(anchor.x) * 0.21 : 0.22;
-        const stackBOffsetZ = isSideSeat ? Math.sign(anchor.z) * 0.05 : 0.08;
-
-        chipSpecs.push({
-          x: chipBaseX,
-          z: chipBaseZ,
-          chips: stackA,
-          colorHex: seat.isHero ? 0x0d7a55 : 0x1d2432,
-        });
-        chipSpecs.push({
-          x: chipBaseX + stackBOffsetX,
-          z: chipBaseZ + stackBOffsetZ,
-          chips: stackB,
-          colorHex: seat.isHero ? 0xd97706 : 0x991b1b,
-        });
+        const stackStepX = isSideSeat ? Math.sign(anchor.x) * 0.21 : 0.22;
+        const stackStepZ = isSideSeat ? Math.sign(anchor.z) * 0.05 : 0.08;
+        const seatPiles = buildSeatChipSpecs(
+          seat.stackBb,
+          chipBaseX,
+          chipBaseZ,
+          stackStepX,
+          stackStepZ
+        );
+        for (const pile of seatPiles) {
+          chipSpecs.push(pile);
+        }
       }
 
       // Forward street-bet chips pushed toward center betting line whenever seat has bet this street
@@ -1639,13 +1740,14 @@ export class PokerScene3D {
           releaseBetChips
         );
         this.soundEngine.playAllInSting(allInPan);
+        triggerHaptic('allin', this.soundEngine.enabled);
       }
 
       if (streetBet > 0) {
         totalCurrentStreetBets += streetBet;
         nextStreetBets.set(seat.seatIndex, { bet: streetBet, x: betX, z: betZ });
         const betChips = Math.max(1, Math.min(8, Math.ceil(streetBet / 1.8)));
-        const betColor = streetBet >= 8 ? 0xd97706 : 0x6d28d9;
+        const betColor = getBetChipColorHex(streetBet);
         betEntries.push({
           seatIndex: seat.seatIndex,
           fullChips: betChips,
@@ -1964,12 +2066,14 @@ export class PokerScene3D {
     }
     if (nextHeroTargets.length !== this.heroCardTargets.length) {
       this.hoveredHeroCardIdx = -1;
+      this.pinnedHeroCardIdx = -1;
     }
     this.heroCardTargets = nextHeroTargets;
 
     // Hero turn attention ping when Hero's turn begins
     if (this.initializedHandOnce && isHeroTurnNow && !this.prevHeroTurn) {
       this.soundEngine.playHeroTurnPing();
+      triggerHaptic('turn', this.soundEngine.enabled);
     }
 
     // Pot-sweep animation when prior street bets are collected into center pot on a street transition
@@ -2015,6 +2119,9 @@ export class PokerScene3D {
         );
       }
       this.soundEngine.playShowdownCue(cue, winnerPan);
+      if (heroIsWinner) {
+        triggerHaptic('win', this.soundEngine.enabled);
+      }
     }
 
     // Neat stacked casino dealer stub deck (filigree card back + warm matte edges) near far-left dealer bay
@@ -2166,9 +2273,12 @@ export class PokerScene3D {
 
         if (tw.flipCard) {
           // Stay face-down during initial glide, then execute a snappy mid-air 180° flip as the card arrives
-          const flipT = rawT < 0.38 ? 0 : easeInOutCubic(Math.min(1, (rawT - 0.38) / 0.48));
+          const flipStart = tw.peelDrama ? 0.44 : 0.38;
+          const flipSpan = tw.peelDrama ? 0.42 : 0.48;
+          const flipT =
+            rawT < flipStart ? 0 : easeInOutCubic(Math.min(1, (rawT - flipStart) / flipSpan));
           const rotZ = THREE.MathUtils.lerp(tw.fromRot.z, tw.toRot.z, flipT);
-          const flipLift = Math.sin(flipT * Math.PI) * 0.14;
+          const flipLift = Math.sin(flipT * Math.PI) * (tw.peelDrama ? 0.19 : 0.14);
           tw.obj.position.y += flipLift;
           tw.obj.rotation.set(
             THREE.MathUtils.lerp(tw.fromRot.x, tw.toRot.x, posT),
@@ -2213,15 +2323,17 @@ export class PokerScene3D {
       keepGoing = true;
     }
 
-    // 2. Two-finger spring-damped Hero hole-card hover peek (lifts hovered card & fans neighbor slightly aside)
+    // 2. Two-finger spring-damped Hero hole-card hover or tap peek (lifts card & fans neighbor slightly aside)
     if (this.activeTweens.length === 0 && this.heroCardTargets.length > 0) {
+      const activePeekIdx =
+        this.hoveredHeroCardIdx >= 0 ? this.hoveredHeroCardIdx : this.pinnedHeroCardIdx;
       for (let i = 0; i < this.heroCardTargets.length; i++) {
         const target = this.heroCardTargets[i];
-        const desiredPeek = this.hoveredHeroCardIdx === i ? 1 : 0;
+        const desiredPeek = activePeekIdx === i ? 1 : 0;
         const desiredSide =
-          this.hoveredHeroCardIdx === -1 || this.hoveredHeroCardIdx === i
+          activePeekIdx === -1 || activePeekIdx === i
             ? 0
-            : i < this.hoveredHeroCardIdx
+            : i < activePeekIdx
               ? -1
               : 1;
 
@@ -2313,6 +2425,7 @@ export class PokerScene3D {
     this.seatWorldAnchors = [];
     this.lastEmittedProjections = [];
     this.onSeatProjections = undefined;
+    this.onOrbitStateChange = undefined;
     this.chandelierFadeEntries = [];
     this.heroCardTargets = [];
     this.boardCardMap.clear();
@@ -2323,11 +2436,16 @@ export class PokerScene3D {
 
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('pointermove', this.handlePointerMove);
+    canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    canvas.removeEventListener('pointerup', this.handlePointerUp);
     canvas.removeEventListener('pointerleave', this.handlePointerLeave);
+    canvas.removeEventListener('dblclick', this.handleDoubleClick);
     canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     disposeObject3D(this.scene);
+    this.flyingChipBodyGeo.dispose();
+    this.flyingChipCapGeo.dispose();
     this.keyLight.dispose();
     this.casinoSpotLight.dispose();
     this.hemiLight.dispose();

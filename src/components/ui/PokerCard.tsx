@@ -12,6 +12,7 @@ export interface PokerCardProps {
   dimmed?: boolean;
   winner?: boolean;
   animateDeal?: boolean;
+  animateFlip?: boolean;
   dealDelayMs?: number;
   className?: string;
 }
@@ -116,6 +117,7 @@ export function PokerCard({
   dimmed = false,
   winner = false,
   animateDeal = false,
+  animateFlip = false,
   dealDelayMs = 0,
   className = '',
 }: PokerCardProps) {
@@ -131,8 +133,11 @@ export function PokerCard({
     );
   }
 
-  const animClass = animateDeal ? 'animate-card-deal' : '';
-  const animStyle = animateDeal && dealDelayMs > 0 ? { animationDelay: `${dealDelayMs}ms` } : undefined;
+  const animClass = animateFlip ? 'animate-card-flip' : animateDeal ? 'animate-card-deal' : '';
+  const animStyle =
+    (animateDeal || animateFlip) && dealDelayMs > 0
+      ? { animationDelay: `${dealDelayMs}ms` }
+      : undefined;
 
   if (faceDown || !card) {
     return (

@@ -453,19 +453,24 @@ export function Table2DStage({
                       {seat.cards && !seat.folded && (
                         <>
                           <PokerCard
+                            key={seat.revealCards ? `${handNumber}-opp-${seat.seatIndex}-0-up` : `${handNumber}-opp-${seat.seatIndex}-0-dn`}
                             card={seat.cards[0]}
                             faceDown={!seat.revealCards}
                             fourColor={fourColorDeck}
                             size="xs"
                             winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[0]))}
+                            animateFlip={seat.revealCards}
                             className="-rotate-6"
                           />
                           <PokerCard
+                            key={seat.revealCards ? `${handNumber}-opp-${seat.seatIndex}-1-up` : `${handNumber}-opp-${seat.seatIndex}-1-dn`}
                             card={seat.cards[1]}
                             faceDown={!seat.revealCards}
                             fourColor={fourColorDeck}
                             size="xs"
                             winner={seat.revealCards && winningCardKeys.has(cardKey(seat.cards[1]))}
+                            animateFlip={seat.revealCards}
+                            dealDelayMs={seat.revealCards ? 75 : 0}
                             className="-ml-3 rotate-6"
                           />
                         </>
