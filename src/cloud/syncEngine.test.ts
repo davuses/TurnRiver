@@ -249,6 +249,15 @@ describe('Cloud Sync Engine: Profile Merge & Sanitization', () => {
     assert.equal(clean.handsWon, 10);
     assert.equal(clean.xp, 0);
   });
+
+  it('normalizes legacy role fallback nicknames back to default You', () => {
+    for (const fallbackName of ['房主', 'Host', '牌友', 'Guest', 'You', '  房主  ']) {
+      const clean = sanitizeClubProfile({ nickname: fallbackName });
+      assert.equal(clean.nickname, 'You', `Expected "${fallbackName}" to reset to "You"`);
+    }
+    const custom = sanitizeClubProfile({ nickname: 'Alex' });
+    assert.equal(custom.nickname, 'Alex');
+  });
 });
 
 describe('Cloud Sync Engine: Hand Archive Partitioning, Diffing & End-to-End Sync', () => {

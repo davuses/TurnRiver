@@ -595,27 +595,32 @@ export function RoomControlsDialog({
                                   <span className="text-sm font-extrabold text-[#F5EFE6] truncate">
                                     {seat.name}
                                   </span>
-                                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/18 text-[#B8ABA0]">
-                                    {seat.kind === 'host'
-                                      ? isZh
-                                        ? '房主'
-                                        : 'Host'
-                                      : seat.kind === 'bot'
+                                  {!(
+                                    seat.kind === 'host' &&
+                                    (seat.name === '房主' || seat.name === 'Host')
+                                  ) && (
+                                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/18 text-[#B8ABA0]">
+                                      {seat.kind === 'host'
                                         ? isZh
-                                          ? '电脑'
-                                          : 'Bot'
-                                        : isMe
+                                          ? '房主'
+                                          : 'Host'
+                                        : seat.kind === 'bot'
                                           ? isZh
-                                            ? '你'
-                                            : 'You'
-                                          : seat.connected
+                                            ? '电脑'
+                                            : 'Bot'
+                                          : isMe
                                             ? isZh
-                                              ? '牌友'
-                                              : 'Friend'
-                                            : isZh
-                                              ? '离线'
-                                              : 'Offline'}
-                                  </span>
+                                              ? '你'
+                                              : 'You'
+                                            : seat.connected
+                                              ? isZh
+                                                ? '牌友'
+                                                : 'Friend'
+                                              : isZh
+                                                ? '离线'
+                                                : 'Offline'}
+                                    </span>
+                                  )}
                                   {seat.position && (
                                     <span className="text-[11px] font-bold text-[#E7C787]">
                                       {seat.position}

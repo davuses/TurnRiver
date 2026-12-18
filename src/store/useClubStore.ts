@@ -304,6 +304,20 @@ export function getTodayUtcDateKey(): string {
   return `${y}-${m}-${d}`;
 }
 
+const LEGACY_ROLE_FALLBACK_NICKNAMES = new Set([
+  'You',
+  'Host',
+  'Guest',
+  '房主',
+  '牌友',
+]);
+
+export function isDefaultOrFallbackNickname(name: string | null | undefined): boolean {
+  if (typeof name !== 'string') return true;
+  const trimmed = name.trim();
+  return trimmed.length === 0 || LEGACY_ROLE_FALLBACK_NICKNAMES.has(trimmed);
+}
+
 export function createDefaultClubProfile(): ClubProfileState {
   return {
     nickname: 'You',
@@ -364,10 +378,10 @@ export function sanitizeClubProfile(raw: unknown): ClubProfileState {
       : today;
   const sameDay = parsedDailyKey === today;
 
-  const nickname =
-    typeof parsed.nickname === 'string' && parsed.nickname.trim().length > 0
-      ? parsed.nickname.trim().slice(0, 18)
-      : fallback.nickname;
+  const rawNickname = typeof parsed.nickname === 'string' ? parsed.nickname.trim().slice(0, 18) : '';
+  const nickname = isDefaultOrFallbackNickname(rawNickname)
+    ? fallback.nickname
+    : rawNickname;
   const activeVenueId: VenueId =
     typeof parsed.activeVenueId === 'string' && parsed.activeVenueId in VENUE_BY_ID
       ? (parsed.activeVenueId as VenueId)
@@ -503,7 +517,8 @@ export function useClubStore() {
   }, [profile]);
 
   const setNickname = useCallback((nickname: string) => {
-    const clean = nickname.trim().slice(0, 18) || 'You';
+    const trimmed = nickname.trim().slice(0, 18);
+    const clean = isDefaultOrFallbackNickname(trimmed) ? 'You' : trimmed;
     updateProfile((prev) => ({ ...prev, nickname: clean }));
   }, [updateProfile]);
 

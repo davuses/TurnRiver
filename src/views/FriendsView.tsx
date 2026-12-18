@@ -67,7 +67,7 @@ import {
 } from '../multiplayer/friendsEngine';
 import { sharedHandArchiveStore } from '../storage/handArchiveDb';
 import { BOT_BY_ID, VENUE_BY_ID, VENUES, type BotId, type VenueId } from '../data/botsAndVenues';
-import type { ClubProfileState } from '../store/useClubStore';
+import { isDefaultOrFallbackNickname, type ClubProfileState } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
 import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
 import { playPokerSound, playTableEventSound } from '../utils/sound';
@@ -133,7 +133,7 @@ export function FriendsView({
 
   // Lobby form state
   const [nickname, setNickname] = useState(
-    profile.nickname && profile.nickname !== 'You' ? profile.nickname : ''
+    !isDefaultOrFallbackNickname(profile.nickname) ? profile.nickname : ''
   );
   const [joinCodeInput, setJoinCodeInput] = useState(initialRoomCode ?? '');
   const [hostVenue, setHostVenue] = useState<VenueId>('brooklyn');
@@ -495,10 +495,15 @@ export function FriendsView({
     (codeOverride?: string, opts?: { nicknameOverride?: string; restored?: boolean; savedSeatIndex?: number }) => {
       const code = normalizeRoomCode(codeOverride ?? joinCodeInput);
       if (!code) return;
-      const cleanName =
-        (opts?.nicknameOverride ?? nicknameRef.current).trim() || (isZhRef.current ? '牌友' : 'Guest');
-      setNickname(cleanName);
-      onUpdateNickname(cleanName);
+      const rawName = (opts?.nicknameOverride ?? nicknameRef.current).trim().slice(0, 18);
+      const hasCustomName = !isDefaultOrFallbackNickname(rawName);
+      const cleanName = hasCustomName ? rawName : isZhRef.current ? '牌友' : 'Guest';
+      if (hasCustomName) {
+        setNickname(rawName);
+        if (!opts?.restored) {
+          onUpdateNickname(rawName);
+        }
+      }
 
       channelRef.current?.leave();
       const ch = connectFriendsRoom(code);
@@ -639,7 +644,7 @@ export function FriendsView({
           : null;
       hostTurnKeyRef.current = '';
 
-      setNickname(saved.nickname);
+      setNickname(!isDefaultOrFallbackNickname(saved.nickname) ? saved.nickname : '');
       setHostVenue(saved.settings.venueId);
       setHostMaxSeats(saved.settings.maxSeats);
       setHostBigBlind(saved.settings.bigBlindChips);
@@ -690,7 +695,11 @@ export function FriendsView({
     if (role === 'host') {
       persistHostSession();
     } else if (role === 'guest' && activeRoomCode) {
-      persistGuestSession(activeRoomCode, mySeatIndex, nicknameRef.current.trim() || 'Friend');
+      persistGuestSession(
+        activeRoomCode,
+        mySeatIndex,
+        nicknameRef.current.trim() || (isZhRef.current ? '牌友' : 'Guest')
+      );
     }
   }, [archiveEnabled, role, activeRoomCode, mySeatIndex, persistHostSession, persistGuestSession]);
 
@@ -912,8 +921,12 @@ export function FriendsView({
   }, [archiveEnabled, role, publicSnap, mySeatIndex, myPrivateCards, persistHostSession]);
 
   const startHosting = () => {
-    const cleanName = nickname.trim() || (isZh ? '房主' : 'Host');
-    onUpdateNickname(cleanName);
+    const rawName = nickname.trim().slice(0, 18);
+    const hasCustomName = !isDefaultOrFallbackNickname(rawName);
+    const cleanName = hasCustomName ? rawName : isZh ? '房主' : 'Host';
+    if (hasCustomName) {
+      onUpdateNickname(rawName);
+    }
     const code = generateRoomCode();
     const settings = normalizeFriendRoomSettings({
       roomCode: code,
@@ -1283,7 +1296,9 @@ export function FriendsView({
     if (!text || !channelRef.current) return;
     const msg: ChatMessageItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      sender: nickname.trim() || (role === 'host' ? 'Host' : 'Friend'),
+      sender:
+        nickname.trim() ||
+        (role === 'host' ? (isZh ? '房主' : 'Host') : isZh ? '牌友' : 'Guest'),
       text: text.slice(0, 140),
       timestamp: Date.now(),
     };
@@ -1333,8 +1348,8 @@ export function FriendsView({
           <p className="text-sm sm:text-base text-[#B8ABA0] max-w-2xl">
             {isInviteLanding
               ? isZh
-                ? '填好你的牌桌昵称，点击下方按钮立刻入座，无需注册。'
-                : 'Enter your table name below and take a seat right away — no signup needed.'
+                ? '填好你的玩家昵称，点击下方按钮立刻入座，无需注册。'
+                : 'Enter your display name below and take a seat right away — no signup needed.'
               : isZh
                 ? '无需注册账号，也不用下载 App。自定义筹码深度、前注、抓头与出牌倒计时，空位还能自由选择四档电脑强度补齐。'
                 : 'No accounts, no downloads. Set custom stacks, antes, straddle, turn timers, and 4-tier bot skill — then share one link.'}
@@ -1410,7 +1425,7 @@ export function FriendsView({
         {/* Shared Nickname Field */}
         <div className="club-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3">
           <label htmlFor="friends-nickname" className="text-sm font-bold text-[#F5EFE6] shrink-0">
-            {isZh ? '你的牌桌昵称' : 'Your table name'}
+            {isZh ? '你的玩家昵称' : 'Your display name'}
           </label>
           <input
             id="friends-nickname"
@@ -2051,7 +2066,7 @@ export function FriendsView({
                   }`}
                 />
                 <span>{s.name}</span>
-                {s.kind === 'host' && (
+                {s.kind === 'host' && s.name !== '房主' && s.name !== 'Host' && (
                   <span className="text-xs text-[#D9B36C]">
                     ({isZh ? '房主' : 'Host'})
                   </span>

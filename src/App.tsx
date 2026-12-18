@@ -483,6 +483,7 @@ function TurnRiverClubShell() {
                 initialGuided={route.guided}
                 onToggleFourColor={club.toggleFourColor}
                 onToggleSound={club.toggleSound}
+                onUpdateNickname={club.setNickname}
                 onSetTableViewMode={club.setTableViewMode}
                 onSetActiveVenue={club.setActiveVenue}
                 onSaveArenaSettings={club.setSavedArenaSettings}

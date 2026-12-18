@@ -36,6 +36,7 @@ import {
   type VenueId,
 } from '../data/botsAndVenues';
 import {
+  isDefaultOrFallbackNickname,
   loadSavedActiveTable,
   saveActiveTableSnapshot,
   type ClubProfileState,
@@ -85,6 +86,7 @@ export interface PlayClubViewProps {
   initialGuided?: boolean;
   onToggleFourColor: () => void;
   onToggleSound: () => void;
+  onUpdateNickname?: (nickname: string) => void;
   onSetTableViewMode: (mode: '2d' | '3d') => void;
   onSetActiveVenue: (venueId: VenueId) => void;
   onSaveArenaSettings: (saved: SavedArenaSettings) => void;
@@ -393,6 +395,7 @@ export function PlayClubView({
   initialGuided = false,
   onToggleFourColor,
   onToggleSound,
+  onUpdateNickname,
   onSetTableViewMode,
   onSetActiveVenue,
   onSaveArenaSettings,
@@ -1152,7 +1155,7 @@ export function PlayClubView({
       const botId = idx === 0 ? null : botIds[(idx - 1) % botIds.length];
       const bot = botId ? BOT_BY_ID[botId] : null;
       const displayName = seat.isHero
-        ? !profile.nickname || profile.nickname === 'You'
+        ? isDefaultOrFallbackNickname(profile.nickname)
           ? isZh
             ? '你'
             : 'You'
@@ -1650,6 +1653,8 @@ export function PlayClubView({
         onToggleFourColor={onToggleFourColor}
         soundEnabled={profile.soundEnabled}
         onToggleSound={onToggleSound}
+        nickname={isDefaultOrFallbackNickname(profile.nickname) ? '' : profile.nickname}
+        onUpdateNickname={onUpdateNickname}
         onOpenTerms={onOpenTerms}
         onApply={handleApplyArenaSettings}
         onResetDefaults={() => defaultArenaSettings}

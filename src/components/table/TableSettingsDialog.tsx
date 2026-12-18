@@ -22,6 +22,8 @@ export interface TableSettingsDialogProps {
   onToggleFourColor?: () => void;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  nickname?: string;
+  onUpdateNickname?: (nickname: string) => void;
   onOpenTerms?: () => void;
   onApply: (next: PlayArenaSettings, requiresReset: boolean) => void;
   onResetDefaults: () => PlayArenaSettings;
@@ -68,6 +70,8 @@ export function TableSettingsDialog({
   onToggleFourColor,
   soundEnabled = true,
   onToggleSound,
+  nickname = '',
+  onUpdateNickname,
   onOpenTerms,
   onApply,
   onResetDefaults,
@@ -80,6 +84,7 @@ export function TableSettingsDialog({
   const titleId = useId();
 
   const [draft, setDraft] = useState<PlayArenaSettings>(settings);
+  const [draftNickname, setDraftNickname] = useState(nickname);
 
   useEffect(() => {
     if (open) {
@@ -88,8 +93,9 @@ export function TableSettingsDialog({
         anteBb: normalizeAnte(settings.anteBb),
         botIds: resizeBotIds(settings.botIds, settings.tableSize),
       });
+      setDraftNickname(nickname);
     }
-  }, [open, settings]);
+  }, [open, settings, nickname]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -133,6 +139,9 @@ export function TableSettingsDialog({
   const willReset = needsHandReset(settings, draft);
 
   const handleConfirm = () => {
+    if (onUpdateNickname && draftNickname.trim() !== nickname.trim()) {
+      onUpdateNickname(draftNickname);
+    }
     onApply(draft, willReset);
     onClose();
   };
@@ -207,6 +216,30 @@ export function TableSettingsDialog({
 
           {/* Scrollable Settings Body */}
           <div className="p-5 space-y-5 overflow-y-auto">
+            {onUpdateNickname && (
+              <section className="space-y-2">
+                <label
+                  htmlFor={`${titleId}-nickname`}
+                  className="block font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]"
+                >
+                  {isZh ? '玩家昵称' : 'Display Name'}
+                </label>
+                <input
+                  id={`${titleId}-nickname`}
+                  data-testid="setting-nickname-input"
+                  name="nickname"
+                  type="text"
+                  maxLength={18}
+                  enterKeyHint="done"
+                  autoComplete="nickname"
+                  value={draftNickname}
+                  onChange={(e) => setDraftNickname(e.target.value)}
+                  placeholder={isZh ? '留空显示为“你”' : 'Leave blank to show "You"'}
+                  className="min-h-[40px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
+                />
+              </section>
+            )}
+
             {/* Quick Display & Audio Controls (always accessible on mobile where header hides secondary tools) */}
             {(onToggleFourColor || onToggleSound || onOpenTerms) && (
               <section className="space-y-2.5">

@@ -7,6 +7,7 @@ import {
 import { MAX_MATCH_HISTORY, sanitizeMatchHistory } from '../storage/matchRecords';
 import {
   STARTING_BANKROLL,
+  isDefaultOrFallbackNickname,
   sanitizeClubProfile,
   type ClubProfileState,
 } from '../store/useClubStore';
@@ -115,7 +116,7 @@ function hasMeaningfulProgress(p: ClubProfileState): boolean {
     p.solvedPuzzleIds.length > 0 ||
     p.matchHistory.length > 0 ||
     p.bankrollChips !== STARTING_BANKROLL ||
-    p.nickname !== 'You'
+    !isDefaultOrFallbackNickname(p.nickname)
   );
 }
 
@@ -163,11 +164,11 @@ export function mergeClubProfiles(
   const primary = preferRemote ? remote : local;
   const secondary = preferRemote ? local : remote;
 
-  // Preserve custom nickname if primary still uses default 'You'
+  // Preserve custom nickname if primary still uses default/fallback
   const nickname =
-    primary.nickname !== 'You'
+    !isDefaultOrFallbackNickname(primary.nickname)
       ? primary.nickname
-      : secondary.nickname !== 'You'
+      : !isDefaultOrFallbackNickname(secondary.nickname)
         ? secondary.nickname
         : 'You';
 
