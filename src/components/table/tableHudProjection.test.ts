@@ -63,7 +63,7 @@ describe('Hybrid 3D HUD Projection — projectSeatNdcToViewport & Safe Bounds', 
     assert.equal(bottomRight.x, bounds.width - bounds.safeX);
     assert.equal(bottomRight.y, bounds.height - bounds.safeBottom);
 
-    // Slightly beyond screen edge (within 1.35 NDC grace margin) stays visible and clamped
+    // Slightly beyond screen edge stays visible and clamped
     const graceEdge = projectSeatNdcToViewport(
       { seatIndex: 4, ndcX: 1.35, ndcY: -1.2, ndcZ: 0.99, isHero: false },
       bounds
@@ -73,7 +73,53 @@ describe('Hybrid 3D HUD Projection — projectSeatNdcToViewport & Safe Bounds', 
     assertWithinSafeBounds(graceEdge, bounds, 'grace-edge');
   });
 
-  it('culls anchors behind camera, beyond clip depth, way off-screen, or non-finite', () => {
+  it('keeps portrait wide-NDC in-front opponent seats visible and clamped inside mobile safe bounds', () => {
+    const mobileBounds = resolveSeatHudSafeBounds(390, 844);
+
+    for (const [seatIndex, ndcX] of [
+      [1, -1.65],
+      [5, 1.65],
+    ] as const) {
+      const projected = projectSeatNdcToViewport(
+        { seatIndex, ndcX, ndcY: -0.35, ndcZ: 0.42, isHero: false },
+        mobileBounds
+      );
+      assert.equal(projected.visible, true, `seat ${seatIndex} (ndcX=${ndcX}) must remain visible`);
+      assert.equal(projected.clamped, true, `seat ${seatIndex} (ndcX=${ndcX}) should clamp into safe bounds`);
+      assertWithinSafeBounds(projected, mobileBounds, 'mobile-portrait-wide-ndc');
+    }
+
+    // All 5 opponent seats on 6-max portrait mobile stay visible and deconflict cleanly
+    const rawSixMax = [
+      { seatIndex: 1, ndcX: -1.65, ndcY: -0.35, ndcZ: 0.42, isHero: false },
+      { seatIndex: 2, ndcX: -1.25, ndcY: 0.32, ndcZ: 0.55, isHero: false },
+      { seatIndex: 3, ndcX: 0.0, ndcY: 0.52, ndcZ: 0.62, isHero: false },
+      { seatIndex: 4, ndcX: 1.25, ndcY: 0.32, ndcZ: 0.55, isHero: false },
+      { seatIndex: 5, ndcX: 1.65, ndcY: -0.35, ndcZ: 0.42, isHero: false },
+    ].map((seat) => projectSeatNdcToViewport(seat, mobileBounds));
+
+    assert.equal(rawSixMax.filter((p) => p.visible).length, 5);
+    const resolved = deconflictSeatHudPositions(rawSixMax, 128, 66, {
+      ...mobileBounds,
+      safeX: 64,
+    });
+    assert.equal(resolved.filter((p) => p.visible).length, 5);
+    for (const pos of resolved) {
+      assertWithinSafeBounds(pos, { ...mobileBounds, safeX: 64 }, 'mobile-6max-resolved');
+    }
+    for (let i = 0; i < resolved.length; i++) {
+      for (let j = i + 1; j < resolved.length; j++) {
+        const dx = Math.abs(resolved[i].x - resolved[j].x);
+        const dy = Math.abs(resolved[i].y - resolved[j].y);
+        assert.ok(
+          dx >= 127.5 || dy >= 65.5,
+          `mobile 6-max seats ${resolved[i].seatIndex} & ${resolved[j].seatIndex} overlap (dx=${dx.toFixed(1)}, dy=${dy.toFixed(1)})`
+        );
+      }
+    }
+  });
+
+  it('culls anchors behind camera, beyond clip depth, extreme off-screen, or non-finite', () => {
     const bounds = resolveSeatHudSafeBounds(1280, 800);
 
     const behindFar = projectSeatNdcToViewport(
@@ -89,13 +135,13 @@ describe('Hybrid 3D HUD Projection — projectSeatNdcToViewport & Safe Bounds', 
     assert.equal(behindNear.visible, false);
 
     const farLeft = projectSeatNdcToViewport(
-      { seatIndex: 3, ndcX: -1.36, ndcY: 0, ndcZ: 0.2, isHero: false },
+      { seatIndex: 3, ndcX: -4.1, ndcY: 0, ndcZ: 0.2, isHero: false },
       bounds
     );
     assert.equal(farLeft.visible, false);
 
     const farTop = projectSeatNdcToViewport(
-      { seatIndex: 4, ndcX: 0.1, ndcY: 1.4, ndcZ: 0.2, isHero: false },
+      { seatIndex: 4, ndcX: 0.1, ndcY: 4.2, ndcZ: 0.2, isHero: false },
       bounds
     );
     assert.equal(farTop.visible, false);

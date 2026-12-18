@@ -234,11 +234,11 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
       await assertNoHorizontalOverflow(page, `${vp.label} 3D Solo`);
       await assertNoVerticalScroll(page, `${vp.label} 3D Solo`);
 
-      // Projected HTML opponent seat plates render crisply
+      // Projected HTML opponent seat plates render crisply — ALL 5 opponents MUST be visible on 6-max across Desktop, Tablet & Mobile
       const projectedSeats = page.locator('[data-testid^="projected-seat-"]');
-      await expect(projectedSeats.first()).toBeVisible({ timeout: 10_000 });
+      await expect(projectedSeats).toHaveCount(5, { timeout: 10_000 });
       const seatCount = await projectedSeats.count();
-      expect(seatCount, `${vp.label}: expected projected opponent seats`).toBeGreaterThanOrEqual(1);
+      expect(seatCount, `${vp.label}: expected 5 projected opponent seats on welcome_6max`).toBe(5);
 
       const potBox = await page.getByTestId('table-pot-pill').boundingBox();
       const headerBox = await page.getByTestId('table-floating-header').boundingBox();
@@ -261,11 +261,19 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
       }
 
       const seatBoxes: Rect[] = [];
+      let visibleSeatCount = 0;
       for (let i = 0; i < seatCount; i++) {
         const seat = projectedSeats.nth(i);
-        if (!(await seat.isVisible())) continue;
+        await expect(seat, `${vp.label}: projected seat ${i} should be visible`).toBeVisible();
+        const opacity = await seat.evaluate((el) => parseFloat(getComputedStyle(el).opacity));
+        expect(
+          opacity,
+          `${vp.label}: projected seat ${i} hidden via opacity=${opacity}`
+        ).toBeGreaterThan(0.5);
         const box = await seat.boundingBox();
+        expect(box, `${vp.label}: projected seat ${i} missing boundingBox`).not.toBeNull();
         if (!box) continue;
+        visibleSeatCount++;
         seatBoxes.push(box);
 
         if (potBox) {
@@ -287,6 +295,10 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
           ).toBe(false);
         }
       }
+      expect(
+        visibleSeatCount,
+        `${vp.label}: all 5 projected opponent seats must be visible on welcome_6max`
+      ).toBe(5);
 
       for (let i = 0; i < seatBoxes.length; i++) {
         for (let j = i + 1; j < seatBoxes.length; j++) {
@@ -317,14 +329,20 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
     await botDialog.getByRole('button', { name: /Close|关闭/i }).click();
     await expect(botDialog).toBeHidden();
 
-    // Open Camera popover & switch camera preset
+    // Open Camera popover & switch camera preset (verify zero button label truncation)
     const cameraTrigger = page.getByTestId('studio3d-camera-trigger');
     await expect(cameraTrigger).toBeVisible();
     await cameraTrigger.click();
     const cameraPopover = page.getByTestId('studio3d-camera-popover');
     await expect(cameraPopover).toBeVisible();
     const presetButtons = cameraPopover.getByRole('button');
-    expect(await presetButtons.count()).toBeGreaterThanOrEqual(2);
+    const popoverBtnCount = await presetButtons.count();
+    expect(popoverBtnCount).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < popoverBtnCount; i++) {
+      const btn = presetButtons.nth(i);
+      const clipped = await btn.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      expect(clipped, `Desktop 3D camera popover button #${i} text clipped`).toBe(false);
+    }
     await presetButtons.nth(1).click();
     await expect(page.getByTestId('threejs-poker-canvas')).toBeVisible();
 
@@ -334,14 +352,36 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
       .or(page.getByTestId('hero-seat-zone'));
     await expect(heroStrength.first()).toBeVisible();
 
-    // Fold (or reach showdown) in Heads-Up 3D -> Showdown winner banner works cleanly
+    // Fold (or reach showdown) in Heads-Up 3D -> Showdown winner banner works cleanly without overlapping HUD or pot
     await waitForHeroTurn(page);
     const foldBtn = page.getByTestId('action-fold');
     if (await foldBtn.isVisible()) {
       await foldBtn.click();
     }
-    await expect(page.getByTestId('table-winner-banner')).toBeVisible({ timeout: 12_000 });
+    const winnerBanner = page.getByTestId('table-winner-banner');
+    await expect(winnerBanner).toBeVisible({ timeout: 12_000 });
     await expect(page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 12_000 });
+
+    const bannerBox = await winnerBanner.boundingBox();
+    const showdownPotBox = await page.getByTestId('table-pot-pill').boundingBox();
+    const showdownHeroBox = await page.getByTestId('hero-seat-zone').boundingBox();
+    const showdownDockBox = await page.getByTestId('table-action-dock').boundingBox();
+    const showdownHeaderBox = await page.getByTestId('table-floating-header').boundingBox();
+    expect(bannerBox).not.toBeNull();
+    if (bannerBox) {
+      if (showdownPotBox) {
+        expect(boxesOverlap(bannerBox, showdownPotBox, 2), '3D winner banner overlaps pot pill').toBe(false);
+      }
+      if (showdownHeroBox) {
+        expect(boxesOverlap(bannerBox, showdownHeroBox, 2), '3D winner banner overlaps hero strip').toBe(false);
+      }
+      if (showdownDockBox) {
+        expect(boxesOverlap(bannerBox, showdownDockBox, 2), '3D winner banner overlaps action dock').toBe(false);
+      }
+      if (showdownHeaderBox) {
+        expect(boxesOverlap(bannerBox, showdownHeaderBox, 2), '3D winner banner overlaps floating header').toBe(false);
+      }
+    }
   });
 
   test('Gate D: Friends 3D Parity — full-viewport table, 2D/3D toggles & zero overlap', async ({

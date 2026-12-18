@@ -103,8 +103,8 @@ function computeStageLayoutMetrics(
   const safeW = Math.max(320, width);
   const safeH = Math.max(260, height);
   const isCompact = safeW < 640;
-  const seatW = isCompact ? 114 : 148;
-  const seatH = isCompact ? 58 : 66;
+  const seatW = isCompact ? 122 : 148;
+  const seatH = isCompact ? 66 : 70;
   const seatHalfW = seatW / 2;
   const seatHalfH = seatH / 2;
 
@@ -113,8 +113,8 @@ function computeStageLayoutMetrics(
   const effectiveBottomInset = Math.min(bottomSafeInsetPx, Math.round(safeH * 0.34));
 
   const safeX = Math.max(
-    seatHalfW + 6,
-    Math.min(baseBounds.safeX, isCompact ? 63 : 90)
+    seatHalfW + 3,
+    Math.min(baseBounds.safeX, isCompact ? 64 : 90)
   );
   let safeTop = Math.max(effectiveTopInset + seatHalfH + 14, baseBounds.safeTop);
   let safeBottom = Math.max(effectiveBottomInset + 56 + seatHalfH + 12, baseBounds.safeBottom);
@@ -154,8 +154,8 @@ function computeStageLayoutMetrics(
     potTopPx,
     potExclHalfW,
     potExclHalfH,
-    minGapX: seatW + 10,
-    minGapY: seatH + 10,
+    minGapX: seatW + (isCompact ? 6 : 10),
+    minGapY: seatH + (isCompact ? 8 : 10),
   };
 }
 
@@ -868,7 +868,7 @@ export function Studio3DTable({
 
   const feltOptions: Array<{ id: FeltThemeId; label: string; swatch: string }> = [
     { id: 'emerald', label: isZh ? '翡翠绒布' : 'Emerald', swatch: '#16664D' },
-    { id: 'navy', label: isZh ? '靛蓝石板' : 'Slate Navy', swatch: '#1A4B78' },
+    { id: 'navy', label: isZh ? '靛蓝石板' : 'Slate', swatch: '#1A4B78' },
     { id: 'crimson', label: isZh ? '勃艮第红' : 'Oxblood', swatch: '#781E36' },
   ];
 
@@ -926,7 +926,7 @@ export function Studio3DTable({
           </div>
         )}
 
-        {/* Center Pot Telemetry + Showdown Winner Banner (anchored strictly inside the pot exclusion zone) */}
+        {/* Center Pot Telemetry (anchored strictly inside the pot exclusion zone, clear of 3D board cards) */}
         <div
           style={{ top: `${layoutMetrics.potTopPx}px` }}
           className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100%-24px)]"
@@ -952,18 +952,6 @@ export function Studio3DTable({
               {potText ?? `${potBb.toFixed(1)} bb`}
             </span>
           </div>
-
-          {showWinnerBanner && winnerBanner && (
-            <div
-              data-testid="table-winner-banner"
-              className="animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] to-[#E7C787] text-[#14100C] text-[11px] sm:text-xs font-extrabold shadow-[0_8px_24px_rgba(217,179,108,0.42)] max-w-full"
-            >
-              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
-              <span className="text-center leading-snug">
-                {resolvedWinningReason ? `${resolvedWinningReason} · ${winnerBanner}` : winnerBanner}
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Projected HTML Opponent Seat Plates (60fps DOM transform updates via refs, zero React rerenders) */}
@@ -998,7 +986,7 @@ export function Studio3DTable({
                   disabled={!clickable}
                   onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
                   aria-label={`${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}`}
-                  className={`group w-[114px] sm:w-[148px] rounded-xl border px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                  className={`group w-[122px] sm:w-[148px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
                     clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
                   } ${
                     seat.isWinner
@@ -1011,7 +999,7 @@ export function Studio3DTable({
                   }`}
                 >
                   {/* Top Row: Avatar + Dealer D + Name + Position */}
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                     <div className="relative shrink-0">
                       <BotAvatar
                         id={avatarId}
@@ -1020,7 +1008,7 @@ export function Studio3DTable({
                         active={seat.isActiveTurn}
                         folded={seat.folded}
                         accentColor={seat.accentColor}
-                        className="w-6 h-6 sm:w-7 sm:h-7"
+                        className="w-5 h-5 sm:w-7 sm:h-7"
                       />
                       {seat.isDealer && (
                         <span
@@ -1030,14 +1018,14 @@ export function Studio3DTable({
                               ? '庄家位 (D)：翻牌后最后行动'
                               : 'Dealer Button (D): acts last after the flop'
                           }
-                          className="absolute -left-1 -bottom-0.5 z-10 w-4 h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
+                          className="absolute -left-1 -bottom-0.5 z-10 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[8px] sm:text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
                         >
                           D
                         </span>
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center justify-between gap-0.5 sm:gap-1">
                         <span
                           className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${
                             seat.folded ? 'text-[#B8ABA0]' : 'text-[#F5EFE6]'
@@ -1089,73 +1077,89 @@ export function Studio3DTable({
           {/* Left Spacer on wider viewports so Hero HUD stays nicely centered */}
           <div className="hidden sm:block w-[42px] shrink-0" aria-hidden="true" />
 
-          {/* Hero HUD Strip */}
-          {heroSeat ? (
-            <div
-              data-testid="hero-seat-zone"
-              className={`pointer-events-auto flex items-center gap-2 sm:gap-2.5 rounded-2xl border px-2.5 py-1.5 sm:px-3.5 sm:py-2 shadow-[0_10px_28px_rgba(4,3,2,0.68)] max-w-[calc(100%-56px)] sm:max-w-[440px] ${
-                heroSeat.isWinner
-                  ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/45'
-                  : heroSeat.isActiveTurn
-                    ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/40'
-                    : 'bg-[#161210] border-[#D9B36C]/32'
-              }`}
-            >
-              <div className="relative shrink-0">
-                <BotAvatar
-                  id={heroAvatarId}
-                  name={heroSeat.label}
-                  size="xs"
-                  active={heroSeat.isActiveTurn}
-                  folded={heroSeat.folded}
-                  accentColor={heroSeat.accentColor}
-                  className="w-7 h-7 sm:w-8 sm:h-8"
-                />
-                {heroSeat.isDealer && (
-                  <span
-                    data-testid={`dealer-badge-${heroSeat.seatIndex}`}
-                    className="absolute -left-1 -bottom-0.5 z-10 w-4 h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
-                  >
-                    D
-                  </span>
-                )}
-              </div>
-
-              <div className="min-w-0 flex flex-col">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-xs font-bold text-[#F5EFE6] truncate">
-                    {heroSeat.label}
-                  </span>
-                  {heroPosMeta && (
-                    <span
-                      data-testid={`seat-position-${heroSeat.seatIndex}`}
-                      title={heroPosMeta.title}
-                      className={`px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight shrink-0 ${heroPosMeta.tone}`}
-                    >
-                      {heroPosMeta.short}
-                    </span>
-                  )}
-                  <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
-                    {heroSeat.stackText ?? `${heroSeat.stackBb.toFixed(1)} bb`}
+          {/* Center Column: Showdown Winner Banner (above Hero HUD, keeping all 5 board cards unobstructed) + Hero HUD Strip */}
+          {heroSeat || (showWinnerBanner && winnerBanner) ? (
+            <div className="pointer-events-none flex flex-col items-center gap-1.5 min-w-0 max-w-[calc(100%-56px)] sm:max-w-[460px]">
+              {showWinnerBanner && winnerBanner && (
+                <div
+                  data-testid="table-winner-banner"
+                  className="pointer-events-auto animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] to-[#E7C787] text-[#14100C] text-[11px] sm:text-xs font-extrabold shadow-[0_8px_24px_rgba(217,179,108,0.42)] max-w-full"
+                >
+                  <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                  <span className="text-center leading-snug truncate">
+                    {resolvedWinningReason ? `${resolvedWinningReason} · ${winnerBanner}` : winnerBanner}
                   </span>
                 </div>
+              )}
 
-                <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
-                  <span
-                    data-testid="hero-hand-strength"
-                    className="inline-flex items-center rounded-md bg-[#261E16] border border-[#D9B36C]/35 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-[#F5EFE6] truncate"
-                  >
-                    {resolvedHeroHandLabel || streetLabel}
-                  </span>
-                  {heroActionBadge && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${heroActionBadge.className}`}
-                    >
-                      {heroActionBadge.text}
-                    </span>
-                  )}
+              {heroSeat && (
+                <div
+                  data-testid="hero-seat-zone"
+                  className={`pointer-events-auto flex items-center gap-2 sm:gap-2.5 rounded-2xl border px-2.5 py-1.5 sm:px-3.5 sm:py-2 shadow-[0_10px_28px_rgba(4,3,2,0.68)] max-w-full ${
+                    heroSeat.isWinner
+                      ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/45'
+                      : heroSeat.isActiveTurn
+                        ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/40'
+                        : 'bg-[#161210] border-[#D9B36C]/32'
+                  }`}
+                >
+                  <div className="relative shrink-0">
+                    <BotAvatar
+                      id={heroAvatarId}
+                      name={heroSeat.label}
+                      size="xs"
+                      active={heroSeat.isActiveTurn}
+                      folded={heroSeat.folded}
+                      accentColor={heroSeat.accentColor}
+                      className="w-7 h-7 sm:w-8 sm:h-8"
+                    />
+                    {heroSeat.isDealer && (
+                      <span
+                        data-testid={`dealer-badge-${heroSeat.seatIndex}`}
+                        className="absolute -left-1 -bottom-0.5 z-10 w-4 h-4 rounded-full bg-[#D9B36C] text-[#14100C] text-[9px] font-black flex items-center justify-center border border-[#0D0B0A] shadow"
+                      >
+                        D
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex flex-col">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-bold text-[#F5EFE6] truncate">
+                        {heroSeat.label}
+                      </span>
+                      {heroPosMeta && (
+                        <span
+                          data-testid={`seat-position-${heroSeat.seatIndex}`}
+                          title={heroPosMeta.title}
+                          className={`px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight shrink-0 ${heroPosMeta.tone}`}
+                        >
+                          {heroPosMeta.short}
+                        </span>
+                      )}
+                      <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
+                        {heroSeat.stackText ?? `${heroSeat.stackBb.toFixed(1)} bb`}
+                      </span>
+                    </div>
+
+                    <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                      <span
+                        data-testid="hero-hand-strength"
+                        className="inline-flex items-center rounded-md bg-[#261E16] border border-[#D9B36C]/35 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-[#F5EFE6] truncate"
+                      >
+                        {resolvedHeroHandLabel || streetLabel}
+                      </span>
+                      {heroActionBadge && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${heroActionBadge.className}`}
+                        >
+                          {heroActionBadge.text}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           ) : (
             <div />
@@ -1168,14 +1172,16 @@ export function Studio3DTable({
                 data-testid="studio3d-camera-popover"
                 role="region"
                 aria-label={isZh ? '3D 视角与牌桌场景设置' : '3D Camera & Scene Controls'}
-                className="club-panel absolute bottom-full right-0 mb-2 z-50 w-[272px] sm:w-[300px] max-w-[calc(100vw-24px)] rounded-2xl p-3.5 text-[#F5EFE6] space-y-3"
+                className="club-panel absolute bottom-full right-0 mb-2 z-50 w-[min(340px,calc(100vw-24px))] rounded-2xl p-3.5 text-[#F5EFE6] space-y-3"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-[#D9B36C]/18 pb-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D9B36C]">
                     <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{isZh ? '3D 视角与氛围' : '3D Camera & Scene'}</span>
                   </span>
-                  <span className="text-[10px] font-mono text-[#B8ABA0]">1–5 · P · M</span>
+                  <span className="hidden sm:inline text-[10px] font-mono text-[#B8ABA0]">
+                    1–5 · P · M
+                  </span>
                 </div>
 
                 {/* Camera Presets (1-5) */}
@@ -1184,7 +1190,7 @@ export function Studio3DTable({
                     <Camera className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
                     <span>{isZh ? '机位视角 (1–5)' : 'Camera Angle (1–5)'}</span>
                   </p>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {cameraOptions.map((cam) => {
                       const active = cameraPreset === cam.id;
                       return (
@@ -1193,15 +1199,15 @@ export function Studio3DTable({
                           type="button"
                           aria-pressed={active}
                           onClick={() => handleSelectCamera(cam.id)}
-                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
                               : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
                           }`}
                         >
-                          <span className="truncate">{cam.label}</span>
+                          <span>{cam.label}</span>
                           <span
-                            className={`text-[9px] font-mono ${
+                            className={`hidden sm:inline text-[9px] font-mono ${
                               active ? 'text-[#14100C]/75' : 'text-[#B8ABA0]'
                             }`}
                           >
@@ -1228,7 +1234,7 @@ export function Studio3DTable({
                           type="button"
                           aria-pressed={active}
                           onClick={() => setFeltTheme(item.id)}
-                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`min-h-[36px] px-1.5 sm:px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
                               : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
@@ -1239,7 +1245,7 @@ export function Studio3DTable({
                             style={{ backgroundColor: item.swatch }}
                             aria-hidden="true"
                           />
-                          <span className="truncate">{item.label}</span>
+                          <span>{item.label}</span>
                         </button>
                       );
                     })}
@@ -1261,14 +1267,14 @@ export function Studio3DTable({
                           type="button"
                           aria-pressed={active}
                           onClick={() => setLighting(item.id)}
-                          className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                          className={`min-h-[36px] px-1.5 sm:px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
                             active
                               ? 'bg-[#2B2214] text-[#E7C787] border-[#D9B36C]'
                               : 'bg-[#1F1915] text-[#F5EFE6] border-[#D9B36C]/20 hover:border-[#D9B36C]/50'
                           }`}
                         >
                           {active && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                          <span className="truncate">{item.label}</span>
+                          <span>{item.label}</span>
                         </button>
                       );
                     })}

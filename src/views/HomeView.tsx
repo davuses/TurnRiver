@@ -30,8 +30,6 @@ const brooklynBg = VENUE_BY_ID.brooklyn.backdropUrl ?? './venues/brooklyn_loft.j
 const VENUE_SALON_META: Record<
   VenueId,
   {
-    titleEn: string;
-    titleZh: string;
     feltLabelEn: string;
     feltLabelZh: string;
     vibeEn: string;
@@ -40,8 +38,6 @@ const VENUE_SALON_META: Record<
   }
 > = {
   brooklyn: {
-    titleEn: 'Brooklyn Loft',
-    titleZh: '布鲁克林阁楼',
     feltLabelEn: 'Emerald Felt',
     feltLabelZh: '祖母绿绒桌',
     vibeEn: 'Warm dusk home game · Relaxed pace',
@@ -49,8 +45,6 @@ const VENUE_SALON_META: Record<
     swatchDot: '#2EB886',
   },
   tokyo: {
-    titleEn: 'Tokyo Penthouse',
-    titleZh: '东京云端会所',
     feltLabelEn: 'Slate-Indigo Felt',
     feltLabelZh: '靛蓝绒桌',
     vibeEn: 'Midnight skyline · Sharper regulars',
@@ -58,8 +52,6 @@ const VENUE_SALON_META: Record<
     swatchDot: '#60A5FA',
   },
   montecarlo: {
-    titleEn: 'Monte Carlo Salon',
-    titleZh: '蒙特卡洛沙龙',
     feltLabelEn: 'Oxblood Felt',
     feltLabelZh: '酒红丝绒桌',
     vibeEn: 'Grand velvet salon · High-roller bosses',
@@ -271,7 +263,7 @@ export function HomeView({
                       </span>
                     </div>
                     <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F5EFE6] truncate">
-                      {isZh ? featuredSalon.titleZh : featuredSalon.titleEn}
+                      {isZh ? featuredVenue.nameZh : featuredVenue.nameEn}
                     </h2>
                   </div>
 
@@ -443,7 +435,7 @@ export function HomeView({
                   <div className="relative z-10 flex items-end justify-between gap-3 pt-2">
                     <div className="min-w-0 space-y-1">
                       <h3 className="font-display text-xl font-bold text-[#F5EFE6] group-hover:text-[#E7C787] transition-colors truncate">
-                        {isZh ? salon.titleZh : salon.titleEn}
+                        {isZh ? venue.nameZh : venue.nameEn}
                       </h3>
                       <p className="text-xs sm:text-[13px] text-[#DDD2C4] truncate">
                         {isZh ? salon.vibeZh : salon.vibeEn}

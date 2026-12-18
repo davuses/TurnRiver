@@ -728,9 +728,10 @@ export class PokerScene3D {
     const refAspect = 1.82;
     const targetHalfTanH = Math.tan(THREE.MathUtils.degToRad(baseVFov / 2)) * refAspect;
     const desiredVFov = THREE.MathUtils.radToDeg(2 * Math.atan(targetHalfTanH / safeAspect));
-    const vFov = THREE.MathUtils.clamp(desiredVFov, 42, 58);
+    const vFov = THREE.MathUtils.clamp(desiredVFov, 42, 56);
     const actualHalfTanH = Math.tan(THREE.MathUtils.degToRad(vFov / 2)) * safeAspect;
-    const distScale = THREE.MathUtils.clamp(targetHalfTanH / actualHalfTanH, 1, 1.24);
+    const maxDistScale = safeAspect < 0.78 ? 1.38 : 1.24;
+    const distScale = THREE.MathUtils.clamp(targetHalfTanH / actualHalfTanH, 1, maxDistScale);
     return { vFov, distScale };
   }
 
@@ -744,6 +745,17 @@ export class PokerScene3D {
     const { distScale } = this.computeAspectFraming(aspect);
     const effectiveScale = preset === 'closeup' ? Math.min(1.2, distScale) : distScale;
     const pos = target.clone().addScaledVector(basePos.sub(target), effectiveScale);
+
+    // Responsive portrait framing (< 0.78 aspect, e.g. tablet/mobile):
+    // Gently elevate camera pitch and center target so the full oval rail fills portrait
+    // cleanly without chandelier overhang or excessive dark floor dead space.
+    if (aspect < 0.78 && preset === 'hero') {
+      const portraitT = THREE.MathUtils.clamp((0.78 - aspect) / 0.32, 0, 1);
+      pos.y += 1.05 * portraitT;
+      pos.z -= 0.35 * portraitT;
+      target.z += 0.14 * portraitT;
+    }
+
     return { pos, target };
   }
 
@@ -2033,8 +2045,8 @@ export class PokerScene3D {
     stubDeck.receiveShadow = true;
     this.dynamicGroup.add(stubDeck);
 
-    // Center pot amount badge floating just in front of the pot chips
-    if (data.potBb > 0) {
+    // Center pot amount badge floating just in front of the pot chips (omitted when HTML HUD renders table-pot-pill)
+    if (data.potBb > 0 && !this.useHtmlSeatHud) {
       this.addFeltBadge(data.potText ?? `Pot ${data.potBb.toFixed(1)} bb`, 'pot', 0, -0.44);
     }
 

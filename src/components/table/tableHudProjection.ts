@@ -31,7 +31,7 @@ export interface ProjectedSeatHudPos {
   clamped: boolean;
 }
 
-const OFF_SCREEN_NDC_LIMIT = 1.35;
+const OFF_SCREEN_NDC_LIMIT = 4.0;
 const CLAMP_EPSILON = 1e-6;
 
 function clampValue(value: number, min: number, max: number): number {
@@ -211,6 +211,7 @@ export function deconflictSeatHudPositions(
   }
 
   const maxIterations = 24;
+  const midX = (minX + maxX) / 2;
 
   for (let iter = 0; iter < maxIterations; iter++) {
     let movedAny = false;
@@ -232,9 +233,22 @@ export function deconflictSeatHudPositions(
           continue;
         }
 
-        // Deterministic direction tie-breaking when two seats share an axis
+        // Deterministic direction tie-breaking when two seats share an axis.
+        // On vertical ties (e.g. multiple upper seats pushed to the same pot-exclusion edge),
+        // arch the center-most seat upward to form a natural symmetric poker ring.
         const dirX = dx === 0 ? (a.seatIndex <= b.seatIndex ? 1 : -1) : Math.sign(dx);
-        const dirY = dy === 0 ? (a.seatIndex <= b.seatIndex ? 1 : -1) : Math.sign(dy);
+        let dirY: number;
+        if (Math.abs(dy) <= CLAMP_EPSILON) {
+          const distA = Math.abs(a.x - midX);
+          const distB = Math.abs(b.x - midX);
+          if (Math.abs(distA - distB) > 1) {
+            dirY = distB < distA ? -1 : 1;
+          } else {
+            dirY = a.seatIndex <= b.seatIndex ? 1 : -1;
+          }
+        } else {
+          dirY = Math.sign(dy);
+        }
 
         const normOverlapX = gapX > 0 ? overlapX / gapX : Infinity;
         const normOverlapY = gapY > 0 ? overlapY / gapY : Infinity;
@@ -295,7 +309,9 @@ export function deconflictSeatHudPositions(
           return moved;
         };
 
-        const primaryAxis: 'x' | 'y' = normOverlapX <= normOverlapY ? 'x' : 'y';
+        // After 6 horizontal passes, break 3-seat horizontal ping-pong cycles by separating vertically
+        const primaryAxis: 'x' | 'y' =
+          iter >= 6 ? 'y' : normOverlapX <= normOverlapY ? 'x' : 'y';
         const secondaryAxis: 'x' | 'y' = primaryAxis === 'x' ? 'y' : 'x';
 
         const movedPrimary = applyAxisPush(

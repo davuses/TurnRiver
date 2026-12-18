@@ -19,6 +19,7 @@ export interface TableFloatingHeaderProps {
   switcherLabel: string;
   switcherSubLabel?: string;
   onOpenSwitcher?: () => void;
+  hideStaticPillOnMobile?: boolean;
   tableViewMode: '2d' | '3d';
   onSetTableViewMode: (mode: '2d' | '3d') => void;
   onOpenSettings?: () => void;
@@ -40,6 +41,7 @@ export function TableFloatingHeader({
   switcherLabel,
   switcherSubLabel,
   onOpenSwitcher,
+  hideStaticPillOnMobile = false,
   tableViewMode,
   onSetTableViewMode,
   onOpenSettings,
@@ -64,7 +66,11 @@ export function TableFloatingHeader({
       className="relative z-30 w-full shrink-0 px-2 sm:px-3.5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2.5 pointer-events-none"
     >
       {/* Left Cluster: Back to Lobby + Table / Venue Switcher Pill */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 pointer-events-auto">
+      <div
+        className={`${
+          !onBackToLobby && !onOpenSwitcher && hideStaticPillOnMobile ? 'hidden sm:flex' : 'flex'
+        } items-center gap-1.5 sm:gap-2 min-w-0 flex-1 pointer-events-auto`}
+      >
         {onBackToLobby && (
           <button
             type="button"
@@ -102,7 +108,11 @@ export function TableFloatingHeader({
             <ChevronDown className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
           </button>
         ) : (
-          <div className="club-pill min-h-[40px] max-w-full px-2.5 sm:px-3.5 py-1 rounded-xl inline-flex items-center gap-2 overflow-hidden">
+          <div
+            className={`club-pill min-h-[40px] max-w-full px-2.5 sm:px-3.5 py-1 rounded-xl ${
+              hideStaticPillOnMobile ? 'hidden sm:inline-flex' : 'inline-flex'
+            } items-center gap-2 overflow-hidden`}
+          >
             <div className="min-w-0 flex flex-col justify-center">
               <span className="text-xs sm:text-[13px] font-bold text-[#F5EFE6] truncate leading-tight">
                 {switcherLabel}

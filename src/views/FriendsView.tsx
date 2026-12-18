@@ -2417,6 +2417,7 @@ export function FriendsView({
             switcherSubLabel={`${publicSnap.seats.length}/${activeSettings?.maxSeats ?? hostMaxSeats} · ${
               isZh ? `第 ${publicSnap.handNumber} 手` : `Hand ${publicSnap.handNumber}`
             } · ${friendsStreetLabel}`}
+            hideStaticPillOnMobile
             tableViewMode={tableViewMode}
             onSetTableViewMode={setTableViewMode}
             onOpenTerms={onOpenTerms}
