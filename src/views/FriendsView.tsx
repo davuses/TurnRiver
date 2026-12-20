@@ -237,7 +237,11 @@ export function FriendsView({
   const hostPeerIdRef = useRef<string | null>(null);
   const guestHelloTimerRef = useRef<number | null>(null);
   const guestConnectTimeoutRef = useRef<number | null>(null);
+  const guestCardResyncTimerRef = useRef<number | null>(null);
   const guestSeatLockedRef = useRef<boolean>(false);
+  const myPrivateCardsHandRef = useRef<number>(0);
+  const publicSnapRef = useRef<PublicRoomSnapshot | null>(null);
+  publicSnapRef.current = publicSnap;
   const guestHandStartBbRef = useRef<number | undefined>(undefined);
   const guestTrackedHandNumRef = useRef<number>(0);
   const localTurnDeadlineRef = useRef<number | null>(null);
@@ -367,11 +371,14 @@ export function FriendsView({
       ch.sendState(snap);
 
       if (table) {
-        // Host keeps seat 0's cards locally; send each peer ONLY their own cards
+        // Host keeps seat 0's cards locally; send each peer ONLY their own cards.
+        // Always target every seated peerId even if Presence briefly flagged them offline,
+        // so a Presence blip can never freeze a live guest on last hand's hole cards.
         setMySeatIndex(0);
+        myPrivateCardsHandRef.current = table.handNumber;
         setMyPrivateCards(table.seats[0]?.cards ?? null);
         for (const m of meta) {
-          if (m.kind === 'peer' && m.peerId && m.connected) {
+          if (m.kind === 'peer' && m.peerId) {
             ch.sendPrivateCards(
               {
                 handNumber: table.handNumber,
@@ -384,8 +391,9 @@ export function FriendsView({
         }
       } else {
         // In lobby, confirm each connected peer's assigned seatIndex unambiguously
+        myPrivateCardsHandRef.current = 0;
         for (const m of meta) {
-          if (m.kind === 'peer' && m.peerId && m.connected) {
+          if (m.kind === 'peer' && m.peerId) {
             ch.sendPrivateCards(
               {
                 handNumber: 0,
@@ -405,6 +413,23 @@ export function FriendsView({
 
   const wireHostChannel = useCallback(
     (ch: FriendsP2PChannel, settings: NormalizedFriendRoomSettings) => {
+      const markPeerAlive = (peerId: string): boolean => {
+        const target = hostSeatMetaRef.current.find(
+          (m) => m.kind === 'peer' && m.peerId === peerId
+        );
+        if (target && !target.connected) {
+          target.connected = true;
+          return true;
+        }
+        return false;
+      };
+
+      ch.room.onPeerJoin(({ peerId }) => {
+        if (markPeerAlive(peerId)) {
+          broadcastHostState({ preserveExistingDeadline: true });
+        }
+      });
+
       ch.onJoin((payload, peerId) => {
         const curSettings = hostSettingsRef.current ?? settings;
         if (isPeerKicked(hostKickedPeersRef.current, payload.clientToken)) {
@@ -430,6 +455,7 @@ export function FriendsView({
       });
 
       ch.onAction((payload, peerId) => {
+        const restored = markPeerAlive(peerId);
         const cur = hostTableRef.current;
         if (!cur) return;
         const next = validateAndApplyPeerAction(cur, hostSeatMetaRef.current, peerId, payload);
@@ -447,10 +473,13 @@ export function FriendsView({
             }
           );
           broadcastHostState();
+        } else if (restored) {
+          broadcastHostState({ preserveExistingDeadline: true });
         }
       });
 
       ch.onControl((msg, peerId) => {
+        markPeerAlive(peerId);
         if (msg.type === 'rebuy_request') {
           const curSettings = hostSettingsRef.current;
           if (!curSettings || !hostTableRef.current) return;
@@ -519,6 +548,11 @@ export function FriendsView({
       window.clearTimeout(guestConnectTimeoutRef.current);
       guestConnectTimeoutRef.current = null;
     }
+    if (guestCardResyncTimerRef.current !== null) {
+      window.clearTimeout(guestCardResyncTimerRef.current);
+      guestCardResyncTimerRef.current = null;
+    }
+    myPrivateCardsHandRef.current = 0;
     setGuestConnectFailed(false);
     channelRef.current?.leave();
     channelRef.current = null;
@@ -579,6 +613,12 @@ export function FriendsView({
         window.clearTimeout(guestConnectTimeoutRef.current);
         guestConnectTimeoutRef.current = null;
       }
+      if (guestCardResyncTimerRef.current !== null) {
+        window.clearTimeout(guestCardResyncTimerRef.current);
+        guestCardResyncTimerRef.current = null;
+      }
+      myPrivateCardsHandRef.current = 0;
+      setMyPrivateCards(null);
       setGuestConnectFailed(false);
 
       channelRef.current?.leave();
@@ -627,8 +667,36 @@ export function FriendsView({
         hostPeerIdRef.current = fromPeerId;
         clearGuestConnectTimers();
         setGuestConnectFailed(false);
+        publicSnapRef.current = snap;
         setPublicSnap(snap);
         setConnectionNote('');
+
+        // Never display hole cards left over from a previous hand.
+        if (snap.status !== 'playing' || snap.handNumber <= 0) {
+          if (guestCardResyncTimerRef.current !== null) {
+            window.clearTimeout(guestCardResyncTimerRef.current);
+            guestCardResyncTimerRef.current = null;
+          }
+          myPrivateCardsHandRef.current = 0;
+          setMyPrivateCards(null);
+        } else if (myPrivateCardsHandRef.current !== snap.handNumber) {
+          setMyPrivateCards(null);
+          if (guestCardResyncTimerRef.current !== null) {
+            window.clearTimeout(guestCardResyncTimerRef.current);
+          }
+          const expectedHand = snap.handNumber;
+          guestCardResyncTimerRef.current = window.setTimeout(() => {
+            guestCardResyncTimerRef.current = null;
+            if (
+              channelRef.current === ch &&
+              publicSnapRef.current?.status === 'playing' &&
+              publicSnapRef.current.handNumber === expectedHand &&
+              myPrivateCardsHandRef.current !== expectedHand
+            ) {
+              sendHello(fromPeerId);
+            }
+          }, 900);
+        }
 
         if (snap.turnRemainingMs !== null) {
           localTurnDeadlineRef.current = Date.now() + snap.turnRemainingMs;
@@ -648,7 +716,21 @@ export function FriendsView({
       });
 
       ch.onPrivateCards((payload) => {
+        const curSnap = publicSnapRef.current;
+        if (
+          curSnap &&
+          curSnap.status === 'playing' &&
+          payload.handNumber > 0 &&
+          payload.handNumber < curSnap.handNumber
+        ) {
+          return;
+        }
+        if (guestCardResyncTimerRef.current !== null) {
+          window.clearTimeout(guestCardResyncTimerRef.current);
+          guestCardResyncTimerRef.current = null;
+        }
         guestSeatLockedRef.current = true;
+        myPrivateCardsHandRef.current = payload.handNumber;
         setMySeatIndex(payload.seatIndex);
         setMyPrivateCards(payload.cards);
         persistGuestSession(code, payload.seatIndex, cleanName);
@@ -830,6 +912,10 @@ export function FriendsView({
       if (guestConnectTimeoutRef.current !== null) {
         window.clearTimeout(guestConnectTimeoutRef.current);
         guestConnectTimeoutRef.current = null;
+      }
+      if (guestCardResyncTimerRef.current !== null) {
+        window.clearTimeout(guestCardResyncTimerRef.current);
+        guestCardResyncTimerRef.current = null;
       }
       if (chatToastTimerRef.current !== null) {
         window.clearTimeout(chatToastTimerRef.current);

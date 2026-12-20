@@ -288,8 +288,8 @@ export function openSupabaseRealtimeTransport(params: {
         for (const existing of Array.from(knownPeers)) {
           if (!activeKeys.has(existing)) {
             knownPeers.delete(existing);
-            cryptoSession?.removePeer(existing);
-            pendingPrivateCards.delete(existing);
+            // Retain the peer's public key & monotonic seq in cryptoSession so a transient
+            // Presence sync blip cannot starve or desync encrypted hole-card delivery.
             hooks.onPeerLeave(existing);
           }
         }
@@ -306,8 +306,7 @@ export function openSupabaseRealtimeTransport(params: {
         const state = ch.presenceState();
         if (state[key] && state[key].length > 0) return;
         if (knownPeers.delete(key)) {
-          cryptoSession?.removePeer(key);
-          pendingPrivateCards.delete(key);
+          // Retain the peer's public key & monotonic seq in cryptoSession (peerId is ephemeral per connection).
           hooks.onPeerLeave(key);
         }
       });

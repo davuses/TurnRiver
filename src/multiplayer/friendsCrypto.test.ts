@@ -134,6 +134,48 @@ describe('Friends Realtime E2E Hole-Card Encryption', () => {
     assert.ok(await guestV2.decryptFromPeer(e2));
   });
 
+  it('keeps outboundSeq monotonic after a transient Presence drop/re-register so next-hand cards are never dropped', async () => {
+    const host = await createPeerCryptoSession();
+    const guest = await createPeerCryptoSession();
+
+    host.setPeerPublicKey('guest-1', guest.publicKeySpki);
+    guest.setPeerPublicKey('host-1', host.publicKeySpki);
+
+    // Hand 1 sends multiple state/card updates (seq 1..3)
+    for (let i = 1; i <= 3; i++) {
+      const env = await host.encryptForPeer('host-1', 'guest-1', {
+        handNumber: 1,
+        seatIndex: 1,
+        cards: [
+          { rank: '8', suit: 's' },
+          { rank: 'J', suit: 'd' },
+        ],
+      });
+      const dec = await guest.decryptFromPeer<PrivateHolePayload>(env);
+      assert.ok(dec);
+      assert.equal(dec.seq, i);
+    }
+
+    // Transient Presence blip calls removePeer on host, then guest reappears with same peerId/key
+    host.removePeer('guest-1');
+    host.setPeerPublicKey('guest-1', guest.publicKeySpki);
+
+    // Hand 2 MUST arrive with seq > 3 and decrypt cleanly on guest
+    const hand2Payload: PrivateHolePayload = {
+      handNumber: 2,
+      seatIndex: 1,
+      cards: [
+        { rank: 'A', suit: 'h' },
+        { rank: 'K', suit: 'c' },
+      ],
+    };
+    const envHand2 = await host.encryptForPeer('host-1', 'guest-1', hand2Payload);
+    assert.ok(envHand2.seq > 3, `Expected monotonic seq > 3, got ${envHand2.seq}`);
+    const decHand2 = await guest.decryptFromPeer<PrivateHolePayload>(envHand2);
+    assert.ok(decHand2, 'Guest must decrypt Hand 2 cards after host removePeer blip');
+    assert.deepEqual(decHand2.payload, hand2Payload);
+  });
+
   it('prioritizes non-Google STUN servers for P2P fallback and generates unique connection peer IDs', () => {
     const urls = FRIENDS_RTC_ICE_SERVERS.flatMap((s) =>
       Array.isArray(s.urls) ? s.urls : [s.urls]

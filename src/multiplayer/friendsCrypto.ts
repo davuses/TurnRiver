@@ -155,10 +155,11 @@ export async function createPeerCryptoSession(): Promise<PeerCryptoSession> {
     },
 
     removePeer(peerId) {
+      // Keep outboundSeq & lastInboundSeq monotonic for the lifetime of this session so a
+      // transient Presence reconnect for the same peerId can never reset seq back to 1
+      // and cause the receiver to drop newer hole-card packets as stale.
       peerPublicKeys.delete(peerId);
       derivedKeyCache.delete(peerId);
-      outboundSeq.delete(peerId);
-      lastInboundSeq.delete(peerId);
     },
 
     async encryptForPeer(fromPeerId, targetPeerId, payload) {
