@@ -555,7 +555,7 @@ export function Table2DStage({
           >
             {/* Fanned Warm Linen-Ivory Hero Hole Cards (pixel-locked across turn/showdown transitions) */}
             <div className="flex items-center shrink-0">
-              {heroSeat.cards ? (
+              {heroSeat.cards && heroSeat.revealCards ? (
                 <>
                   <PokerCard
                     key={`${handNumber}-hero-0-${cardKey(heroSeat.cards[0])}`}

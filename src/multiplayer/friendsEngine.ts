@@ -48,6 +48,8 @@ export interface KickedPeerRecord {
 export type RoomControlMessage =
   | { type: 'rebuy_request'; mode: RebuyMode }
   | { type: 'kicked'; roomCode: string }
+  | { type: 'seat_replaced'; roomCode: string }
+  | { type: 'join_rejected'; roomCode: string; reason: 'full' | 'late_join_closed' }
   | { type: 'room_notice'; textEn: string; textZh: string };
 
 export interface FriendRoomSettings {
@@ -126,6 +128,7 @@ export interface PublicRoomSnapshot {
   allowLateJoin?: boolean;
   status: 'lobby' | 'playing';
   handNumber: number;
+  actionSeq?: number;
   phase: PokerTableState['phase'];
   buttonSeatIndex: number;
   actingSeatIndex: number | null;
@@ -156,6 +159,7 @@ export interface ClientJoinPayload {
 
 export interface ClientActionPayload {
   handNumber: number;
+  actionSeq?: number;
   action: 'fold' | 'check' | 'call' | 'raise';
   raiseToBb?: number;
 }
@@ -362,14 +366,18 @@ export function upsertPeerSeatOnHost(
     if (!opts?.allowLateJoin) {
       return null;
     }
-    // Prefer a folded bot seat (or any bot seat at showdown / live) to minimize disruption
+    // Prefer a folded bot seat, then a non-acting bot seat, to minimize live disruption
     const table = opts.table;
     const botSeats = seatMeta.filter((m) => m.kind === 'bot');
     if (botSeats.length === 0) return null;
     const preferredBot =
       (table && table.phase !== 'SHOWDOWN'
         ? botSeats.find((m) => table.seats[m.seatIndex]?.folded)
-        : undefined) ?? botSeats[0];
+        : undefined) ??
+      (table && table.actingSeatIndex !== null
+        ? botSeats.find((m) => m.seatIndex !== table.actingSeatIndex)
+        : undefined) ??
+      botSeats[0];
     const cleanName = payload.name?.trim().slice(0, 18) || fallbackName;
     preferredBot.kind = 'peer';
     preferredBot.peerId = peerId;
@@ -378,6 +386,8 @@ export function upsertPeerSeatOnHost(
     preferredBot.botId = undefined;
     preferredBot.connected = true;
     preferredBot.pendingRebuyBb = 0;
+    preferredBot.rebuyCount = 0;
+    preferredBot.totalRebuyBb = 0;
     if (table?.seats[preferredBot.seatIndex]) {
       table.seats[preferredBot.seatIndex].name = cleanName;
     }
@@ -427,6 +437,7 @@ export function buildPublicRoomSnapshot(
       allowLateJoin: Boolean(options?.allowLateJoin),
       status,
       handNumber: 0,
+      actionSeq: 0,
       phase: 'IDLE',
       buttonSeatIndex: 0,
       actingSeatIndex: null,
@@ -490,6 +501,7 @@ export function buildPublicRoomSnapshot(
     allowLateJoin: Boolean(options?.allowLateJoin),
     status,
     handNumber: table.handNumber,
+    actionSeq: table.actionLog.length,
     phase: table.phase,
     buttonSeatIndex: table.buttonSeatIndex,
     actingSeatIndex: table.actingSeatIndex,
@@ -1141,6 +1153,9 @@ export function validateAndApplyPeerAction(
 ): PokerTableState | null {
   if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') return null;
   if (payload.handNumber !== table.handNumber) return null;
+  if (typeof payload.actionSeq === 'number' && payload.actionSeq !== table.actionLog.length) {
+    return null;
+  }
   const actingIdx = table.actingSeatIndex;
   if (actingIdx === null) return null;
   const meta = seatMeta[actingIdx];
@@ -1478,7 +1493,7 @@ export function sanitizeFriendsSession(
           }))
       : [];
 
-    const allowLateJoin = Boolean(h.allowLateJoin);
+    const allowLateJoin = h.allowLateJoin !== false;
 
     let table: PokerTableState | null = null;
     if (h.table !== null && h.table !== undefined) {
@@ -1612,17 +1627,31 @@ export function createConnectionPeerId(clientToken: string): string {
   return `${clientToken}-${suffix}`;
 }
 
+function isLocalhostFriendsRelayRequested(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (!isLocal) return false;
+  return Boolean(
+    (window as unknown as { __TURNRIVER_FRIENDS_RELAY__?: unknown }).__TURNRIVER_FRIENDS_RELAY__
+  );
+}
+
 export function connectFriendsRoom(
   roomCode: string,
   options?: ConnectFriendsRoomOptions
 ): FriendsP2PChannel {
-  const supabaseConfig =
-    options && 'supabaseConfigOverride' in options
+  const useLocalhostRelay =
+    !(options && 'supabaseConfigOverride' in options) && isLocalhostFriendsRelayRequested();
+  const supabaseConfig = useLocalhostRelay
+    ? null
+    : options && 'supabaseConfigOverride' in options
       ? options.supabaseConfigOverride ?? null
       : readSupabaseEnvConfig();
   const clientToken = getOrCreateClientToken();
-  const selfPeerId = supabaseConfig ? createConnectionPeerId(clientToken) : clientToken;
-  const transport: FriendsTransportKind = supabaseConfig ? 'realtime' : 'p2p';
+  const selfPeerId =
+    useLocalhostRelay || supabaseConfig ? createConnectionPeerId(clientToken) : clientToken;
+  const transport: FriendsTransportKind = useLocalhostRelay || supabaseConfig ? 'realtime' : 'p2p';
 
   let disposed = false;
 
@@ -1682,7 +1711,55 @@ export function connectFriendsRoom(
     }
   };
 
-  if (supabaseConfig) {
+  if (useLocalhostRelay) {
+    void import('./friendsMockChannel')
+      .then(({ openMockFriendsTransport }) => {
+        if (disposed) return;
+        const relay = openMockFriendsTransport({
+          roomCode,
+          selfPeerId,
+          hooks: {
+            onState: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of stateListeners) cb(data as PublicRoomSnapshot, peerId);
+            },
+            onPrivateCards: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of cardsListeners) cb(data as PrivateHolePayload, peerId);
+            },
+            onJoin: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of joinListeners) cb(data as ClientJoinPayload, peerId);
+            },
+            onAction: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of actionListeners) cb(data as ClientActionPayload, peerId);
+            },
+            onChat: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of chatListeners) cb(data as ChatMessageItem, peerId);
+            },
+            onControl: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of controlListeners) cb(data as RoomControlMessage, peerId);
+            },
+            onPeerJoin: (peerId) => {
+              if (disposed) return;
+              for (const cb of peerJoinListeners) cb({ peerId });
+            },
+            onPeerLeave: (peerId) => {
+              if (disposed) return;
+              for (const cb of peerLeaveListeners) cb({ peerId });
+            },
+            onStatus: emitStatus,
+          },
+        });
+        attachBackend(relay);
+      })
+      .catch((err) => {
+        emitStatus('error', err instanceof Error ? err.message : undefined);
+      });
+  } else if (supabaseConfig) {
     void import('./friendsRealtimeChannel')
       .then(({ openSupabaseRealtimeTransport }) => {
         if (disposed) return;

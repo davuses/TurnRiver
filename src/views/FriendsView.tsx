@@ -167,6 +167,8 @@ export function FriendsView({
   const [guestConnectFailed, setGuestConnectFailed] = useState(false);
   const [publicSnap, setPublicSnap] = useState<PublicRoomSnapshot | null>(null);
   const [mySeatIndex, setMySeatIndex] = useState<number>(0);
+  const mySeatIndexRef = useRef<number>(0);
+  mySeatIndexRef.current = mySeatIndex;
   const [myPrivateCards, setMyPrivateCards] = useState<[Card, Card] | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const chatOpenRef = useRef(chatOpen);
@@ -238,7 +240,12 @@ export function FriendsView({
   const guestHelloTimerRef = useRef<number | null>(null);
   const guestConnectTimeoutRef = useRef<number | null>(null);
   const guestCardResyncTimerRef = useRef<number | null>(null);
+  const guestActionLockTimerRef = useRef<number | null>(null);
   const guestSeatLockedRef = useRef<boolean>(false);
+  const guestConfirmedThisChannelRef = useRef<boolean>(false);
+  const guestLastResyncHelloAtRef = useRef<number>(0);
+  const guestCardResyncAttemptsRef = useRef<number>(0);
+  const guestPendingActionKeyRef = useRef<string>('');
   const myPrivateCardsHandRef = useRef<number>(0);
   const publicSnapRef = useRef<PublicRoomSnapshot | null>(null);
   publicSnapRef.current = publicSnap;
@@ -424,6 +431,8 @@ export function FriendsView({
         return false;
       };
 
+      let hadHostConnError = false;
+
       ch.room.onPeerJoin(({ peerId }) => {
         if (markPeerAlive(peerId)) {
           broadcastHostState({ preserveExistingDeadline: true });
@@ -451,6 +460,10 @@ export function FriendsView({
         );
         if (seated) {
           broadcastHostState({ preserveExistingDeadline: true });
+        } else {
+          const reason: 'full' | 'late_join_closed' =
+            hostTableRef.current && !hostAllowLateJoinRef.current ? 'late_join_closed' : 'full';
+          ch.sendControl({ type: 'join_rejected', roomCode: curSettings.roomCode, reason }, peerId);
         }
       });
 
@@ -518,11 +531,16 @@ export function FriendsView({
       ch.onStatus?.((status) => {
         if (channelRef.current !== ch) return;
         if (status === 'error' || status === 'timeout') {
+          hadHostConnError = true;
           setConnectionNote(
             isZhRef.current
               ? '房间连接不稳定或已超时，请检查网络或刷新重试。'
               : 'Room connection failed or timed out. Check your network and try refreshing.'
           );
+        } else if (status === 'connected' && hadHostConnError) {
+          hadHostConnError = false;
+          setConnectionNote('');
+          broadcastHostState({ preserveExistingDeadline: true });
         }
       });
 
@@ -552,6 +570,15 @@ export function FriendsView({
       window.clearTimeout(guestCardResyncTimerRef.current);
       guestCardResyncTimerRef.current = null;
     }
+    if (guestActionLockTimerRef.current !== null) {
+      window.clearTimeout(guestActionLockTimerRef.current);
+      guestActionLockTimerRef.current = null;
+    }
+    guestConfirmedThisChannelRef.current = false;
+    guestLastResyncHelloAtRef.current = 0;
+    guestCardResyncAttemptsRef.current = 0;
+    guestPendingActionKeyRef.current = '';
+    mySeatIndexRef.current = -1;
     myPrivateCardsHandRef.current = 0;
     setGuestConnectFailed(false);
     channelRef.current?.leave();
@@ -617,6 +644,14 @@ export function FriendsView({
         window.clearTimeout(guestCardResyncTimerRef.current);
         guestCardResyncTimerRef.current = null;
       }
+      if (guestActionLockTimerRef.current !== null) {
+        window.clearTimeout(guestActionLockTimerRef.current);
+        guestActionLockTimerRef.current = null;
+      }
+      guestConfirmedThisChannelRef.current = false;
+      guestLastResyncHelloAtRef.current = 0;
+      guestCardResyncAttemptsRef.current = 0;
+      guestPendingActionKeyRef.current = '';
       myPrivateCardsHandRef.current = 0;
       setMyPrivateCards(null);
       setGuestConnectFailed(false);
@@ -625,9 +660,9 @@ export function FriendsView({
       const ch = connectFriendsRoom(code);
       channelRef.current = ch;
       guestSeatLockedRef.current = typeof opts?.savedSeatIndex === 'number';
-      if (typeof opts?.savedSeatIndex === 'number') {
-        setMySeatIndex(opts.savedSeatIndex);
-      }
+      const initialSeat = typeof opts?.savedSeatIndex === 'number' ? opts.savedSeatIndex : -1;
+      mySeatIndexRef.current = initialSeat;
+      setMySeatIndex(initialSeat);
 
       const clearGuestConnectTimers = () => {
         if (guestHelloTimerRef.current !== null) {
@@ -642,6 +677,35 @@ export function FriendsView({
 
       const sendHello = (targetPeer?: string) => {
         ch.sendJoin({ name: cleanName, clientToken }, targetPeer);
+      };
+
+      const sendResyncHelloThrottled = (targetPeer?: string) => {
+        const now = Date.now();
+        if (now - guestLastResyncHelloAtRef.current < 1200) return;
+        guestLastResyncHelloAtRef.current = now;
+        sendHello(targetPeer);
+      };
+
+      const scheduleCardResync = (expectedHand: number, hostPeerId: string) => {
+        if (guestCardResyncTimerRef.current !== null) {
+          window.clearTimeout(guestCardResyncTimerRef.current);
+          guestCardResyncTimerRef.current = null;
+        }
+        if (guestCardResyncAttemptsRef.current >= 6) return;
+        guestCardResyncTimerRef.current = window.setTimeout(() => {
+          guestCardResyncTimerRef.current = null;
+          if (
+            channelRef.current !== ch ||
+            publicSnapRef.current?.status !== 'playing' ||
+            publicSnapRef.current.handNumber !== expectedHand ||
+            myPrivateCardsHandRef.current === expectedHand
+          ) {
+            return;
+          }
+          guestCardResyncAttemptsRef.current += 1;
+          sendResyncHelloThrottled(hostPeerId);
+          scheduleCardResync(expectedHand, hostPeerId);
+        }, 900);
       };
 
       ch.onStatus?.((status) => {
@@ -664,12 +728,42 @@ export function FriendsView({
       });
 
       ch.onState((snap, fromPeerId) => {
+        const prevHostPeerId = hostPeerIdRef.current;
         hostPeerIdRef.current = fromPeerId;
-        clearGuestConnectTimers();
+
+        if (guestConnectTimeoutRef.current !== null) {
+          window.clearTimeout(guestConnectTimeoutRef.current);
+          guestConnectTimeoutRef.current = null;
+        }
+        if (guestConfirmedThisChannelRef.current && guestHelloTimerRef.current !== null) {
+          window.clearInterval(guestHelloTimerRef.current);
+          guestHelloTimerRef.current = null;
+        }
+
+        // Release duplicate-action lock once authoritative state advances
+        if (guestActionLockTimerRef.current !== null) {
+          window.clearTimeout(guestActionLockTimerRef.current);
+          guestActionLockTimerRef.current = null;
+        }
+        guestPendingActionKeyRef.current = '';
+
         setGuestConnectFailed(false);
         publicSnapRef.current = snap;
         setPublicSnap(snap);
         setConnectionNote('');
+
+        // Self-heal immediately if Host reloaded (new peerId) or flagged our seat offline
+        const myCurSeatIdx = mySeatIndexRef.current;
+        const hostReloaded = Boolean(prevHostPeerId && prevHostPeerId !== fromPeerId);
+        const flaggedOffline = Boolean(
+          guestConfirmedThisChannelRef.current &&
+            myCurSeatIdx >= 0 &&
+            snap.seats[myCurSeatIdx]?.kind === 'peer' &&
+            !snap.seats[myCurSeatIdx]?.connected
+        );
+        if (hostReloaded || flaggedOffline) {
+          sendResyncHelloThrottled(fromPeerId);
+        }
 
         // Never display hole cards left over from a previous hand.
         if (snap.status !== 'playing' || snap.handNumber <= 0) {
@@ -677,25 +771,14 @@ export function FriendsView({
             window.clearTimeout(guestCardResyncTimerRef.current);
             guestCardResyncTimerRef.current = null;
           }
+          guestCardResyncAttemptsRef.current = 0;
           myPrivateCardsHandRef.current = 0;
           setMyPrivateCards(null);
         } else if (myPrivateCardsHandRef.current !== snap.handNumber) {
           setMyPrivateCards(null);
-          if (guestCardResyncTimerRef.current !== null) {
-            window.clearTimeout(guestCardResyncTimerRef.current);
-          }
-          const expectedHand = snap.handNumber;
-          guestCardResyncTimerRef.current = window.setTimeout(() => {
-            guestCardResyncTimerRef.current = null;
-            if (
-              channelRef.current === ch &&
-              publicSnapRef.current?.status === 'playing' &&
-              publicSnapRef.current.handNumber === expectedHand &&
-              myPrivateCardsHandRef.current !== expectedHand
-            ) {
-              sendHello(fromPeerId);
-            }
-          }, 900);
+          scheduleCardResync(snap.handNumber, fromPeerId);
+        } else {
+          guestCardResyncAttemptsRef.current = 0;
         }
 
         if (snap.turnRemainingMs !== null) {
@@ -707,10 +790,11 @@ export function FriendsView({
         }
 
         if (!guestSeatLockedRef.current) {
-          const mySeat = snap.seats.find((s) => s.name === cleanName && s.kind === 'peer');
-          if (mySeat) {
-            setMySeatIndex(mySeat.seatIndex);
-            persistGuestSession(code, mySeat.seatIndex, cleanName);
+          const matches = snap.seats.filter((s) => s.name === cleanName && s.kind === 'peer');
+          if (matches.length === 1) {
+            mySeatIndexRef.current = matches[0].seatIndex;
+            setMySeatIndex(matches[0].seatIndex);
+            persistGuestSession(code, matches[0].seatIndex, cleanName);
           }
         }
       });
@@ -725,12 +809,16 @@ export function FriendsView({
         ) {
           return;
         }
+        clearGuestConnectTimers();
         if (guestCardResyncTimerRef.current !== null) {
           window.clearTimeout(guestCardResyncTimerRef.current);
           guestCardResyncTimerRef.current = null;
         }
+        guestConfirmedThisChannelRef.current = true;
+        guestCardResyncAttemptsRef.current = 0;
         guestSeatLockedRef.current = true;
         myPrivateCardsHandRef.current = payload.handNumber;
+        mySeatIndexRef.current = payload.seatIndex;
         setMySeatIndex(payload.seatIndex);
         setMyPrivateCards(payload.cards);
         persistGuestSession(code, payload.seatIndex, cleanName);
@@ -747,6 +835,25 @@ export function FriendsView({
             isZhRef.current
               ? `房主已将你移出房间 ${msg.roomCode || code}。`
               : `You were removed from room ${msg.roomCode || code} by the host.`
+          );
+        } else if (msg.type === 'seat_replaced') {
+          leaveRoom();
+          setKickedBanner(
+            isZhRef.current
+              ? `你在房间 ${msg.roomCode || code} 的座位已由电脑接管。`
+              : `Your seat in room ${msg.roomCode || code} was handed over to a bot.`
+          );
+        } else if (msg.type === 'join_rejected') {
+          leaveRoom();
+          const roomLabel = msg.roomCode || code;
+          setKickedBanner(
+            msg.reason === 'late_join_closed'
+              ? isZhRef.current
+                ? `房间 ${roomLabel} 已开始且关闭了中途加入，请等待下一局或联系房主。`
+                : `Room ${roomLabel} is already playing and late joining is closed.`
+              : isZhRef.current
+                ? `房间 ${roomLabel} 已满员，无法再加入新座位。`
+                : `Room ${roomLabel} is full right now.`
           );
         } else if (msg.type === 'room_notice') {
           setConnectionNote(isZhRef.current ? msg.textZh : msg.textEn);
@@ -776,7 +883,9 @@ export function FriendsView({
             ? `正在连接房间 ${code}…`
             : `Connecting to room ${code}…`
       );
-      persistGuestSession(code, opts?.savedSeatIndex ?? 1, cleanName);
+      if (typeof opts?.savedSeatIndex === 'number') {
+        persistGuestSession(code, opts.savedSeatIndex, cleanName);
+      }
       onSyncRoomUrl(code);
       window.setTimeout(() => sendHello(), 350);
       guestHelloTimerRef.current = window.setInterval(() => {
@@ -884,7 +993,7 @@ export function FriendsView({
   useEffect(() => {
     if (role === 'host') {
       persistHostSession();
-    } else if (role === 'guest' && activeRoomCode) {
+    } else if (role === 'guest' && activeRoomCode && mySeatIndex >= 0 && guestSeatLockedRef.current) {
       persistGuestSession(
         activeRoomCode,
         mySeatIndex,
@@ -916,6 +1025,10 @@ export function FriendsView({
       if (guestCardResyncTimerRef.current !== null) {
         window.clearTimeout(guestCardResyncTimerRef.current);
         guestCardResyncTimerRef.current = null;
+      }
+      if (guestActionLockTimerRef.current !== null) {
+        window.clearTimeout(guestActionLockTimerRef.current);
+        guestActionLockTimerRef.current = null;
       }
       if (chatToastTimerRef.current !== null) {
         window.clearTimeout(chatToastTimerRef.current);
@@ -1078,6 +1191,7 @@ export function FriendsView({
   // Track Guest hand-start stack for accurate deltaBb archiving
   useEffect(() => {
     if (role !== 'guest' || !publicSnap || publicSnap.status !== 'playing') return;
+    if (mySeatIndex < 0 || !guestSeatLockedRef.current) return;
     if (publicSnap.handNumber !== guestTrackedHandNumRef.current) {
       guestTrackedHandNumRef.current = publicSnap.handNumber;
       const seat = publicSnap.seats[mySeatIndex];
@@ -1351,6 +1465,11 @@ export function FriendsView({
         { type: 'kicked', roomCode: hostSettingsRef.current.roomCode },
         res.kickedPeerId
       );
+    } else if (res.kickedPeerId && !banRejoin) {
+      channelRef.current?.sendControl(
+        { type: 'seat_replaced', roomCode: hostSettingsRef.current.roomCode },
+        res.kickedPeerId
+      );
     }
 
     const textEn = res.replacedWithBotName
@@ -1468,8 +1587,27 @@ export function FriendsView({
       });
       broadcastHostState();
     } else if (role === 'guest' && channelRef.current) {
+      const actionKey = `${publicSnap.handNumber}:${publicSnap.actionSeq ?? 0}`;
+      if (guestPendingActionKeyRef.current === actionKey) {
+        return;
+      }
+      guestPendingActionKeyRef.current = actionKey;
+      if (guestActionLockTimerRef.current !== null) {
+        window.clearTimeout(guestActionLockTimerRef.current);
+      }
+      guestActionLockTimerRef.current = window.setTimeout(() => {
+        guestActionLockTimerRef.current = null;
+        if (guestPendingActionKeyRef.current === actionKey) {
+          guestPendingActionKeyRef.current = '';
+        }
+      }, 2500);
       channelRef.current.sendAction(
-        { handNumber: publicSnap.handNumber, action, raiseToBb },
+        {
+          handNumber: publicSnap.handNumber,
+          actionSeq: publicSnap.actionSeq,
+          action,
+          raiseToBb,
+        },
         hostPeerIdRef.current ?? undefined
       );
       playTableEventSound(soundKind, {
@@ -2006,7 +2144,7 @@ export function FriendsView({
   const bbToChips = (bb: number) => Math.max(0, Math.round(bb * bbChips));
 
   const isPlaying = publicSnap?.status === 'playing';
-  const mySeat = publicSnap?.seats[mySeatIndex];
+  const mySeat = mySeatIndex >= 0 ? publicSnap?.seats[mySeatIndex] : undefined;
   const targetStartBb = (publicSnap?.pendingSettings ?? activeSettings)?.startingStackBb ?? 100;
   const myStackShort = Boolean(
     isPlaying && mySeat && mySeat.stackBb + (mySeat.pendingRebuyBb ?? 0) < targetStartBb - 0.01
@@ -2017,7 +2155,11 @@ export function FriendsView({
       ? publicSnap.seats[publicSnap.actingSeatIndex] ?? null
       : null;
   const isMyTurn = Boolean(
-    isPlaying && publicSnap && publicSnap.phase !== 'SHOWDOWN' && publicSnap.actingSeatIndex === mySeatIndex
+    isPlaying &&
+      publicSnap &&
+      publicSnap.phase !== 'SHOWDOWN' &&
+      mySeatIndex >= 0 &&
+      publicSnap.actingSeatIndex === mySeatIndex
   );
 
   const isOfflinePeerBlocking = Boolean(

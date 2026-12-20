@@ -385,6 +385,19 @@ export function TableActionDock({
               <span>{isZh ? '再来一届杯赛' : 'Play New Cup'}</span>
             </button>
           </div>
+        ) : !canDealNextHand ? (
+          <div
+            key="dock-showdown-wait"
+            data-testid="dock-waiting-bar"
+            className={`${
+              inTheater ? 'h-[54px]' : 'min-h-[54px]'
+            } flex items-center justify-center gap-3 px-2`}
+          >
+            <span className="text-center text-sm font-medium text-[#B8ABA0] truncate">
+              {waitingText ??
+                (isZh ? '等待房主发下一手牌…' : 'Waiting for host to deal next hand…')}
+            </span>
+          </div>
         ) : (
           <div key="dock-showdown-bar" className="flex items-stretch gap-2">
             <button

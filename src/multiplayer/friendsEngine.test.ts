@@ -24,6 +24,7 @@ import {
   sanitizeFriendsSession,
   swapBotPersonaOnHost,
   upsertPeerSeatOnHost,
+  validateAndApplyPeerAction,
   type FriendRoomSettings,
   type KickedPeerRecord,
   type RoomSeatMeta,
@@ -650,5 +651,210 @@ describe('Expanded Play with Friends Engine', () => {
     );
     assert.ok(saved && saved.role === 'host');
     assert.equal(saved.settings.roomName, 'Salon VIP');
+  });
+
+  it('rejects duplicate/stale actionSeq across streets even when the same seat acts first', () => {
+    const settings: FriendRoomSettings = {
+      roomCode: 'TR-SEQ1',
+      venueId: 'brooklyn',
+      maxSeats: 2,
+      bigBlindChips: 20,
+      fillWithBots: false,
+      startingStackBb: 100,
+    };
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'p1', clientToken: 't1', name: 'Guest', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, humans);
+    const snapPreflop = buildPublicRoomSnapshot(settings, 'playing', table, finalMeta);
+    assert.equal(snapPreflop.actionSeq, table.actionLog.length);
+
+    // Advance preflop to flop where seat 1 acts first (BB out of position)
+    const sbIdx = table.actingSeatIndex!;
+    const afterLimp = applyPlayerAction(table, sbIdx, 'call');
+    const bbIdx = afterLimp.actingSeatIndex!;
+    const bbSeq = afterLimp.actionLog.length;
+    const bbMeta = finalMeta[bbIdx];
+
+    if (bbMeta.kind === 'peer') {
+      const flopTable = validateAndApplyPeerAction(afterLimp, finalMeta, bbMeta.peerId!, {
+        handNumber: afterLimp.handNumber,
+        actionSeq: bbSeq,
+        action: 'check',
+      });
+      assert.ok(flopTable);
+      assert.equal(flopTable.phase, 'FLOP');
+      assert.equal(flopTable.actingSeatIndex, bbIdx);
+
+      // Replayed preflop actionSeq MUST be rejected on flop even though same seat acts first
+      const replayed = validateAndApplyPeerAction(flopTable, finalMeta, bbMeta.peerId!, {
+        handNumber: flopTable.handNumber,
+        actionSeq: bbSeq,
+        action: 'check',
+      });
+      assert.equal(replayed, null);
+
+      // Fresh flop actionSeq succeeds cleanly
+      const flopSnap = buildPublicRoomSnapshot(settings, 'playing', flopTable, finalMeta);
+      assert.equal(flopSnap.actionSeq, flopTable.actionLog.length);
+      const afterFlopCheck = validateAndApplyPeerAction(flopTable, finalMeta, bbMeta.peerId!, {
+        handNumber: flopTable.handNumber,
+        actionSeq: flopSnap.actionSeq,
+        action: 'check',
+      });
+      assert.ok(afterFlopCheck);
+    } else {
+      // Host is BB: verify host check -> flop -> guest stale seq rejected
+      const flopTable = applyPlayerAction(afterLimp, bbIdx, 'check');
+      assert.equal(flopTable.phase, 'FLOP');
+      const guestMeta = finalMeta.find((m) => m.kind === 'peer')!;
+      const afterHostCheck = applyPlayerAction(flopTable, flopTable.actingSeatIndex!, 'check');
+      const staleOnFlop = validateAndApplyPeerAction(afterHostCheck, finalMeta, guestMeta.peerId!, {
+        handNumber: afterHostCheck.handNumber,
+        actionSeq: bbSeq,
+        action: 'check',
+      });
+      assert.equal(staleOnFlop, null);
+      const validOnFlop = validateAndApplyPeerAction(afterHostCheck, finalMeta, guestMeta.peerId!, {
+        handNumber: afterHostCheck.handNumber,
+        actionSeq: afterHostCheck.actionLog.length,
+        action: 'check',
+      });
+      assert.ok(validOnFlop);
+    }
+  });
+
+  it('late-join prefers folded bot -> non-acting bot -> first bot and clears inherited rebuy stats', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'TR-LATE',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      fillWithBots: true,
+    });
+    const hostOnly: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', clientToken: 't0', name: 'Host', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, hostOnly);
+    const actingIdx = table.actingSeatIndex!;
+    const actingBot = finalMeta.find((m) => m.kind === 'bot' && m.seatIndex === actingIdx);
+    // Give bots dirty rebuy stats to ensure late-joining human starts clean
+    for (const m of finalMeta) {
+      if (m.kind === 'bot') {
+        m.rebuyCount = 3;
+        m.totalRebuyBb = 150;
+        m.pendingRebuyBb = 50;
+      }
+    }
+
+    // No bot has folded yet -> must pick a NON-acting bot seat
+    const late1 = upsertPeerSeatOnHost(
+      finalMeta,
+      'p-late-1',
+      { name: 'LateOne', clientToken: 'tok-l1' },
+      4,
+      true,
+      'Friend',
+      { allowLateJoin: true, table }
+    );
+    assert.ok(late1);
+    if (actingBot) {
+      assert.notEqual(late1.seatIndex, actingBot.seatIndex);
+    }
+    assert.equal(late1.rebuyCount, 0);
+    assert.equal(late1.totalRebuyBb, 0);
+    assert.equal(late1.pendingRebuyBb, 0);
+
+    // Mark a remaining bot seat as folded -> next late join must prefer the folded bot
+    const remainingBots = finalMeta.filter((m) => m.kind === 'bot');
+    const foldedBot = remainingBots[remainingBots.length - 1];
+    table.seats[foldedBot.seatIndex].folded = true;
+
+    const late2 = upsertPeerSeatOnHost(
+      finalMeta,
+      'p-late-2',
+      { name: 'LateTwo', clientToken: 'tok-l2' },
+      4,
+      true,
+      'Friend',
+      { allowLateJoin: true, table }
+    );
+    assert.ok(late2);
+    assert.equal(late2.seatIndex, foldedBot.seatIndex);
+    assert.equal(late2.rebuyCount, 0);
+    assert.equal(late2.totalRebuyBb, 0);
+  });
+
+  it('defaults allowLateJoin to true on Host session restore when omitted and preserves explicit false', () => {
+    const now = 1_750_000_000_000;
+    const settings = normalizeFriendRoomSettings({ roomCode: 'TR-ALJ1' });
+    const seatMeta: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+    ];
+
+    const omitted = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'host',
+        roomCode: 'TR-ALJ1',
+        nickname: 'Host',
+        settings,
+        seatMeta,
+        table: null,
+        handStartStacksBb: [],
+        archivedHandNumber: 0,
+        archiveEnabled: false,
+        turnDeadlineEpochMs: null,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(omitted && omitted.role === 'host');
+    assert.equal(omitted.allowLateJoin, true);
+
+    const closed = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'host',
+        roomCode: 'TR-ALJ1',
+        nickname: 'Host',
+        settings,
+        allowLateJoin: false,
+        seatMeta,
+        table: null,
+        handStartStacksBb: [],
+        archivedHandNumber: 0,
+        archiveEnabled: false,
+        turnDeadlineEpochMs: null,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(closed && closed.role === 'host');
+    assert.equal(closed.allowLateJoin, false);
+  });
+
+  it('creates 3-human tables accurately with fillWithBots off and on (4-max)', () => {
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'p1', clientToken: 't1', name: 'Alice', connected: true },
+      { seatIndex: 2, kind: 'peer', peerId: 'p2', clientToken: 't2', name: 'Bob', connected: true },
+    ];
+
+    const noBots = createHostTableForSeats(
+      { roomCode: 'TR-3HNB', venueId: 'brooklyn', maxSeats: 4, bigBlindChips: 20, fillWithBots: false },
+      humans
+    );
+    assert.equal(noBots.table.seats.length, 3);
+    assert.equal(noBots.finalMeta.length, 3);
+    assert.equal(noBots.finalMeta.filter((m) => m.kind === 'bot').length, 0);
+
+    const withBot = createHostTableForSeats(
+      { roomCode: 'TR-3HWB', venueId: 'brooklyn', maxSeats: 4, bigBlindChips: 20, fillWithBots: true },
+      humans
+    );
+    assert.equal(withBot.table.seats.length, 4);
+    assert.equal(withBot.finalMeta.length, 4);
+    assert.equal(withBot.finalMeta.filter((m) => m.kind === 'bot').length, 1);
   });
 });
