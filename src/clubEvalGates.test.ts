@@ -17,6 +17,7 @@ import {
 } from './multiplayer/friendsEngine';
 import { sanitizeSavedActiveTable, sanitizeSavedArenaSettings } from './store/useClubStore';
 import { isChunkLoadError } from './utils/chunkRecovery';
+import { formatHandReplayText, getBoardCountForStreet } from './components/mygame/HandReplayStepper';
 import {
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
@@ -59,6 +60,7 @@ const REBUILT_SURFACE_FILES = [
   'src/components/table/TableSettingsDialog.tsx',
   'src/components/table/MatchProgressBanner.tsx',
   'src/components/table/MatchSummaryDialog.tsx',
+  'src/components/mygame/HandReplayStepper.tsx',
   'src/data/botsAndVenues.ts',
   'src/data/guidedHands.ts',
   'src/data/puzzlesCatalog.ts',
@@ -127,11 +129,12 @@ describe('TurnRiver Eval Gate 2: Puzzle Poker Math Correctness', () => {
       straight: HandCategory.Straight,
       flush: HandCategory.Flush,
       full_house: HandCategory.FullHouse,
+      straight_flush: HandCategory.StraightFlush,
       high_card: HandCategory.HighCard,
     };
 
     const readBoard = CLUB_PUZZLES.filter((p) => p.category === 'read_board');
-    assert.ok(readBoard.length >= 4);
+    assert.ok(readBoard.length >= 6);
 
     for (const p of readBoard) {
       const heroEval = evaluateHand([...p.heroCards, ...p.board]);
@@ -146,9 +149,85 @@ describe('TurnRiver Eval Gate 2: Puzzle Poker Math Correctness', () => {
   });
 
   it('produces 3 distinct daily puzzles for any UTC date key', () => {
+    assert.ok(CLUB_PUZZLES.length >= 18);
+    const seenIds = new Set<string>();
+    for (const p of CLUB_PUZZLES) {
+      assert.ok(!seenIds.has(p.id), `Duplicate puzzle id ${p.id}`);
+      seenIds.add(p.id);
+      const cards = [...p.board, ...p.heroCards, ...(p.villainCards ?? [])];
+      const cardKeys = new Set(cards.map((c) => `${c.rank}${c.suit}`));
+      assert.equal(cardKeys.size, cards.length, `${p.id} contains duplicate cards`);
+    }
     const daily = getDailyThreePuzzles('2026-12-14');
     assert.equal(daily.length, 3);
     assert.equal(new Set(daily.map((p) => p.category)).size, 3);
+  });
+
+  it('computes progressive board counts and clean share text for HandReplayStepper', () => {
+    assert.equal(getBoardCountForStreet('preflop', 5), 0);
+    assert.equal(getBoardCountForStreet('flop', 5), 3);
+    assert.equal(getBoardCountForStreet('turn', 5), 4);
+    assert.equal(getBoardCountForStreet('river', 5), 5);
+    assert.equal(getBoardCountForStreet('river', 3), 3);
+
+    const summary = formatHandReplayText(
+      {
+        id: 'h-test',
+        schemaVersion: 1,
+        playedAt: 1_750_000_000_000,
+        dateKey: '2026-12-21',
+        source: 'solo',
+        presetId: 'welcome_6max',
+        venueId: 'brooklyn',
+        arenaFormat: 'cash',
+        tableSize: 6,
+        botDifficulty: 'balanced',
+        handNumber: 7,
+        bigBlindChips: 20,
+        opponentsCount: 5,
+        heroPosition: 'BTN',
+        heroCards: [
+          { rank: 'A', suit: 's' },
+          { rank: 'K', suit: 'h' },
+        ],
+        board: [
+          { rank: 'A', suit: 'd' },
+          { rank: 'T', suit: 'c' },
+          { rank: '4', suit: 's' },
+        ],
+        finalStreet: 'flop',
+        potBb: 12.5,
+        deltaBb: 6.5,
+        deltaChips: 130,
+        heroWon: true,
+        uncontested: true,
+        sawFlop: true,
+        wentToShowdown: false,
+        wonAtShowdown: false,
+        didEnterPot: true,
+        didRaisePreflop: true,
+        didThreeBet: false,
+        hadThreeBetOpp: false,
+        hadCbetOpp: true,
+        didCbet: true,
+        hadFoldToCbetOpp: false,
+        didFoldToCbet: false,
+        postflopAggressiveActions: 1,
+        postflopCalls: 0,
+        postflopChecks: 0,
+        winnerSummary: 'You won',
+        audits: [],
+        actionLog: [
+          { street: 'preflop', seatName: 'You', isHero: true, position: 'BTN', text: 'Raised to 2.5 BB' },
+          { street: 'flop', seatName: 'You', isHero: true, position: 'BTN', text: 'Bet 4 BB' },
+        ],
+      },
+      { isZh: false, venueName: 'Brooklyn Loft', modeLabel: 'Friendly 6-Max' }
+    );
+    assert.ok(summary.includes('Hand #7'));
+    assert.ok(summary.includes('A♠ K♥'));
+    assert.ok(summary.includes('+6.5 BB'));
+    assert.ok(summary.includes('[Flop] You (BTN): Bet 4 BB'));
   });
 });
 

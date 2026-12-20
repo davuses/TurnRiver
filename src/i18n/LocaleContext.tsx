@@ -1,10 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import {
-  LOCALE_STORAGE_KEY,
-  translateKey,
-  type Locale,
-  type TranslationKey,
-} from './translations';
+import type { Locale, TranslationKey } from './translations';
+import { LOCALE_STORAGE_KEY, translateShellKey } from './shellStrings';
 
 interface LocaleContextValue {
   locale: Locale;
@@ -104,7 +100,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [locale, setLocale]);
 
   const t = useCallback(
-    (key: TranslationKey) => translateKey(locale, key),
+    (key: TranslationKey) => translateShellKey(locale, key),
     [locale]
   );
 

@@ -74,15 +74,25 @@ import { playPokerSound, playTableEventSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
-import {
-  RoomControlsDialog,
-  type RoomControlsTab,
-} from '../components/friends/RoomControlsDialog';
+import type { RoomControlsTab } from '../components/friends/RoomControlsDialog';
 import type { Seat3DSpec } from '../three/models';
 
 const Studio3DTable = lazy(() =>
   import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
 );
+const RoomControlsDialog = lazy(() =>
+  import('../components/friends/RoomControlsDialog').then((m) => ({
+    default: m.RoomControlsDialog,
+  }))
+);
+
+const QUICK_TABLE_REACTIONS: { id: string; en: string; zh: string }[] = [
+  { id: 'nice', en: '👏 Nice hand', zh: '👏 好牌' },
+  { id: 'bigpot', en: '🔥 Big pot', zh: '🔥 大底池' },
+  { id: 'tough', en: '😅 Tough beat', zh: '😅 扎心了' },
+  { id: 'gg', en: '👍 GG', zh: '👍 漂亮' },
+  { id: 'watch', en: '👀 Watching', zh: '👀 看戏' },
+];
 
 export interface FriendsViewProps {
   profile: ClubProfileState;
@@ -136,6 +146,7 @@ export function FriendsView({
     !isDefaultOrFallbackNickname(profile.nickname) ? profile.nickname : ''
   );
   const [joinCodeInput, setJoinCodeInput] = useState(initialRoomCode ?? '');
+  const [hostRoomName, setHostRoomName] = useState<string>('');
   const [hostVenue, setHostVenue] = useState<VenueId>('brooklyn');
   const [hostMaxSeats, setHostMaxSeats] = useState<ArenaSize>(6);
   const [hostBigBlind, setHostBigBlind] = useState<20 | 50 | 100>(20);
@@ -157,8 +168,13 @@ export function FriendsView({
   const [mySeatIndex, setMySeatIndex] = useState<number>(0);
   const [myPrivateCards, setMyPrivateCards] = useState<[Card, Card] | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const chatOpenRef = useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
   const [chatInput, setChatInput] = useState('');
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [liveChatToast, setLiveChatToast] = useState<ChatMessageItem | null>(null);
+  const chatToastTimerRef = useRef<number | null>(null);
   const [tableViewMode, setTableViewMode] = useState<'2d' | '3d'>(profile.tableViewMode);
   const tableViewModeRef = useRef(tableViewMode);
   tableViewModeRef.current = tableViewMode;
@@ -171,6 +187,32 @@ export function FriendsView({
 
   // Authoritative & session refs
   const channelRef = useRef<FriendsP2PChannel | null>(null);
+
+  const handleIncomingChat = useCallback((msg: ChatMessageItem) => {
+    setMessages((prev) => [...prev.slice(-30), msg]);
+    if (!chatOpenRef.current) {
+      setUnreadChatCount((n) => Math.min(99, n + 1));
+      setLiveChatToast(msg);
+      if (chatToastTimerRef.current !== null) {
+        window.clearTimeout(chatToastTimerRef.current);
+      }
+      chatToastTimerRef.current = window.setTimeout(() => {
+        setLiveChatToast(null);
+        chatToastTimerRef.current = null;
+      }, 3600);
+    }
+  }, []);
+
+  const toggleChatDrawer = useCallback(() => {
+    setChatOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setUnreadChatCount(0);
+        setLiveChatToast(null);
+      }
+      return next;
+    });
+  }, []);
 
   const isLiveFriendsTable = role !== 'none' && publicSnap?.status === 'playing';
   useEffect(() => {
@@ -439,7 +481,7 @@ export function FriendsView({
       });
 
       ch.onChat((msg) => {
-        setMessages((prev) => [...prev.slice(-30), msg]);
+        handleIncomingChat(msg);
       });
 
       ch.room.onPeerLeave(({ peerId }) => {
@@ -452,7 +494,7 @@ export function FriendsView({
         }
       });
     },
-    [broadcastHostState]
+    [broadcastHostState, handleIncomingChat]
   );
 
   const leaveRoom = useCallback(() => {
@@ -486,6 +528,12 @@ export function FriendsView({
     setPublicSnap(null);
     setMyPrivateCards(null);
     setMessages([]);
+    setUnreadChatCount(0);
+    setLiveChatToast(null);
+    if (chatToastTimerRef.current !== null) {
+      window.clearTimeout(chatToastTimerRef.current);
+      chatToastTimerRef.current = null;
+    }
     setConnectionNote('');
     setTurnRemainingMsUi(null);
     onSyncRoomUrl(undefined);
@@ -555,7 +603,7 @@ export function FriendsView({
       });
 
       ch.onChat((msg) => {
-        setMessages((prev) => [...prev.slice(-30), msg]);
+        handleIncomingChat(msg);
       });
 
       ch.onControl((msg) => {
@@ -606,7 +654,7 @@ export function FriendsView({
         }
       }, 2000);
     },
-    [clientToken, joinCodeInput, leaveRoom, onSyncRoomUrl, onUpdateNickname, persistGuestSession]
+    [clientToken, handleIncomingChat, joinCodeInput, leaveRoom, onSyncRoomUrl, onUpdateNickname, persistGuestSession]
   );
 
   const resumeSavedSession = useCallback(
@@ -645,6 +693,7 @@ export function FriendsView({
       hostTurnKeyRef.current = '';
 
       setNickname(!isDefaultOrFallbackNickname(saved.nickname) ? saved.nickname : '');
+      setHostRoomName(saved.settings.roomName ?? '');
       setHostVenue(saved.settings.venueId);
       setHostMaxSeats(saved.settings.maxSeats);
       setHostBigBlind(saved.settings.bigBlindChips);
@@ -718,6 +767,10 @@ export function FriendsView({
       if (guestHelloTimerRef.current !== null) {
         window.clearInterval(guestHelloTimerRef.current);
         guestHelloTimerRef.current = null;
+      }
+      if (chatToastTimerRef.current !== null) {
+        window.clearTimeout(chatToastTimerRef.current);
+        chatToastTimerRef.current = null;
       }
       channelRef.current?.leave();
     };
@@ -930,6 +983,7 @@ export function FriendsView({
     const code = generateRoomCode();
     const settings = normalizeFriendRoomSettings({
       roomCode: code,
+      roomName: hostRoomName,
       venueId: hostVenue,
       maxSeats: hostMaxSeats,
       bigBlindChips: hostBigBlind,
@@ -1291,8 +1345,8 @@ export function FriendsView({
     }
   };
 
-  const handleSendChat = () => {
-    const text = chatInput.trim();
+  const sendChatText = (rawText: string) => {
+    const text = rawText.trim();
     if (!text || !channelRef.current) return;
     const msg: ChatMessageItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1304,6 +1358,10 @@ export function FriendsView({
     };
     setMessages((prev) => [...prev.slice(-30), msg]);
     channelRef.current.sendChat(msg);
+  };
+
+  const handleSendChat = () => {
+    sendChatText(chatInput);
     setChatInput('');
   };
 
@@ -1388,6 +1446,11 @@ export function FriendsView({
                 <span className="font-mono font-bold text-[#E7C787]">
                   {resumableSession.roomCode}
                 </span>
+                {resumableSession.role === 'host' && resumableSession.settings.roomName && (
+                  <span className="font-bold text-[#F5EFE6] ml-2">
+                    {resumableSession.settings.roomName}
+                  </span>
+                )}
                 <span className="text-[#B8ABA0] ml-2">
                   {resumableSession.role === 'host' && resumableSession.table
                     ? isZh
@@ -1465,6 +1528,29 @@ export function FriendsView({
             </div>
 
             <div className="space-y-3.5 text-sm">
+              {/* Optional Table Name */}
+              <div className="space-y-1">
+                <label htmlFor="host-room-name" className="text-xs font-bold text-[#D9B36C]">
+                  {isZh ? '桌面名称（可选）' : 'Table name (optional)'}
+                </label>
+                <input
+                  id="host-room-name"
+                  data-testid="friends-room-name-input"
+                  name="roomName"
+                  type="text"
+                  maxLength={28}
+                  enterKeyHint="done"
+                  value={hostRoomName}
+                  onChange={(e) => setHostRoomName(e.target.value)}
+                  placeholder={
+                    isZh
+                      ? '例如：周五朋友局（留空显示场馆名）'
+                      : "e.g. Friday Night Hold'em (optional)"
+                  }
+                  className="min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3.5 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
+                />
+              </div>
+
               {/* Venue + Seats + Blinds */}
               <div className="space-y-1">
                 <label htmlFor="host-venue" className="text-xs font-bold text-[#D9B36C]">
@@ -1991,13 +2077,18 @@ export function FriendsView({
 
             <button
               type="button"
-              onClick={() => setChatOpen((v) => !v)}
-              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              onClick={toggleChatDrawer}
+              className="relative min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/24 text-xs font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
             >
               <MessageSquare className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
               <span>
                 {isZh ? '聊天' : 'Chat'} ({messages.length})
               </span>
+              {unreadChatCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#D94254] text-[10px] font-extrabold text-white inline-flex items-center justify-center tabular-nums">
+                  {unreadChatCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -2026,7 +2117,7 @@ export function FriendsView({
         <div className="club-panel rounded-2xl p-6 sm:p-8 text-center space-y-5">
           <div className="space-y-1.5">
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#F5EFE6]">
-              {isZh ? '等待朋友入座' : 'Waiting at the table'}
+              {activeSettings?.roomName || (isZh ? '等待朋友入座' : 'Waiting at the table')}
             </h2>
             <p className="text-sm text-[#B8ABA0]">
               {isZh
@@ -2116,6 +2207,18 @@ export function FriendsView({
                 ))
               )}
             </div>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isZh ? '快捷表情回复' : 'Quick table reactions'}>
+              {QUICK_TABLE_REACTIONS.map((rx) => (
+                <button
+                  key={rx.id}
+                  type="button"
+                  onClick={() => sendChatText(isZh ? rx.zh : rx.en)}
+                  className="min-h-[32px] px-2.5 rounded-full bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
+                >
+                  {isZh ? rx.zh : rx.en}
+                </button>
+              ))}
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -2144,24 +2247,28 @@ export function FriendsView({
           </div>
         )}
 
-        <RoomControlsDialog
-          open={controlsOpen}
-          initialTab={controlsInitialTab}
-          role={role}
-          snapshot={publicSnap}
-          mySeatIndex={mySeatIndex}
-          kickedPeers={kickedPeersUi}
-          onClose={() => setControlsOpen(false)}
-          onRequestRebuy={handleRequestRebuy}
-          onApplySettings={handleApplyRoomSettings}
-          onKickSeat={handleKickOrReplaceSeat}
-          onAllowRejoin={handleAllowRejoin}
-          onSwapBot={handleSwapBot}
-          onAddLobbyBot={handleAddLobbyBot}
-          onRemoveLobbyBot={handleRemoveLobbyBot}
-          onMoveLobbySeat={handleMoveLobbySeat}
-          onResetAllStacks={handleResetAllStacks}
-        />
+        {controlsOpen && (
+          <Suspense fallback={null}>
+            <RoomControlsDialog
+              open={controlsOpen}
+              initialTab={controlsInitialTab}
+              role={role}
+              snapshot={publicSnap}
+              mySeatIndex={mySeatIndex}
+              kickedPeers={kickedPeersUi}
+              onClose={() => setControlsOpen(false)}
+              onRequestRebuy={handleRequestRebuy}
+              onApplySettings={handleApplyRoomSettings}
+              onKickSeat={handleKickOrReplaceSeat}
+              onAllowRejoin={handleAllowRejoin}
+              onSwapBot={handleSwapBot}
+              onAddLobbyBot={handleAddLobbyBot}
+              onRemoveLobbyBot={handleRemoveLobbyBot}
+              onMoveLobbySeat={handleMoveLobbySeat}
+              onResetAllStacks={handleResetAllStacks}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
@@ -2425,11 +2532,12 @@ export function FriendsView({
 
       <button
         type="button"
-        onClick={() => setChatOpen((v) => !v)}
+        data-testid="friends-live-chat-btn"
+        onClick={toggleChatDrawer}
         aria-pressed={chatOpen}
         aria-label={isZh ? `聊天 (${messages.length})` : `Chat (${messages.length})`}
         title={isZh ? '牌桌聊天' : 'Table chat'}
-        className={`min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+        className={`relative min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
           chatOpen
             ? 'bg-[#D9B36C]/18 border-[#D9B36C]/60 text-[#E7C787] backdrop-blur-md'
             : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
@@ -2439,6 +2547,14 @@ export function FriendsView({
         <span className="hidden lg:inline tabular-nums">
           {isZh ? '聊天' : 'Chat'} ({messages.length})
         </span>
+        {unreadChatCount > 0 && (
+          <span
+            data-testid="friends-chat-unread-badge"
+            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D94254] text-[10px] font-extrabold text-white inline-flex items-center justify-center tabular-nums shadow-sm"
+          >
+            {unreadChatCount}
+          </span>
+        )}
       </button>
 
       <button
@@ -2464,7 +2580,7 @@ export function FriendsView({
       <div className="relative flex-1 min-h-0 w-full overflow-hidden">
         <div className="absolute top-0 inset-x-0 z-30 pointer-events-none">
           <TableFloatingHeader
-            switcherLabel={isZh ? venue.nameZh : venue.nameEn}
+            switcherLabel={activeSettings?.roomName || (isZh ? venue.nameZh : venue.nameEn)}
             switcherSubLabel={`${publicSnap.seats.length}/${activeSettings?.maxSeats ?? hostMaxSeats} · ${
               isZh ? `第 ${publicSnap.handNumber} 手` : `Hand ${publicSnap.handNumber}`
             } · ${friendsStreetLabel}`}
@@ -2576,6 +2692,20 @@ export function FriendsView({
       {/* Pinned Bottom Action Dock + Floating Chat Overlay */}
       <div className="relative z-40 shrink-0 px-2 sm:px-4 pt-1 pb-2 bg-gradient-to-t from-[#0D0B0A] via-[#0D0B0A]/94 to-transparent">
         <div className="relative max-w-[1140px] mx-auto">
+          {!chatOpen && liveChatToast && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="friends-chat-toast"
+              className="absolute right-0 bottom-[calc(100%+8px)] z-45 max-w-[min(320px,calc(100vw-1.5rem))] rounded-xl bg-[#161210]/94 backdrop-blur-md border border-[#D9B36C]/35 px-3 py-2 text-xs text-[#F5EFE6] shadow-[0_12px_30px_rgba(4,2,2,0.75)] flex items-center gap-2 pointer-events-auto"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+              <p className="truncate">
+                <span className="font-bold text-[#E7C787] mr-1">{liveChatToast.sender}:</span>
+                <span>{liveChatToast.text}</span>
+              </p>
+            </div>
+          )}
           {chatOpen && (
             <div className="absolute inset-x-0 bottom-[calc(100%+8px)] z-50 club-panel backdrop-blur-md bg-[#161210]/96 rounded-2xl border border-[#D9B36C]/35 p-3 sm:p-3.5 space-y-2.5 shadow-[0_18px_48px_rgba(4,2,2,0.86)]">
               <div className="flex items-center justify-between gap-2 border-b border-[#D9B36C]/15 pb-1.5">
@@ -2604,6 +2734,18 @@ export function FriendsView({
                     </p>
                   ))
                 )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isZh ? '快捷表情回复' : 'Quick table reactions'}>
+                {QUICK_TABLE_REACTIONS.map((rx) => (
+                  <button
+                    key={rx.id}
+                    type="button"
+                    onClick={() => sendChatText(isZh ? rx.zh : rx.en)}
+                    className="min-h-[32px] px-2.5 rounded-full bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer transition-colors"
+                  >
+                    {isZh ? rx.zh : rx.en}
+                  </button>
+                ))}
               </div>
               <form
                 onSubmit={(e) => {
@@ -2668,24 +2810,28 @@ export function FriendsView({
       </div>
 
       {/* Room Controls & Rebuy Modal Dialog */}
-      <RoomControlsDialog
-        open={controlsOpen}
-        initialTab={controlsInitialTab}
-        role={role}
-        snapshot={publicSnap}
-        mySeatIndex={mySeatIndex}
-        kickedPeers={kickedPeersUi}
-        onClose={() => setControlsOpen(false)}
-        onRequestRebuy={handleRequestRebuy}
-        onApplySettings={handleApplyRoomSettings}
-        onKickSeat={handleKickOrReplaceSeat}
-        onAllowRejoin={handleAllowRejoin}
-        onSwapBot={handleSwapBot}
-        onAddLobbyBot={handleAddLobbyBot}
-        onRemoveLobbyBot={handleRemoveLobbyBot}
-        onMoveLobbySeat={handleMoveLobbySeat}
-        onResetAllStacks={handleResetAllStacks}
-      />
+      {controlsOpen && (
+        <Suspense fallback={null}>
+          <RoomControlsDialog
+            open={controlsOpen}
+            initialTab={controlsInitialTab}
+            role={role}
+            snapshot={publicSnap}
+            mySeatIndex={mySeatIndex}
+            kickedPeers={kickedPeersUi}
+            onClose={() => setControlsOpen(false)}
+            onRequestRebuy={handleRequestRebuy}
+            onApplySettings={handleApplyRoomSettings}
+            onKickSeat={handleKickOrReplaceSeat}
+            onAllowRejoin={handleAllowRejoin}
+            onSwapBot={handleSwapBot}
+            onAddLobbyBot={handleAddLobbyBot}
+            onRemoveLobbyBot={handleRemoveLobbyBot}
+            onMoveLobbySeat={handleMoveLobbySeat}
+            onResetAllStacks={handleResetAllStacks}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

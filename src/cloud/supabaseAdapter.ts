@@ -114,6 +114,29 @@ function getRedirectUrl(): string | undefined {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+function hasPersistedSupabaseAuthHint(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const search = window.location.search;
+    const hash = window.location.hash;
+    if (
+      /[?&](code|token_hash|type|access_token)=/i.test(search) ||
+      /(access_token|refresh_token|type=recovery|error_code)=/i.test(hash)
+    ) {
+      return true;
+    }
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.includes('auth-token')) {
+        return true;
+      }
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
 export function createSupabaseCloudProvider(
   configOverride?: SupabaseEnvConfig | null
 ): CloudSyncProvider {
@@ -182,19 +205,34 @@ export function createSupabaseCloudProvider(
   }
 
   let clientPromise: Promise<SupabaseClient> | null = null;
+  const authListeners = new Set<
+    (session: CloudAuthSession | null, event?: CloudAuthChangeEvent) => void
+  >();
+  let authSubscriptionAttached = false;
 
   const getClient = (): Promise<SupabaseClient> => {
     if (!clientPromise) {
-      clientPromise = import('@supabase/supabase-js').then(({ createClient }) =>
-        createClient(config.url, config.anonKey, {
+      clientPromise = import('@supabase/supabase-js').then(({ createClient }) => {
+        const client = createClient(config.url, config.anonKey, {
           auth: {
             persistSession: true,
             autoRefreshToken: true,
             detectSessionInUrl: true,
             flowType: 'pkce',
           },
-        })
-      );
+        });
+        if (!authSubscriptionAttached) {
+          authSubscriptionAttached = true;
+          client.auth.onAuthStateChange((event, session) => {
+            const mappedSession = mapSupabaseSession(session);
+            const mappedEvent = mapSupabaseAuthEvent(event);
+            for (const fn of authListeners) {
+              fn(mappedSession, mappedEvent);
+            }
+          });
+        }
+        return client;
+      });
     }
     return clientPromise;
   };
@@ -204,6 +242,9 @@ export function createSupabaseCloudProvider(
     isConfigured: true,
 
     async getSession(): Promise<CloudAuthSession | null> {
+      if (!clientPromise && !hasPersistedSupabaseAuthHint()) {
+        return null;
+      }
       try {
         const client = await getClient();
         const { data, error } = await client.auth.getSession();
@@ -217,22 +258,12 @@ export function createSupabaseCloudProvider(
     onAuthStateChange(
       listener: (session: CloudAuthSession | null, event?: CloudAuthChangeEvent) => void
     ): () => void {
-      let active = true;
-      let unsubscribe: (() => void) | null = null;
-      void getClient()
-        .then((client) => {
-          if (!active) return;
-          const { data } = client.auth.onAuthStateChange((event, session) => {
-            if (!active) return;
-            listener(mapSupabaseSession(session), mapSupabaseAuthEvent(event));
-          });
-          unsubscribe = () => data.subscription.unsubscribe();
-        })
-        .catch(() => {});
-
+      authListeners.add(listener);
+      if (clientPromise || hasPersistedSupabaseAuthHint()) {
+        void getClient().catch(() => {});
+      }
       return () => {
-        active = false;
-        unsubscribe?.();
+        authListeners.delete(listener);
       };
     },
 

@@ -18,16 +18,12 @@ import {
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PwaStatusBar } from './components/PwaStatusBar';
-import {
-  AccountSyncDialog,
-  type AccountAuthTabMode,
-} from './components/cloud/AccountSyncDialog';
+import type { AccountAuthTabMode } from './components/cloud/AccountSyncDialog';
 import { formatAuthCallbackError } from './cloud/authCallback';
 import { useCloudSync } from './cloud/useCloudSync';
 import { usePwaStatus } from './pwa/usePwaStatus';
 import { useClubStore } from './store/useClubStore';
 import { HomeView } from './views/HomeView';
-import { PokerTermsDialog } from './components/ui/PokerTerm';
 import {
   buildRouteUrl,
   parseRouteFromSearch,
@@ -52,6 +48,16 @@ const LearnView = lazy(() =>
 );
 const MyGameView = lazy(() =>
   import('./views/MyGameView').then((m) => ({ default: m.MyGameView }))
+);
+const AccountSyncDialog = lazy(() =>
+  import('./components/cloud/AccountSyncDialog').then((m) => ({
+    default: m.AccountSyncDialog,
+  }))
+);
+const PokerTermsDialog = lazy(() =>
+  import('./components/ui/PokerTerm').then((m) => ({
+    default: m.PokerTermsDialog,
+  }))
 );
 
 function ViewLoadingFallback({ isZh }: { isZh: boolean }) {
@@ -604,15 +610,23 @@ function TurnRiverClubShell() {
         </nav>
       )}
 
-      <PokerTermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} />
+      {termsOpen && (
+        <Suspense fallback={null}>
+          <PokerTermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} />
+        </Suspense>
+      )}
 
-      <AccountSyncDialog
-        open={accountOpen}
-        cloud={cloud}
-        initialTab={accountInitialTab}
-        onClose={() => setAccountOpen(false)}
-        onOpenMyGame={() => navigateTo({ view: 'mygame' })}
-      />
+      {accountOpen && (
+        <Suspense fallback={null}>
+          <AccountSyncDialog
+            open={accountOpen}
+            cloud={cloud}
+            initialTab={accountInitialTab}
+            onClose={() => setAccountOpen(false)}
+            onOpenMyGame={() => navigateTo({ view: 'mygame' })}
+          />
+        </Suspense>
+      )}
 
       <PwaStatusBar
         isOnline={pwa.isOnline}

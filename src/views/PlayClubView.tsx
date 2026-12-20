@@ -69,14 +69,22 @@ import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
 import { TableSwitcherSheet } from '../components/table/TableSwitcherSheet';
 import { GuidedHandsStrip } from '../components/table/GuidedHandsStrip';
 import { BotBioDialog } from '../components/table/BotBioDialog';
-import { TableSettingsDialog } from '../components/table/TableSettingsDialog';
 import { MatchProgressBanner } from '../components/table/MatchProgressBanner';
-import { MatchSummaryDialog } from '../components/table/MatchSummaryDialog';
 import { PokerCard } from '../components/ui/PokerCard';
 import type { Seat3DSpec } from '../three/models';
 
 const Studio3DTable = lazy(() =>
   import('../components/Studio3DTable').then((m) => ({ default: m.Studio3DTable }))
+);
+const TableSettingsDialog = lazy(() =>
+  import('../components/table/TableSettingsDialog').then((m) => ({
+    default: m.TableSettingsDialog,
+  }))
+);
+const MatchSummaryDialog = lazy(() =>
+  import('../components/table/MatchSummaryDialog').then((m) => ({
+    default: m.MatchSummaryDialog,
+  }))
 );
 
 export interface PlayClubViewProps {
@@ -1643,30 +1651,38 @@ export function PlayClubView({
         onClose={() => setSelectedBot(null)}
       />
 
-      <TableSettingsDialog
-        open={settingsOpen}
-        settings={arenaSettings}
-        isCupFormat={isCupFormat}
-        isFreezeoutFormat={isFreezeout}
-        bigBlindChips={bbChips}
-        fourColorDeck={profile.fourColorDeck}
-        onToggleFourColor={onToggleFourColor}
-        soundEnabled={profile.soundEnabled}
-        onToggleSound={onToggleSound}
-        nickname={isDefaultOrFallbackNickname(profile.nickname) ? '' : profile.nickname}
-        onUpdateNickname={onUpdateNickname}
-        onOpenTerms={onOpenTerms}
-        onApply={handleApplyArenaSettings}
-        onResetDefaults={() => defaultArenaSettings}
-        onClose={() => setSettingsOpen(false)}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <TableSettingsDialog
+            open={settingsOpen}
+            settings={arenaSettings}
+            isCupFormat={isCupFormat}
+            isFreezeoutFormat={isFreezeout}
+            bigBlindChips={bbChips}
+            fourColorDeck={profile.fourColorDeck}
+            onToggleFourColor={onToggleFourColor}
+            soundEnabled={profile.soundEnabled}
+            onToggleSound={onToggleSound}
+            nickname={isDefaultOrFallbackNickname(profile.nickname) ? '' : profile.nickname}
+            onUpdateNickname={onUpdateNickname}
+            onOpenTerms={onOpenTerms}
+            onApply={handleApplyArenaSettings}
+            onResetDefaults={() => defaultArenaSettings}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <MatchSummaryDialog
-        record={matchSummaryRecord}
-        onRematch={handleRestartCup}
-        onOpenMyGame={onOpenMyGame}
-        onClose={() => setMatchSummaryRecord(null)}
-      />
+      {matchSummaryRecord && (
+        <Suspense fallback={null}>
+          <MatchSummaryDialog
+            record={matchSummaryRecord}
+            onRematch={handleRestartCup}
+            onOpenMyGame={onOpenMyGame}
+            onClose={() => setMatchSummaryRecord(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

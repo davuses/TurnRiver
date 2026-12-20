@@ -387,6 +387,184 @@ export const CLUB_PUZZLES: ClubPuzzle[] = [
       'Any single Heart makes a Flush here, and cautious players like Nora almost always have one when they bet big. Easy fold!',
     explanationZh: '桌面 4 张红桃，任何人手里只要有一张红桃就是同花。诺拉这么谨慎还下重注，轻松弃牌省筹码！',
   },
+  // --- EXPANDED PACK (+6 classics: 2 per category) ---
+  {
+    id: 'ww-higher-straight',
+    category: 'who_wins',
+    titleEn: 'Higher Straight Wins',
+    titleZh: '大顺压小顺',
+    promptEn: 'Both players made a Straight using the 4 connected cards on the board. Who takes the pot?',
+    promptZh: '桌面 4 张连牌让两人都凑成了顺子，谁拿走底池？',
+    board: [
+      { rank: '9', suit: 's' },
+      { rank: '8', suit: 'd' },
+      { rank: '7', suit: 'c' },
+      { rank: '6', suit: 'h' },
+      { rank: '2', suit: 's' },
+    ],
+    heroCards: [
+      { rank: 'T', suit: 'h' },
+      { rank: '4', suit: 'c' },
+    ],
+    villainCards: [
+      { rank: '5', suit: 'd' },
+      { rank: '5', suit: 'c' },
+    ],
+    villainNameEn: 'Kai Voss',
+    villainNameZh: '凯',
+    options: [
+      { id: 'hero', labelEn: 'You win (10-high Straight)', labelZh: '你赢（10 高顺子）', grade: 'best' },
+      { id: 'villain', labelEn: 'Kai wins (Pair + Straight)', labelZh: '凯赢（对子加顺子）', grade: 'wrong' },
+      { id: 'split', labelEn: 'Split pot (Tie)', labelZh: '平分底池', grade: 'wrong' },
+    ],
+    explanationEn:
+      'Your 10 makes a 6-7-8-9-10 Straight, while Kai only has 5-6-7-8-9. Between two Straights, the one ending in the higher card always wins.',
+    explanationZh: '你的 10 凑成 6-7-8-9-10 顺子，而凯只有 5-6-7-8-9。顺子对顺子时，看最大那张牌，10 高顺子胜出！',
+  },
+  {
+    id: 'ww-two-pair-kicker',
+    category: 'who_wins',
+    titleEn: 'The Fifth Card Decides',
+    titleZh: '第五张牌定胜负',
+    promptEn: 'The board already has Two Pair (Queens and 7s). Who wins at showdown?',
+    promptZh: '桌面已经有一对 Q 和一对 7 两对牌了，摊牌时谁赢？',
+    board: [
+      { rank: 'Q', suit: 's' },
+      { rank: 'Q', suit: 'd' },
+      { rank: '7', suit: 'h' },
+      { rank: '7', suit: 'c' },
+      { rank: '3', suit: 's' },
+    ],
+    heroCards: [
+      { rank: 'K', suit: 'c' },
+      { rank: '9', suit: 'd' },
+    ],
+    villainCards: [
+      { rank: 'J', suit: 'd' },
+      { rank: 'T', suit: 's' },
+    ],
+    villainNameEn: 'Tex Torres',
+    villainNameZh: '老德克',
+    options: [
+      { id: 'hero', labelEn: 'You win (King kicker)', labelZh: '你赢（K 踢脚更大）', grade: 'best' },
+      { id: 'villain', labelEn: 'Tex wins', labelZh: '老德克赢', grade: 'wrong' },
+      { id: 'split', labelEn: 'Split pot (Board plays)', labelZh: '平分底池', grade: 'wrong' },
+    ],
+    explanationEn:
+      'Every poker hand uses 5 cards. Both players share Q-Q-7-7 from the board, so the highest single card in your hand fills the 5th slot: your King beats his Jack.',
+    explanationZh: '德州扑克始终比最好的 5 张牌。两人都共用桌面的 Q-Q-7-7，所以要拼第 5 张单牌：你的 K 大于老德克的 J，你赢！',
+  },
+  {
+    id: 'rb-paired-board-trips',
+    category: 'read_board',
+    titleEn: 'Trips on a Paired Board',
+    titleZh: '公对凑成三条',
+    promptEn: 'There is a pair of Kings on the table and another King in your hand. What is your best hand?',
+    promptZh: '桌面有一对 K，你手里还有一张 K，你目前最大的牌型是什么？',
+    board: [
+      { rank: 'K', suit: 's' },
+      { rank: 'K', suit: 'd' },
+      { rank: '8', suit: 'c' },
+      { rank: '4', suit: 'h' },
+      { rank: '2', suit: 'd' },
+    ],
+    heroCards: [
+      { rank: 'K', suit: 'c' },
+      { rank: 'J', suit: 'h' },
+    ],
+    options: [
+      { id: 'trips', labelEn: 'Three of a Kind (Kings)', labelZh: '三条 K', grade: 'best' },
+      { id: 'full_house', labelEn: 'Full House', labelZh: '葫芦', grade: 'wrong' },
+      { id: 'two_pair', labelEn: 'Two Pair', labelZh: '两对', grade: 'wrong' },
+    ],
+    explanationEn:
+      'Two Kings on the board plus one King in your hand make Three of a Kind (Kings), with Jack and 8 as your two side cards.',
+    explanationZh: '桌面两张 K 加上手里一张 K，正好组成三条 K，搭配 J 和 8 作为踢脚牌。',
+  },
+  {
+    id: 'rb-straight-flush-gem',
+    category: 'read_board',
+    titleEn: 'The Rare Monster',
+    titleZh: '难得一见的顶级大牌',
+    promptEn: 'Check both the numbers AND the suits across your cards and the board. What did you make?',
+    promptZh: '同时看点数和花色，你的手牌和桌面凑出了什么大牌？',
+    board: [
+      { rank: '9', suit: 's' },
+      { rank: '8', suit: 's' },
+      { rank: '7', suit: 's' },
+      { rank: 'K', suit: 'c' },
+      { rank: '3', suit: 'd' },
+    ],
+    heroCards: [
+      { rank: 'T', suit: 's' },
+      { rank: '6', suit: 's' },
+    ],
+    options: [
+      { id: 'straight_flush', labelEn: 'Straight Flush', labelZh: '同花顺', grade: 'best' },
+      { id: 'flush', labelEn: 'Flush', labelZh: '普通同花', grade: 'wrong' },
+      { id: 'straight', labelEn: 'Straight', labelZh: '普通顺子', grade: 'wrong' },
+    ],
+    explanationEn:
+      '6♠-7♠-8♠-9♠-10♠ are five cards in sequence all in Spades — a Straight Flush, beating every Flush, Full House, and Four of a Kind!',
+    explanationZh: '黑桃 6-7-8-9-10 既是 5 张连牌又是同一花色，这就是极为罕见的同花顺，能击败葫芦和四条！',
+  },
+  {
+    id: 'mc-draw-good-price',
+    category: 'make_call',
+    titleEn: 'Cheap Price to Hit',
+    titleZh: '超划算的听牌价格',
+    promptEn: 'One card left to come. Any King or 8 gives you a Straight, and it only costs 40 chips to win a 360 pot.',
+    promptZh: '还剩最后一张河牌。只要来任意一张 K 或 8 就是顺子，现在只需花 40 筹码去赢 360 底池，怎么选？',
+    board: [
+      { rank: 'J', suit: 'h' },
+      { rank: 'T', suit: 'd' },
+      { rank: '4', suit: 'c' },
+      { rank: '2', suit: 's' },
+    ],
+    heroCards: [
+      { rank: 'Q', suit: 's' },
+      { rank: '9', suit: 's' },
+    ],
+    potChips: 320,
+    toCallChips: 40,
+    options: [
+      { id: 'call', labelEn: 'Call 40 to see the river', labelZh: '跟注 40 看河牌', grade: 'best' },
+      { id: 'raise', labelEn: 'Raise big now', labelZh: '现在直接大加注', grade: 'playable' },
+      { id: 'fold', labelEn: 'Fold right away', labelZh: '立刻弃牌', grade: 'wrong' },
+    ],
+    explanationEn:
+      'You have 8 winning cards (four Kings and four 8s) — roughly a 1-in-6 shot — while you only risk 40 to win 360 (1-in-9 price). Calling is a clear long-term winner!',
+    explanationZh: '你有 8 张补牌（4 张 K 和 4 张 8），命中率接近六分之一，但只需投入底池九分之一的筹码，跟注看河牌非常划算！',
+  },
+  {
+    id: 'mc-river-thin-value',
+    category: 'make_call',
+    titleEn: 'Get Paid on the River',
+    titleZh: '河牌拿满价值',
+    promptEn: 'All 5 cards are out with no Flush or Straight possible. Tex checks to you, and you hold Top Pair with a strong Queen kicker.',
+    promptZh: '5 张公共牌发完且很难有同花或顺子。老德克过牌给你，你拿顶对 A 配大踢脚 Q，怎么打？',
+    board: [
+      { rank: 'A', suit: 'd' },
+      { rank: '8', suit: 'c' },
+      { rank: '5', suit: 's' },
+      { rank: '3', suit: 'h' },
+      { rank: '2', suit: 'd' },
+    ],
+    heroCards: [
+      { rank: 'A', suit: 'h' },
+      { rank: 'Q', suit: 'c' },
+    ],
+    potChips: 180,
+    toCallChips: 0,
+    options: [
+      { id: 'bet', labelEn: 'Bet to get called by weaker pairs', labelZh: '价值下注让弱对子跟注', grade: 'best' },
+      { id: 'check', labelEn: 'Check back safely', labelZh: '稳妥过牌直接摊牌', grade: 'playable' },
+      { id: 'fold', labelEn: 'Fold', labelZh: '弃牌', grade: 'wrong' },
+    ],
+    explanationEn:
+      'Friendly callers like Tex will happily pay off with weaker Aces (like A-J or A-9) or a pair of 8s. Betting builds your stack when you are almost always ahead!',
+    explanationZh: '像老德克这样爱跟注的对手，手里拿小踢脚 A 或一对 8 都很愿意跟注。领先时果断价值下注才能多赢筹码！',
+  },
 ];
 
 export function getDailyThreePuzzles(dateKey: string): ClubPuzzle[] {

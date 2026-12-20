@@ -601,4 +601,54 @@ describe('Expanded Play with Friends Engine', () => {
     assert.equal(sanitized.seatMeta[0].pendingRebuyBb, 50);
     assert.equal(sanitized.seatMeta[0].totalRebuyBb, 150);
   });
+
+  it('normalizes optional custom roomName, updates it live mid-hand without queuing reset, and persists it', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'TR-NAME',
+      roomName: '  Friday Night Hold\'em Extra Long Title That Trims  ',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      fillWithBots: true,
+    });
+    assert.equal(settings.roomName.length, 28);
+    assert.equal(settings.roomName, "Friday Night Hold'em Extra L");
+
+    const hostMeta: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'p0', clientToken: 't0', name: 'Alex', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, hostMeta);
+    const updated = applyHostSettingsUpdate({
+      currentSettings: settings,
+      pendingSettings: null,
+      patch: { roomName: '  Salon VIP  ' },
+      table,
+      seatMeta: finalMeta,
+    });
+    assert.equal(updated.settings.roomName, 'Salon VIP');
+    assert.equal(updated.immediateChanged, true);
+    assert.equal(updated.queuedNextHand, false);
+    assert.equal(updated.pendingSettings, null);
+
+    const now = 1_750_000_000_000;
+    const saved = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'host',
+        roomCode: settings.roomCode,
+        nickname: 'Alex',
+        settings: updated.settings,
+        seatMeta: finalMeta,
+        table,
+        handStartStacksBb: [100, 100, 100, 100],
+        archivedHandNumber: 0,
+        archiveEnabled: false,
+        turnDeadlineEpochMs: null,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(saved && saved.role === 'host');
+    assert.equal(saved.settings.roomName, 'Salon VIP');
+  });
 });

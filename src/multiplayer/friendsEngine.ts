@@ -51,6 +51,7 @@ export type RoomControlMessage =
 
 export interface FriendRoomSettings {
   roomCode: string;
+  roomName?: string;
   venueId: VenueId;
   maxSeats: ArenaSize;
   bigBlindChips: 20 | 50 | 100;
@@ -64,6 +65,7 @@ export interface FriendRoomSettings {
 
 export interface NormalizedFriendRoomSettings {
   roomCode: string;
+  roomName: string;
   venueId: VenueId;
   maxSeats: ArenaSize;
   bigBlindChips: 20 | 50 | 100;
@@ -238,6 +240,8 @@ export function normalizeFriendRoomSettings(
   raw: Partial<FriendRoomSettings> & { roomCode: string }
 ): NormalizedFriendRoomSettings {
   const roomCode = normalizeRoomCode(raw.roomCode) || 'TR-CLUB';
+  const roomName =
+    typeof raw.roomName === 'string' ? raw.roomName.trim().slice(0, 28) : '';
   const venueId: VenueId =
     typeof raw.venueId === 'string' && raw.venueId in VENUE_BY_ID
       ? (raw.venueId as VenueId)
@@ -269,6 +273,7 @@ export function normalizeFriendRoomSettings(
 
   return {
     roomCode,
+    roomName,
     venueId,
     maxSeats,
     bigBlindChips,
@@ -732,6 +737,7 @@ export function applyHostSettingsUpdate(params: {
   // Live table: immediate visual / AI / timer settings
   const nextImmediate = normalizeFriendRoomSettings({
     ...currentSettings,
+    roomName: patch.roomName !== undefined ? patch.roomName : currentSettings.roomName,
     venueId: patch.venueId ?? currentSettings.venueId,
     botDifficulty: patch.botDifficulty ?? currentSettings.botDifficulty,
     turnTimerSec: patch.turnTimerSec ?? currentSettings.turnTimerSec,
@@ -742,6 +748,7 @@ export function applyHostSettingsUpdate(params: {
   });
 
   const immediateChanged =
+    nextImmediate.roomName !== currentSettings.roomName ||
     nextImmediate.venueId !== currentSettings.venueId ||
     nextImmediate.botDifficulty !== currentSettings.botDifficulty ||
     nextImmediate.turnTimerSec !== currentSettings.turnTimerSec;
@@ -763,6 +770,7 @@ export function applyHostSettingsUpdate(params: {
     ...baseForPending,
     ...patch,
     roomCode: currentSettings.roomCode,
+    roomName: nextImmediate.roomName,
     maxSeats: currentSettings.maxSeats,
     fillWithBots: currentSettings.fillWithBots,
     venueId: nextImmediate.venueId,

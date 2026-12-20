@@ -35,7 +35,7 @@ import type { CloudSyncController } from '../cloud/useCloudSync';
 import { CloudSyncPanel } from '../components/cloud/CloudSyncPanel';
 import { PLAY_PRESET_BY_ID, VENUE_BY_ID, type PlayPresetId } from '../data/botsAndVenues';
 import { useLocale } from '../i18n/LocaleContext';
-import type { Position, Street } from '../poker/types';
+import type { Position } from '../poker/types';
 import {
   HAND_ARCHIVE_CHANGED_EVENT,
   sharedHandArchiveStore,
@@ -51,6 +51,7 @@ import {
   restoreFullProgressBackup,
 } from '../utils/progressBackup';
 import { PokerCard } from '../components/ui/PokerCard';
+import { HandReplayStepper } from '../components/mygame/HandReplayStepper';
 
 export interface MyGameViewProps {
   profile: ClubProfileState;
@@ -79,13 +80,6 @@ const DIFFICULTY_LABELS: Record<AiDifficulty, { en: string; zh: string }> = {
   balanced: { en: 'Balanced', zh: '标准' },
   sharp: { en: 'Sharp', zh: '进阶' },
   expert: { en: 'Expert', zh: '大师' },
-};
-
-const STREET_LABELS: Record<Street, { en: string; zh: string }> = {
-  preflop: { en: 'Preflop', zh: '翻前' },
-  flop: { en: 'Flop', zh: '翻牌' },
-  turn: { en: 'Turn', zh: '转牌' },
-  river: { en: 'River', zh: '河牌' },
 };
 
 function formatSignedBb(val: number): string {
@@ -1390,12 +1384,11 @@ export function MyGameView({
                         : isZh
                           ? '翻前结束'
                           : 'Preflop';
-                  const gradedAudits = hand.audits.filter((a) => !a.ungraded);
-
                   return (
                     <div
                       key={hand.id}
                       data-testid={`archived-hand-${hand.id}`}
+                      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 76px' }}
                       className="rounded-xl border border-[#D9B36C]/18 bg-[#110D0B] overflow-hidden"
                     >
                       <button
@@ -1503,79 +1496,23 @@ export function MyGameView({
                         </div>
                       </button>
 
-                      {/* Expanded Hand Inspector */}
+                      {/* Expanded Interactive Hand Replay Stepper */}
                       {expanded && (
-                        <div className="border-t border-[#D9B36C]/18 bg-[#0D0B0A] px-4 py-4 space-y-4">
-                          {hand.board.length > 0 && (
-                            <div className="space-y-1.5">
-                              <p className="text-xs font-bold text-[#B8ABA0]">
-                                {isZh ? '桌面公共牌' : 'Shared Board'}
-                              </p>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {hand.board.map((c, idx) => (
-                                  <PokerCard
-                                    key={`${hand.id}-exp-b-${idx}`}
-                                    card={c}
-                                    fourColor={profile.fourColorDeck}
-                                    size="xs"
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {gradedAudits.length > 0 && (
-                            <div className="space-y-2">
-                              <p className="text-xs font-bold text-[#D9B36C]">
-                                {isZh ? '关键回合复盘' : 'Key Decision Review'}
-                              </p>
-                              <div className="space-y-1.5">
-                                {gradedAudits.map((a, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="rounded-lg bg-[#161210] border border-[#D9B36C]/18 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
-                                  >
-                                    <span className="font-semibold text-[#F5EFE6]">
-                                      {isZh ? STREET_LABELS[a.street].zh : STREET_LABELS[a.street].en} ·{' '}
-                                      {isZh ? `你的选择：${a.chosenAction}` : `You chose ${a.chosenAction}`}
-                                    </span>
-                                    <span className="text-[#B8ABA0]">
-                                      {isZh ? `推荐：${a.recommendedAction}` : `Suggested: ${a.recommendedAction}`} ·{' '}
-                                      <strong className="font-mono text-[#E7C787] tabular-nums">{a.accuracyScore}%</strong>
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {hand.actionLog.length > 0 && (
-                            <div className="space-y-2">
-                              <p className="text-xs font-bold text-[#B8ABA0]">
-                                {isZh ? '行动时间线' : 'Action Timeline'}
-                              </p>
-                              <ol className="space-y-1 text-xs text-[#DDD3C6]">
-                                {hand.actionLog.map((entry, idx) => (
-                                  <li key={idx} className="flex items-baseline gap-2">
-                                    <span className="font-mono text-[11px] font-bold text-[#B8ABA0] w-14 whitespace-nowrap shrink-0">
-                                      {isZh
-                                        ? STREET_LABELS[entry.street].zh
-                                        : STREET_LABELS[entry.street].en}
-                                    </span>
-                                    <span
-                                      className={
-                                        entry.isHero ? 'font-bold text-[#E7C787]' : 'text-[#F5EFE6]'
-                                      }
-                                    >
-                                      {entry.seatName} ({entry.position})
-                                    </span>
-                                    <span className="text-[#B8ABA0]">{entry.text}</span>
-                                  </li>
-                                ))}
-                              </ol>
-                            </div>
-                          )}
-                        </div>
+                        <HandReplayStepper
+                          hand={hand}
+                          fourColor={profile.fourColorDeck}
+                          isZh={isZh}
+                          venueName={isZh ? venue.nameZh : venue.nameEn}
+                          modeLabel={
+                            hand.source === 'friends'
+                              ? isZh
+                                ? '好友私局'
+                                : 'Private Table'
+                              : isZh
+                                ? preset.titleZh
+                                : preset.titleEn
+                          }
+                        />
                       )}
                     </div>
                   );

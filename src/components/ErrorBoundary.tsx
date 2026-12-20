@@ -1,6 +1,7 @@
 import React from 'react';
 import { resolveInitialLocale } from '../i18n/LocaleContext';
-import { LOCALE_STORAGE_KEY, translateKey, type Locale } from '../i18n/translations';
+import { LOCALE_STORAGE_KEY, translateShellKey } from '../i18n/shellStrings';
+import type { Locale } from '../i18n/translations';
 import { isChunkLoadError, tryAutoReloadForChunkError } from '../utils/chunkRecovery';
 
 interface State {
@@ -54,24 +55,24 @@ export class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       const locale = getBoundaryLocale();
       const description = this.state.isChunkError
-        ? translateKey(locale, 'error.chunkDesc')
-        : translateKey(locale, 'error.desc');
+        ? translateShellKey(locale, 'error.chunkDesc')
+        : translateShellKey(locale, 'error.desc');
 
       return (
-        <div className="min-h-screen bg-[#080E18] text-[#E6EDF5] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#101A2B] border border-white/15 rounded-2xl p-6 space-y-4 shadow-2xl">
-            <h1 className="text-xl font-semibold text-white">
-              {translateKey(locale, 'error.title')}
+        <div className="min-h-screen bg-[#0D0B0A] text-[#F5EFE6] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#161210] border border-[#D9B36C]/25 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <h1 className="text-xl font-semibold text-[#F5EFE6]">
+              {translateShellKey(locale, 'error.title')}
             </h1>
-            <p className="text-sm text-[#C7D5E8] leading-relaxed">{description}</p>
+            <p className="text-sm text-[#B8ABA0] leading-relaxed">{description}</p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               {this.state.isChunkError ? (
                 <button
                   type="button"
                   onClick={this.handleReload}
-                  className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#F2C45A] text-[#111622] hover:bg-[#F7D177] transition-colors cursor-pointer"
+                  className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#D9B36C] text-[#14100C] hover:bg-[#E7C787] transition-colors cursor-pointer"
                 >
-                  {translateKey(locale, 'error.reload')}
+                  {translateShellKey(locale, 'error.reload')}
                 </button>
               ) : (
                 <>
@@ -80,26 +81,26 @@ export class ErrorBoundary extends React.Component<
                     onClick={() =>
                       this.setState({ hasError: false, message: '', isChunkError: false })
                     }
-                    className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#F2C45A] text-[#111622] hover:bg-[#F7D177] transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#D9B36C] text-[#14100C] hover:bg-[#E7C787] transition-colors cursor-pointer"
                   >
-                    {translateKey(locale, 'error.retry')}
+                    {translateShellKey(locale, 'error.retry')}
                   </button>
                   <button
                     type="button"
                     onClick={this.handleReload}
-                    className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-white/10 text-white hover:bg-white/15 border border-white/15 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#1F1915] text-[#F5EFE6] hover:bg-[#2B231D] border border-[#D9B36C]/22 transition-colors cursor-pointer"
                   >
-                    {translateKey(locale, 'error.reload')}
+                    {translateShellKey(locale, 'error.reload')}
                   </button>
                 </>
               )}
             </div>
             {this.state.message && (
-              <details className="pt-1 text-xs text-[#8DA2BF]">
-                <summary className="cursor-pointer hover:text-[#C7D5E8] select-none">
-                  {translateKey(locale, 'error.details')}
+              <details className="pt-1 text-xs text-[#B8ABA0]">
+                <summary className="cursor-pointer hover:text-[#F5EFE6] select-none">
+                  {translateShellKey(locale, 'error.details')}
                 </summary>
-                <p className="mt-2 font-mono break-words rounded-lg bg-[#080E18] border border-white/10 p-2.5 text-[11px] text-[#9BAEC8]">
+                <p className="mt-2 font-mono break-words rounded-lg bg-[#0D0B0A] border border-[#D9B36C]/18 p-2.5 text-[11px] text-[#B8ABA0]">
                   {this.state.message}
                 </p>
               </details>

@@ -29,6 +29,7 @@ import {
 import type { Seat3DSpec } from '../three/models';
 import type { CardStyle, FeltThemeId } from '../three/textures';
 import { useLocale } from '../i18n/LocaleContext';
+import { translateKey, type TranslationKey } from '../i18n/translations';
 import { playUiDetent } from '../utils/sound';
 import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
 import { BotAvatar } from './ui/BotAvatar';
@@ -497,7 +498,8 @@ export function Studio3DTable({
   topSafeInsetPx = 68,
   bottomSafeInsetPx = 144,
 }: Studio3DTableProps) {
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
+  const t = useCallback((key: TranslationKey) => translateKey(locale, key), [locale]);
   const isZh = locale === 'zh-CN';
 
   const stageRef = useRef<HTMLDivElement | null>(null);

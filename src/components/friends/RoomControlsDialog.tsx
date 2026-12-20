@@ -161,6 +161,7 @@ export function RoomControlsDialog({
 
   // Editable form draft (synced from snapshot whenever modal opens)
   const effectiveRules = snapshot?.pendingSettings ?? snapshot?.settings ?? null;
+  const [draftRoomName, setDraftRoomName] = useState<string>(snapshot?.settings.roomName ?? '');
   const [draftVenue, setDraftVenue] = useState<VenueId>(effectiveRules?.venueId ?? 'brooklyn');
   const [draftMaxSeats, setDraftMaxSeats] = useState<ArenaSize>(effectiveRules?.maxSeats ?? 6);
   const [draftBigBlind, setDraftBigBlind] = useState<20 | 50 | 100>(
@@ -196,6 +197,7 @@ export function RoomControlsDialog({
       setRulesSavedFeedback(null);
       if (snapshot) {
         const src = snapshot.pendingSettings ?? snapshot.settings;
+        setDraftRoomName(snapshot.settings.roomName ?? '');
         setDraftVenue(snapshot.settings.venueId);
         setDraftMaxSeats(snapshot.settings.maxSeats);
         setDraftBigBlind(src.bigBlindChips);
@@ -259,6 +261,7 @@ export function RoomControlsDialog({
     if (!isHost || !activeSettings) return;
     onApplySettings(
       {
+        roomName: draftRoomName,
         venueId: draftVenue,
         maxSeats: draftMaxSeats,
         bigBlindChips: draftBigBlind,
@@ -873,6 +876,27 @@ export function RoomControlsDialog({
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0F261E] border border-[#2EB886]/40 text-[#A7F3D0]">
                       {isZh ? '立即生效' : 'Applies now'}
                     </span>
+                  </div>
+
+                  {/* Optional Table Title */}
+                  <div className="space-y-1.5">
+                    <label htmlFor="rc-room-name" className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '桌面名称（可选）' : 'Table name (optional)'}
+                    </label>
+                    <input
+                      id="rc-room-name"
+                      data-testid="rc-room-name-input"
+                      type="text"
+                      maxLength={28}
+                      disabled={!isHost}
+                      value={draftRoomName}
+                      onChange={(e) => {
+                        setDraftRoomName(e.target.value);
+                        setRulesSavedFeedback(null);
+                      }}
+                      placeholder={isZh ? '留空默认显示场馆名' : 'Leave blank to use lounge name'}
+                      className="min-h-[42px] w-full rounded-xl bg-[#1F1915] border border-[#D9B36C]/24 px-3 text-sm text-[#F5EFE6] placeholder:text-[#7A6F67] disabled:opacity-60 disabled:cursor-not-allowed"
+                    />
                   </div>
 
                   {/* Venue */}
