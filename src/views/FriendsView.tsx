@@ -164,6 +164,7 @@ export function FriendsView({
   const [activeRoomCode, setActiveRoomCode] = useState<string>('');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [connectionNote, setConnectionNote] = useState<string>('');
+  const [guestConnectFailed, setGuestConnectFailed] = useState(false);
   const [publicSnap, setPublicSnap] = useState<PublicRoomSnapshot | null>(null);
   const [mySeatIndex, setMySeatIndex] = useState<number>(0);
   const [myPrivateCards, setMyPrivateCards] = useState<[Card, Card] | null>(null);
@@ -235,6 +236,7 @@ export function FriendsView({
   const hostTurnKeyRef = useRef<string>('');
   const hostPeerIdRef = useRef<string | null>(null);
   const guestHelloTimerRef = useRef<number | null>(null);
+  const guestConnectTimeoutRef = useRef<number | null>(null);
   const guestSeatLockedRef = useRef<boolean>(false);
   const guestHandStartBbRef = useRef<number | undefined>(undefined);
   const guestTrackedHandNumRef = useRef<number>(0);
@@ -484,6 +486,17 @@ export function FriendsView({
         handleIncomingChat(msg);
       });
 
+      ch.onStatus?.((status) => {
+        if (channelRef.current !== ch) return;
+        if (status === 'error' || status === 'timeout') {
+          setConnectionNote(
+            isZhRef.current
+              ? '房间连接不稳定或已超时，请检查网络或刷新重试。'
+              : 'Room connection failed or timed out. Check your network and try refreshing.'
+          );
+        }
+      });
+
       ch.room.onPeerLeave(({ peerId }) => {
         const target = hostSeatMetaRef.current.find(
           (m) => m.kind === 'peer' && m.peerId === peerId
@@ -502,6 +515,11 @@ export function FriendsView({
       window.clearInterval(guestHelloTimerRef.current);
       guestHelloTimerRef.current = null;
     }
+    if (guestConnectTimeoutRef.current !== null) {
+      window.clearTimeout(guestConnectTimeoutRef.current);
+      guestConnectTimeoutRef.current = null;
+    }
+    setGuestConnectFailed(false);
     channelRef.current?.leave();
     channelRef.current = null;
     hostSettingsRef.current = null;
@@ -553,6 +571,16 @@ export function FriendsView({
         }
       }
 
+      if (guestHelloTimerRef.current !== null) {
+        window.clearInterval(guestHelloTimerRef.current);
+        guestHelloTimerRef.current = null;
+      }
+      if (guestConnectTimeoutRef.current !== null) {
+        window.clearTimeout(guestConnectTimeoutRef.current);
+        guestConnectTimeoutRef.current = null;
+      }
+      setGuestConnectFailed(false);
+
       channelRef.current?.leave();
       const ch = connectFriendsRoom(code);
       channelRef.current = ch;
@@ -561,9 +589,35 @@ export function FriendsView({
         setMySeatIndex(opts.savedSeatIndex);
       }
 
+      const clearGuestConnectTimers = () => {
+        if (guestHelloTimerRef.current !== null) {
+          window.clearInterval(guestHelloTimerRef.current);
+          guestHelloTimerRef.current = null;
+        }
+        if (guestConnectTimeoutRef.current !== null) {
+          window.clearTimeout(guestConnectTimeoutRef.current);
+          guestConnectTimeoutRef.current = null;
+        }
+      };
+
       const sendHello = (targetPeer?: string) => {
         ch.sendJoin({ name: cleanName, clientToken }, targetPeer);
       };
+
+      ch.onStatus?.((status) => {
+        if (channelRef.current !== ch) return;
+        if (status === 'connected') {
+          sendHello();
+        } else if (status === 'error' || status === 'timeout') {
+          clearGuestConnectTimers();
+          setGuestConnectFailed(true);
+          setConnectionNote(
+            isZhRef.current
+              ? `暂时无法连接到房间 ${code}。请检查网络后点击重试。`
+              : `Could not connect to room ${code}. Check your connection and retry.`
+          );
+        }
+      });
 
       ch.room.onPeerJoin(({ peerId }) => {
         sendHello(peerId);
@@ -571,10 +625,8 @@ export function FriendsView({
 
       ch.onState((snap, fromPeerId) => {
         hostPeerIdRef.current = fromPeerId;
-        if (guestHelloTimerRef.current !== null) {
-          window.clearInterval(guestHelloTimerRef.current);
-          guestHelloTimerRef.current = null;
-        }
+        clearGuestConnectTimers();
+        setGuestConnectFailed(false);
         setPublicSnap(snap);
         setConnectionNote('');
 
@@ -645,14 +697,21 @@ export function FriendsView({
       persistGuestSession(code, opts?.savedSeatIndex ?? 1, cleanName);
       onSyncRoomUrl(code);
       window.setTimeout(() => sendHello(), 350);
-      if (guestHelloTimerRef.current !== null) {
-        window.clearInterval(guestHelloTimerRef.current);
-      }
       guestHelloTimerRef.current = window.setInterval(() => {
         if (channelRef.current === ch) {
           sendHello();
         }
       }, 2000);
+      guestConnectTimeoutRef.current = window.setTimeout(() => {
+        if (channelRef.current !== ch) return;
+        clearGuestConnectTimers();
+        setGuestConnectFailed(true);
+        setConnectionNote(
+          isZhRef.current
+            ? `暂时无法连接到房间 ${code}。请确认房主仍在线、房间号无误，或检查网络后重试。`
+            : `Could not reach room ${code}. Make sure the host is still online and the code is correct, then retry.`
+        );
+      }, 10_000);
     },
     [clientToken, handleIncomingChat, joinCodeInput, leaveRoom, onSyncRoomUrl, onUpdateNickname, persistGuestSession]
   );
@@ -767,6 +826,10 @@ export function FriendsView({
       if (guestHelloTimerRef.current !== null) {
         window.clearInterval(guestHelloTimerRef.current);
         guestHelloTimerRef.current = null;
+      }
+      if (guestConnectTimeoutRef.current !== null) {
+        window.clearTimeout(guestConnectTimeoutRef.current);
+        guestConnectTimeoutRef.current = null;
       }
       if (chatToastTimerRef.current !== null) {
         window.clearTimeout(chatToastTimerRef.current);
@@ -2105,12 +2168,32 @@ export function FriendsView({
 
         {connectionNote && (
           <div
-            role="status"
-            aria-live="polite"
+            role={guestConnectFailed ? 'alert' : 'status'}
+            aria-live={guestConnectFailed ? 'assertive' : 'polite'}
             data-testid="friends-status-note"
-            className="rounded-xl bg-[#1F1915] border border-[#D9B36C]/35 px-4 py-2.5 text-sm text-[#E7C787]"
+            className={`rounded-xl border px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2.5 ${
+              guestConnectFailed
+                ? 'bg-[#2A1217]/85 border-[#D94254]/50 text-[#FFE4E8]'
+                : 'bg-[#1F1915] border-[#D9B36C]/35 text-[#E7C787]'
+            }`}
           >
-            {connectionNote}
+            <span className="leading-snug">{connectionNote}</span>
+            {guestConnectFailed && role === 'guest' && activeRoomCode && (
+              <button
+                type="button"
+                data-testid="friends-retry-btn"
+                onClick={() =>
+                  joinExistingRoom(activeRoomCode, {
+                    nicknameOverride: nicknameRef.current,
+                    savedSeatIndex: guestSeatLockedRef.current ? mySeatIndex : undefined,
+                  })
+                }
+                className="min-h-[34px] px-3 rounded-lg bg-[#D9B36C] hover:bg-[#E7C787] text-[#140E0C] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isZh ? '重试连接' : 'Retry'}</span>
+              </button>
+            )}
           </div>
         )}
 

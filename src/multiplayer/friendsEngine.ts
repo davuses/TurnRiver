@@ -1,4 +1,5 @@
-import { joinRoom, type Room } from 'trystero';
+import { readSupabaseEnvConfig, type SupabaseEnvConfig } from '../cloud/supabaseAdapter';
+import type { FriendsTransportStatus } from './friendsRealtimeChannel';
 import { normalizeAiDifficulty, type AiDifficulty } from '../ai/types';
 import {
   BOT_BY_ID,
@@ -150,6 +151,7 @@ export interface PrivateHolePayload {
 export interface ClientJoinPayload {
   name: string;
   clientToken: string;
+  publicKey?: string;
 }
 
 export interface ClientActionPayload {
@@ -1566,9 +1568,25 @@ export function clearFriendsSession(): void {
   }
 }
 
+export const FRIENDS_RTC_ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.qq.com:3478' },
+  { urls: 'stun:stun.miwifi.com:3478' },
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
+export type FriendsTransportKind = 'realtime' | 'p2p';
+
+export interface FriendsRoomLifecycle {
+  onPeerJoin: (cb: (event: { peerId: string }) => void) => void;
+  onPeerLeave: (cb: (event: { peerId: string }) => void) => void;
+}
+
 export interface FriendsP2PChannel {
-  room: Room;
+  room: FriendsRoomLifecycle;
   selfPeerId: string;
+  transport: FriendsTransportKind;
   sendState: (snapshot: PublicRoomSnapshot, targetPeer?: string) => void;
   onState: (cb: (snapshot: PublicRoomSnapshot, peerId: string) => void) => void;
   sendPrivateCards: (payload: PrivateHolePayload, targetPeer: string) => void;
@@ -1581,127 +1599,287 @@ export interface FriendsP2PChannel {
   onChat: (cb: (msg: ChatMessageItem, peerId: string) => void) => void;
   sendControl: (payload: RoomControlMessage, targetPeer?: string) => void;
   onControl: (cb: (payload: RoomControlMessage, peerId: string) => void) => void;
+  onStatus?: (cb: (status: FriendsTransportStatus, detail?: string) => void) => void;
   leave: () => void;
 }
 
-export function connectFriendsRoom(roomCode: string): FriendsP2PChannel {
-  const room = joinRoom(
-    {
-      appId: FRIENDS_APP_ID,
-      rtcConfig: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
-      },
-    },
-    roomCode
-  );
+export interface ConnectFriendsRoomOptions {
+  supabaseConfigOverride?: SupabaseEnvConfig | null;
+}
 
-  const stateAction = room.makeAction<string>('state');
-  const cardsAction = room.makeAction<string>('cards');
-  const joinAction = room.makeAction<string>('join');
-  const actAction = room.makeAction<string>('act');
-  const chatAction = room.makeAction<string>('chat');
-  const ctrlAction = room.makeAction<string>('ctrl');
+export function createConnectionPeerId(clientToken: string): string {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${clientToken}-${suffix}`;
+}
 
-  const safeSend = (
-    action: { send: (data: string, opts?: { target?: string }) => unknown },
-    data: unknown,
-    targetPeer?: string
-  ) => {
-    try {
-      const res = action.send(
-        JSON.stringify(data),
-        targetPeer ? { target: targetPeer } : undefined
-      );
-      if (res && typeof (res as Promise<unknown>).catch === 'function') {
-        void (res as Promise<unknown>).catch(() => {
-          // Ignore delivery rejections when a peer disconnects mid-send
-        });
-      }
-    } catch {
-      // Ignore synchronous Trystero send errors for offline/stale peer IDs
+export function connectFriendsRoom(
+  roomCode: string,
+  options?: ConnectFriendsRoomOptions
+): FriendsP2PChannel {
+  const supabaseConfig =
+    options && 'supabaseConfigOverride' in options
+      ? options.supabaseConfigOverride ?? null
+      : readSupabaseEnvConfig();
+  const clientToken = getOrCreateClientToken();
+  const selfPeerId = supabaseConfig ? createConnectionPeerId(clientToken) : clientToken;
+  const transport: FriendsTransportKind = supabaseConfig ? 'realtime' : 'p2p';
+
+  let disposed = false;
+
+  const stateListeners: Array<(snapshot: PublicRoomSnapshot, peerId: string) => void> = [];
+  const cardsListeners: Array<(payload: PrivateHolePayload, peerId: string) => void> = [];
+  const joinListeners: Array<(payload: ClientJoinPayload, peerId: string) => void> = [];
+  const actionListeners: Array<(payload: ClientActionPayload, peerId: string) => void> = [];
+  const chatListeners: Array<(msg: ChatMessageItem, peerId: string) => void> = [];
+  const controlListeners: Array<(payload: RoomControlMessage, peerId: string) => void> = [];
+  const peerJoinListeners: Array<(event: { peerId: string }) => void> = [];
+  const peerLeaveListeners: Array<(event: { peerId: string }) => void> = [];
+  const statusListeners: Array<(status: FriendsTransportStatus, detail?: string) => void> = [];
+
+  let latestStatus: FriendsTransportStatus = 'connecting';
+  let latestStatusDetail: string | undefined;
+
+  const emitStatus = (status: FriendsTransportStatus, detail?: string) => {
+    if (disposed) return;
+    latestStatus = status;
+    latestStatusDetail = detail;
+    for (const cb of statusListeners) cb(status, detail);
+  };
+
+  type SendFn = (data: unknown, targetPeer?: string) => void;
+  interface BackendHandle {
+    sendState: SendFn;
+    sendPrivateCards: (data: unknown, targetPeer: string) => void;
+    sendJoin: SendFn;
+    sendAction: SendFn;
+    sendChat: (data: unknown) => void;
+    sendControl: SendFn;
+    leave: () => void;
+  }
+
+  let backend: BackendHandle | null = null;
+  const pendingCalls: Array<(b: BackendHandle) => void> = [];
+
+  const dispatch = (fn: (b: BackendHandle) => void) => {
+    if (disposed) return;
+    if (backend) {
+      fn(backend);
+    } else {
+      if (pendingCalls.length >= 60) pendingCalls.shift();
+      pendingCalls.push(fn);
     }
   };
 
+  const attachBackend = (next: BackendHandle) => {
+    if (disposed) {
+      next.leave();
+      return;
+    }
+    backend = next;
+    while (pendingCalls.length > 0) {
+      const fn = pendingCalls.shift();
+      fn?.(next);
+    }
+  };
+
+  if (supabaseConfig) {
+    void import('./friendsRealtimeChannel')
+      .then(({ openSupabaseRealtimeTransport }) => {
+        if (disposed) return;
+        const rt = openSupabaseRealtimeTransport({
+          roomCode,
+          selfPeerId,
+          config: supabaseConfig,
+          hooks: {
+            onState: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of stateListeners) cb(data as PublicRoomSnapshot, peerId);
+            },
+            onPrivateCards: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of cardsListeners) cb(data as PrivateHolePayload, peerId);
+            },
+            onJoin: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of joinListeners) cb(data as ClientJoinPayload, peerId);
+            },
+            onAction: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of actionListeners) cb(data as ClientActionPayload, peerId);
+            },
+            onChat: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of chatListeners) cb(data as ChatMessageItem, peerId);
+            },
+            onControl: (data, peerId) => {
+              if (disposed) return;
+              for (const cb of controlListeners) cb(data as RoomControlMessage, peerId);
+            },
+            onPeerJoin: (peerId) => {
+              if (disposed) return;
+              for (const cb of peerJoinListeners) cb({ peerId });
+            },
+            onPeerLeave: (peerId) => {
+              if (disposed) return;
+              for (const cb of peerLeaveListeners) cb({ peerId });
+            },
+            onStatus: emitStatus,
+          },
+        });
+        attachBackend(rt);
+      })
+      .catch((err) => {
+        emitStatus('error', err instanceof Error ? err.message : undefined);
+      });
+  } else {
+    void import('trystero')
+      .then(({ joinRoom }) => {
+        if (disposed) return;
+        const room = joinRoom(
+          {
+            appId: FRIENDS_APP_ID,
+            rtcConfig: {
+              iceServers: FRIENDS_RTC_ICE_SERVERS,
+            },
+          },
+          roomCode
+        );
+
+        const stateAction = room.makeAction<string>('state');
+        const cardsAction = room.makeAction<string>('cards');
+        const joinAction = room.makeAction<string>('join');
+        const actAction = room.makeAction<string>('act');
+        const chatAction = room.makeAction<string>('chat');
+        const ctrlAction = room.makeAction<string>('ctrl');
+
+        const safeSend = (
+          action: { send: (data: string, opts?: { target?: string }) => unknown },
+          data: unknown,
+          targetPeer?: string
+        ) => {
+          try {
+            const res = action.send(
+              JSON.stringify(data),
+              targetPeer ? { target: targetPeer } : undefined
+            );
+            if (res && typeof (res as Promise<unknown>).catch === 'function') {
+              void (res as Promise<unknown>).catch(() => {
+                // Ignore delivery rejections when a peer disconnects mid-send
+              });
+            }
+          } catch {
+            // Ignore synchronous Trystero send errors for offline/stale peer IDs
+          }
+        };
+
+        const wireJson = <T>(
+          action: { onMessage: (cb: (raw: string, ctx: { peerId: string }) => void) => void },
+          listeners: Array<(data: T, peerId: string) => void>
+        ) => {
+          action.onMessage((raw, ctx) => {
+            if (disposed) return;
+            try {
+              const parsed = JSON.parse(raw) as T;
+              for (const cb of listeners) cb(parsed, ctx.peerId);
+            } catch {
+              // Ignore malformed payloads
+            }
+          });
+        };
+
+        wireJson(stateAction, stateListeners);
+        wireJson(cardsAction, cardsListeners);
+        wireJson(joinAction, joinListeners);
+        wireJson(actAction, actionListeners);
+        wireJson(chatAction, chatListeners);
+        wireJson(ctrlAction, controlListeners);
+
+        room.onPeerJoin(({ peerId }) => {
+          if (disposed) return;
+          for (const cb of peerJoinListeners) cb({ peerId });
+        });
+        room.onPeerLeave(({ peerId }) => {
+          if (disposed) return;
+          for (const cb of peerLeaveListeners) cb({ peerId });
+        });
+
+        emitStatus('connected');
+        attachBackend({
+          sendState: (data, targetPeer) => safeSend(stateAction, data, targetPeer),
+          sendPrivateCards: (data, targetPeer) => safeSend(cardsAction, data, targetPeer),
+          sendJoin: (data, targetPeer) => safeSend(joinAction, data, targetPeer),
+          sendAction: (data, targetPeer) => safeSend(actAction, data, targetPeer),
+          sendChat: (data) => safeSend(chatAction, data),
+          sendControl: (data, targetPeer) => safeSend(ctrlAction, data, targetPeer),
+          leave: () => {
+            void Promise.resolve(room.leave()).catch(() => {});
+          },
+        });
+      })
+      .catch((err) => {
+        emitStatus('error', err instanceof Error ? err.message : undefined);
+      });
+  }
+
   return {
-    room,
-    selfPeerId: getOrCreateClientToken(),
+    room: {
+      onPeerJoin: (cb) => {
+        peerJoinListeners.push(cb);
+      },
+      onPeerLeave: (cb) => {
+        peerLeaveListeners.push(cb);
+      },
+    },
+    selfPeerId,
+    transport,
     sendState: (snapshot, targetPeer) => {
-      safeSend(stateAction, snapshot, targetPeer);
+      dispatch((b) => b.sendState(snapshot, targetPeer));
     },
     onState: (cb) => {
-      stateAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as PublicRoomSnapshot, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      stateListeners.push(cb);
     },
     sendPrivateCards: (payload, targetPeer) => {
-      safeSend(cardsAction, payload, targetPeer);
+      dispatch((b) => b.sendPrivateCards(payload, targetPeer));
     },
     onPrivateCards: (cb) => {
-      cardsAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as PrivateHolePayload, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      cardsListeners.push(cb);
     },
     sendJoin: (payload, targetPeer) => {
-      safeSend(joinAction, payload, targetPeer);
+      dispatch((b) => b.sendJoin(payload, targetPeer));
     },
     onJoin: (cb) => {
-      joinAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as ClientJoinPayload, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      joinListeners.push(cb);
     },
     sendAction: (payload, targetPeer) => {
-      safeSend(actAction, payload, targetPeer);
+      dispatch((b) => b.sendAction(payload, targetPeer));
     },
     onAction: (cb) => {
-      actAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as ClientActionPayload, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      actionListeners.push(cb);
     },
     sendChat: (msg) => {
-      safeSend(chatAction, msg);
+      dispatch((b) => b.sendChat(msg));
     },
     onChat: (cb) => {
-      chatAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as ChatMessageItem, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      chatListeners.push(cb);
     },
     sendControl: (payload, targetPeer) => {
-      safeSend(ctrlAction, payload, targetPeer);
+      dispatch((b) => b.sendControl(payload, targetPeer));
     },
     onControl: (cb) => {
-      ctrlAction.onMessage((raw, ctx) => {
-        try {
-          cb(JSON.parse(raw) as RoomControlMessage, ctx.peerId);
-        } catch {
-          // Ignore malformed payloads
-        }
-      });
+      controlListeners.push(cb);
+    },
+    onStatus: (cb) => {
+      statusListeners.push(cb);
+      if (latestStatus !== 'connecting') {
+        cb(latestStatus, latestStatusDetail);
+      }
     },
     leave: () => {
-      void Promise.resolve(room.leave()).catch(() => {});
+      if (disposed) return;
+      disposed = true;
+      pendingCalls.length = 0;
+      backend?.leave();
+      backend = null;
     },
   };
 }
