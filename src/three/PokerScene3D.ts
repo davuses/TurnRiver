@@ -141,7 +141,7 @@ const CAMERA_PRESETS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  hero: { pos: [0, 3.35, 5.92], target: [0, FELT_Y + 0.04, 0.04] },
+  hero: { pos: [0, 4.85, 4.75], target: [0, FELT_Y + 0.02, 0.16] },
   broadcast: { pos: [3.95, 3.85, 4.45], target: [0, FELT_Y, 0.12] },
   topdown: { pos: [0, 9.2, 1.35], target: [0, FELT_Y, 0.55] },
   closeup: { pos: [0.35, 2.15, 2.65], target: [0, FELT_Y + 0.02, 0.22] },
@@ -833,7 +833,7 @@ export class PokerScene3D {
     // cleanly without chandelier overhang or excessive dark floor dead space.
     if (aspect < 0.78 && preset === 'hero') {
       const portraitT = THREE.MathUtils.clamp((0.78 - aspect) / 0.32, 0, 1);
-      pos.y += 1.05 * portraitT;
+      pos.y += 0.6 * portraitT;
       pos.z -= 0.35 * portraitT;
       target.z += 0.14 * portraitT;
     }
@@ -1460,7 +1460,7 @@ export class PokerScene3D {
 
     // 1. Community Board Cards — face-down flight from dealer stub with crisp mid-air 180° flip & settle bounce!
     const boardCount = data.board.length;
-    const cardSpacing = 0.44;
+    const cardSpacing = 0.45;
     const startX = -((Math.max(boardCount, 1) - 1) * cardSpacing) / 2;
     let boardAnimOrder = 0;
     const newlyDealtCount = data.board.filter(
@@ -1474,7 +1474,7 @@ export class PokerScene3D {
       seenBoardKeys.add(boardKey);
       const isWinningBoardCard = winningCardKeys.has(cardKey(data.board[i]));
       const boardLiftY = isWinningBoardCard ? 0.036 : 0.005;
-      const boardTiltX = isWinningBoardCard ? 0.16 : 0.065;
+      const boardTiltX = isWinningBoardCard ? 0.16 : 0.085;
       const targetPos = new THREE.Vector3(startX + i * cardSpacing, FELT_Y + 0.002 + boardLiftY, -0.08);
       const targetRot = new THREE.Euler(boardTiltX, (i - (boardCount - 1) / 2) * 0.018, 0);
 
@@ -1499,7 +1499,7 @@ export class PokerScene3D {
         data.fourColorDeck,
         this.cardBackTex,
         this.contactShadowTex,
-        1.05,
+        1.08,
         this.getCardFaceTexture(data.board[i], data.fourColorDeck, cardStyle)
       );
       cardGrp.position.copy(targetPos);
@@ -1559,7 +1559,7 @@ export class PokerScene3D {
     }
 
     // 2. Center Pot Clay Chip Stacks (true Paulson denomination breakdown; zero ghost chips when potBb <= 0)
-    const chipSpecs: ChipStackSpec[] = buildCenterPotChipSpecs(data.potBb, 0, -0.64);
+    const chipSpecs: ChipStackSpec[] = buildCenterPotChipSpecs(data.potBb, 0, -0.72);
     const betEntries: BetChipEntry[] = [];
     const nextHeroTargets: HeroCardPeekTarget[] = [];
     const seenSeatCards = new Set<number>();
@@ -1699,8 +1699,8 @@ export class PokerScene3D {
 
       // Forward street-bet chips pushed toward center betting line whenever seat has bet this street.
       // Clear lingering street-bet stacks & pills once a Showdown winner is decided so revealed hole cards stay 100% unobstructed.
-      const betX = anchor.x * 0.45 + (seat.isHero ? 0.52 : 0);
-      const betZ = anchor.z * 0.42 + (seat.isHero ? -0.05 : 0);
+      const betX = isTopCenter ? -0.46 : anchor.x * 0.45 + (seat.isHero ? 0.52 : 0);
+      const betZ = isTopCenter ? -0.92 : anchor.z * 0.42 + (seat.isHero ? -0.05 : 0);
       const streetBet = isShowdownState ? 0 : (seat.streetBetBb ?? 0);
       const isAllInNow = Boolean(
         seat.isAllIn ||
@@ -1843,9 +1843,9 @@ export class PokerScene3D {
 
         if (seat.isHero) {
           pos1 = new THREE.Vector3(-0.24, FELT_Y + 0.115 + liftY, 1.12);
-          rot1 = new THREE.Euler(0.22 + liftRot, 0.09, 0);
+          rot1 = new THREE.Euler(0.24 + liftRot, 0.09, 0);
           pos2 = new THREE.Vector3(0.24, FELT_Y + 0.115 + liftY, 1.12);
-          rot2 = new THREE.Euler(0.22 + liftRot, -0.09, 0);
+          rot2 = new THREE.Euler(0.24 + liftRot, -0.09, 0);
         } else if (reveal) {
           // Showdown opponent reveal: rest flat on the felt, pulled clear of the far rail/puck and oriented upright
           const cx = isTopCenter ? 0 : anchor.x * 0.66;
@@ -2164,7 +2164,7 @@ export class PokerScene3D {
 
     // Center pot amount badge floating just in front of the pot chips (omitted when HTML HUD renders table-pot-pill)
     if (data.potBb > 0 && !this.useHtmlSeatHud) {
-      this.addFeltBadge(data.potText ?? `Pot ${data.potBb.toFixed(1)} bb`, 'pot', 0, -0.44);
+      this.addFeltBadge(data.potText ?? `Pot ${data.potBb.toFixed(1)} bb`, 'pot', 0, -0.96);
     }
 
     // Build all chips via single InstancedMesh group (bet chips lag behind until flying chips land)

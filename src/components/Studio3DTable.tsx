@@ -141,9 +141,9 @@ function computeStageLayoutMetrics(
   const bandTop = safeTop;
   const bandBottom = Math.max(bandTop, safeH - safeBottom);
   const potCenterX = safeW / 2;
-  const potCenterY = Math.round(
-    bandTop + (bandBottom - bandTop) * (isCompactPortrait ? 0.36 : 0.48)
-  );
+  const isPortraitLike = safeH > safeW;
+  const potCenterRatio = isCompactPortrait ? 0.36 : isPortraitLike ? 0.36 : 0.27;
+  const potCenterY = Math.round(bandTop + (bandBottom - bandTop) * potCenterRatio);
   // On portrait phones, the 3D table midline (ndcY = 0) sits near 49% of stage height:
   // far-side opponents (UTG/BB/HJ) project above it, near-side opponents (SB/CO) project below it.
   const boardSplitY = isCompactPortrait ? Math.round(safeH * 0.49) : potCenterY;
