@@ -22,7 +22,6 @@ import {
   type ArenaSize,
   type PokerTableState,
 } from '../poker/tableEngine';
-import { evaluateHand } from '../poker/evaluator';
 import { sharedBotAiClient } from '../workers/botAiClient';
 import type { Card, Position } from '../poker/types';
 import {
@@ -71,9 +70,10 @@ import { sharedHandArchiveStore } from '../storage/handArchiveDb';
 import { BOT_BY_ID, VENUE_BY_ID, VENUES, type BotId, type VenueId } from '../data/botsAndVenues';
 import { isDefaultOrFallbackNickname, type ClubProfileState } from '../store/useClubStore';
 import { useLocale } from '../i18n/LocaleContext';
-import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../utils/plainCoach';
+import { getLiveHandStrengthLabel } from '../utils/plainCoach';
 import { playPokerSound, playTableEventSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
+import { resolveTablePotDisplay } from '../components/table/potDisplay';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
 import type { RoomControlsTab } from '../components/friends/RoomControlsDialog';
@@ -2650,27 +2650,46 @@ export function FriendsView({
   // --- ACTIVE FULL-VIEWPORT LIVE FRIENDS TABLE (2D & 3D Parity) ---
   const friendsWonByFold =
     publicSnap.phase === 'SHOWDOWN' &&
-    publicSnap.seats.filter((s) => !s.folded).length <= 1;
+    (Boolean(publicSnap.isUncontestedShowdown) ||
+      publicSnap.seats.filter((s) => !s.folded).length <= 1);
+
+  const friendsPotDisplay = resolveTablePotDisplay({
+    phase: publicSnap.phase,
+    seats: publicSnap.seats.map((s, idx) => ({
+      seatIndex: s.seatIndex,
+      name: s.name,
+      totalInvestedBb: s.totalInvestedBb ?? 0,
+      folded: s.folded,
+      allIn: s.allIn,
+      cards: seatViews[idx]?.cards ?? null,
+      revealCards: seatViews[idx]?.revealCards ?? false,
+    })),
+    board: publicSnap.board,
+    potBb: publicSnap.potBb,
+    winnerSeatIndices: publicSnap.winnerSeatIndices,
+    winnerSpec: publicSnap.winnerSpec ?? null,
+    wonByFold: friendsWonByFold,
+    locale,
+    bbToChips,
+    getSeatName: (seatIdx, fallback) => publicSnap.seats[seatIdx]?.name ?? fallback,
+  });
+
+  const friendsSeatViews: Table2DSeatView[] = seatViews.map((sv) => ({
+    ...sv,
+    winnerLabel: sv.isWinner ? friendsPotDisplay.winnerLabelBySeat.get(sv.seatIndex) : undefined,
+  }));
 
   const friendsWinnerBanner =
-    publicSnap.phase === 'SHOWDOWN' && publicSnap.winnerSeatIndices.length > 0
+    publicSnap.phase === 'SHOWDOWN' &&
+    publicSnap.winnerSeatIndices.length > 0 &&
+    !friendsPotDisplay.winnerBannerLines
       ? publicSnap.winnerSeatIndices
           .map((i) => publicSnap.seats[i]?.name)
           .filter(Boolean)
           .join(' & ') + (isZh ? ' 赢下底池' : ' won the pot')
       : null;
 
-  const friendsWinningReasonLabel = (() => {
-    if (publicSnap.phase !== 'SHOWDOWN') return null;
-    if (friendsWonByFold) {
-      return isZh ? '所有人弃牌' : 'Everyone folded';
-    }
-    if (publicSnap.board.length < 3) return null;
-    const firstWinner = seatViews.find((s) => s.isWinner && s.cards && s.revealCards);
-    if (!firstWinner?.cards) return null;
-    const evaluated = evaluateHand([...firstWinner.cards, ...publicSnap.board]);
-    return formatHandCategoryPlain(evaluated.category, locale);
-  })();
+  const friendsWinningReasonLabel = friendsPotDisplay.winningReasonLabel;
 
   const friendsHeroHandLabel =
     mySeat && !mySeat.folded
@@ -2702,7 +2721,7 @@ export function FriendsView({
                 ? '摊牌'
                 : 'Showdown';
 
-  const seats3D: Seat3DSpec[] = seatViews.map((sv, idx) => {
+  const seats3D: Seat3DSpec[] = friendsSeatViews.map((sv, idx) => {
     const raw = publicSnap.seats[idx];
     const validPos: Position =
       sv.position === 'BTN' ||
@@ -2728,6 +2747,7 @@ export function FriendsView({
       isDealer: sv.isDealer,
       isActiveTurn: sv.isActiveTurn,
       isWinner: sv.isWinner,
+      winnerLabel: sv.winnerLabel,
       isAllIn: sv.allIn,
       actionText: sv.statusTag,
       accentColor: sv.accentColor,
@@ -3028,6 +3048,7 @@ export function FriendsView({
                 board={publicSnap.board}
                 potBb={publicSnap.potBb}
                 potText={bbToChips(publicSnap.potBb).toLocaleString()}
+                potPills={friendsPotDisplay.potPills}
                 streetLabel={friendsStreetLabel}
                 seats={seats3D}
                 venueId={venue.id}
@@ -3038,6 +3059,7 @@ export function FriendsView({
                 topSafeInsetPx={64}
                 bottomSafeInsetPx={24}
                 winnerBanner={friendsWinnerBanner}
+                winnerBannerLines={friendsPotDisplay.winnerBannerLines}
                 winningReasonLabel={friendsWinningReasonLabel}
                 heroHandLabel={friendsHeroHandLabel}
                 phase={publicSnap.phase}
@@ -3049,12 +3071,15 @@ export function FriendsView({
         ) : (
           <Table2DStage
             venue={venue}
-            seats={seatViews}
+            seats={friendsSeatViews}
             board={publicSnap.board}
             potChips={bbToChips(publicSnap.potBb)}
+            potPills={friendsPotDisplay.potPills}
             phase={publicSnap.phase}
             fourColorDeck={profile.fourColorDeck}
             winnerBanner={friendsWinnerBanner}
+            winnerBannerLines={friendsPotDisplay.winnerBannerLines}
+            winningReasonLabel={friendsWinningReasonLabel}
             handNumber={publicSnap.handNumber}
             fillParent
             topSafeInsetPx={64}

@@ -18,7 +18,6 @@ import {
   type ArenaConfig,
   type PokerTableState,
 } from '../poker/tableEngine';
-import { evaluateHand } from '../poker/evaluator';
 import {
   applyCashCarryoverToBaseTable,
   isUntouchedFreshTable,
@@ -51,7 +50,6 @@ import { useLocale } from '../i18n/LocaleContext';
 import {
   buildPlainCoachHint,
   buildPlainHandRecap,
-  formatHandCategoryPlain,
   getLiveHandStrengthLabel,
 } from '../utils/plainCoach';
 import { buildArchivedHandRecord, sharedHandArchiveStore } from '../storage/handArchiveDb';
@@ -66,6 +64,7 @@ import {
 } from '../storage/matchRecords';
 import { playPokerSound, playTableEventSound } from '../utils/sound';
 import { Table2DStage, type Table2DSeatView } from '../components/table/Table2DStage';
+import { resolveTablePotDisplay } from '../components/table/potDisplay';
 import { TableActionDock } from '../components/table/TableActionDock';
 import { TableFloatingHeader } from '../components/table/TableFloatingHeader';
 import { TableSwitcherSheet } from '../components/table/TableSwitcherSheet';
@@ -1255,8 +1254,64 @@ export function PlayClubView({
     });
   }, [table, botIds, profile.nickname, isZh, bbToChips]);
 
+  const wonByFold =
+    table.phase === 'SHOWDOWN' &&
+    (table.winnerSpec?.type === 'uncontested' ||
+      table.seats.filter((s) => !s.folded).length <= 1);
+
+  const activeBoard = table.rabbitHuntBoard ?? table.board;
+
+  const potDisplay = useMemo(() => {
+    const isShowdown = table.phase === 'SHOWDOWN';
+    const anyOpponentRevealed =
+      isShowdown && table.seats.filter((s) => !s.folded).length >= 2;
+    const eliminatedNames = cupStatus.isSng
+      ? table.seats
+          .filter(
+            (s) =>
+              s.stackBb <= 0 &&
+              s.cards !== null &&
+              !table.winnerSeatIndices.includes(s.seatIndex)
+          )
+          .map((s) => seatViews[s.seatIndex]?.name ?? '')
+          .filter(Boolean)
+      : [];
+
+    return resolveTablePotDisplay({
+      phase: table.phase,
+      seats: table.seats.map((s) => ({
+        seatIndex: s.seatIndex,
+        name: seatViews[s.seatIndex]?.name ?? s.name,
+        totalInvestedBb: s.totalInvestedBb,
+        folded: s.folded,
+        allIn: s.allIn,
+        cards: s.cards,
+        revealCards: s.isHero || (anyOpponentRevealed && !s.folded),
+      })),
+      board: activeBoard,
+      potBb: table.potBb,
+      winnerSeatIndices: table.winnerSeatIndices,
+      winnerSpec: table.winnerSpec,
+      wonByFold,
+      locale,
+      bbToChips,
+      getSeatName: (seatIdx, fallback) => seatViews[seatIdx]?.name ?? fallback,
+      eliminatedNames,
+    });
+  }, [table, seatViews, cupStatus.isSng, activeBoard, wonByFold, locale, bbToChips]);
+
+  const seatViewsWithWinners: Table2DSeatView[] = useMemo(
+    () =>
+      seatViews.map((sv) => ({
+        ...sv,
+        winnerLabel: sv.isWinner ? potDisplay.winnerLabelBySeat.get(sv.seatIndex) : undefined,
+      })),
+    [seatViews, potDisplay.winnerLabelBySeat]
+  );
+
   const winnerBanner = useMemo(() => {
     if (table.phase !== 'SHOWDOWN' || table.winnerSeatIndices.length === 0) return null;
+    if (potDisplay.winnerBannerLines && potDisplay.winnerBannerLines.length > 0) return null;
     const names = table.winnerSeatIndices
       .map((i) => seatViews[i]?.name ?? '')
       .filter(Boolean)
@@ -1276,7 +1331,15 @@ export function PlayClubView({
       .join(' & ');
     if (!outNames) return base;
     return isZh ? `${base} · ${outNames} 已淘汰` : `${base} · ${outNames} eliminated`;
-  }, [table.phase, table.winnerSeatIndices, table.seats, cupStatus.isSng, seatViews, isZh]);
+  }, [
+    table.phase,
+    table.winnerSeatIndices,
+    table.seats,
+    cupStatus.isSng,
+    seatViews,
+    isZh,
+    potDisplay.winnerBannerLines,
+  ]);
 
   const handRecap = useMemo(() => {
     if (table.phase !== 'SHOWDOWN') return null;
@@ -1286,7 +1349,7 @@ export function PlayClubView({
   // 3D adapter specs when optional 3D View is active
   const seats3D: Seat3DSpec[] = useMemo(
     () =>
-      seatViews.map((sv) => ({
+      seatViewsWithWinners.map((sv) => ({
         seatIndex: sv.seatIndex,
         label: sv.name,
         position: table.seats[sv.seatIndex]?.position ?? 'BTN',
@@ -1303,12 +1366,13 @@ export function PlayClubView({
         isDealer: sv.isDealer,
         isActiveTurn: sv.isActiveTurn,
         isWinner: sv.isWinner,
+        winnerLabel: sv.winnerLabel,
         isAllIn: sv.allIn,
         actionText: sv.statusTag,
         accentColor: sv.accentColor,
         roleLabel: sv.subtitleTag,
       })),
-    [seatViews, table.seats]
+    [seatViewsWithWinners, table.seats]
   );
 
   const seatAvatars = useMemo(() => {
@@ -1341,24 +1405,7 @@ export function PlayClubView({
   const minRaiseToChips = Math.max(bbChips, bbToChips(legal.minTotalBetBb));
   const maxRaiseToChips = Math.max(minRaiseToChips, bbToChips(legal.maxTotalBetBb));
 
-  const wonByFold =
-    table.phase === 'SHOWDOWN' &&
-    (table.winnerSpec?.type === 'uncontested' ||
-      table.seats.filter((s) => !s.folded).length <= 1);
-
-  const activeBoard = table.rabbitHuntBoard ?? table.board;
-
-  const winningReasonLabel = useMemo(() => {
-    if (table.phase !== 'SHOWDOWN') return null;
-    if (wonByFold) {
-      return isZh ? '所有人弃牌' : 'Everyone folded';
-    }
-    if (activeBoard.length < 3) return null;
-    const firstWinner = seatViews.find((s) => s.isWinner && s.cards && s.revealCards);
-    if (!firstWinner?.cards) return null;
-    const evaluated = evaluateHand([...firstWinner.cards, ...activeBoard]);
-    return formatHandCategoryPlain(evaluated.category, locale);
-  }, [table.phase, wonByFold, activeBoard, seatViews, locale, isZh]);
+  const winningReasonLabel = potDisplay.winningReasonLabel;
 
   const heroHandLabel = useMemo(
     () => (heroSeat ? getLiveHandStrengthLabel(heroSeat.cards, activeBoard, locale) : null),
@@ -1549,6 +1596,7 @@ export function PlayClubView({
                 board={activeBoard}
                 potBb={table.potBb}
                 potText={bbToChips(table.potBb).toLocaleString()}
+                potPills={potDisplay.potPills}
                 streetLabel={streetLabel}
                 seats={seats3D}
                 venueId={venueId}
@@ -1560,6 +1608,7 @@ export function PlayClubView({
                 topSafeInsetPx={topSafeInsetPx}
                 bottomSafeInsetPx={24}
                 winnerBanner={winnerBanner}
+                winnerBannerLines={potDisplay.winnerBannerLines}
                 winningReasonLabel={winningReasonLabel}
                 heroHandLabel={heroHandLabel}
                 phase={table.phase}
@@ -1572,12 +1621,15 @@ export function PlayClubView({
         ) : (
           <Table2DStage
             venue={venue}
-            seats={seatViews}
+            seats={seatViewsWithWinners}
             board={activeBoard}
             potChips={bbToChips(table.potBb)}
+            potPills={potDisplay.potPills}
             phase={table.phase}
             fourColorDeck={profile.fourColorDeck}
             winnerBanner={winnerBanner}
+            winnerBannerLines={potDisplay.winnerBannerLines}
+            winningReasonLabel={winningReasonLabel}
             handNumber={table.handNumber}
             fillParent
             topSafeInsetPx={topSafeInsetPx}

@@ -7,6 +7,7 @@ import { useLocale } from '../../i18n/LocaleContext';
 import { formatHandCategoryPlain, getLiveHandStrengthLabel } from '../../utils/plainCoach';
 import { PokerCard } from '../ui/PokerCard';
 import { BotAvatar } from '../ui/BotAvatar';
+import type { PotDisplayItem } from './potDisplay';
 
 export interface Table2DSeatView {
   seatIndex: number;
@@ -17,6 +18,7 @@ export interface Table2DSeatView {
   isDealer: boolean;
   isActiveTurn: boolean;
   isWinner: boolean;
+  winnerLabel?: string; // e.g., "WIN +14,100"
   folded: boolean;
   eliminated?: boolean;
   allIn: boolean;
@@ -86,9 +88,12 @@ export interface Table2DStageProps {
   seats: Table2DSeatView[];
   board: Card[];
   potChips: number;
+  potPills?: PotDisplayItem[];
   phase: 'IDLE' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
   fourColorDeck: boolean;
   winnerBanner?: string | null;
+  winnerBannerLines?: string[] | null;
+  winningReasonLabel?: string | null;
   handNumber: number;
   fillParent?: boolean;
   topSafeInsetPx?: number;
@@ -141,9 +146,12 @@ export function Table2DStage({
   seats,
   board,
   potChips,
+  potPills,
   phase,
   fourColorDeck,
   winnerBanner,
+  winnerBannerLines,
+  winningReasonLabel: winningReasonLabelProp,
   handNumber,
   fillParent = false,
   topSafeInsetPx,
@@ -190,6 +198,8 @@ export function Table2DStage({
 
   const winningReasonLabel = useMemo(() => {
     if (phase !== 'SHOWDOWN') return null;
+    if (winnerBannerLines && winnerBannerLines.length > 0) return null;
+    if (winningReasonLabelProp) return winningReasonLabelProp;
     if (wonByFold) {
       return isZh ? '所有人弃牌' : 'Everyone folded';
     }
@@ -198,7 +208,7 @@ export function Table2DStage({
     if (!firstWinner?.cards) return null;
     const evaluated = evaluateHand([...firstWinner.cards, ...board]);
     return formatHandCategoryPlain(evaluated.category, locale);
-  }, [phase, wonByFold, board, seats, locale, isZh]);
+  }, [phase, winnerBannerLines, winningReasonLabelProp, wonByFold, board, seats, locale, isZh]);
 
   const heroHandLabel = useMemo(
     () => (heroSeat ? getLiveHandStrengthLabel(heroSeat.cards, board, locale) : null),
@@ -336,27 +346,57 @@ export function Table2DStage({
             data-testid="table-center-zone"
             className="absolute left-1/2 top-[36%] sm:top-[35%] -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 sm:gap-2 w-[74%] max-w-[440px]"
           >
-            {/* Pot Display */}
+            {/* Pot Display (splits cleanly into Main Pot / Side Pot when side pots exist) */}
             <div
               data-testid="table-pot-pill"
-              className="club-pill inline-flex items-center justify-center min-w-[122px] gap-1.5 px-3.5 py-1 rounded-full bg-[#110D0B]/92 border border-[#D9B36C]/40"
+              className={`club-pill inline-flex items-center justify-center min-w-[122px] bg-[#110D0B]/92 border border-[#D9B36C]/40 ${
+                potPills && potPills.length > 1
+                  ? 'gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1 rounded-full max-w-[calc(100vw-24px)]'
+                  : 'gap-1.5 px-3.5 py-1 rounded-full'
+              }`}
             >
               <span
-                className="w-2.5 h-2.5 rounded-full bg-gradient-to-br from-[#F3DEB4] via-[#D9B36C] to-[#9E7735] ring-1 ring-[#0D0B0A]/60 shadow-[0_0_8px_rgba(217,179,108,0.55)] shrink-0"
+                className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-br from-[#F3DEB4] via-[#D9B36C] to-[#9E7735] ring-1 ring-[#0D0B0A]/60 shadow-[0_0_8px_rgba(217,179,108,0.55)] shrink-0"
                 aria-hidden="true"
               />
-              <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] text-[#B8ABA0]">
-                {isZh ? '底池' : 'Pot'}
-              </span>
-              <span className="font-mono text-[14px] sm:text-[15px] font-bold text-[#E7C787] tabular-nums">
-                {potChips.toLocaleString()}
-              </span>
+              {potPills && potPills.length > 1 ? (
+                <span className="flex flex-nowrap items-center justify-center gap-x-1.5 leading-tight">
+                  {potPills.map((pot, idx) => (
+                    <span
+                      key={`${pot.kind}-${pot.potIndex}`}
+                      data-testid={idx === 0 ? 'table-pot-main' : `table-pot-side-${idx}`}
+                      className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap"
+                    >
+                      {idx > 0 && (
+                        <span className="text-[#D9B36C]/45 mr-0.5 sm:mr-1" aria-hidden="true">
+                          ·
+                        </span>
+                      )}
+                      <span className="text-[10px] sm:text-[12px] font-semibold text-[#B8ABA0]">
+                        {pot.label}:
+                      </span>
+                      <span className="font-mono text-[11px] sm:text-[14px] font-bold text-[#E7C787] tabular-nums">
+                        {pot.amountChips.toLocaleString()}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <>
+                  <span className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.06em] text-[#B8ABA0]">
+                    {isZh ? '底池' : 'Pot'}
+                  </span>
+                  <span className="font-mono text-[14px] sm:text-[15px] font-bold text-[#E7C787] tabular-nums">
+                    {potChips.toLocaleString()}
+                  </span>
+                </>
+              )}
               {onOpenTerms && (
                 <button
                   type="button"
                   onClick={onOpenTerms}
                   aria-label={isZh ? '查看牌桌术语解释' : 'Quick poker words guide'}
-                  className="min-w-[44px] min-h-[44px] -my-3 -mr-2.5 inline-flex items-center justify-center rounded-full text-[#B8ABA0] hover:text-[#E7C787] transition-colors cursor-pointer"
+                  className="shrink-0 min-w-[44px] min-h-[44px] -my-3 -mr-2.5 inline-flex items-center justify-center rounded-full text-[#B8ABA0] hover:text-[#E7C787] transition-colors cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -385,17 +425,28 @@ export function Table2DStage({
             </div>
 
             {/* Winner / Showdown Callout */}
-            {phase === 'SHOWDOWN' && winnerBanner && (
-              <div
-                data-testid="table-winner-banner"
-                className="animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] via-[#E7C787] to-[#D9B36C] border border-[#F5EFE6]/40 text-[#14100C] text-[11px] sm:text-sm font-extrabold shadow-[0_10px_28px_rgba(217,179,108,0.38)] max-w-full"
-              >
-                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
-                <span className="text-center leading-snug">
-                  {winningReasonLabel ? `${winningReasonLabel} · ${winnerBanner}` : winnerBanner}
-                </span>
-              </div>
-            )}
+            {phase === 'SHOWDOWN' &&
+              ((winnerBannerLines && winnerBannerLines.length > 0) || winnerBanner) && (
+                <div
+                  data-testid="table-winner-banner"
+                  className="animate-winner-pop inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] via-[#E7C787] to-[#D9B36C] border border-[#F5EFE6]/40 text-[#14100C] text-[10px] sm:text-xs font-extrabold shadow-[0_10px_28px_rgba(217,179,108,0.38)] max-w-[calc(100vw-24px)]"
+                >
+                  <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                  {winnerBannerLines && winnerBannerLines.length > 0 ? (
+                    <div className="flex flex-col items-center gap-0.5 text-center leading-tight">
+                      {winnerBannerLines.map((line, idx) => (
+                        <span key={idx} className="whitespace-nowrap sm:whitespace-normal">
+                          {line}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-center leading-snug">
+                      {winningReasonLabel ? `${winningReasonLabel} · ${winnerBanner}` : winnerBanner}
+                    </span>
+                  )}
+                </div>
+              )}
           </div>
 
           {/* OPPONENT SEATS around the perimeter */}
@@ -527,28 +578,37 @@ export function Table2DStage({
                   </div>
                 </button>
 
-                {/* Status / Current Street Bet Pill */}
-                {(seat.streetBetChips > 0 || seat.statusTag) && (
+                {/* Winner Payout / Status / Current Street Bet Pill */}
+                {seat.isWinner && seat.winnerLabel ? (
                   <div
-                    data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
-                    className={`animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow-md ${
-                      seat.eliminated
-                        ? 'bg-[#2A1217]/96 text-[#FDA4AF] border border-[#D94254]/55'
-                        : seat.folded
-                        ? 'bg-[#161210]/94 text-[#B8ABA0] border border-[#D9B36C]/18'
-                        : seat.allIn
-                        ? 'bg-[#B41F35] text-[#F5EFE6] border border-[#FDA4AF]/45'
-                        : seat.streetBetChips > 0
-                        ? 'bg-[#161210]/96 text-[#E7C787] border border-[#D9B36C]/42 font-mono tabular-nums'
-                        : 'bg-[#161210]/94 text-[#F5EFE6] border border-[#F5EFE6]/18'
-                    }`}
+                    data-testid={`winner-badge-${seat.seatIndex}`}
+                    className="animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums whitespace-nowrap shadow-md bg-[#D9B36C] text-[#14100C] border border-[#E7C787]"
                   >
-                    {seat.statusTag
-                      ? seat.statusTag
-                      : seat.streetBetChips > 0
-                      ? seat.streetBetChips.toLocaleString()
-                      : ''}
+                    {seat.winnerLabel}
                   </div>
+                ) : (
+                  (seat.streetBetChips > 0 || seat.statusTag) && (
+                    <div
+                      data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
+                      className={`animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow-md ${
+                        seat.eliminated
+                          ? 'bg-[#2A1217]/96 text-[#FDA4AF] border border-[#D94254]/55'
+                          : seat.folded
+                          ? 'bg-[#161210]/94 text-[#B8ABA0] border border-[#D9B36C]/18'
+                          : seat.allIn
+                          ? 'bg-[#B41F35] text-[#F5EFE6] border border-[#FDA4AF]/45'
+                          : seat.streetBetChips > 0
+                          ? 'bg-[#161210]/96 text-[#E7C787] border border-[#D9B36C]/42 font-mono tabular-nums'
+                          : 'bg-[#161210]/94 text-[#F5EFE6] border border-[#F5EFE6]/18'
+                      }`}
+                    >
+                      {seat.statusTag
+                        ? seat.statusTag
+                        : seat.streetBetChips > 0
+                        ? seat.streetBetChips.toLocaleString()
+                        : ''}
+                    </div>
+                  )
                 )}
               </div>
             );
@@ -670,7 +730,7 @@ export function Table2DStage({
                     </span>
                   )}
                 </p>
-                <div className="mt-0.5 h-[18px] flex items-center min-w-0">
+                <div className="mt-0.5 h-[18px] flex items-center gap-1 min-w-0">
                   {heroSeat.eliminated ? (
                     <span
                       data-testid="eliminated-badge-0"
@@ -678,21 +738,33 @@ export function Table2DStage({
                     >
                       {isZh ? '已淘汰' : 'Eliminated'}
                     </span>
-                  ) : heroHandLabel && !heroSeat.folded ? (
-                    <span
-                      data-testid="hero-hand-strength"
-                      className="inline-flex items-center max-w-full px-1.5 py-px rounded-md bg-[#0F261E] border border-[#2EB886]/35 text-[11px] font-semibold text-[#5CE0B0] leading-4 truncate"
-                    >
-                      {heroHandLabel}
-                    </span>
                   ) : (
-                    <span
-                      data-testid="hero-hand-strength"
-                      aria-hidden="true"
-                      className="text-[11px] leading-4 select-none"
-                    >
-                      {'\u00A0'}
-                    </span>
+                    <>
+                      {heroHandLabel && !heroSeat.folded ? (
+                        <span
+                          data-testid="hero-hand-strength"
+                          className="inline-flex items-center min-w-0 px-1.5 py-px rounded-md bg-[#0F261E] border border-[#2EB886]/35 text-[11px] font-semibold text-[#5CE0B0] leading-4 truncate"
+                        >
+                          {heroHandLabel}
+                        </span>
+                      ) : (
+                        <span
+                          data-testid="hero-hand-strength"
+                          aria-hidden="true"
+                          className="text-[11px] leading-4 select-none"
+                        >
+                          {'\u00A0'}
+                        </span>
+                      )}
+                      {heroSeat.isWinner && heroSeat.winnerLabel && (
+                        <span
+                          data-testid={`winner-badge-${heroSeat.seatIndex}`}
+                          className="inline-flex items-center shrink-0 px-1.5 py-px rounded-md bg-[#D9B36C] border border-[#E7C787] text-[10px] font-extrabold font-mono tabular-nums text-[#14100C] leading-4 whitespace-nowrap"
+                        >
+                          {heroSeat.winnerLabel}
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

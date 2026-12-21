@@ -19,6 +19,7 @@ import {
   type PokerTableState,
   type TableActionKind,
   type TablePhase,
+  type WinnerSummarySpec,
 } from '../poker/tableEngine';
 import type { Card, Position, Street } from '../poker/types';
 import {
@@ -175,6 +176,7 @@ export interface PublicRoomSnapshot {
   board: Card[];
   winnerSeatIndices: number[];
   winnerSummary?: string | null;
+  winnerSpec?: WinnerSummarySpec | null;
   isUncontestedShowdown?: boolean;
   turnTimerSec: FriendTurnTimerSec;
   turnRemainingMs: number | null;
@@ -484,6 +486,7 @@ export function buildPublicRoomSnapshot(
       board: [],
       winnerSeatIndices: [],
       winnerSummary: null,
+      winnerSpec: null,
       isUncontestedShowdown: false,
       turnTimerSec: normalizedSettings.turnTimerSec,
       turnRemainingMs: null,
@@ -548,6 +551,7 @@ export function buildPublicRoomSnapshot(
     board: table.board,
     winnerSeatIndices: table.winnerSeatIndices,
     winnerSummary: table.winnerSummary ?? null,
+    winnerSpec: table.winnerSpec ?? null,
     isUncontestedShowdown,
     turnTimerSec: normalizedSettings.turnTimerSec,
     turnRemainingMs: safeTurnRemainingMs,

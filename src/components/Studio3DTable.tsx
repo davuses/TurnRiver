@@ -40,6 +40,7 @@ import {
   type ProjectedSeatHudPos,
   type ViewportBounds,
 } from './table/tableHudProjection';
+import type { PotDisplayItem } from './table/potDisplay';
 
 const VENUE_3D_DEFAULTS: Record<
   ClubVenue3DId,
@@ -54,6 +55,7 @@ export interface Studio3DTableProps {
   board: Card[];
   potBb: number;
   potText?: string;
+  potPills?: PotDisplayItem[];
   streetLabel: string;
   seats: Seat3DSpec[];
   venueId?: ClubVenue3DId;
@@ -71,6 +73,7 @@ export interface Studio3DTableProps {
   onToggleTheater?: () => void;
   onFallbackTo2D?: () => void;
   winnerBanner?: string | null;
+  winnerBannerLines?: string[] | null;
   winningReasonLabel?: string | null;
   heroHandLabel?: string | null;
   phase?: 'IDLE' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
@@ -480,6 +483,7 @@ export function Studio3DTable({
   board,
   potBb,
   potText,
+  potPills,
   streetLabel,
   seats,
   venueId = 'brooklyn',
@@ -496,6 +500,7 @@ export function Studio3DTable({
   onToggleTheater,
   onFallbackTo2D,
   winnerBanner,
+  winnerBannerLines,
   winningReasonLabel,
   heroHandLabel,
   phase,
@@ -862,6 +867,7 @@ export function Studio3DTable({
   }, [heroHandLabel, heroSeat, board, locale]);
 
   const resolvedWinningReason = useMemo(() => {
+    if (winnerBannerLines && winnerBannerLines.length > 0) return null;
     if (winningReasonLabel) return winningReasonLabel;
     if (phase !== 'SHOWDOWN' || !winnerBanner) return null;
     if (seats.filter((s) => !s.folded).length <= 1) {
@@ -872,10 +878,11 @@ export function Studio3DTable({
     if (!firstWinner?.cards) return null;
     const evaluated = evaluateHand([...firstWinner.cards, ...board]);
     return formatHandCategoryPlain(evaluated.category, locale);
-  }, [winningReasonLabel, phase, winnerBanner, seats, board, locale, isZh]);
+  }, [winnerBannerLines, winningReasonLabel, phase, winnerBanner, seats, board, locale, isZh]);
 
   const showWinnerBanner = Boolean(
-    winnerBanner && (phase === 'SHOWDOWN' || phase === undefined)
+    ((winnerBannerLines && winnerBannerLines.length > 0) || winnerBanner) &&
+      (phase === 'SHOWDOWN' || phase === undefined)
   );
 
   const containerHeightClass = fillParent
@@ -991,24 +998,57 @@ export function Studio3DTable({
         >
           <div
             data-testid="table-pot-pill"
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-[#161210]/96 border border-[#D9B36C]/45 px-3 py-1 sm:px-4 sm:py-1.5 shadow-[0_8px_24px_rgba(4,3,2,0.68)]"
+            className={`inline-flex items-center justify-center bg-[#161210]/96 border border-[#D9B36C]/45 shadow-[0_8px_24px_rgba(4,3,2,0.68)] ${
+              potPills && potPills.length > 1
+                ? 'flex-nowrap sm:flex-wrap gap-1 sm:gap-2 rounded-full px-2.5 py-1 sm:px-4 sm:py-1.5'
+                : 'gap-1.5 sm:gap-2 rounded-full px-3 py-1 sm:px-4 sm:py-1.5'
+            }`}
           >
             <span
               className="w-2 h-2 rounded-full bg-[#D9B36C] shadow-[0_0_8px_#D9B36C] shrink-0"
               aria-hidden="true"
             />
-            <span className="text-[11px] sm:text-xs font-semibold text-[#B8ABA0] whitespace-nowrap">
+            <span
+              className={`text-[11px] sm:text-xs font-semibold text-[#B8ABA0] whitespace-nowrap ${
+                potPills && potPills.length > 1 ? 'hidden sm:inline' : ''
+              }`}
+            >
               {streetLabel}
             </span>
-            <span className="text-[#D9B36C]/40 shrink-0" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-[11px] sm:text-xs font-semibold text-[#F5EFE6] whitespace-nowrap">
-              {t('studio3d.potLabel')}
-            </span>
-            <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
-              {potText ?? `${potBb.toFixed(1)} bb`}
-            </span>
+            {potPills && potPills.length > 1 ? (
+              potPills.map((pot, idx) => (
+                <span
+                  key={`${pot.kind}-${pot.potIndex}`}
+                  data-testid={idx === 0 ? 'table-pot-main' : `table-pot-side-${idx}`}
+                  className="inline-flex items-center gap-0.5 sm:gap-1 whitespace-nowrap"
+                >
+                  <span
+                    className={`text-[#D9B36C]/40 shrink-0 ${idx === 0 ? 'hidden sm:inline' : ''}`}
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>
+                  <span className="text-[10px] sm:text-xs font-semibold text-[#F5EFE6] whitespace-nowrap">
+                    {pot.label}:
+                  </span>
+                  <span className="text-[11px] sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
+                    {pot.amountChips.toLocaleString()}
+                  </span>
+                </span>
+              ))
+            ) : (
+              <>
+                <span className="text-[#D9B36C]/40 shrink-0" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-[11px] sm:text-xs font-semibold text-[#F5EFE6] whitespace-nowrap">
+                  {t('studio3d.potLabel')}
+                </span>
+                <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9B36C] whitespace-nowrap">
+                  {potText ?? `${potBb.toFixed(1)} bb`}
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -1084,7 +1124,7 @@ export function Studio3DTable({
                       ? `${seat.label} · ${isZh ? '已淘汰' : 'Eliminated'}${revealedAriaText}`
                       : `${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`
                   }
-                  className={`group w-[142px] sm:w-[162px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                  className={`group relative w-[142px] sm:w-[162px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
                     clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
                   } ${
                     seat.isWinner
@@ -1166,11 +1206,6 @@ export function Studio3DTable({
                         className="inline-flex items-center gap-0.5 sm:gap-1 shrink-0"
                       >
                         {revealedCards.map(renderMiniCardChip)}
-                        {seat.isWinner && (
-                          <span className="px-1 py-px rounded border text-[9px] font-extrabold leading-none bg-[#D9B36C] text-[#14100C] border-[#E7C787]">
-                            {seat.winnerLabel || 'WIN'}
-                          </span>
-                        )}
                         {seat.eliminated && (
                           <span
                             data-testid={`eliminated-badge-${seat.seatIndex}`}
@@ -1183,14 +1218,32 @@ export function Studio3DTable({
                     ) : (
                       actionBadge && (
                         <span
-                          data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
-                          className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[76px] sm:max-w-[84px] shrink-0 ${actionBadge.className}`}
+                          data-testid={
+                            seat.isWinner
+                              ? `winner-badge-${seat.seatIndex}`
+                              : seat.eliminated
+                                ? `eliminated-badge-${seat.seatIndex}`
+                                : undefined
+                          }
+                          className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none shrink-0 ${
+                            seat.isWinner
+                              ? 'font-mono tabular-nums whitespace-nowrap'
+                              : 'truncate max-w-[76px] sm:max-w-[84px]'
+                          } ${actionBadge.className}`}
                         >
                           {actionBadge.text}
                         </span>
                       )
                     )}
                   </div>
+                  {revealedCards && seat.isWinner && (
+                    <span
+                      data-testid={`winner-badge-${seat.seatIndex}`}
+                      className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-0.5 rounded-full border text-[9px] sm:text-[10px] font-extrabold font-mono tabular-nums leading-none whitespace-nowrap shadow-md bg-[#D9B36C] text-[#14100C] border-[#E7C787]"
+                    >
+                      {seat.winnerLabel || 'WIN'}
+                    </span>
+                  )}
                 </button>
               </div>
             );
@@ -1206,17 +1259,25 @@ export function Studio3DTable({
           <div className="hidden sm:block w-[42px] shrink-0" aria-hidden="true" />
 
           {/* Center Column: Showdown Winner Banner (above Hero HUD, keeping all 5 board cards unobstructed) + Hero HUD Strip */}
-          {heroSeat || (showWinnerBanner && winnerBanner) ? (
-            <div className="pointer-events-none flex flex-col items-center gap-1.5 min-w-0 max-w-[calc(100%-56px)] sm:max-w-[460px]">
-              {showWinnerBanner && winnerBanner && (
+          {heroSeat || showWinnerBanner ? (
+            <div className="pointer-events-none flex flex-col items-center gap-1.5 min-w-0 max-w-[calc(100%-56px)] sm:max-w-[520px]">
+              {showWinnerBanner && (
                 <div
                   data-testid="table-winner-banner"
                   className="pointer-events-auto animate-winner-pop inline-flex items-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-xl bg-gradient-to-r from-[#D9B36C] to-[#E7C787] text-[#14100C] text-[11px] sm:text-xs font-extrabold shadow-[0_8px_24px_rgba(217,179,108,0.42)] max-w-full"
                 >
                   <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
-                  <span className="text-center leading-snug truncate">
-                    {resolvedWinningReason ? `${resolvedWinningReason} · ${winnerBanner}` : winnerBanner}
-                  </span>
+                  {winnerBannerLines && winnerBannerLines.length > 0 ? (
+                    <div className="flex flex-col items-center gap-0.5 text-center leading-snug">
+                      {winnerBannerLines.map((line, idx) => (
+                        <span key={idx}>{line}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-center leading-snug truncate">
+                      {resolvedWinningReason ? `${resolvedWinningReason} · ${winnerBanner}` : winnerBanner}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -1282,8 +1343,16 @@ export function Studio3DTable({
                       </span>
                       {heroActionBadge && (
                         <span
-                          data-testid={heroSeat.eliminated ? 'eliminated-badge-0' : undefined}
-                          className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${heroActionBadge.className}`}
+                          data-testid={
+                            heroSeat.isWinner
+                              ? `winner-badge-${heroSeat.seatIndex}`
+                              : heroSeat.eliminated
+                                ? 'eliminated-badge-0'
+                                : undefined
+                          }
+                          className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${
+                            heroSeat.isWinner ? 'font-mono tabular-nums' : ''
+                          } ${heroActionBadge.className}`}
                         >
                           {heroActionBadge.text}
                         </span>
