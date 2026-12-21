@@ -1653,7 +1653,7 @@ export function FriendsView({
   };
 
   const pillClass = (active: boolean, disabled = false) =>
-    `min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap inline-flex items-center justify-center ${
+    `min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap inline-flex items-center justify-center ${
       disabled
         ? 'bg-[#110D0B] border-[#D9B36C]/10 text-[#7A6F67] cursor-not-allowed opacity-55'
         : active
@@ -1667,7 +1667,7 @@ export function FriendsView({
     const isInviteLanding = Boolean(inviteCode);
 
     return (
-      <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-6 pb-24 lg:pb-14 space-y-6 sm:space-y-8">
+      <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 lg:pb-12 space-y-4 sm:space-y-5">
         <div className="space-y-1.5">
           {isInviteLanding ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0F261E] border border-[#2EB886]/40 text-xs font-bold text-[#A7F3D0] mb-1">
@@ -1681,7 +1681,7 @@ export function FriendsView({
               {isZh ? '私人俱乐部包间' : 'Private Salon Tables'}
             </p>
           )}
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-[#F5EFE6]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F5EFE6]">
             {isInviteLanding
               ? isZh
                 ? `加入私人牌桌 ${inviteCode}`
@@ -1754,7 +1754,7 @@ export function FriendsView({
                 type="button"
                 data-testid="friends-resume-session-btn"
                 onClick={() => resumeSavedSession(resumableSession)}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '恢复牌桌' : 'Resume Table'}
               </button>
@@ -1764,7 +1764,7 @@ export function FriendsView({
                   clearFriendsSession();
                   setResumableSession(null);
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3 rounded-xl bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/22 text-xs font-semibold text-[#F5EFE6] cursor-pointer whitespace-nowrap transition-colors"
               >
                 {isZh ? '忽略' : 'Dismiss'}
               </button>
@@ -1773,7 +1773,7 @@ export function FriendsView({
         )}
 
         {/* Shared Nickname Field */}
-        <div className="club-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="club-panel rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
           <label htmlFor="friends-nickname" className="text-sm font-bold text-[#F5EFE6] shrink-0">
             {isZh ? '你的玩家昵称' : 'Your display name'}
           </label>
@@ -1791,7 +1791,34 @@ export function FriendsView({
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        {/* Mobile Quick-Jump Bar so invited players with a room code can jump straight to Join */}
+        {!isInviteLanding && (
+          <div className="md:hidden grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                document.getElementById('friends-host-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="min-h-[44px] px-3 rounded-xl bg-[#1F1915] border border-[#D9B36C]/40 text-xs font-bold text-[#E7C787] cursor-pointer"
+            >
+              {isZh ? '创建私局' : 'Host a Table'}
+            </button>
+            <button
+              type="button"
+              data-testid="friends-mobile-jump-join"
+              onClick={() => {
+                const input = document.getElementById('join-code');
+                input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                input?.focus({ preventScroll: true });
+              }}
+              className="min-h-[44px] px-3 rounded-xl bg-[#0F261E] border border-[#2EB886]/50 text-xs font-bold text-[#A7F3D0] cursor-pointer"
+            >
+              {isZh ? '输入房间码加入' : 'Join by Code'}
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-start">
           {/* Host Card (moves second when arriving via an invite link) */}
           <form
             aria-labelledby="friends-host-heading"
@@ -1799,63 +1826,64 @@ export function FriendsView({
               e.preventDefault();
               startHosting();
             }}
-            className={`club-panel rounded-2xl p-5 sm:p-6 space-y-4 border-t-2 border-t-[#D9B36C] ${
+            className={`club-panel rounded-2xl p-4 sm:p-5 space-y-3 border-t-2 border-t-[#D9B36C] ${
               isInviteLanding ? 'order-2' : 'order-1'
             }`}
           >
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <h2 id="friends-host-heading" className="text-xl font-bold text-[#F5EFE6]">
                 {isZh ? '创建私人牌桌' : 'Host a private table'}
               </h2>
-              <p className="text-sm text-[#B8ABA0]">
+              <p className="text-xs sm:text-sm text-[#B8ABA0]">
                 {isZh
                   ? '配置牌桌规则与电脑牌友强度，生成专属链接邀请好友。'
                   : 'Configure table rules and bot skill, then share your invite link.'}
               </p>
             </div>
 
-            <div className="space-y-3.5 text-sm">
-              {/* Optional Table Name */}
-              <div className="space-y-1">
-                <label htmlFor="host-room-name" className="text-xs font-bold text-[#D9B36C]">
-                  {isZh ? '桌面名称（可选）' : 'Table name (optional)'}
-                </label>
-                <input
-                  id="host-room-name"
-                  data-testid="friends-room-name-input"
-                  name="roomName"
-                  type="text"
-                  maxLength={28}
-                  enterKeyHint="done"
-                  value={hostRoomName}
-                  onChange={(e) => setHostRoomName(e.target.value)}
-                  placeholder={
-                    isZh
-                      ? '例如：周五朋友局（留空显示场馆名）'
-                      : "e.g. Friday Night Hold'em (optional)"
-                  }
-                  className="min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3.5 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
-                />
-              </div>
+            <div className="space-y-3 text-sm">
+              {/* Optional Table Name + Venue side-by-side */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="host-room-name" className="text-xs font-bold text-[#D9B36C]">
+                    {isZh ? '桌面名称（可选）' : 'Table name (optional)'}
+                  </label>
+                  <input
+                    id="host-room-name"
+                    data-testid="friends-room-name-input"
+                    name="roomName"
+                    type="text"
+                    maxLength={28}
+                    enterKeyHint="done"
+                    value={hostRoomName}
+                    onChange={(e) => setHostRoomName(e.target.value)}
+                    placeholder={
+                      isZh
+                        ? '例如：周五朋友局'
+                        : "e.g. Friday Hold'em"
+                    }
+                    className="min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-base sm:text-sm text-[#F5EFE6] placeholder:text-[#7A6F67]"
+                  />
+                </div>
 
-              {/* Venue + Seats + Blinds */}
-              <div className="space-y-1">
-                <label htmlFor="host-venue" className="text-xs font-bold text-[#D9B36C]">
-                  {isZh ? '场馆风格' : 'Lounge venue'}
-                </label>
-                <select
-                  id="host-venue"
-                  name="venue"
-                  value={hostVenue}
-                  onChange={(e) => setHostVenue(e.target.value as VenueId)}
-                  className="club-select min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-[#F5EFE6] font-semibold cursor-pointer"
-                >
-                  {VENUES.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {isZh ? v.nameZh : v.nameEn}
-                    </option>
-                  ))}
-                </select>
+                <div className="space-y-1">
+                  <label htmlFor="host-venue" className="text-xs font-bold text-[#D9B36C]">
+                    {isZh ? '场馆风格' : 'Lounge venue'}
+                  </label>
+                  <select
+                    id="host-venue"
+                    name="venue"
+                    value={hostVenue}
+                    onChange={(e) => setHostVenue(e.target.value as VenueId)}
+                    className="club-select min-h-[44px] w-full rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 px-3 text-[#F5EFE6] font-semibold cursor-pointer"
+                  >
+                    {VENUES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {isZh ? v.nameZh : v.nameEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1896,7 +1924,7 @@ export function FriendsView({
 
               {/* Starting Stack & Antes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <fieldset className="space-y-1.5">
+                <fieldset className="space-y-1">
                   <legend className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '起始筹码深度' : 'Starting stack'}
                   </legend>
@@ -1916,7 +1944,7 @@ export function FriendsView({
                   </div>
                 </fieldset>
 
-                <fieldset className="space-y-1.5">
+                <fieldset className="space-y-1">
                   <legend className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '每手前注' : 'Table ante'}
                   </legend>
@@ -1938,7 +1966,7 @@ export function FriendsView({
               </div>
 
               {/* Optional Turn Timer */}
-              <fieldset className="space-y-1.5">
+              <fieldset className="space-y-1">
                 <legend className="text-xs font-bold text-[#D9B36C]">
                   {isZh ? '单步出牌限时' : 'Turn timer'}
                 </legend>
@@ -1958,107 +1986,119 @@ export function FriendsView({
                 </div>
               </fieldset>
 
-              {/* Straddle Toggle */}
-              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <label
-                    htmlFor="friends-straddle-toggle"
-                    className={`text-xs sm:text-sm font-semibold block ${
-                      hostMaxSeats < 4 ? 'text-[#7A6F67]' : 'text-[#F5EFE6] cursor-pointer'
-                    }`}
-                  >
-                    {isZh ? '开启 UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
-                  </label>
-                  <p className="text-[11px] text-[#B8ABA0]">
-                    {hostMaxSeats < 4
-                      ? isZh
-                        ? '仅 4 人桌或 6 人桌可用'
-                        : 'Available on 4- or 6-player tables'
-                      : isZh
-                        ? '枪口位翻前自动加倍盲注并保留行动权'
-                        : 'First to act posts a live 2× blind with last preflop option'}
-                  </p>
-                </div>
-                <input
-                  id="friends-straddle-toggle"
-                  data-testid="friends-straddle-toggle"
-                  type="checkbox"
-                  disabled={hostMaxSeats < 4}
-                  checked={hostMaxSeats >= 4 && hostStraddleEnabled}
-                  onChange={(e) => setHostStraddleEnabled(e.target.checked)}
-                  className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                />
-              </div>
+              {/* Primary Host CTA positioned above the 1280x800 fold */}
+              <button
+                type="submit"
+                data-testid="friends-create-btn"
+                className="min-h-[48px] w-full rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-extrabold text-[15px] cursor-pointer transition-colors shadow-[0_10px_24px_rgba(217,179,108,0.28)]"
+              >
+                {isZh ? '创建私人牌桌' : 'Create Private Table'}
+              </button>
 
-              {/* Bot Fill & 4-Tier Bot Skill */}
-              <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
+              {/* House rules & bots remain directly interactive below the primary button */}
+              <div className="pt-2 border-t border-[#D9B36C]/15 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#B8ABA0]">
+                  {isZh ? '进阶规则与电脑设置' : 'House rules & bots'}
+                </p>
+
+                {/* Straddle Toggle */}
+                <label
+                  htmlFor="friends-straddle-toggle"
+                  className={`min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2 flex items-center justify-between gap-3 ${
+                    hostMaxSeats < 4 ? 'cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span
+                      className={`text-xs sm:text-sm font-semibold block ${
+                        hostMaxSeats < 4 ? 'text-[#7A6F67]' : 'text-[#F5EFE6]'
+                      }`}
+                    >
+                      {isZh ? '开启 UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
+                    </span>
+                    <span className="text-[11px] text-[#B8ABA0] block">
+                      {hostMaxSeats < 4
+                        ? isZh
+                          ? '仅 4 人桌或 6 人桌可用'
+                          : 'Available on 4- or 6-player tables'
+                        : isZh
+                          ? '枪口位翻前自动加倍盲注并保留行动权'
+                          : 'First to act posts a live 2× blind with last preflop option'}
+                    </span>
+                  </span>
+                  <input
+                    id="friends-straddle-toggle"
+                    data-testid="friends-straddle-toggle"
+                    type="checkbox"
+                    disabled={hostMaxSeats < 4}
+                    checked={hostMaxSeats >= 4 && hostStraddleEnabled}
+                    onChange={(e) => setHostStraddleEnabled(e.target.checked)}
+                    className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </label>
+
+                {/* Bot Fill & 4-Tier Bot Skill */}
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3 space-y-2">
                   <label
                     htmlFor="friends-fill-bots-toggle"
-                    className="text-xs sm:text-sm font-semibold text-[#F5EFE6] cursor-pointer"
+                    className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer"
                   >
-                    {isZh ? '空位由电脑牌友自动补齐' : 'Fill empty seats with bots'}
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5EFE6]">
+                      {isZh ? '空位由电脑牌友自动补齐' : 'Fill empty seats with bots'}
+                    </span>
+                    <input
+                      id="friends-fill-bots-toggle"
+                      data-testid="friends-fill-bots-toggle"
+                      type="checkbox"
+                      checked={fillWithBots}
+                      onChange={(e) => setFillWithBots(e.target.checked)}
+                      className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer"
+                    />
                   </label>
-                  <input
-                    id="friends-fill-bots-toggle"
-                    data-testid="friends-fill-bots-toggle"
-                    type="checkbox"
-                    checked={fillWithBots}
-                    onChange={(e) => setFillWithBots(e.target.checked)}
-                    className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer"
-                  />
+
+                  <fieldset className="space-y-1.5" disabled={!fillWithBots}>
+                    <legend className="text-xs font-bold text-[#B8ABA0]">
+                      {isZh ? '电脑牌友强度（4 档）' : 'Bot skill tier'}
+                    </legend>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {BOT_TIERS.map((tier) => (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          data-testid={`friends-bot-tier-${tier.id}`}
+                          disabled={!fillWithBots}
+                          aria-pressed={hostBotDifficulty === tier.id}
+                          onClick={() => setHostBotDifficulty(tier.id)}
+                          className={pillClass(hostBotDifficulty === tier.id, !fillWithBots)}
+                        >
+                          {isZh ? tier.zh : tier.en}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
                 </div>
 
-                <fieldset className="space-y-1.5" disabled={!fillWithBots}>
-                  <legend className="text-xs font-bold text-[#B8ABA0]">
-                    {isZh ? '电脑牌友强度（4 档）' : 'Bot skill tier'}
-                  </legend>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {BOT_TIERS.map((tier) => (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        data-testid={`friends-bot-tier-${tier.id}`}
-                        disabled={!fillWithBots}
-                        aria-pressed={hostBotDifficulty === tier.id}
-                        onClick={() => setHostBotDifficulty(tier.id)}
-                        className={pillClass(hostBotDifficulty === tier.id, !fillWithBots)}
-                      >
-                        {isZh ? tier.zh : tier.en}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-              </div>
-
-              {/* Optional Hand Archiving */}
-              <div className="flex items-center gap-2.5 pt-0.5">
-                <input
-                  id="friends-host-archive-toggle"
-                  data-testid="friends-archive-toggle"
-                  type="checkbox"
-                  checked={archiveEnabled}
-                  onChange={(e) => setArchiveEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-[#D9B36C] cursor-pointer shrink-0"
-                />
+                {/* Optional Hand Archiving */}
                 <label
                   htmlFor="friends-host-archive-toggle"
-                  className="text-xs sm:text-sm text-[#F5EFE6] cursor-pointer"
+                  className="min-h-[44px] flex items-center gap-3 cursor-pointer"
                 >
-                  {isZh
-                    ? '将打完的好友局牌局保存到“我的战绩”（可选）'
-                    : 'Save finished hands to My Game notebook (optional)'}
+                  <input
+                    id="friends-host-archive-toggle"
+                    data-testid="friends-archive-toggle"
+                    type="checkbox"
+                    checked={archiveEnabled}
+                    onChange={(e) => setArchiveEnabled(e.target.checked)}
+                    className="w-6 h-6 accent-[#D9B36C] cursor-pointer shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm text-[#F5EFE6]">
+                    {isZh
+                      ? '将打完的好友局牌局保存到“我的战绩”（可选）'
+                      : 'Save finished hands to My Game notebook (optional)'}
+                  </span>
                 </label>
               </div>
             </div>
-
-            <button
-              type="submit"
-              data-testid="friends-create-btn"
-              className="min-h-[50px] w-full rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] font-extrabold text-[15px] cursor-pointer transition-colors shadow-[0_10px_24px_rgba(217,179,108,0.28)]"
-            >
-              {isZh ? '创建私人牌桌' : 'Create Private Table'}
-            </button>
           </form>
 
           {/* Join Card (appears FIRST above the fold when arriving via an invite link) */}
@@ -2104,23 +2144,23 @@ export function FriendsView({
                 />
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <label
+                htmlFor="friends-guest-archive-toggle"
+                className="min-h-[44px] flex items-center gap-3 cursor-pointer"
+              >
                 <input
                   id="friends-guest-archive-toggle"
                   type="checkbox"
                   checked={archiveEnabled}
                   onChange={(e) => setArchiveEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-[#D9B36C] cursor-pointer shrink-0"
+                  className="w-6 h-6 accent-[#D9B36C] cursor-pointer shrink-0"
                 />
-                <label
-                  htmlFor="friends-guest-archive-toggle"
-                  className="text-xs sm:text-sm text-[#F5EFE6] cursor-pointer"
-                >
+                <span className="text-xs sm:text-sm text-[#F5EFE6]">
                   {isZh
                     ? '把这桌打完的手牌存进我的本机战绩'
                     : 'Save my finished hands from this room to My Game'}
-                </label>
-              </div>
+                </span>
+              </label>
             </div>
 
             <button

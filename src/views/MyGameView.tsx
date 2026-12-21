@@ -1036,8 +1036,8 @@ export function MyGameView({
                 <div className="space-y-2 pt-1">
                   <p className="text-sm font-bold text-[#F5EFE6]">
                     {isZh
-                      ? `再打 ${report.handsUntilStyleUnlock} 手解锁`
-                      : `${report.handsUntilStyleUnlock} more to unlock`}
+                      ? `再打 ${report.handsUntilStyleUnlock} 手解锁（${report.totalHands} / 10）`
+                      : `${report.handsUntilStyleUnlock} more to unlock (${report.totalHands} / 10)`}
                   </p>
                   <div className="h-2 rounded-full bg-[#1F1915] overflow-hidden">
                     <div

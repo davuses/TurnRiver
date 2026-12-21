@@ -248,7 +248,7 @@ function TurnRiverClubShell() {
             <a
               href={hrefForView('home')}
               onClick={handleLinkClick('home')}
-              className="inline-flex items-center gap-2.5 font-display text-[21px] sm:text-[24px] font-bold tracking-[-0.02em] text-[#F5EFE6] hover:text-[#E7C787] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2.5 font-display text-[21px] sm:text-[24px] font-bold tracking-[-0.02em] text-[#F5EFE6] hover:text-[#E7C787] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="w-7 h-7 rounded-lg bg-[#161210] border border-[#D9B36C]/35 inline-flex items-center justify-center shadow-[inset_0_1px_0_rgba(245,239,230,0.1)]">
                 <svg
@@ -295,7 +295,7 @@ function TurnRiverClubShell() {
                 data-testid="header-bankroll"
                 onClick={club.claimTopUp}
                 title={isZh ? '你的免费筹码余额' : 'Your free play-chip bankroll'}
-                className="min-h-[38px] px-2.5 sm:px-3.5 rounded-full bg-[#161210]/92 border border-[#D9B36C]/35 text-xs sm:text-sm font-mono font-semibold text-[#E7C787] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-[#D9B36C]/65 hover:bg-[#1F1915] transition-colors"
+                className="min-h-[44px] px-2.5 sm:px-3.5 rounded-full bg-[#161210]/92 border border-[#D9B36C]/35 text-xs sm:text-sm font-mono font-semibold text-[#E7C787] inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:border-[#D9B36C]/65 hover:bg-[#1F1915] transition-colors"
               >
                 <Coins className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
                 <span>{club.profile.bankrollChips.toLocaleString()}</span>
@@ -314,7 +314,7 @@ function TurnRiverClubShell() {
                       ? '可选跨设备云同步与备份'
                       : 'Optional cross-device cloud sync & backup'
                 }
-                className={`min-h-[38px] min-w-[38px] px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   cloud.session
                     ? cloud.status === 'offline'
                       ? 'bg-[#D9B36C]/12 border-[#D9B36C]/40 text-[#E7C787]'
@@ -367,7 +367,7 @@ function TurnRiverClubShell() {
                 type="button"
                 onClick={() => setTermsOpen(true)}
                 aria-label={isZh ? '打开牌桌常用词速查' : 'Open quick poker words guide'}
-                className="hidden sm:inline-flex min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/20 text-[#B8ABA0] hover:text-[#E7C787] hover:border-[#D9B36C]/45 hover:bg-[#1F1915] items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors"
+                className="hidden sm:inline-flex min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/20 text-[#B8ABA0] hover:text-[#E7C787] hover:border-[#D9B36C]/45 hover:bg-[#1F1915] items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors"
               >
                 <HelpCircle className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -381,7 +381,7 @@ function TurnRiverClubShell() {
                     ? '中文 — Switch language to Simplified Chinese'
                     : 'EN — 切换语言为英文'
                 }
-                className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/22 hover:border-[#D9B36C]/50 hover:bg-[#1F1915] text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#161210]/90 border border-[#D9B36C]/22 hover:border-[#D9B36C]/50 hover:bg-[#1F1915] text-xs sm:text-sm font-semibold text-[#F5EFE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Globe className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
                 <span>{locale === 'en' ? '中文' : 'EN'}</span>
@@ -587,7 +587,7 @@ function TurnRiverClubShell() {
                   href={hrefForView(item.id)}
                   onClick={handleLinkClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     isActive ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
                   }`}
                 >

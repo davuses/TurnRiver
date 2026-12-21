@@ -110,7 +110,7 @@ function computeStageLayoutMetrics(
   const safeH = Math.max(260, height);
   const isCompact = safeW < 640;
   const isCompactPortrait = isCompact && safeH > safeW;
-  const seatW = isCompact ? 142 : 148;
+  const seatW = isCompact ? 142 : 162;
   const seatH = isCompact ? 66 : 70;
   const seatHalfW = seatW / 2;
   const seatHalfH = seatH / 2;
@@ -142,7 +142,7 @@ function computeStageLayoutMetrics(
   const bandBottom = Math.max(bandTop, safeH - safeBottom);
   const potCenterX = safeW / 2;
   const potCenterY = Math.round(
-    bandTop + (bandBottom - bandTop) * (isCompactPortrait ? 0.42 : 0.48)
+    bandTop + (bandBottom - bandTop) * (isCompactPortrait ? 0.36 : 0.48)
   );
   // On portrait phones, the 3D table midline (ndcY = 0) sits near 49% of stage height:
   // far-side opponents (UTG/BB/HJ) project above it, near-side opponents (SB/CO) project below it.
@@ -1084,7 +1084,7 @@ export function Studio3DTable({
                       ? `${seat.label} · ${isZh ? '已淘汰' : 'Eliminated'}${revealedAriaText}`
                       : `${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`
                   }
-                  className={`group w-[142px] sm:w-[148px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                  className={`group w-[142px] sm:w-[162px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
                     clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
                   } ${
                     seat.isWinner
@@ -1558,7 +1558,7 @@ export function Studio3DTable({
                   onClick={handleResetCamera}
                   aria-label={isZh ? '重置视角 (0)' : 'Reset camera view (0)'}
                   title={isZh ? '重置视角 · 快捷键 0 或双击牌桌' : 'Reset view · Key 0 or double-click felt'}
-                  className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border bg-[#261D11]/95 hover:bg-[#332717] text-[#E7C787] border-[#D9B36C]/55 inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors"
+                  className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl border bg-[#261D11]/95 hover:bg-[#332717] text-[#E7C787] border-[#D9B36C]/55 inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span className="hidden sm:inline">{isZh ? '复位' : 'Reset'}</span>
@@ -1573,7 +1573,7 @@ export function Studio3DTable({
                   playUiDetent(effectiveSoundEnabled);
                   setCameraPopoverOpen((v) => !v);
                 }}
-                className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors ${
+                className={`min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold shadow-[0_8px_22px_rgba(4,3,2,0.6)] cursor-pointer transition-colors ${
                   cameraPopoverOpen
                     ? 'bg-[#D9B36C] text-[#14100C] border-[#E7C787] font-bold'
                     : 'bg-[#161210] text-[#F5EFE6] border-[#D9B36C]/35 hover:border-[#D9B36C]/70'

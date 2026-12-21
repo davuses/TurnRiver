@@ -63,13 +63,13 @@ export function TableFloatingHeader({
   return (
     <div
       data-testid="table-floating-header"
-      className="relative z-30 w-full shrink-0 px-2 sm:px-3.5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2.5 pointer-events-none"
+      className="relative z-30 w-full shrink-0 px-1.5 sm:px-3.5 py-1.5 sm:py-2 flex items-center justify-between gap-1 sm:gap-2.5 pointer-events-none"
     >
       {/* Left Cluster: Back to Lobby + Table / Venue Switcher Pill */}
       <div
         className={`${
           !onBackToLobby && !onOpenSwitcher && hideStaticPillOnMobile ? 'hidden sm:flex' : 'flex'
-        } items-center gap-1.5 sm:gap-2 min-w-0 flex-1 pointer-events-auto`}
+        } items-center gap-1 sm:gap-2 min-w-0 flex-1 pointer-events-auto`}
       >
         {onBackToLobby && (
           <button
@@ -78,7 +78,7 @@ export function TableFloatingHeader({
             onClick={onBackToLobby}
             title={isZh ? '返回大厅' : 'Back to Lobby'}
             aria-label={isZh ? '返回大厅' : 'Back to Lobby'}
-            className="club-pill min-h-[40px] min-w-[40px] px-2.5 rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 hover:text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            className="club-pill min-h-[44px] min-w-[44px] px-2 sm:px-2.5 rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 hover:text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
@@ -93,7 +93,7 @@ export function TableFloatingHeader({
             data-testid="table-switcher-trigger"
             onClick={onOpenSwitcher}
             title={isZh ? '切换场馆与牌局模式' : 'Switch venue & game mode'}
-            className="club-pill min-h-[40px] min-w-[40px] max-w-full px-2.5 sm:px-3.5 py-1 rounded-xl text-left inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors hover:border-[#D9B36C]/55 overflow-hidden"
+            className="club-pill min-h-[44px] min-w-[44px] max-w-full px-2 sm:px-3.5 py-1 rounded-xl text-left inline-flex items-center gap-1 sm:gap-2 cursor-pointer transition-colors hover:border-[#D9B36C]/55 overflow-hidden"
           >
             <div className="min-w-0 flex flex-col justify-center">
               <span className="text-xs sm:text-[13px] font-bold text-[#F5EFE6] truncate leading-tight">
@@ -135,7 +135,7 @@ export function TableFloatingHeader({
       )}
 
       {/* Right Cluster: 2D/3D Segmented Toggle + Utility Controls + Settings */}
-      <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
+      <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0 pointer-events-auto">
         {extraRight}
 
         {/* Secondary Desktop / Tablet Utilities (hidden on < sm/md so 390px mobile stays crisp) */}
@@ -146,7 +146,7 @@ export function TableFloatingHeader({
             aria-pressed={fourColorDeck}
             title={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
             aria-label={isZh ? '切换四色牌面' : 'Toggle 4-color deck'}
-            className={`hidden md:inline-flex min-h-[40px] min-w-[40px] px-2.5 rounded-xl border text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+            className={`hidden md:inline-flex min-h-[44px] min-w-[44px] px-2.5 rounded-xl border text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
               fourColorDeck
                 ? 'bg-[#0F4D3A]/85 border-[#2EB886]/55 text-[#A7F3D0]'
                 : 'club-pill text-[#B8ABA0] hover:text-[#F5EFE6] hover:border-[#D9B36C]/50'
@@ -180,7 +180,7 @@ export function TableFloatingHeader({
                   ? '开启音效'
                   : 'Enable sound'
             }
-            className="hidden sm:inline-flex club-pill min-h-[40px] min-w-[40px] rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="hidden sm:inline-flex club-pill min-h-[44px] min-w-[44px] rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             {soundEnabled ? (
               <Volume2 className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
@@ -196,7 +196,7 @@ export function TableFloatingHeader({
             onClick={onOpenTerms}
             title={isZh ? '术语速查' : 'Poker words glossary'}
             aria-label={isZh ? '术语速查' : 'Poker words glossary'}
-            className="hidden md:inline-flex club-pill min-h-[40px] min-w-[40px] px-2.5 rounded-xl text-xs font-semibold text-[#E7C787] hover:border-[#D9B36C]/60 items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="hidden md:inline-flex club-pill min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-semibold text-[#E7C787] hover:border-[#D9B36C]/60 items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden xl:inline">{isZh ? '术语速查' : 'Words'}</span>
@@ -227,7 +227,7 @@ export function TableFloatingHeader({
                   ? '浏览器全屏'
                   : 'Browser fullscreen'
             }
-            className="hidden sm:inline-flex club-pill min-h-[40px] min-w-[40px] px-2.5 rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="hidden sm:inline-flex club-pill min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-[#F5EFE6] hover:border-[#D9B36C]/55 items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             {isFullscreen ? (
               <Shrink className="w-3.5 h-3.5 shrink-0 text-[#D9B36C]" aria-hidden="true" />
@@ -251,7 +251,7 @@ export function TableFloatingHeader({
             data-testid="toggle-view-2d"
             aria-pressed={tableViewMode === '2d'}
             onClick={() => onSetTableViewMode('2d')}
-            className={`min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-[10px] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] min-w-[44px] px-1.5 sm:px-2.5 rounded-[10px] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
               tableViewMode === '2d'
                 ? 'bg-[#D9B36C] text-[#14100C] shadow-sm'
                 : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
@@ -265,7 +265,7 @@ export function TableFloatingHeader({
             data-testid="toggle-view-3d"
             aria-pressed={tableViewMode === '3d'}
             onClick={() => onSetTableViewMode('3d')}
-            className={`min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-[10px] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] min-w-[44px] px-1.5 sm:px-2.5 rounded-[10px] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
               tableViewMode === '3d'
                 ? 'bg-[#D9B36C] text-[#14100C] shadow-sm'
                 : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
@@ -284,7 +284,7 @@ export function TableFloatingHeader({
             onClick={onOpenSettings}
             title={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
             aria-label={isZh ? '牌桌与电脑设置' : 'Table & bot settings'}
-            className={`relative min-h-[40px] min-w-[40px] px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+            className={`relative min-h-[44px] min-w-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
               hasCustomSettings
                 ? 'bg-[#D9B36C]/18 border-[#D9B36C]/60 text-[#E7C787] backdrop-blur-md'
                 : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55 hover:text-[#E7C787]'

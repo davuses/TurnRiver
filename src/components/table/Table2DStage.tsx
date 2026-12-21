@@ -356,7 +356,7 @@ export function Table2DStage({
                   type="button"
                   onClick={onOpenTerms}
                   aria-label={isZh ? '查看牌桌术语解释' : 'Quick poker words guide'}
-                  className="ml-0.5 p-0.5 rounded-full text-[#B8ABA0] hover:text-[#E7C787] transition-colors cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] -my-3 -mr-2.5 inline-flex items-center justify-center rounded-full text-[#B8ABA0] hover:text-[#E7C787] transition-colors cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -450,7 +450,7 @@ export function Table2DStage({
                     </div>
                     {/* Opponent Hole Cards (fixed footprint prevents avatar shift when folding) */}
                     <div
-                      className="flex items-center -ml-2 z-10 w-[60px] h-[52px] shrink-0"
+                      className="flex items-center -ml-1 sm:ml-0.5 z-10 w-[60px] h-[52px] shrink-0"
                       aria-hidden={!seat.cards || seat.folded}
                     >
                       {seat.cards && !seat.folded && (

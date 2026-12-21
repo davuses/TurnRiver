@@ -98,11 +98,11 @@ export function PuzzlesView({
   const solvedCount = profile.solvedPuzzleIds.length;
 
   return (
-    <div className="max-w-[1060px] mx-auto px-3 sm:px-6 pt-5 pb-24 lg:pb-12 space-y-6">
+    <div className="max-w-[1060px] mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-24 lg:pb-10 space-y-3.5 sm:space-y-4">
       {/* Header + Medals Strip */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F5EFE6] tracking-[-0.02em]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-0.5">
+          <h1 className="font-display text-2xl sm:text-[28px] font-bold text-[#F5EFE6] tracking-[-0.02em]">
             {isZh ? '30 秒扑克小谜题' : '30-Second Poker Puzzles'}
           </h1>
           <p className="text-sm text-[#B8ABA0] leading-relaxed">
@@ -112,7 +112,7 @@ export function PuzzlesView({
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-3 club-pill rounded-full px-4 py-2 text-sm">
+        <div className="inline-flex items-center gap-3 club-pill rounded-full px-3.5 py-1.5 text-sm">
           <Award className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
           <span className="font-mono font-bold text-[#F5EFE6] tabular-nums">
             {solvedCount} / {CLUB_PUZZLES.length} {isZh ? '枚奖章' : 'medals'}
@@ -127,7 +127,7 @@ export function PuzzlesView({
       </div>
 
       {/* Daily Three Quick Bar */}
-      <section className="club-panel rounded-2xl p-4 sm:p-5 space-y-3.5 border-l-4 border-l-[#D9B36C]">
+      <section className="club-panel rounded-2xl p-3 sm:p-3.5 space-y-2 border-l-4 border-l-[#D9B36C]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
@@ -152,7 +152,7 @@ export function PuzzlesView({
                 key={p.id}
                 type="button"
                 onClick={() => selectPuzzle(p.id)}
-                className={`min-h-[48px] text-left rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                className={`min-h-[44px] text-left rounded-xl px-3 py-1.5 border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   selected
                     ? 'bg-[#D9B36C]/16 border-[#D9B36C]/75 text-[#F5EFE6]'
                     : done
@@ -207,7 +207,7 @@ export function PuzzlesView({
                   selectPuzzle(list[0].id);
                 }
               }}
-              className={`min-h-[40px] px-4 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-[#D9B36C] text-[#14100C] font-bold shadow-[0_6px_18px_rgba(217,179,108,0.22)]'
                   : 'bg-[#161210] text-[#B8ABA0] border border-[#D9B36C]/22 hover:text-[#F5EFE6] hover:border-[#D9B36C]/45 hover:bg-[#1F1915]'
@@ -225,9 +225,9 @@ export function PuzzlesView({
         className="club-panel rounded-2xl overflow-hidden"
       >
         {/* Felt Card Presentation */}
-        <div className="felt-brooklyn px-4 sm:px-8 py-6 sm:py-8 space-y-6">
-          <div className="text-center space-y-2 max-w-xl mx-auto">
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F5EFE6]">
+        <div className="felt-brooklyn px-4 sm:px-6 py-4 sm:py-5 space-y-3.5 sm:space-y-4">
+          <div className="text-center space-y-1 max-w-xl mx-auto">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#F5EFE6]">
               {isZh ? activePuzzle.titleZh : activePuzzle.titleEn}
             </h2>
             <p className="text-sm sm:text-base text-[#F5EFE6]/90 leading-relaxed">
@@ -243,7 +243,7 @@ export function PuzzlesView({
           </div>
 
           {/* Shared Board */}
-          <div className="space-y-2.5 text-center">
+          <div className="space-y-1.5 text-center">
             <p className="text-xs font-bold tracking-wide text-[#E7C787]/90">
               {isZh ? '桌面公共牌' : 'Shared Board'}
             </p>
@@ -262,8 +262,8 @@ export function PuzzlesView({
           </div>
 
           {/* Player Hands */}
-          <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 pt-1">
-            <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 pt-0">
+            <div className="flex flex-col items-center gap-1.5">
               <span className="text-xs font-bold text-emerald-200">
                 {isZh ? '你的手牌' : 'Your Cards'}
               </span>
@@ -281,7 +281,7 @@ export function PuzzlesView({
             </div>
 
             {activePuzzle.villainCards && (
-              <div className="flex flex-col items-center gap-2">
+              <div className="flex flex-col items-center gap-1.5">
                 <span className="text-xs font-bold text-[#E7C787]">
                   {isZh
                     ? `${activePuzzle.villainNameZh ?? '对手'}的手牌`
@@ -304,7 +304,7 @@ export function PuzzlesView({
         </div>
 
         {/* Answer Options & Instant Feedback */}
-        <div className="p-5 sm:p-6 space-y-4 bg-[#161210] border-t border-[#D9B36C]/22">
+        <div className="p-3.5 sm:p-4 space-y-3 bg-[#161210] border-t border-[#D9B36C]/22">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {activePuzzle.options.map((opt) => {
               const isSelected = pickedOption?.id === opt.id;
@@ -331,7 +331,7 @@ export function PuzzlesView({
                   data-testid={`puzzle-opt-${opt.id}`}
                   disabled={revealed}
                   onClick={() => handleChoose(opt)}
-                  className={`min-h-[54px] px-4 py-3 rounded-xl border text-sm sm:text-[15px] font-bold transition-colors cursor-pointer disabled:cursor-default ${styleClass}`}
+                  className={`min-h-[48px] px-4 py-2.5 rounded-xl border text-sm sm:text-[15px] font-bold transition-colors cursor-pointer disabled:cursor-default ${styleClass}`}
                 >
                   {isZh ? opt.labelZh : opt.labelEn}
                 </button>

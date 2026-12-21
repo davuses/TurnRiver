@@ -431,14 +431,14 @@ export class PokerScene3D {
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
-    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = this.resolvePixelRatio(width);
     this.lastWidth = width;
     this.lastHeight = height;
     this.lastDpr = dpr;
 
-    // Lightweight single-pass renderer capped at 1.5x DPR with on-demand shadow maps (low GPU footprint!)
+    // Lightweight single-pass renderer capped at 2x DPR (1.5x on compact software WebGL) with on-demand shadow maps
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: true,
       powerPreference: 'default',
       alpha: false,
       preserveDrawingBuffer: false,
@@ -885,11 +885,18 @@ export class PokerScene3D {
     }
   }
 
+  private resolvePixelRatio(width: number): number {
+    if (!this.isSoftwareGl) {
+      return Math.min(window.devicePixelRatio || 1, 2);
+    }
+    return width < 640 ? Math.min(window.devicePixelRatio || 1, 1.5) : 1;
+  }
+
   private handleResize() {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 320);
     const height = Math.max(this.container.clientHeight, 240);
-    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = this.resolvePixelRatio(width);
     if (width === this.lastWidth && height === this.lastHeight && dpr === this.lastDpr) {
       return;
     }
