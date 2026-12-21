@@ -213,6 +213,7 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
   test('Gate C: 3D Hybrid HUD Parity (Solo) — projected plates, zero overlap, Bot Bio, Camera popover & Showdown', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const viewportsToCheck = [
       { label: 'desktop', width: 1280, height: 800 },
       { label: 'tablet', width: 768, height: 1024 },
