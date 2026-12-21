@@ -1928,6 +1928,93 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     expect(elimBox!.y).toBeGreaterThanOrEqual(0);
     expect(elimBox!.y + elimBox!.height).toBeLessThanOrEqual(844);
 
+    // 7. Cup final-street Rewind: calling to bust shows BOTH Play New Cup and Rewind; rewinding restores River & folding continues
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play&preset=cup_champ_6&venue=brooklyn');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await page.waitForFunction(() => Boolean(window.localStorage.getItem('turnriver_active_table_v1')));
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected turnriver_active_table_v1 in localStorage');
+      const snap = JSON.parse(raw);
+      snap.table.handNumber = 12;
+      snap.table.phase = 'RIVER';
+      snap.table.buttonSeatIndex = 0;
+      snap.table.actingSeatIndex = 0;
+      snap.table.potBb = 100;
+      snap.table.currentBetBb = 20;
+      snap.table.minRaiseBb = 40;
+      snap.table.lastFullRaiseIncrementBb = 20;
+      snap.table.board = [
+        { rank: 'A', suit: 'd' },
+        { rank: 'K', suit: 'd' },
+        { rank: '9', suit: 'c' },
+        { rank: '4', suit: 's' },
+        { rank: '2', suit: 'c' },
+      ];
+      snap.table.seats[0] = {
+        ...snap.table.seats[0],
+        position: 'BTN',
+        stackBb: 20,
+        streetBetBb: 0,
+        totalInvestedBb: 30,
+        folded: false,
+        allIn: false,
+        actedThisStreet: false,
+        cards: [
+          { rank: '7', suit: 'c' },
+          { rank: '2', suit: 'd' },
+        ],
+      };
+      for (const idx of [1, 2, 4, 5]) {
+        snap.table.seats[idx] = {
+          ...snap.table.seats[idx],
+          stackBb: 0,
+          streetBetBb: 0,
+          totalInvestedBb: 0,
+          folded: true,
+          allIn: false,
+          actedThisStreet: true,
+          cards: null,
+          lastActionText: 'Eliminated',
+        };
+      }
+      snap.table.seats[3] = {
+        ...snap.table.seats[3],
+        position: 'BB',
+        stackBb: 230,
+        streetBetBb: 20,
+        totalInvestedBb: 50,
+        folded: false,
+        allIn: false,
+        actedThisStreet: true,
+        cards: [
+          { rank: 'A', suit: 's' },
+          { rank: 'K', suit: 's' },
+        ],
+      };
+      snap.table.winnerSeatIndices = [];
+      snap.settledHandNumber = 11;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+    await page.reload();
+    await expect(page.getByTestId('action-check-call')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('action-check-call').click();
+
+    await expect(page.getByTestId('dock-restart-cup')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('eliminated-badge-0')).toBeVisible();
+    const cupRewindBtn = page.getByTestId('action-rewind');
+    await expect(cupRewindBtn).toBeVisible();
+    await expect(cupRewindBtn).toBeEnabled();
+
+    await cupRewindBtn.click();
+    await expect(page.getByTestId('dock-restart-cup')).not.toBeVisible();
+    await expect(page.getByTestId('action-fold')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('action-check-call')).toBeVisible();
+
+    await page.getByTestId('action-fold').click();
+    await expect(page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 10_000 });
+
     expect(consoleErrors).toEqual([]);
   });
 });

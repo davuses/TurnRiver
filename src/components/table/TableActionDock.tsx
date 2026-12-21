@@ -362,28 +362,69 @@ export function TableActionDock({
             <div className="flex items-center gap-2 text-[#E7C787] font-bold text-xs sm:text-base min-w-0">
               <Trophy className="w-5 h-5 text-[#D9B36C] shrink-0" aria-hidden="true" />
               <span className={inTheater ? 'truncate' : ''}>
-                {cupFinished.won
-                  ? isZh
-                    ? '恭喜夺得冠军杯！筹码奖励已到账'
-                    : 'Cup Champion! Bonus chips added to your bankroll.'
-                  : isZh
-                    ? `杯赛结束 · 获得第 ${cupFinished.place} / ${cupFinished.total} 名`
-                    : `Cup finished · Placed #${cupFinished.place} of ${cupFinished.total}`}
+                {cupFinished.won ? (
+                  <>
+                    <span className="sm:hidden">{isZh ? '夺得冠军杯！' : 'Cup Champion!'}</span>
+                    <span className="hidden sm:inline">
+                      {isZh
+                        ? '恭喜夺得冠军杯！筹码奖励已到账'
+                        : 'Cup Champion! Bonus chips added to your bankroll.'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="sm:hidden">
+                      {isZh
+                        ? `第 ${cupFinished.place}/${cupFinished.total} 名`
+                        : `Placed #${cupFinished.place}/${cupFinished.total}`}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {isZh
+                        ? `杯赛结束 · 获得第 ${cupFinished.place} / ${cupFinished.total} 名`
+                        : `Cup finished · Placed #${cupFinished.place} of ${cupFinished.total}`}
+                    </span>
+                  </>
+                )}
               </span>
             </div>
-            <button
-              type="button"
-              data-testid="dock-restart-cup"
-              onClick={onRestartCup ?? onNextHand}
-              className={`${
-                inTheater
-                  ? 'min-h-[46px] h-[48px] px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
-                  : 'min-h-[50px] w-full sm:w-auto px-6 py-3 text-[15px]'
-              } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
+            <div
+              className={`flex items-center gap-2 shrink-0 ${
+                inTheater ? '' : 'w-full sm:w-auto'
+              }`}
             >
-              <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isZh ? '再来一届杯赛' : 'Play New Cup'}</span>
-            </button>
+              {onRewind && (
+                <button
+                  type="button"
+                  data-testid="action-rewind"
+                  onClick={onRewind}
+                  disabled={!canRewind}
+                  aria-label={isZh ? '撤回上一步操作' : 'Rewind one step'}
+                  title={isZh ? '撤回上一步 (Z)' : 'Rewind one step (Z)'}
+                  className={`${
+                    inTheater
+                      ? 'min-h-[46px] h-[48px] px-3 sm:px-4 text-xs sm:text-sm'
+                      : 'min-h-[50px] px-4 py-3 text-sm sm:text-[15px]'
+                  } rounded-xl bg-[#1F1915] hover:bg-[#2B231D] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D9B36C]/24 font-semibold text-[#F5EFE6] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap`}
+                >
+                  <Undo2 className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                  <span>{isZh ? '撤回' : 'Rewind'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="dock-restart-cup"
+                onClick={onRestartCup ?? onNextHand}
+                className={`${
+                  inTheater
+                    ? 'min-h-[46px] h-[48px] px-3 sm:px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
+                    : 'min-h-[50px] flex-1 sm:flex-initial px-6 py-3 text-[15px]'
+                } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
+              >
+                <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{isZh ? '新一届' : 'New Cup'}</span>
+                <span className="hidden sm:inline">{isZh ? '再来一届杯赛' : 'Play New Cup'}</span>
+              </button>
+            </div>
           </div>
         ) : !canDealNextHand ? (
           <div
