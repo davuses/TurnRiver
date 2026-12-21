@@ -1511,6 +1511,8 @@ export interface Seat3DSpec {
   isDealer: boolean;
   isActiveTurn: boolean;
   folded: boolean;
+  eliminated?: boolean;
+  hidePosition?: boolean;
   isWinner?: boolean;
   winnerLabel?: string;
   streetBetBb?: number;
@@ -1580,8 +1582,9 @@ export function createSeatPlaqueMesh(seat: Seat3DSpec, fourColor = true): THREE.
     revealedCards,
     fourColor,
     seat.accentColor,
-    seat.roleLabel,
-    seat.isDealer
+    seat.hidePosition ? undefined : seat.roleLabel,
+    seat.isDealer,
+    seat.eliminated
   );
 
   // Sleek champagne-gold (active/winner) or midnight-slate pedestal base matching TurnRiver Club UI

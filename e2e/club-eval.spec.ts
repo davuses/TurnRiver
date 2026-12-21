@@ -1693,4 +1693,241 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 16: Club Championship Cup eliminated players, unique positions, bust-out showdown & live Cup pill (2D, 3D, EN, zh-CN & mobile)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play&preset=cup_champ_6&venue=brooklyn');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    // 1. Initial hand: Cup pill shows 6/6 Left, Lv.1, 10/20, and 6 unique position badges
+    const cupPill = page.getByTestId('table-cup-pill');
+    await expect(cupPill).toBeVisible();
+    await expect(cupPill).toContainText('6/6');
+    await expect(cupPill).toContainText('Left');
+    await expect(cupPill).toContainText('Lv.1');
+    await expect(cupPill).toContainText('10/20');
+    const positionBadges = page.locator('[data-testid^="seat-position-"]');
+    await expect(positionBadges).toHaveCount(6);
+    const initialPositions = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
+    expect(initialPositions).toEqual(['BB', 'BTN', 'CO', 'HJ', 'SB', 'UTG']);
+
+    // Wait for Hand 1 snapshot to persist, then mutate into Hand 6 (Lv.2, 15/30) with seats 2 & 4 eliminated
+    // (holding stale positions), seat 1 alive-but-folded, and seats 0/1/3/5 holding unique BTN/SB/BB/CO.
+    await page.waitForFunction(() => Boolean(window.localStorage.getItem('turnriver_active_table_v1')));
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected turnriver_active_table_v1 in localStorage');
+      const snap = JSON.parse(raw);
+      snap.table.handNumber = 6;
+      snap.table.phase = 'FLOP';
+      snap.table.buttonSeatIndex = 0;
+      snap.table.actingSeatIndex = 0;
+      snap.table.potBb = 6;
+      snap.table.currentBetBb = 0;
+      snap.table.board = [
+        { rank: 'A', suit: 's' },
+        { rank: '9', suit: 'h' },
+        { rank: '4', suit: 'd' },
+      ];
+      const activeHands: Array<[{ rank: string; suit: string }, { rank: string; suit: string }]> = [
+        [
+          { rank: 'A', suit: 'c' },
+          { rank: 'K', suit: 'd' },
+        ],
+        [
+          { rank: 'Q', suit: 'h' },
+          { rank: 'J', suit: 'h' },
+        ],
+        [
+          { rank: 'T', suit: 's' },
+          { rank: '9', suit: 's' },
+        ],
+        [
+          { rank: '7', suit: 'c' },
+          { rank: '7', suit: 'd' },
+        ],
+      ];
+      snap.table.seats[0] = {
+        ...snap.table.seats[0],
+        position: 'BTN',
+        stackBb: 85,
+        streetBetBb: 0,
+        folded: false,
+        allIn: false,
+        cards: activeHands[0],
+      };
+      snap.table.seats[1] = {
+        ...snap.table.seats[1],
+        position: 'SB',
+        stackBb: 65,
+        streetBetBb: 0,
+        folded: true,
+        allIn: false,
+        cards: activeHands[1],
+      };
+      snap.table.seats[2] = {
+        ...snap.table.seats[2],
+        position: 'BB', // stale position that must be hidden
+        stackBb: 0,
+        streetBetBb: 0,
+        folded: true,
+        allIn: false,
+        cards: null,
+        lastActionText: 'Eliminated',
+      };
+      snap.table.seats[3] = {
+        ...snap.table.seats[3],
+        position: 'BB',
+        stackBb: 72,
+        streetBetBb: 0,
+        folded: false,
+        allIn: false,
+        cards: activeHands[2],
+      };
+      snap.table.seats[4] = {
+        ...snap.table.seats[4],
+        position: 'BTN', // stale position that must be hidden
+        stackBb: 0,
+        streetBetBb: 0,
+        folded: true,
+        allIn: false,
+        cards: null,
+        lastActionText: 'Eliminated',
+      };
+      snap.table.seats[5] = {
+        ...snap.table.seats[5],
+        position: 'CO',
+        stackBb: 78,
+        streetBetBb: 0,
+        folded: false,
+        allIn: false,
+        cards: activeHands[3],
+      };
+      snap.table.winnerSeatIndices = [];
+      snap.settledHandNumber = 5;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+
+    // 2. Reload in 2D EN: verify Cup pill, eliminated styling/badges, zero duplicate positions, alive fold intact
+    await page.reload();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(cupPill).toContainText('4/6 Left');
+    await expect(cupPill).toContainText('2 Out');
+    await expect(cupPill).toContainText('Lv.2');
+    await expect(cupPill).toContainText('15/30');
+
+    await expect(page.getByTestId('opponent-seat-2')).toHaveAttribute('data-eliminated', 'true');
+    await expect(page.getByTestId('opponent-seat-4')).toHaveAttribute('data-eliminated', 'true');
+    await expect(page.getByTestId('eliminated-badge-2')).toContainText('Eliminated');
+    await expect(page.getByTestId('eliminated-badge-4')).toContainText('Eliminated');
+    await expect(page.getByTestId('eliminated-badge-2')).not.toContainText('Folded');
+    await expect(page.getByTestId('eliminated-badge-4')).not.toContainText('Folded');
+
+    await expect(page.getByTestId('seat-position-2')).toHaveCount(0);
+    await expect(page.getByTestId('seat-position-4')).toHaveCount(0);
+    await expect(positionBadges).toHaveCount(4);
+    const activePositions = (await positionBadges.allInnerTexts()).map((t) => t.trim()).sort();
+    expect(activePositions).toEqual(['BB', 'BTN', 'CO', 'SB']);
+
+    // Alive folded seat 1 keeps its position badge and Folded tag
+    await expect(page.getByTestId('seat-position-1')).toBeVisible();
+    await expect(page.getByTestId('opponent-seat-1')).toContainText('Folded');
+    await expect(page.getByTestId('opponent-seat-1')).not.toHaveAttribute('data-eliminated', 'true');
+
+    // Clicking eliminated opponent seat 2 opens BotBioDialog showing eliminated notice
+    await page.getByTestId('opponent-seat-2').locator('button').click();
+    const bioDialog = page.locator('dialog[open]');
+    await expect(bioDialog).toBeVisible();
+    await expect(bioDialog).toContainText('Eliminated from this Cup');
+    await bioDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(bioDialog).toBeHidden();
+
+    // 3. Switch to 3D view: projected eliminated seats show Eliminated and hide stale position badges
+    await page.getByTestId('toggle-view-3d').click();
+    await expect(page.getByTestId('projected-seat-2')).toHaveAttribute('data-eliminated', 'true', {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('projected-seat-4')).toHaveAttribute('data-eliminated', 'true');
+    await expect(page.getByTestId('eliminated-badge-2')).toContainText('Eliminated');
+    await expect(page.getByTestId('eliminated-badge-4')).toContainText('Eliminated');
+    await expect(page.getByTestId('seat-position-2')).toHaveCount(0);
+    await expect(page.getByTestId('seat-position-4')).toHaveCount(0);
+
+    // 4. Switch back to 2D and inject bust-out SHOWDOWN hand where seat 3 busts (stackBb: 0, cards !== null)
+    await page.getByTestId('toggle-view-2d').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('turnriver_active_table_v1');
+      if (!raw) throw new Error('Expected turnriver_active_table_v1 in localStorage');
+      const snap = JSON.parse(raw);
+      snap.table.phase = 'SHOWDOWN';
+      snap.table.actingSeatIndex = null;
+      snap.table.board = [
+        { rank: 'A', suit: 's' },
+        { rank: '9', suit: 'h' },
+        { rank: '4', suit: 'd' },
+        { rank: '2', suit: 'c' },
+        { rank: '8', suit: 's' },
+      ];
+      snap.table.seats[0].stackBb = 157;
+      snap.table.seats[0].folded = false;
+      snap.table.seats[3].stackBb = 0;
+      snap.table.seats[3].folded = false;
+      snap.table.seats[3].allIn = true;
+      snap.table.seats[3].cards = [
+        { rank: 'T', suit: 's' },
+        { rank: '9', suit: 's' },
+      ];
+      snap.table.winnerSeatIndices = [0];
+      snap.settledHandNumber = snap.table.handNumber;
+      window.localStorage.setItem('turnriver_active_table_v1', JSON.stringify(snap));
+    });
+    await page.reload();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+
+    await expect(page.getByTestId('eliminated-badge-3')).toContainText('Eliminated');
+    const winnerBanner = page.getByTestId('table-winner-banner');
+    await expect(winnerBanner).toBeVisible();
+    await expect(winnerBanner).toContainText('Chloe Park eliminated');
+    // Previously-eliminated seats (cards === null) must not repeat in winner banner
+    await expect(winnerBanner).not.toContainText('Tex');
+    await expect(winnerBanner).not.toContainText('Viktor');
+    await expect(cupPill).toContainText('3/6 Left');
+    await expect(cupPill).toContainText('3 Out');
+
+    // 5. Reload in zh-CN: verify localized eliminated badge & Cup pill
+    await page.goto('/?lang=zh-CN&view=play&preset=cup_champ_6&venue=brooklyn');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.getByTestId('table-cup-pill')).toContainText('剩余 3/6 人');
+    await expect(page.getByTestId('table-cup-pill')).toContainText('3 淘汰');
+    await expect(page.getByTestId('table-cup-pill')).toContainText('Lv.2');
+    await expect(page.getByTestId('eliminated-badge-2')).toContainText('已淘汰');
+    await expect(page.getByTestId('eliminated-badge-3')).toContainText('已淘汰');
+    await expect(page.getByTestId('table-winner-banner')).toContainText('已淘汰');
+
+    // 6. Mobile 390x844: zero overflow, Cup pill shows 3/6, eliminated badge visible inside viewport
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page);
+    const mobileVerticalOverflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight
+    );
+    expect(mobileVerticalOverflow).toBeLessThanOrEqual(2);
+    await expect(page.getByTestId('table-cup-pill')).toBeVisible();
+    await expect(page.getByTestId('table-cup-pill')).toContainText('3/6');
+    const elimBox = await page.getByTestId('eliminated-badge-2').boundingBox();
+    expect(elimBox).not.toBeNull();
+    expect(elimBox!.x).toBeGreaterThanOrEqual(0);
+    expect(elimBox!.x + elimBox!.width).toBeLessThanOrEqual(390);
+    expect(elimBox!.y).toBeGreaterThanOrEqual(0);
+    expect(elimBox!.y + elimBox!.height).toBeLessThanOrEqual(844);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

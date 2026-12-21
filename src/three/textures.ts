@@ -1522,7 +1522,8 @@ export function createSeatPlaqueTexture(
   fourColor = true,
   accentColor?: string,
   roleLabel?: string,
-  isDealer = false
+  isDealer = false,
+  eliminated = false
 ): THREE.CanvasTexture {
   const scale = 1.5;
   const w = 512;
@@ -1748,26 +1749,30 @@ export function createSeatPlaqueTexture(
 
     ctx.fillStyle = isWinner
       ? 'rgba(242, 196, 90, 0.24)'
-      : folded
-        ? 'rgba(148, 163, 184, 0.16)'
-        : isAllInBadge || isAgg
-          ? 'rgba(244, 63, 94, 0.24)'
-          : isCheck
-            ? 'rgba(242, 196, 90, 0.2)'
-            : 'rgba(16, 185, 129, 0.2)';
+      : eliminated
+        ? 'rgba(42, 18, 23, 0.94)'
+        : folded
+          ? 'rgba(148, 163, 184, 0.16)'
+          : isAllInBadge || isAgg
+            ? 'rgba(244, 63, 94, 0.24)'
+            : isCheck
+              ? 'rgba(242, 196, 90, 0.2)'
+              : 'rgba(16, 185, 129, 0.2)';
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 28);
     ctx.fill();
 
     ctx.strokeStyle = isWinner
       ? 'rgba(242, 196, 90, 0.65)'
-      : folded
-        ? 'rgba(148, 163, 184, 0.3)'
-        : isAllInBadge || isAgg
-          ? 'rgba(251, 113, 133, 0.55)'
-          : isCheck
-            ? 'rgba(242, 196, 90, 0.5)'
-            : 'rgba(52, 211, 153, 0.45)';
+      : eliminated
+        ? 'rgba(217, 66, 84, 0.6)'
+        : folded
+          ? 'rgba(148, 163, 184, 0.3)'
+          : isAllInBadge || isAgg
+            ? 'rgba(251, 113, 133, 0.55)'
+            : isCheck
+              ? 'rgba(242, 196, 90, 0.5)'
+              : 'rgba(52, 211, 153, 0.45)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -1775,13 +1780,15 @@ export function createSeatPlaqueTexture(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isWinner
       ? '#f2c45a'
-      : folded
-        ? '#cbd5e1'
-        : isAllInBadge || isAgg
-          ? '#fda4af'
-          : isCheck
-            ? '#fde68a'
-            : '#a7f3d0';
+      : eliminated
+        ? '#FDA4AF'
+        : folded
+          ? '#cbd5e1'
+          : isAllInBadge || isAgg
+            ? '#fda4af'
+            : isCheck
+              ? '#fde68a'
+              : '#a7f3d0';
     ctx.fillText(badgeText, w - 24 - padX, 167, maxTextW);
   }
 

@@ -18,6 +18,7 @@ export interface Table2DSeatView {
   isActiveTurn: boolean;
   isWinner: boolean;
   folded: boolean;
+  eliminated?: boolean;
   allIn: boolean;
   stackChips: number;
   streetBetChips: number;
@@ -407,6 +408,7 @@ export function Table2DStage({
               <div
                 key={seat.seatIndex}
                 data-testid={`opponent-seat-${seat.seatIndex}`}
+                data-eliminated={seat.eliminated ? 'true' : undefined}
                 style={{ left: slot.left, top: slot.top }}
                 className="absolute -translate-x-1/2 z-30 flex flex-col items-center"
               >
@@ -433,6 +435,7 @@ export function Table2DStage({
                         size="sm"
                         active={seat.isActiveTurn}
                         folded={seat.folded}
+                        eliminated={seat.eliminated}
                         accentColor={seat.accentColor}
                       />
                       {seat.isDealer && (
@@ -485,6 +488,8 @@ export function Table2DStage({
                         ? 'bg-[#261D11]/96 border-[#D9B36C] text-[#F5EFE6] shadow-[0_0_20px_rgba(217,179,108,0.34)]'
                         : seat.isActiveTurn
                         ? 'bg-[#1F1915]/96 border-[#D9B36C]/90 text-[#F5EFE6] shadow-[0_0_0_1px_rgba(217,179,108,0.4),0_0_22px_rgba(217,179,108,0.32)]'
+                        : seat.eliminated
+                        ? 'bg-[#110D0B]/88 border-[#D94254]/35 border-dashed text-[#B8ABA0] shadow-md'
                         : seat.folded
                         ? 'bg-[#110D0B]/92 border-[#D9B36C]/14 text-[#B8ABA0] shadow-md'
                         : 'bg-[#161210]/94 border-[#D9B36C]/26 text-[#F5EFE6] shadow-[inset_0_1px_0_rgba(245,239,230,0.08),0_8px_18px_rgba(4,3,2,0.5)]'
@@ -492,7 +497,11 @@ export function Table2DStage({
                   >
                     <p
                       className={`text-[11px] sm:text-xs font-bold leading-tight truncate max-w-[94px] mx-auto ${
-                        seat.folded ? 'text-[#B8ABA0]' : 'text-[#F5EFE6]'
+                        seat.eliminated
+                          ? 'text-[#B8ABA0] line-through decoration-[#FDA4AF]/60'
+                          : seat.folded
+                            ? 'text-[#B8ABA0]'
+                            : 'text-[#F5EFE6]'
                       }`}
                     >
                       {seat.name}
@@ -509,7 +518,7 @@ export function Table2DStage({
                       )}
                       <p
                         className={`font-mono text-[11px] sm:text-xs font-semibold tabular-nums leading-tight ${
-                          seat.folded ? 'text-[#B8ABA0]' : 'text-[#E7C787]'
+                          seat.eliminated || seat.folded ? 'text-[#B8ABA0]' : 'text-[#E7C787]'
                         }`}
                       >
                         {seat.stackChips.toLocaleString()}
@@ -521,8 +530,11 @@ export function Table2DStage({
                 {/* Status / Current Street Bet Pill */}
                 {(seat.streetBetChips > 0 || seat.statusTag) && (
                   <div
+                    data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
                     className={`animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow-md ${
-                      seat.folded
+                      seat.eliminated
+                        ? 'bg-[#2A1217]/96 text-[#FDA4AF] border border-[#D94254]/55'
+                        : seat.folded
                         ? 'bg-[#161210]/94 text-[#B8ABA0] border border-[#D9B36C]/18'
                         : seat.allIn
                         ? 'bg-[#B41F35] text-[#F5EFE6] border border-[#FDA4AF]/45'
@@ -562,7 +574,7 @@ export function Table2DStage({
                     card={heroSeat.cards[0]}
                     fourColor={fourColorDeck}
                     size="md"
-                    dimmed={heroSeat.folded}
+                    dimmed={heroSeat.folded || heroSeat.eliminated}
                     winner={winningCardKeys.has(cardKey(heroSeat.cards[0]))}
                     animateDeal
                     className="-rotate-3"
@@ -572,7 +584,7 @@ export function Table2DStage({
                     card={heroSeat.cards[1]}
                     fourColor={fourColorDeck}
                     size="md"
-                    dimmed={heroSeat.folded}
+                    dimmed={heroSeat.folded || heroSeat.eliminated}
                     winner={winningCardKeys.has(cardKey(heroSeat.cards[1]))}
                     animateDeal
                     dealDelayMs={70}
@@ -594,6 +606,8 @@ export function Table2DStage({
                   ? '!border-[#D9B36C] shadow-[0_0_24px_rgba(217,179,108,0.34)]'
                   : heroSeat.isActiveTurn
                   ? '!border-[#D9B36C]/80 shadow-[0_0_0_1px_rgba(217,179,108,0.32),0_0_22px_rgba(217,179,108,0.24)]'
+                  : heroSeat.eliminated
+                  ? '!border-[#D94254]/55'
                   : '!border-[#D9B36C]/26'
               }`}
             >
@@ -604,6 +618,7 @@ export function Table2DStage({
                   size="sm"
                   active={heroSeat.isActiveTurn}
                   folded={heroSeat.folded}
+                  eliminated={heroSeat.eliminated}
                 />
                 {heroSeat.isDealer && (
                   <span
@@ -618,7 +633,13 @@ export function Table2DStage({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 h-5">
-                  <span className="text-xs sm:text-sm font-bold text-[#F5EFE6] truncate max-w-[116px]">
+                  <span
+                    className={`text-xs sm:text-sm font-bold truncate max-w-[116px] ${
+                      heroSeat.eliminated
+                        ? 'text-[#B8ABA0] line-through decoration-[#FDA4AF]/60'
+                        : 'text-[#F5EFE6]'
+                    }`}
+                  >
                     {heroSeat.name}
                   </span>
                   {(() => {
@@ -650,7 +671,14 @@ export function Table2DStage({
                   )}
                 </p>
                 <div className="mt-0.5 h-[18px] flex items-center min-w-0">
-                  {heroHandLabel && !heroSeat.folded ? (
+                  {heroSeat.eliminated ? (
+                    <span
+                      data-testid="eliminated-badge-0"
+                      className="inline-flex items-center max-w-full px-1.5 py-px rounded-md bg-[#2A1217] border border-[#D94254]/55 text-[11px] font-bold text-[#FDA4AF] leading-4 truncate"
+                    >
+                      {isZh ? '已淘汰' : 'Eliminated'}
+                    </span>
+                  ) : heroHandLabel && !heroSeat.folded ? (
                     <span
                       data-testid="hero-hand-strength"
                       className="inline-flex items-center max-w-full px-1.5 py-px rounded-md bg-[#0F261E] border border-[#2EB886]/35 text-[11px] font-semibold text-[#5CE0B0] leading-4 truncate"

@@ -428,6 +428,12 @@ function getActionBadgeStyle(seat: Seat3DSpec): { text: string; className: strin
       className: 'bg-[#D9B36C] text-[#14100C] border-[#E7C787]',
     };
   }
+  if (seat.eliminated) {
+    return {
+      text: rawText || 'OUT',
+      className: 'bg-[#2A1217] text-[#FDA4AF] border-[#D94254]/55',
+    };
+  }
   if (seat.folded) {
     return {
       text: rawText,
@@ -905,7 +911,8 @@ export function Studio3DTable({
     ? `3D 牌桌状态：${streetLabel}，底池 ${potText || `${potBb}bb`}，公共牌 ${boardText}，我方手牌 ${heroCardsText}${activeSeat ? `，当前行动 ${activeSeat.position}` : ''}。`
     : `3D Poker Table: ${streetLabel}, Pot ${potText || `${potBb}bb`}, Board ${boardText}, Hero cards ${heroCardsText}${activeSeat ? `, Active seat ${activeSeat.position}` : ''}.`;
 
-  const heroPosMeta = heroSeat ? getPositionBadgeMeta(heroSeat.position, isZh) : null;
+  const heroPosMeta =
+    heroSeat && !heroSeat.hidePosition ? getPositionBadgeMeta(heroSeat.position, isZh) : null;
   const heroAvatarId = heroSeat ? inferAvatarId(heroSeat, seatAvatars) : 'hero';
   const heroActionBadge = heroSeat ? getActionBadgeStyle(heroSeat) : null;
 
@@ -1011,7 +1018,9 @@ export function Studio3DTable({
             const avatarId = inferAvatarId(seat, seatAvatars);
             const explicitFriend = seatAvatars?.[seat.seatIndex] === 'friend';
             const clickable = Boolean(onSelectBotSeat && !explicitFriend);
-            const posMeta = getPositionBadgeMeta(seat.position, isZh);
+            const posMeta = seat.hidePosition
+              ? null
+              : getPositionBadgeMeta(seat.position, isZh);
             const actionBadge = getActionBadgeStyle(seat);
             const revealedCards =
               seat.revealCards && !seat.folded && seat.cards && seat.cards.length === 2
@@ -1062,6 +1071,7 @@ export function Studio3DTable({
                   }
                 }}
                 data-testid={`projected-seat-${seat.seatIndex}`}
+                data-eliminated={seat.eliminated ? 'true' : undefined}
                 style={{ transform: initTransform }}
                 className="pointer-events-auto absolute top-0 left-0 will-change-transform"
               >
@@ -1069,7 +1079,11 @@ export function Studio3DTable({
                   type="button"
                   disabled={!clickable}
                   onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
-                  aria-label={`${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`}
+                  aria-label={
+                    seat.eliminated
+                      ? `${seat.label} · ${isZh ? '已淘汰' : 'Eliminated'}${revealedAriaText}`
+                      : `${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`
+                  }
                   className={`group w-[142px] sm:w-[148px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
                     clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
                   } ${
@@ -1077,9 +1091,11 @@ export function Studio3DTable({
                       ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/50'
                       : seat.isActiveTurn
                         ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/45 shadow-[0_0_20px_rgba(217,179,108,0.34)]'
-                        : seat.folded
-                          ? 'bg-[#110D0B] border-[#D9B36C]/15'
-                          : 'bg-[#161210] border-[#D9B36C]/30'
+                        : seat.eliminated
+                          ? 'bg-[#140D0E] border-[#D94254]/40 border-dashed'
+                          : seat.folded
+                            ? 'bg-[#110D0B] border-[#D9B36C]/15'
+                            : 'bg-[#161210] border-[#D9B36C]/30'
                   }`}
                 >
                   {/* Top Row: Avatar + Dealer D + Name + Position */}
@@ -1091,6 +1107,7 @@ export function Studio3DTable({
                         size="xs"
                         active={seat.isActiveTurn}
                         folded={seat.folded}
+                        eliminated={seat.eliminated}
                         accentColor={seat.accentColor}
                         className="w-5 h-5 sm:w-7 sm:h-7"
                       />
@@ -1112,7 +1129,11 @@ export function Studio3DTable({
                       <div className="flex items-center justify-between gap-0.5 sm:gap-1">
                         <span
                           className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${
-                            seat.folded ? 'text-[#B8ABA0]' : 'text-[#F5EFE6]'
+                            seat.eliminated
+                              ? 'text-[#B8ABA0] line-through decoration-[#FDA4AF]/60'
+                              : seat.folded
+                                ? 'text-[#B8ABA0]'
+                                : 'text-[#F5EFE6]'
                           }`}
                         >
                           {seat.label}
@@ -1134,7 +1155,7 @@ export function Studio3DTable({
                   <div className="mt-1 flex items-center justify-between gap-1 min-w-0">
                     <span
                       className={`text-[11px] sm:text-xs font-bold font-mono tabular-nums leading-none truncate ${
-                        seat.folded ? 'text-[#B8ABA0]' : 'text-[#D9B36C]'
+                        seat.eliminated || seat.folded ? 'text-[#B8ABA0]' : 'text-[#D9B36C]'
                       }`}
                     >
                       {seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}
@@ -1150,11 +1171,20 @@ export function Studio3DTable({
                             {seat.winnerLabel || 'WIN'}
                           </span>
                         )}
+                        {seat.eliminated && (
+                          <span
+                            data-testid={`eliminated-badge-${seat.seatIndex}`}
+                            className="px-1 py-px rounded border text-[9px] font-extrabold leading-none bg-[#2A1217] text-[#FDA4AF] border-[#D94254]/55"
+                          >
+                            {isZh ? '淘汰' : 'OUT'}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       actionBadge && (
                         <span
-                          className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[60px] sm:max-w-[74px] shrink-0 ${actionBadge.className}`}
+                          data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
+                          className={`px-1.5 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold leading-none truncate max-w-[76px] sm:max-w-[84px] shrink-0 ${actionBadge.className}`}
                         >
                           {actionBadge.text}
                         </span>
@@ -1198,7 +1228,9 @@ export function Studio3DTable({
                       ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/45'
                       : heroSeat.isActiveTurn
                         ? 'bg-[#1F1915] border-[#D9B36C] ring-2 ring-[#D9B36C]/40'
-                        : 'bg-[#161210] border-[#D9B36C]/32'
+                        : heroSeat.eliminated
+                          ? 'bg-[#180E10] border-[#D94254]/55'
+                          : 'bg-[#161210] border-[#D9B36C]/32'
                   }`}
                 >
                   <div className="relative shrink-0">
@@ -1208,6 +1240,7 @@ export function Studio3DTable({
                       size="xs"
                       active={heroSeat.isActiveTurn}
                       folded={heroSeat.folded}
+                      eliminated={heroSeat.eliminated}
                       accentColor={heroSeat.accentColor}
                       className="w-7 h-7 sm:w-8 sm:h-8"
                     />
@@ -1249,6 +1282,7 @@ export function Studio3DTable({
                       </span>
                       {heroActionBadge && (
                         <span
+                          data-testid={heroSeat.eliminated ? 'eliminated-badge-0' : undefined}
                           className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${heroActionBadge.className}`}
                         >
                           {heroActionBadge.text}

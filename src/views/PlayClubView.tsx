@@ -1,13 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Swords } from 'lucide-react';
+import { Flame, Swords, Trophy } from 'lucide-react';
 import {
   applyPlayerAction,
   computeBotThinkDelayMs,
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
   getLegalActions,
+  getSngBlindLevel,
   getSngTournamentStatus,
   isFreezeoutFormat,
+  isSeatEliminated,
   isSngFormat,
   rebuyHeroTo100,
   resolveRunItTwice,
@@ -444,9 +446,11 @@ export function PlayClubView({
   activeMatchRef.current = activeMatch;
   const [matchSummaryRecord, setMatchSummaryRecord] = useState<CompletedMatchRecord | null>(null);
   const [coachHint, setCoachHint] = useState<string | null>(null);
-  const [selectedBot, setSelectedBot] = useState<{ bot: BotCharacter; stackChips: number } | null>(
-    null
-  );
+  const [selectedBot, setSelectedBot] = useState<{
+    bot: BotCharacter;
+    stackChips: number;
+    eliminated?: boolean;
+  } | null>(null);
   const canUseFullscreen =
     typeof document !== 'undefined' && Boolean(document.documentElement?.requestFullscreen);
 
@@ -1174,8 +1178,13 @@ export function PlayClubView({
           : bot.nameEn
         : seat.name;
 
+      const eliminated = isSeatEliminated(table, seat);
+      const hidePosition = eliminated && seat.cards === null;
+
       let statusTag: string | undefined;
-      if (seat.folded) {
+      if (eliminated) {
+        statusTag = isZh ? '已淘汰' : 'Eliminated';
+      } else if (seat.folded) {
         statusTag = isZh ? '已弃牌' : 'Folded';
       } else if (seat.allIn) {
         statusTag = isZh ? '全下' : 'All-In';
@@ -1194,8 +1203,9 @@ export function PlayClubView({
         }
       }
 
-      const subtitleTag =
-        seat.position === 'SB'
+      const subtitleTag = hidePosition
+        ? undefined
+        : seat.position === 'SB'
           ? isZh
             ? '小盲'
             : 'Small Blind'
@@ -1232,6 +1242,7 @@ export function PlayClubView({
           table.phase !== 'SHOWDOWN' && table.actingSeatIndex === seat.seatIndex,
         isWinner: isShowdown && table.winnerSeatIndices.includes(seat.seatIndex),
         folded: seat.folded,
+        eliminated,
         allIn: seat.allIn,
         stackChips: bbToChips(seat.stackBb),
         streetBetChips: bbToChips(seat.streetBetBb),
@@ -1239,7 +1250,7 @@ export function PlayClubView({
         revealCards: seat.isHero || (anyOpponentRevealed && !seat.folded),
         statusTag,
         subtitleTag,
-        position: seat.position,
+        position: hidePosition ? undefined : seat.position,
       };
     });
   }, [table, botIds, profile.nickname, isZh, bbToChips]);
@@ -1250,8 +1261,22 @@ export function PlayClubView({
       .map((i) => seatViews[i]?.name ?? '')
       .filter(Boolean)
       .join(' & ');
-    return isZh ? `${names} 赢下底池` : `${names} won the pot`;
-  }, [table.phase, table.winnerSeatIndices, seatViews, isZh]);
+    const base = isZh ? `${names} 赢下底池` : `${names} won the pot`;
+    if (!cupStatus.isSng) return base;
+    const newlyEliminated = table.seats.filter(
+      (s) =>
+        s.stackBb <= 0 &&
+        s.cards !== null &&
+        !table.winnerSeatIndices.includes(s.seatIndex)
+    );
+    if (newlyEliminated.length === 0) return base;
+    const outNames = newlyEliminated
+      .map((s) => seatViews[s.seatIndex]?.name ?? '')
+      .filter(Boolean)
+      .join(' & ');
+    if (!outNames) return base;
+    return isZh ? `${base} · ${outNames} 已淘汰` : `${base} · ${outNames} eliminated`;
+  }, [table.phase, table.winnerSeatIndices, table.seats, cupStatus.isSng, seatViews, isZh]);
 
   const handRecap = useMemo(() => {
     if (table.phase !== 'SHOWDOWN') return null;
@@ -1272,6 +1297,8 @@ export function PlayClubView({
         cards: sv.cards,
         revealCards: sv.revealCards,
         folded: sv.folded,
+        eliminated: sv.eliminated,
+        hidePosition: Boolean(sv.eliminated && !sv.cards),
         isHero: sv.isHero,
         isDealer: sv.isDealer,
         isActiveTurn: sv.isActiveTurn,
@@ -1298,7 +1325,11 @@ export function PlayClubView({
       const botId = botIds[(seatIdx - 1) % botIds.length];
       const bot = BOT_BY_ID[botId];
       if (bot) {
-        setSelectedBot({ bot, stackChips: seatViews[seatIdx]?.stackChips ?? 0 });
+        setSelectedBot({
+          bot,
+          stackChips: seatViews[seatIdx]?.stackChips ?? 0,
+          eliminated: Boolean(seatViews[seatIdx]?.eliminated),
+        });
       }
     },
     [botIds, seatViews]
@@ -1401,6 +1432,60 @@ export function PlayClubView({
     </button>
   ) : undefined;
 
+  const cupCenterBadge = (() => {
+    if (activeMatch || !cupStatus.isSng) return undefined;
+    const sngBlindLevel = getSngBlindLevel(
+      Math.max(1, table.handNumber),
+      table.config.arenaFormat
+    );
+    const eliminatedCount = Math.max(0, cupStatus.totalSeats - cupStatus.aliveCount);
+    const activeSbChips = Math.max(
+      1,
+      bbToChips(Math.round((table.config.sbBb ?? 0.5) * sngBlindLevel.multiplier * 100) / 100)
+    );
+    const activeBbChips = Math.max(1, bbToChips(sngBlindLevel.multiplier));
+    return (
+      <div
+        data-testid="table-cup-pill"
+        role="status"
+        aria-live="polite"
+        title={
+          isZh
+            ? `杯赛进度：剩余 ${cupStatus.aliveCount}/${cupStatus.totalSeats} 人 · 淘汰 ${eliminatedCount} 人 · Lv.${sngBlindLevel.level} 盲注 ${activeSbChips}/${activeBbChips}`
+            : `Cup status: ${cupStatus.aliveCount}/${cupStatus.totalSeats} remaining · ${eliminatedCount} out · Level ${sngBlindLevel.level} blinds ${activeSbChips}/${activeBbChips}`
+        }
+        className="club-pill min-h-[36px] px-2.5 sm:px-3 rounded-xl inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-[#E7C787] font-mono tabular-nums whitespace-nowrap"
+      >
+        <Trophy className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+        <span>
+          <span className="hidden sm:inline font-sans">{isZh ? '剩余 ' : ''}</span>
+          {cupStatus.aliveCount}/{cupStatus.totalSeats}
+          <span className="hidden sm:inline font-sans">{isZh ? ' 人' : ' Left'}</span>
+        </span>
+        {eliminatedCount > 0 && (
+          <span className="hidden md:inline-flex items-center gap-1 text-[#FDA4AF] font-sans">
+            <span aria-hidden="true" className="text-[#D9B36C]/45">
+              ·
+            </span>
+            <span>{isZh ? `${eliminatedCount} 淘汰` : `${eliminatedCount} Out`}</span>
+          </span>
+        )}
+        <span className="hidden sm:inline-flex items-center gap-1 text-[#B8ABA0]">
+          <span aria-hidden="true" className="text-[#D9B36C]/45">
+            ·
+          </span>
+          <span>
+            Lv.{sngBlindLevel.level}
+            <span className="hidden lg:inline">
+              {' '}
+              {activeSbChips}/{activeBbChips}
+            </span>
+          </span>
+        </span>
+      </div>
+    );
+  })();
+
   const hasDockOverlay =
     Boolean(table.awaitingRunItTwiceChoice) ||
     Boolean(table.phase === 'SHOWDOWN' && table.runItTwiceBoards) ||
@@ -1431,7 +1516,7 @@ export function PlayClubView({
             canUseFullscreen={canUseFullscreen}
             isFullscreen={isFullscreen}
             onToggleFullscreen={handleToggleFullscreen}
-            centerBadge={matchCenterBadge}
+            centerBadge={matchCenterBadge ?? cupCenterBadge}
           />
         </div>
 
@@ -1648,6 +1733,7 @@ export function PlayClubView({
       <BotBioDialog
         bot={selectedBot?.bot ?? null}
         stackChips={selectedBot?.stackChips}
+        eliminated={selectedBot?.eliminated}
         onClose={() => setSelectedBot(null)}
       />
 

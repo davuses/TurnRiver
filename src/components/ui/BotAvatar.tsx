@@ -6,6 +6,7 @@ export interface BotAvatarProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   active?: boolean;
   folded?: boolean;
+  eliminated?: boolean;
   accentColor?: string;
   className?: string;
 }
@@ -126,6 +127,7 @@ export function BotAvatar({
   size = 'md',
   active = false,
   folded = false,
+  eliminated = false,
   accentColor,
   className = '',
 }: BotAvatarProps) {
@@ -137,8 +139,14 @@ export function BotAvatar({
     <div
       className={`${SIZE_MAP[size]} rounded-full relative shrink-0 overflow-hidden select-none transition-[opacity,box-shadow] duration-200 bg-[#161210] ${
         active ? 'animate-turn-halo' : 'ring-1 ring-[#D9B36C]/35 shadow-md'
-      } ${folded ? 'opacity-45 grayscale-[60%]' : ''} ${className}`}
-      style={active ? undefined : { boxShadow: `0 0 0 2px ${ringColor}55, 0 6px 14px rgba(5,3,2,0.55)` }}
+      } ${eliminated ? 'opacity-35 grayscale' : folded ? 'opacity-45 grayscale-[60%]' : ''} ${className}`}
+      style={
+        active
+          ? undefined
+          : eliminated
+            ? { boxShadow: '0 0 0 1px rgba(217, 66, 84, 0.35), 0 4px 10px rgba(5,3,2,0.5)' }
+            : { boxShadow: `0 0 0 2px ${ringColor}55, 0 6px 14px rgba(5,3,2,0.55)` }
+      }
       aria-label={name}
       role="img"
     >

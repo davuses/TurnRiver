@@ -183,6 +183,18 @@ export function getSngTournamentStatus(state: PokerTableState): SngTournamentSta
   };
 }
 
+export function isSeatEliminated(
+  state: Pick<PokerTableState, 'config' | 'phase'>,
+  seat: Pick<TableSeat, 'stackBb' | 'cards' | 'folded'>
+): boolean {
+  if (!isSngFormat(state.config.arenaFormat)) return false;
+  if (seat.stackBb > 0) return false;
+  if (state.phase === 'SHOWDOWN' || state.phase === 'IDLE') {
+    return true;
+  }
+  return seat.cards === null || seat.folded;
+}
+
 export interface ArenaConfig {
   tableSize: ArenaSize;
   startingStackBb: 50 | 100 | 200;

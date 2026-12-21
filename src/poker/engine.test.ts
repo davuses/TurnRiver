@@ -69,6 +69,7 @@ import {
   replayHandTimeline,
   type HandReplayEvent,
   getSngTournamentStatus,
+  isSeatEliminated,
   isSngFormat,
   buildPresetConfig,
   buildSidePots,
@@ -3146,6 +3147,88 @@ test('Phase 4 (B1): all-street hidden-card perturbation invariance and calibrate
     nitFoldPct >= 48 && nitFoldPct <= 78,
     `Expected Tight Nit HU BB fold vs 2.5bb open in [48%, 78%], got ${nitFoldPct.toFixed(1)}%`
   );
+});
+
+test('isSeatEliminated distinguishes cash, mid-hand all-in, bust-out showdown, and eliminated SNG seats', () => {
+  // Cash games (explicit or omitted arenaFormat) never mark a 0-stack seat eliminated
+  const cashBase = createTableFromConfig({
+    ...DEFAULT_ARENA_CONFIG,
+    tableSize: 6,
+    arenaFormat: 'cash',
+    startingStackBb: 50,
+  });
+  const cashShowdown: PokerTableState = {
+    ...cashBase,
+    phase: 'SHOWDOWN',
+    seats: cashBase.seats.map((s, idx) =>
+      idx === 2 ? { ...s, stackBb: 0, cards: null, folded: true } : s
+    ),
+  };
+  assert.equal(isSeatEliminated(cashShowdown, cashShowdown.seats[2]), false);
+  const undefinedFmt: PokerTableState = {
+    ...cashShowdown,
+    config: { ...cashShowdown.config, arenaFormat: undefined },
+  };
+  assert.equal(isSeatEliminated(undefinedFmt, undefinedFmt.seats[2]), false);
+
+  // sng_6max mid-hand all-in (stackBb === 0, cards dealt, not folded) is NOT eliminated yet
+  const cupBase = createTableFromConfig({
+    ...DEFAULT_ARENA_CONFIG,
+    tableSize: 6,
+    arenaFormat: 'sng_6max',
+    startingStackBb: 50,
+  });
+  const cupMidHand = startNewHand(cupBase, () => 0.35);
+  const allInFlop: PokerTableState = {
+    ...cupMidHand,
+    phase: 'FLOP',
+    seats: cupMidHand.seats.map((s, idx) =>
+      idx === 3 ? { ...s, stackBb: 0, allIn: true, folded: false } : s
+    ),
+  };
+  assert.equal(isSeatEliminated(allInFlop, allInFlop.seats[3]), false);
+
+  // Same busted seat at SHOWDOWN IS eliminated
+  const bustShowdown: PokerTableState = {
+    ...allInFlop,
+    phase: 'SHOWDOWN',
+  };
+  assert.equal(isSeatEliminated(bustShowdown, bustShowdown.seats[3]), true);
+
+  // After startNewHand with 2 busted seats: busted seats get cards === null & eliminated === true,
+  // live folded seat stays false, and 4 alive seats hold unique positions BTN/SB/BB/CO
+  const twoBusted: PokerTableState = {
+    ...cupMidHand,
+    phase: 'SHOWDOWN',
+    handNumber: 5,
+    seats: cupMidHand.seats.map((s, idx) => {
+      if (idx === 2 || idx === 4) {
+        return { ...s, stackBb: 0, cards: null, folded: true };
+      }
+      return { ...s, stackBb: 75 };
+    }),
+  };
+  const nextHand = startNewHand(twoBusted, () => 0.42);
+  assert.equal(nextHand.handNumber, 6);
+  assert.equal(nextHand.seats[2].cards, null);
+  assert.equal(nextHand.seats[4].cards, null);
+  assert.equal(isSeatEliminated(nextHand, nextHand.seats[2]), true);
+  assert.equal(isSeatEliminated(nextHand, nextHand.seats[4]), true);
+
+  // Live folded seat is NOT eliminated
+  const withLiveFold: PokerTableState = {
+    ...nextHand,
+    seats: nextHand.seats.map((s, idx) =>
+      idx === 1 ? { ...s, folded: true } : s
+    ),
+  };
+  assert.equal(isSeatEliminated(withLiveFold, withLiveFold.seats[1]), false);
+
+  const alivePositions = nextHand.seats
+    .filter((s) => s.stackBb > 0)
+    .map((s) => s.position)
+    .sort();
+  assert.deepEqual(alivePositions, ['BB', 'BTN', 'CO', 'SB']);
 });
 
 
