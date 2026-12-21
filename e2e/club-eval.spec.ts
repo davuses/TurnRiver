@@ -982,14 +982,14 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
       .analyze();
     expect(axeLobby.violations, 'Axe violations on Friends Lobby').toEqual([]);
 
-    // Configure custom 4-player table: 200 BB stack, 0.25 BB ante, UTG Straddle, 15s turn timer, Expert bots, Save Hands ON
+    // Configure custom 4-player table: 200 BB stack, 0.25 BB ante, UTG Straddle, 15s turn timer, Expert bots; Save Hands is ON by default
     await page.locator('#host-seats').selectOption('4');
     await page.getByTestId('friends-stack-200').click();
     await page.getByTestId('friends-ante-0.25').click();
     await page.getByTestId('friends-timer-15').click();
     await page.getByTestId('friends-straddle-toggle').check();
     await page.getByTestId('friends-bot-tier-expert').click();
-    await page.getByTestId('friends-archive-toggle').check();
+    await expect(page.getByTestId('friends-archive-toggle')).toBeChecked();
 
     await page.getByTestId('friends-create-btn').click();
     const roomCode = (await page.getByTestId('active-room-code').innerText()).trim();
@@ -1036,6 +1036,11 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     }
     await expect(nextHandBtn).toBeVisible({ timeout: 12_000 });
     await expect(page.getByTestId('friends-live-archive-toggle')).toContainText('(1)');
+
+    // Verify mobile-accessible archive toggle inside Room Controls reflects ON state and passes a11y
+    await page.getByTestId('friends-room-controls-btn').click();
+    await expect(page.getByTestId('friends-controls-archive-toggle')).toBeChecked();
+    await page.getByTestId('room-controls-close').click();
 
     // Leave cleanly and confirm archived Friends hand appears in My Game under Friends filter
     await page.getByTestId('friends-leave-btn').click();

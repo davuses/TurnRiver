@@ -42,12 +42,14 @@ import {
   getOrCreateClientToken,
   isPeerKicked,
   kickOrReplaceSeatOnHost,
+  loadFriendsArchivePreference,
   loadFriendsSession,
   moveLobbySeatOnHost,
   normalizeFriendRoomSettings,
   normalizeRoomCode,
   removeLobbyBotSeatOnHost,
   resetTableStacksOnHost,
+  saveFriendsArchivePreference,
   saveFriendsSession,
   swapBotPersonaOnHost,
   upsertPeerSeatOnHost,
@@ -156,7 +158,9 @@ export function FriendsView({
   const [hostTurnTimerSec, setHostTurnTimerSec] = useState<FriendTurnTimerSec>(0);
   const [fillWithBots, setFillWithBots] = useState<boolean>(true);
   const [hostBotDifficulty, setHostBotDifficulty] = useState<AiDifficulty>('balanced');
-  const [archiveEnabled, setArchiveEnabled] = useState<boolean>(false);
+  const [archiveEnabled, setArchiveEnabled] = useState<boolean>(() =>
+    loadFriendsArchivePreference()
+  );
   const [archivedHandsCount, setArchivedHandsCount] = useState<number>(0);
 
   // Active room state
@@ -312,6 +316,22 @@ export function FriendsView({
       updatedAt: Date.now(),
     });
   }, []);
+
+  const handleToggleArchiveEnabled = useCallback(
+    (next: boolean) => {
+      setArchiveEnabled(next);
+      archiveEnabledRef.current = next;
+      saveFriendsArchivePreference(next);
+      if (role === 'host') {
+        persistHostSession();
+      } else if (role === 'guest' && activeRoomCode && mySeatIndexRef.current >= 0) {
+        const cleanName =
+          nicknameRef.current.trim() || (isZhRef.current ? '牌友' : 'Guest');
+        persistGuestSession(activeRoomCode, mySeatIndexRef.current, cleanName);
+      }
+    },
+    [activeRoomCode, persistGuestSession, persistHostSession, role]
+  );
 
   const syncHostTurnClock = useCallback(
     (table: PokerTableState | null, settings: NormalizedFriendRoomSettings, preserveExistingDeadline = false) => {
@@ -2078,7 +2098,7 @@ export function FriendsView({
                   </fieldset>
                 </div>
 
-                {/* Optional Hand Archiving */}
+                {/* Hand Archiving (default ON, persisted locally) */}
                 <label
                   htmlFor="friends-host-archive-toggle"
                   className="min-h-[44px] flex items-center gap-3 cursor-pointer"
@@ -2088,13 +2108,13 @@ export function FriendsView({
                     data-testid="friends-archive-toggle"
                     type="checkbox"
                     checked={archiveEnabled}
-                    onChange={(e) => setArchiveEnabled(e.target.checked)}
+                    onChange={(e) => handleToggleArchiveEnabled(e.target.checked)}
                     className="w-6 h-6 accent-[#D9B36C] cursor-pointer shrink-0"
                   />
                   <span className="text-xs sm:text-sm text-[#F5EFE6]">
                     {isZh
-                      ? '将打完的好友局牌局保存到“我的战绩”（可选）'
-                      : 'Save finished hands to My Game notebook (optional)'}
+                      ? '将打完的好友局牌局保存到“我的战绩”'
+                      : 'Save finished hands to My Game'}
                   </span>
                 </label>
               </div>
@@ -2152,7 +2172,7 @@ export function FriendsView({
                   id="friends-guest-archive-toggle"
                   type="checkbox"
                   checked={archiveEnabled}
-                  onChange={(e) => setArchiveEnabled(e.target.checked)}
+                  onChange={(e) => handleToggleArchiveEnabled(e.target.checked)}
                   className="w-6 h-6 accent-[#D9B36C] cursor-pointer shrink-0"
                 />
                 <span className="text-xs sm:text-sm text-[#F5EFE6]">
@@ -2382,7 +2402,7 @@ export function FriendsView({
               type="button"
               data-testid="friends-live-archive-toggle"
               aria-pressed={archiveEnabled}
-              onClick={() => setArchiveEnabled((v) => !v)}
+              onClick={() => handleToggleArchiveEnabled(!archiveEnabled)}
               title={
                 isZh
                   ? '开关“保存牌局到我的战绩”'
@@ -2617,6 +2637,9 @@ export function FriendsView({
               onRemoveLobbyBot={handleRemoveLobbyBot}
               onMoveLobbySeat={handleMoveLobbySeat}
               onResetAllStacks={handleResetAllStacks}
+              archiveEnabled={archiveEnabled}
+              archivedHandsCount={archivedHandsCount}
+              onToggleArchive={handleToggleArchiveEnabled}
             />
           </Suspense>
         )}
@@ -2852,7 +2875,7 @@ export function FriendsView({
         type="button"
         data-testid="friends-live-archive-toggle"
         aria-pressed={archiveEnabled}
-        onClick={() => setArchiveEnabled((v) => !v)}
+        onClick={() => handleToggleArchiveEnabled(!archiveEnabled)}
         title={
           isZh
             ? '开关“保存牌局到我的战绩”'
@@ -3180,6 +3203,9 @@ export function FriendsView({
             onRemoveLobbyBot={handleRemoveLobbyBot}
             onMoveLobbySeat={handleMoveLobbySeat}
             onResetAllStacks={handleResetAllStacks}
+            archiveEnabled={archiveEnabled}
+            archivedHandsCount={archivedHandsCount}
+            onToggleArchive={handleToggleArchiveEnabled}
           />
         </Suspense>
       )}

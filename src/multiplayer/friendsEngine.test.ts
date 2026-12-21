@@ -13,8 +13,10 @@ import {
   buildPublicRoomSnapshot,
   createHostTableForSeats,
   dealNextHostHand,
+  FRIENDS_ARCHIVE_PREF_KEY,
   FRIENDS_SESSION_MAX_AGE_MS,
   kickOrReplaceSeatOnHost,
+  loadFriendsArchivePreference,
   MAX_FRIEND_STACK_BB,
   moveLobbySeatOnHost,
   normalizeFriendRoomSettings,
@@ -22,6 +24,7 @@ import {
   resetTableStacksOnHost,
   resolveTimeoutAction,
   sanitizeFriendsSession,
+  saveFriendsArchivePreference,
   swapBotPersonaOnHost,
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
@@ -856,5 +859,56 @@ describe('Expanded Play with Friends Engine', () => {
     assert.equal(withBot.table.seats.length, 4);
     assert.equal(withBot.finalMeta.length, 4);
     assert.equal(withBot.finalMeta.filter((m) => m.kind === 'bot').length, 1);
+  });
+
+  it('defaults Friends hand archive preference to true and persists opt-out/opt-in choices', () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        map.set(key, value);
+      },
+    };
+
+    assert.equal(loadFriendsArchivePreference(storage), true);
+
+    map.set(FRIENDS_ARCHIVE_PREF_KEY, 'unexpected');
+    assert.equal(loadFriendsArchivePreference(storage), true);
+
+    saveFriendsArchivePreference(false, storage);
+    assert.equal(loadFriendsArchivePreference(storage), false);
+
+    saveFriendsArchivePreference(true, storage);
+    assert.equal(loadFriendsArchivePreference(storage), true);
+
+    const now = 1_750_000_000_000;
+    const omitted = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'guest',
+        roomCode: 'TR-ARCV',
+        nickname: 'Alex',
+        mySeatIndex: 1,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(omitted && omitted.role === 'guest');
+    assert.equal(omitted.archiveEnabled, true);
+
+    const optedOut = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'guest',
+        roomCode: 'TR-ARCV',
+        nickname: 'Alex',
+        mySeatIndex: 1,
+        archiveEnabled: false,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(optedOut && optedOut.role === 'guest');
+    assert.equal(optedOut.archiveEnabled, false);
   });
 });

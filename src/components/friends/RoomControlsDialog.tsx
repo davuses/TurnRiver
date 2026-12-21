@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookmarkCheck,
   Bot,
   CheckCircle2,
   Coins,
@@ -51,6 +52,9 @@ export interface RoomControlsDialogProps {
   onRemoveLobbyBot: (seatIndex: number) => void;
   onMoveLobbySeat: (seatIndex: number, direction: 'up' | 'down') => void;
   onResetAllStacks: () => void;
+  archiveEnabled?: boolean;
+  archivedHandsCount?: number;
+  onToggleArchive?: (enabled: boolean) => void;
 }
 
 const BOT_TIERS: { id: AiDifficulty; en: string; zh: string }[] = [
@@ -139,6 +143,9 @@ export function RoomControlsDialog({
   onRemoveLobbyBot,
   onMoveLobbySeat,
   onResetAllStacks,
+  archiveEnabled = true,
+  archivedHandsCount = 0,
+  onToggleArchive,
 }: RoomControlsDialogProps) {
   const { locale } = useLocale();
   const isZh = locale === 'zh-CN';
@@ -426,6 +433,40 @@ export function RoomControlsDialog({
 
           {/* Scrollable Body */}
           <div className="p-4 sm:p-5 overflow-y-auto bg-[#161210] flex-1 min-h-0">
+            {onToggleArchive && (
+              <label
+                htmlFor="rc-archive-toggle"
+                className="mb-4 min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/20 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <BookmarkCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      archiveEnabled ? 'text-[#2EB886]' : 'text-[#B8ABA0]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5EFE6] block leading-snug">
+                      {isZh
+                        ? `将打完的手牌保存到“我的战绩”${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`
+                        : `Save finished hands to My Game${archivedHandsCount > 0 ? ` (${archivedHandsCount})` : ''}`}
+                    </span>
+                    <span className="text-[11px] text-[#B8ABA0] block leading-snug">
+                      {isZh ? '仅本机生效' : 'On this device'}
+                    </span>
+                  </span>
+                </span>
+                <input
+                  id="rc-archive-toggle"
+                  data-testid="friends-controls-archive-toggle"
+                  type="checkbox"
+                  checked={Boolean(archiveEnabled)}
+                  onChange={(e) => onToggleArchive(e.target.checked)}
+                  className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer"
+                />
+              </label>
+            )}
+
             {/* TAB 1: SEATS & REBUYS */}
             <div
               role="tabpanel"

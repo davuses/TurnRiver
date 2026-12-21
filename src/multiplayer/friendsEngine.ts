@@ -30,7 +30,44 @@ import {
 
 export const FRIENDS_APP_ID = 'turnriver-poker-club-v2';
 export const FRIENDS_SESSION_STORAGE_KEY = 'turnriver_friends_session_v1';
+export const FRIENDS_ARCHIVE_PREF_KEY = 'turnriver_friends_archive_v1';
 export const FRIENDS_SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Loads the player's local preference for saving finished Friends hands to My Game.
+ * Defaults to `true` so private-room hands appear in My Game automatically unless opted out.
+ */
+export function loadFriendsArchivePreference(
+  storage?: Pick<Storage, 'getItem'>
+): boolean {
+  const store =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  if (!store) return true;
+  try {
+    const raw = store.getItem(FRIENDS_ARCHIVE_PREF_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Persists the player's local preference for saving finished Friends hands to My Game.
+ */
+export function saveFriendsArchivePreference(
+  enabled: boolean,
+  storage?: Pick<Storage, 'setItem'>
+): void {
+  const store =
+    storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  if (!store) return;
+  try {
+    store.setItem(FRIENDS_ARCHIVE_PREF_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
 
 export type FriendStartingStackBb = 50 | 100 | 200;
 export type FriendAnteBb = 0 | 0.1 | 0.25;
@@ -1409,7 +1446,7 @@ export function sanitizeFriendsSession(
       : obj.role === 'host'
         ? 'Host'
         : 'Friend';
-  const archiveEnabled = Boolean(obj.archiveEnabled);
+  const archiveEnabled = obj.archiveEnabled !== false;
 
   if (obj.role === 'guest') {
     const g = obj as Partial<GuestFriendsSessionSnapshot>;

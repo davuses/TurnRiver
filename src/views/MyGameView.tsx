@@ -753,8 +753,8 @@ export function MyGameView({
           </h1>
           <p className="text-sm text-[#B8ABA0] max-w-[58ch] leading-relaxed">
             {isZh
-              ? '自动记录每一手单人牌局，用大白话帮你发现习惯与进步空间；随时可切换查看详细数据。'
-              : 'Your private poker notebook. Every solo hand is saved locally for plain-English coaching, with deeper numbers one click away.'}
+              ? '自动记录每一手单人与好友牌局，用大白话帮你发现习惯与进步空间；随时可切换查看详细数据。'
+              : 'Your private poker notebook. Finished solo and Friends hands save locally for plain-English coaching, with deeper numbers one click away.'}
           </p>
         </div>
 
@@ -878,8 +878,8 @@ export function MyGameView({
             </h2>
             <p className="text-sm sm:text-base text-[#DDD3C6] leading-relaxed">
               {isZh
-                ? '你在单人牌桌打完的每一手牌都会自动存入本机浏览器。累计 10 手后解锁你的打法风格，12 手后开启个性化大白话教练建议。'
-                : 'Every solo hand you finish is automatically saved right here on your device. Unlock your Playing Style at 10 hands and personal coaching takeaways at 12 hands.'}
+                ? '你在单人或好友牌桌打完的每一手牌都会自动存入本机浏览器。累计 10 手后解锁你的打法风格，12 手后开启个性化大白话教练建议。'
+                : 'Finished solo and Friends hands are saved automatically right here on your device. Unlock your Playing Style at 10 hands and personal coaching takeaways at 12 hands.'}
             </p>
           </div>
 
