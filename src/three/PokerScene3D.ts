@@ -10,6 +10,7 @@ import {
 } from './chipDenominations';
 import { triggerHaptic } from '../utils/haptics';
 import {
+  computeTiltedCardCenterY,
   createAmbientPropsGroup,
   createCasinoChairsGroup,
   createCasinoSalonBackdropGroup,
@@ -1473,9 +1474,11 @@ export class PokerScene3D {
       const boardKey = `${i}|${nextBoardKeys[i]}|${data.fourColorDeck ? 4 : 2}|${cardStyle}`;
       seenBoardKeys.add(boardKey);
       const isWinningBoardCard = winningCardKeys.has(cardKey(data.board[i]));
-      const boardLiftY = isWinningBoardCard ? 0.036 : 0.005;
-      const boardTiltX = isWinningBoardCard ? 0.16 : 0.085;
-      const targetPos = new THREE.Vector3(startX + i * cardSpacing, FELT_Y + 0.002 + boardLiftY, -0.08);
+      const boardCardScale = 1.08;
+      const boardTiltX = isWinningBoardCard ? 0.14 : 0.05;
+      const boardClearanceY = isWinningBoardCard ? 0.022 : 0.004;
+      const boardCenterY = computeTiltedCardCenterY(boardCardScale, boardTiltX, boardClearanceY);
+      const targetPos = new THREE.Vector3(startX + i * cardSpacing, boardCenterY, -0.08);
       const targetRot = new THREE.Euler(boardTiltX, (i - (boardCount - 1) / 2) * 0.018, 0);
 
       if (isWinningBoardCard) {
@@ -1499,7 +1502,7 @@ export class PokerScene3D {
         data.fourColorDeck,
         this.cardBackTex,
         this.contactShadowTex,
-        1.08,
+        boardCardScale,
         this.getCardFaceTexture(data.board[i], data.fourColorDeck, cardStyle)
       );
       cardGrp.position.copy(targetPos);
@@ -1842,17 +1845,24 @@ export class PokerScene3D {
         let rot2: THREE.Euler;
 
         if (seat.isHero) {
-          pos1 = new THREE.Vector3(-0.24, FELT_Y + 0.115 + liftY, 1.12);
-          rot1 = new THREE.Euler(0.24 + liftRot, 0.09, 0);
-          pos2 = new THREE.Vector3(0.24, FELT_Y + 0.115 + liftY, 1.12);
-          rot2 = new THREE.Euler(0.24 + liftRot, -0.09, 0);
+          const heroTiltX = 0.24 + liftRot;
+          const heroCenterY = Math.max(
+            FELT_Y + 0.115 + liftY,
+            computeTiltedCardCenterY(cardScale, heroTiltX, 0.024)
+          );
+          pos1 = new THREE.Vector3(-0.24, heroCenterY, 1.12);
+          rot1 = new THREE.Euler(heroTiltX, 0.09, 0);
+          pos2 = new THREE.Vector3(0.24, heroCenterY, 1.12);
+          rot2 = new THREE.Euler(heroTiltX, -0.09, 0);
         } else if (reveal) {
           // Showdown opponent reveal: rest flat on the felt, pulled clear of the far rail/puck and oriented upright
           const cx = isTopCenter ? 0 : anchor.x * 0.66;
           const cz = isTopCenter ? anchor.z * 0.54 : anchor.z * 0.46;
-          pos1 = new THREE.Vector3(cx - 0.21, FELT_Y + 0.005 + liftY, cz);
+          const revealClearanceY = spot ? 0.014 : 0.005;
+          const revealCenterY = computeTiltedCardCenterY(cardScale, liftRot, revealClearanceY);
+          pos1 = new THREE.Vector3(cx - 0.21, revealCenterY, cz);
           rot1 = new THREE.Euler(liftRot, 0.05, 0);
-          pos2 = new THREE.Vector3(cx + 0.21, FELT_Y + 0.006 + liftY, cz);
+          pos2 = new THREE.Vector3(cx + 0.21, revealCenterY + 0.001, cz);
           rot2 = new THREE.Euler(liftRot, -0.05, 0);
         } else {
           const cx = sideHoleX;

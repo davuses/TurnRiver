@@ -1302,6 +1302,19 @@ function createNormalizedRoundedCardFaceGeo(w: number, h: number, r: number, fli
   return geo;
 }
 
+export const CARD_BASE_WIDTH = 0.36;
+export const CARD_BASE_HEIGHT = 0.51;
+export const CARD_BEVEL_SIZE = 0.0014;
+
+export function computeTiltedCardCenterY(
+  scale: number,
+  tiltX: number,
+  clearanceY = 0.004
+): number {
+  const halfH = (CARD_BASE_HEIGHT * scale) / 2 + CARD_BEVEL_SIZE;
+  return FELT_Y + clearanceY + halfH * Math.abs(Math.sin(tiltX));
+}
+
 /**
  * Sculpted rounded-corner beveled 3D Playing Card mesh with high-DPI Kem/Copag cardstock,
  * gilded court/Ace details, ornate guilloché back, and grounded felt contact shadow.
@@ -1316,8 +1329,8 @@ export function createPlayingCardGroup(
   cardFaceTex?: THREE.CanvasTexture
 ): THREE.Group {
   const group = new THREE.Group();
-  const w = 0.36 * scale;
-  const h = 0.51 * scale;
+  const w = CARD_BASE_WIDTH * scale;
+  const h = CARD_BASE_HEIGHT * scale;
   const r = 0.03 * scale;
   const thickness = 0.0085;
 
@@ -1329,8 +1342,8 @@ export function createPlayingCardGroup(
   const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
     depth: thickness,
     bevelEnabled: true,
-    bevelThickness: 0.0014,
-    bevelSize: 0.0014,
+    bevelThickness: CARD_BEVEL_SIZE,
+    bevelSize: CARD_BEVEL_SIZE,
     bevelSegments: 2,
     curveSegments: 8,
   });
@@ -1342,7 +1355,7 @@ export function createPlayingCardGroup(
     envMapIntensity: 0.04,
   });
   const bodyMesh = new THREE.Mesh(bodyGeo, edgeMat);
-  bodyMesh.position.y = 0.0014;
+  bodyMesh.position.y = CARD_BEVEL_SIZE;
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   group.add(bodyMesh);
