@@ -327,4 +327,125 @@ describe('table potDisplay (Main Pot / Side Pot showdown clarity)', () => {
     assert.equal(result.potPills.length, 1);
     assert.equal(result.potPills[0].amountChips, 120);
   });
+
+  it('keeps preflop short-stack all-in with unacted blinds as 1 pot (no bogus Side Pot 1/2)', () => {
+    const result = resolveTablePotDisplay({
+      phase: 'PREFLOP',
+      seats: [
+        { seatIndex: 0, name: 'SB', totalInvestedBb: 0.5, folded: false, allIn: false },
+        { seatIndex: 1, name: 'BB', totalInvestedBb: 1, folded: false, allIn: false },
+        { seatIndex: 2, name: 'UTG', totalInvestedBb: 5, folded: false, allIn: true },
+        { seatIndex: 3, name: 'HJ', totalInvestedBb: 5, folded: false, allIn: false },
+      ],
+      board: [],
+      potBb: 11.5,
+      winnerSeatIndices: [],
+      winnerSpec: null,
+      wonByFold: false,
+      locale: 'en',
+      bbToChips,
+    });
+    assert.equal(result.potPills.length, 1);
+    assert.equal(result.potPills[0].amountChips, 230);
+  });
+
+  it('splits preflop short-stack all-in + 2 deeper callers with unacted blinds into Main Pot and Side Pot only', () => {
+    const result = resolveTablePotDisplay({
+      phase: 'PREFLOP',
+      seats: [
+        { seatIndex: 0, name: 'SB', totalInvestedBb: 0.5, folded: false, allIn: false },
+        { seatIndex: 1, name: 'BB', totalInvestedBb: 1, folded: false, allIn: false },
+        { seatIndex: 2, name: 'UTG', totalInvestedBb: 5, folded: false, allIn: true },
+        { seatIndex: 3, name: 'HJ', totalInvestedBb: 15, folded: false, allIn: false },
+        { seatIndex: 4, name: 'CO', totalInvestedBb: 15, folded: false, allIn: false },
+      ],
+      board: [],
+      potBb: 36.5,
+      winnerSeatIndices: [],
+      winnerSpec: null,
+      wonByFold: false,
+      locale: 'en',
+      bbToChips,
+    });
+    assert.deepEqual(
+      result.potPills.map((p) => ({ label: p.label, amountChips: p.amountChips })),
+      [
+        { label: 'Main Pot', amountChips: 330 },
+        { label: 'Side Pot', amountChips: 400 },
+      ]
+    );
+  });
+
+  it('ignores unacted active bets when slicing postflop live side pots', () => {
+    const result = resolveTablePotDisplay({
+      phase: 'FLOP',
+      seats: [
+        { seatIndex: 0, name: 'UTG', totalInvestedBb: 20, folded: false, allIn: true },
+        { seatIndex: 1, name: 'HJ', totalInvestedBb: 30, folded: false, allIn: false },
+        { seatIndex: 2, name: 'CO', totalInvestedBb: 60, folded: false, allIn: false },
+        { seatIndex: 3, name: 'BTN', totalInvestedBb: 60, folded: false, allIn: false },
+      ],
+      board: board.slice(0, 3),
+      potBb: 170,
+      winnerSeatIndices: [],
+      winnerSpec: null,
+      wonByFold: false,
+      locale: 'en',
+      bbToChips,
+    });
+    assert.deepEqual(
+      result.potPills.map((p) => ({ label: p.label, amountChips: p.amountChips })),
+      [
+        { label: 'Main Pot', amountChips: 1600 },
+        { label: 'Side Pot', amountChips: 1800 },
+      ]
+    );
+  });
+
+  it('keeps live uncalled bet above an all-in in a single pot before action closes', () => {
+    const result = resolveTablePotDisplay({
+      phase: 'TURN',
+      seats: [
+        { seatIndex: 0, name: 'UTG', totalInvestedBb: 20, folded: false, allIn: true },
+        { seatIndex: 1, name: 'HJ', totalInvestedBb: 20, folded: false, allIn: false },
+        { seatIndex: 2, name: 'CO', totalInvestedBb: 35, folded: false, allIn: false },
+      ],
+      board: board.slice(0, 4),
+      potBb: 75,
+      winnerSeatIndices: [],
+      winnerSpec: null,
+      wonByFold: false,
+      locale: 'en',
+      bbToChips,
+    });
+    assert.equal(result.potPills.length, 1);
+    assert.equal(result.potPills[0].amountChips, 1500);
+  });
+
+  it('still shows Side Pot 1 and Side Pot 2 live when 2 distinct all-in caps exist below deeper stacks', () => {
+    const result = resolveTablePotDisplay({
+      phase: 'FLOP',
+      seats: [
+        { seatIndex: 0, name: 'A', totalInvestedBb: 20, folded: false, allIn: true },
+        { seatIndex: 1, name: 'B', totalInvestedBb: 50, folded: false, allIn: true },
+        { seatIndex: 2, name: 'C', totalInvestedBb: 100, folded: false, allIn: false },
+        { seatIndex: 3, name: 'D', totalInvestedBb: 100, folded: false, allIn: false },
+      ],
+      board: board.slice(0, 3),
+      potBb: 270,
+      winnerSeatIndices: [],
+      winnerSpec: null,
+      wonByFold: false,
+      locale: 'en',
+      bbToChips,
+    });
+    assert.deepEqual(
+      result.potPills.map((p) => ({ label: p.label, amountChips: p.amountChips })),
+      [
+        { label: 'Main Pot', amountChips: 1600 },
+        { label: 'Side Pot 1', amountChips: 1800 },
+        { label: 'Side Pot 2', amountChips: 2000 },
+      ]
+    );
+  });
 });

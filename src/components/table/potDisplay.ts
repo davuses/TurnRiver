@@ -1,4 +1,3 @@
-import { buildPots } from '../../domain/pots';
 import type { Locale } from '../../i18n/translations';
 import { evaluateHand } from '../../poker/evaluator';
 import type { PotPayoutBreakdown, WinnerSummarySpec } from '../../poker/tableEngine';
@@ -144,47 +143,72 @@ function buildContestedSlicesFromSeats(
   seats: PotDisplaySeatInput[],
   totalPotBb: number
 ): Array<{ potIndex: number; amountBb: number; eligibleSeatIndices: number[] }> {
-  const contenders = seats
-    .filter((s) => !s.folded)
-    .map((s) => s.seatIndex)
-    .sort((a, b) => a - b);
+  const normalized = seats.map((s) => ({
+    seatIndex: s.seatIndex,
+    committedCents: Math.max(
+      0,
+      Math.round((Number.isFinite(s.totalInvestedBb) ? s.totalInvestedBb : 0) * 100)
+    ),
+    folded: s.folded,
+    allIn: s.allIn,
+  }));
+  const liveSeats = normalized.filter((s) => !s.folded);
+  const contenders = liveSeats.map((s) => s.seatIndex).sort((a, b) => a - b);
   const singleFallback = () =>
     totalPotBb > 0
       ? [{ potIndex: 0, amountBb: totalPotBb, eligibleSeatIndices: contenders }]
       : [];
 
-  // In Texas Hold'em, a side pot only exists once at least one non-folded player is all-in.
-  // Unequal live bets while players still have chips behind and haven't acted yet form one pot.
-  const hasLiveAllIn = seats.some((s) => !s.folded && s.allIn);
-  if (!hasLiveAllIn) {
+  // During live play, only non-folded ALL_IN caps create side pots.
+  // ACTIVE players who have not acted yet (e.g. blinds or facing a bet) must never slice the pot.
+  const allInCaps = Array.from(
+    new Set(
+      liveSeats
+        .filter((s) => s.allIn && s.committedCents > 0)
+        .map((s) => s.committedCents)
+    )
+  ).sort((a, b) => a - b);
+  if (allInCaps.length === 0 || liveSeats.length < 2) {
     return singleFallback();
   }
 
-  let ledger;
-  try {
-    ledger = buildPots(
-      seats.map((s) => ({
-        seatIndex: s.seatIndex,
-        totalCommitted: Math.max(0, Math.round((Number.isFinite(s.totalInvestedBb) ? s.totalInvestedBb : 0) * 100)),
-        status: s.folded ? 'FOLDED' : s.allIn ? 'ALL_IN' : 'ACTIVE',
-      }))
-    );
-  } catch {
+  const committedDesc = normalized.map((s) => s.committedCents).sort((a, b) => b - a);
+  const maxCommitted = committedDesc[0] ?? 0;
+  const secondHighest = committedDesc[1] ?? 0;
+  const splitCaps = allInCaps.filter((cap) => cap < secondHighest);
+  if (splitCaps.length === 0) {
     return singleFallback();
   }
 
-  const slices = ledger.pots.map((pot, potIndex) => ({
-    potIndex,
-    amountBb: pot.amount / 100,
-    eligibleSeatIndices: [...pot.eligibleSeatIndices],
-  }));
-  const refundBb = ledger.refundSeatIndex !== null ? ledger.refundAmount / 100 : 0;
-  const totalFromLedger = slices.reduce((sum, s) => sum + s.amountBb, 0) + refundBb;
+  const boundaries = [...splitCaps, maxCommitted];
+  const slices: Array<{ potIndex: number; amountBb: number; eligibleSeatIndices: number[] }> = [];
+  let prevLevel = 0;
+
+  for (const level of boundaries) {
+    let amountCents = 0;
+    for (const s of normalized) {
+      amountCents += Math.max(0, Math.min(s.committedCents, level) - prevLevel);
+    }
+    if (amountCents > 0) {
+      const eligibleSeatIndices = liveSeats
+        .filter((s) => !s.allIn || s.committedCents >= level)
+        .map((s) => s.seatIndex)
+        .sort((a, b) => a - b);
+      slices.push({
+        potIndex: slices.length,
+        amountBb: amountCents / 100,
+        eligibleSeatIndices,
+      });
+    }
+    prevLevel = level;
+  }
+
   if (slices.length === 0 && totalPotBb > 0) {
     return singleFallback();
   }
-  if (slices.length > 0 && totalPotBb > 0 && Math.abs(totalFromLedger - totalPotBb) >= 0.005) {
-    const drift = totalPotBb - totalFromLedger;
+  const totalFromSlices = slices.reduce((sum, s) => sum + s.amountBb, 0);
+  if (slices.length > 0 && totalPotBb > 0 && Math.abs(totalFromSlices - totalPotBb) >= 0.005) {
+    const drift = totalPotBb - totalFromSlices;
     slices[0].amountBb = Math.max(0, Math.round((slices[0].amountBb + drift) * 100) / 100);
   }
   return slices;
