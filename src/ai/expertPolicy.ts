@@ -3,6 +3,11 @@ import { computeEquity, type WeightedCombo } from '../domain/equity';
 import { analyzeBoardTexture, analyzeHeroDraws } from '../poker/botAi';
 import { canonicalHandKey } from '../poker/evaluator';
 import { checkRiverGuaranteeFast } from './baselinePolicy';
+import {
+  validateAndClampExpertParams,
+  type DeepPartialExpertParams,
+  type ExpertParams,
+} from './expertParams';
 import { sanitizeBotAction } from './observation';
 import {
   comboIndexFromCodes,
@@ -53,14 +58,15 @@ function samplePurifiedIndex(
   probs: Float32Array,
   offset: number,
   numA: number,
-  rng: () => number
+  rng: () => number,
+  purifyThreshold = 0.03
 ): { chosenIdx: number; normalized: number[] } {
-  // Light threshold (< 3%) only to strip numerical zero-dust while preserving exact DCFR mixed ratios!
+  // Light threshold (default < 3%) only to strip numerical zero-dust while preserving exact DCFR mixed ratios!
   const weights = new Array<number>(numA);
   let sum = 0;
   for (let a = 0; a < numA; a++) {
     const p = probs[offset + a];
-    const w = p >= 0.03 ? p : 0;
+    const w = p >= purifyThreshold ? p : 0;
     weights[a] = w;
     sum += w;
   }
@@ -182,7 +188,9 @@ function buildHeroPerceivedRange(
 function decideExpertPreflop(
   obs: PokerObservation,
   assets: LoadedSolverAssets,
-  rng: () => number
+  rng: () => number,
+  params: ExpertParams,
+  policyVersion: string
 ): PolicyDecision | null {
   const t0 = nowMs();
   const handKey = canonicalHandKey(obs.heroCards[0], obs.heroCards[1]);
@@ -263,7 +271,7 @@ function decideExpertPreflop(
       (suited && hi - lo <= 2 && lo >= 3) ||
       (hi >= 11 && lo >= 8);
     if (isPlayableIpDefend && foldPct > 25 && raisePct < 50) {
-      const shift = Math.round(foldPct * 0.75);
+      const shift = Math.round(foldPct * params.preflop.huBtnVs3BetDefendShift);
       foldPct -= shift;
       callPct += shift;
     }
@@ -277,8 +285,16 @@ function decideExpertPreflop(
       if (jamTriple) {
         [raisePct, callPct, foldPct] = [0, jamTriple[0] + jamTriple[1], jamTriple[2]];
       }
-    } else if (reqEq > 0.42 && obs.preflopRaiseCount === 1 && effStackBbs > 20) {
-      const cut = clamp((reqEq - 0.36) * 2.2, 0, 0.75);
+    } else if (
+      reqEq > params.preflop.largeOpenReqEqThreshold &&
+      obs.preflopRaiseCount === 1 &&
+      effStackBbs > 20
+    ) {
+      const cut = clamp(
+        (reqEq - 0.36) * params.preflop.largeOpenCutSlope,
+        0,
+        params.preflop.largeOpenMaxCut
+      );
       const removed = Math.round(callPct * cut);
       callPct -= removed;
       foldPct += removed;
@@ -310,14 +326,24 @@ function decideExpertPreflop(
     if (effStackBbs <= 15 || obs.preflopRaiseCount >= 3) {
       target = legal.maxTotalBetBb;
     } else if (obs.preflopRaiseCount === 0) {
-      const mult = isHu ? 2.25 : hero.position === 'SB' ? 3.0 : 2.3;
+      const mult = isHu
+        ? params.preflop.huOpenMult
+        : hero.position === 'SB'
+          ? params.preflop.sbOpenMult
+          : params.preflop.sixMaxOpenMult;
       target = roundBb(bbUnit * mult);
     } else if (obs.preflopRaiseCount === 1) {
-      const mult = isHu ? 3.6 : hero.position === 'BTN' ? 3.0 : 3.5;
+      const mult = isHu
+        ? params.preflop.huThreeBetMult
+        : hero.position === 'BTN'
+          ? params.preflop.btnThreeBetMult
+          : params.preflop.oopThreeBetMult;
       target = roundBb(obs.currentBetBb * mult);
     } else {
-      target = roundBb(obs.currentBetBb * 2.45);
-      if (target >= effectiveStackBb(obs) * 0.42) target = legal.maxTotalBetBb;
+      target = roundBb(obs.currentBetBb * params.preflop.fourBetMult);
+      if (target >= effectiveStackBb(obs) * params.preflop.fourBetJamStackRatio) {
+        target = legal.maxTotalBetBb;
+      }
     }
     rawAction = {
       type: 'raise',
@@ -337,7 +363,7 @@ function decideExpertPreflop(
   return {
     action,
     provenance: repaired ? 'baseline_safety_fallback' : 'preflop_gto_table',
-    policyVersion: EXPERT_POLICY_VERSION,
+    policyVersion,
     fallbackUsed: repaired,
     fallbackReason: repaired ? 'legal_action_repair' : undefined,
     actionProbs,
@@ -348,7 +374,9 @@ function decideExpertPreflop(
 function decideExpertRiverHU(
   obs: PokerObservation,
   oppRange: TrackedRange,
-  ctx: PolicyContext
+  ctx: PolicyContext,
+  params: ExpertParams,
+  policyVersion: string
 ): PolicyDecision {
   const t0 = nowMs();
   const legal = obs.legalActions;
@@ -362,7 +390,7 @@ function decideExpertRiverHU(
     return {
       action,
       provenance: 'river_dcfr_solved',
-      policyVersion: EXPERT_POLICY_VERSION,
+      policyVersion,
       fallbackUsed: false,
       exploitabilityPctPot: 0,
       computeMs: Math.max(0, nowMs() - t0),
@@ -398,7 +426,7 @@ function decideExpertRiverHU(
     rootPlayer,
     oopRange,
     ipRange,
-    betFractions: [0.38, 0.75, 1.25],
+    betFractions: params.river.betFractions,
     maxIterations,
     timeBudgetMs: budgetMs,
   });
@@ -409,7 +437,8 @@ function decideExpertRiverHU(
     solved.rootProbs,
     off,
     numA,
-    ctx.rng
+    ctx.rng,
+    params.river.purifyThreshold
   );
   const actionProbs: Partial<Record<BotActionType, number>> = {};
   for (let a = 0; a < numA; a++) {
@@ -434,7 +463,7 @@ function decideExpertRiverHU(
   return {
     action,
     provenance: repaired ? 'baseline_safety_fallback' : 'river_dcfr_solved',
-    policyVersion: EXPERT_POLICY_VERSION,
+    policyVersion,
     fallbackUsed: repaired,
     fallbackReason: repaired ? 'legal_action_repair' : undefined,
     actionProbs,
@@ -446,7 +475,9 @@ function decideExpertRiverHU(
 function decideExpertTurnHU(
   obs: PokerObservation,
   oppRange: TrackedRange,
-  ctx: PolicyContext
+  ctx: PolicyContext,
+  params: ExpertParams,
+  policyVersion: string
 ): PolicyDecision {
   const t0 = nowMs();
   const legal = obs.legalActions;
@@ -472,7 +503,7 @@ function decideExpertTurnHU(
     rootPlayer,
     oopRange: rootPlayer === 0 ? heroWeighted : oppWeighted,
     ipRange: rootPlayer === 1 ? heroWeighted : oppWeighted,
-    betFractions: [0.48, 0.95],
+    betFractions: params.turn.betFractions,
     maxIterations: maxIter,
     timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 28 : 85),
     runoutSamples: ctx.speed === 'instant' ? 22 : 44, // Exact all-44 river cards on Turn!
@@ -503,9 +534,11 @@ function decideExpertTurnHU(
 
   const draws = analyzeHeroDraws([obs.heroCards[0], obs.heroCards[1]], [...obs.board]);
   const spr = remEffStack / effPotBb;
-  const eqr = inPos ? 1.04 : 0.91;
+  const eqr = inPos ? params.turn.eqrIp : params.turn.eqrOop;
   const impliedBonus =
-    spr >= 1.8 && (draws.flushDraw || draws.oesd || draws.comboDraw) ? 0.035 : 0;
+    spr >= 1.8 && (draws.flushDraw || draws.oesd || draws.comboDraw)
+      ? params.turn.impliedBonusStrongDraw
+      : 0;
   const realizedEq = clamp(exactTurnEq * eqr + impliedBonus, 0.01, 0.99);
 
   const numA = solved.rootActions.length;
@@ -519,7 +552,9 @@ function decideExpertTurnHU(
     if (actOpt.kind === 'fold') {
       ev = 0;
     } else if (actOpt.kind === 'check') {
-      ev = clamp(exactTurnEq * (inPos ? 1.02 : 0.92), 0.01, 0.99) * effPotBb;
+      ev =
+        clamp(exactTurnEq * (inPos ? params.turn.checkEqrIp : params.turn.checkEqrOop), 0.01, 0.99) *
+        effPotBb;
     } else if (actOpt.kind === 'call') {
       ev = realizedEq * (effPotBb + facingBetBb) - facingBetBb;
     } else {
@@ -551,7 +586,7 @@ function decideExpertTurnHU(
       })();
       const villCall = Math.min(remEffStack - facingBetBb, betAboveCall);
       const calledPot = effPotBb + addedCost + Math.max(0, villCall);
-      const calledEqr = inPos ? 0.98 : 0.90;
+      const calledEqr = inPos ? params.turn.calledEqrIp : params.turn.calledEqrOop;
       ev =
         foldProb * effPotBb +
         (1 - foldProb) * (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost);
@@ -561,16 +596,20 @@ function decideExpertTurnHU(
   }
 
   // EV-regularized Turn DCFR: preserve DCFR mixing among near-optimal EV actions,
-  // suppress any DCFR branch lagging best EV by more than ~0.07*pot!
+  // suppress any DCFR branch lagging best EV by more than ~evMaxLossPotFrac*pot!
   const adjustedProbs = new Float32Array(numA);
-  const evTemp = Math.max(0.14, effPotBb * 0.045);
+  const evTemp = Math.max(0.14, effPotBb * params.turn.evTempPotFrac);
+  const dcfrPriorWeight = params.turn.dcfrPriorWeight;
+  const unifWeight = Math.round((1 - dcfrPriorWeight) * 1e6) / 1e6;
   let adjSum = 0;
   for (let a = 0; a < numA; a++) {
     const loss = bestActionEv - actionEvs[a];
     const evFactor =
-      loss > Math.max(0.30, effPotBb * 0.10) ? 0 : Math.exp(-loss / evTemp);
-    // Combine DCFR equilibrium prior (0.65) with uniform EV floor (0.35) so optimal EV action always has support
-    const w = (solved.rootProbs[off + a] * 0.65 + 0.35 / numA) * evFactor;
+      loss > Math.max(0.30, effPotBb * params.turn.evMaxLossPotFrac)
+        ? 0
+        : Math.exp(-loss / evTemp);
+    // Combine DCFR equilibrium prior with uniform EV floor so optimal EV action always has support
+    const w = (solved.rootProbs[off + a] * dcfrPriorWeight + unifWeight / numA) * evFactor;
     adjustedProbs[a] = w;
     adjSum += w;
   }
@@ -612,7 +651,7 @@ function decideExpertTurnHU(
   return {
     action,
     provenance: repaired ? 'baseline_safety_fallback' : 'turn_abstracted_dcfr',
-    policyVersion: EXPERT_POLICY_VERSION,
+    policyVersion,
     fallbackUsed: repaired,
     fallbackReason: repaired ? 'legal_action_repair' : undefined,
     actionProbs,
@@ -625,7 +664,9 @@ function decideExpertFlopHU(
   oppRange: TrackedRange,
   assets: LoadedSolverAssets,
   _sharpPolicy: BotPolicy,
-  ctx: PolicyContext
+  ctx: PolicyContext,
+  params: ExpertParams,
+  policyVersion: string
 ): PolicyDecision {
   const t0 = nowMs();
   const legal = obs.legalActions;
@@ -706,15 +747,19 @@ function decideExpertFlopHU(
       })()
     : rawEq;
 
-  const effectiveRawEq = isFacingDonkLead ? rawEq * 0.45 + donkWideEq * 0.55 : rawEq;
+  const donkWideWeight = params.flop.donkWideBlendWeight;
+  const donkRawWeight = Math.round((1 - donkWideWeight) * 1e6) / 1e6;
+  const effectiveRawEq = isFacingDonkLead
+    ? rawEq * donkRawWeight + donkWideEq * donkWideWeight
+    : rawEq;
 
   // Calibrated multi-street IP/OOP realization & implied odds
-  const eqr = inPos ? 1.07 : 0.92;
+  const eqr = inPos ? params.flop.eqrIp : params.flop.eqrOop;
   const impliedBonus =
     spr >= 1.8 && hasStrongDraw
-      ? 0.065
+      ? params.flop.impliedBonusStrongDraw
       : inPos && isFacingSmallBet && hasBackdoorOrOvercards
-        ? 0.045
+        ? params.flop.impliedBonusBackdoorIp
         : 0;
   const realizedEq = clamp(effectiveRawEq * eqr + impliedBonus, 0.01, 0.99);
 
@@ -732,9 +777,9 @@ function decideExpertFlopHU(
     // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
     const extraFoldEq =
       isFacingDonkLead && effCall > 0
-        ? 0.14
+        ? params.flop.donkExtraFoldEq
         : isPfr && isHighAdvDry && effCall === 0
-          ? 0.05
+          ? params.flop.highAdvDryExtraFoldEq
           : 0;
     const adjFoldProb = clamp(foldProb + extraFoldEq, 0.06, 0.78);
 
@@ -758,9 +803,13 @@ function decideExpertFlopHU(
 
     const villainCallDelta = Math.min(remEffStack - effCall, betAboveCall);
     const calledPot = effPot + addedCost + Math.max(0, villainCallDelta);
-    const calledEqr = inPos ? 0.99 : 0.90;
+    const calledEqr = inPos ? params.flop.calledEqrIp : params.flop.calledEqrOop;
     const counterRaiseRisk =
-      eqVsCont < 0.56 ? (texture.wetness * 0.05 + (inPos ? 0.01 : 0.05)) * addedCost : 0;
+      eqVsCont < 0.56
+        ? (texture.wetness * params.flop.counterRaiseWetMult +
+            (inPos ? params.flop.counterRaiseIpAdd : params.flop.counterRaiseOopAdd)) *
+          addedCost
+        : 0;
     const ev =
       adjFoldProb * effPot +
       (1 - adjFoldProb) *
@@ -782,7 +831,7 @@ function decideExpertFlopHU(
     evByAction.call = roundBb(evCall);
 
     if (legal.canBetOrRaise) {
-      const potRaise = roundBb(obs.currentBetBb + effCall + effPot * 0.68);
+      const potRaise = roundBb(obs.currentBetBb + effCall + effPot * params.flop.facingBetRaisePotFrac);
       const sizeA = clamp(
         Math.max(legal.minTotalBetBb, potRaise),
         legal.minTotalBetBb,
@@ -818,15 +867,15 @@ function decideExpertFlopHU(
     evByAction.check = roundBb(evCheck);
 
     if (legal.canBetOrRaise) {
-      if (isOopCallerFirstToAct && (isHighAdvDry || effectiveRawEq < 0.72)) {
+      if (isOopCallerFirstToAct && (isHighAdvDry || effectiveRawEq < params.flop.oopCallerLeadEqThreshold)) {
         // Check to PFR cleanly to protect checking range & enable check-raises!
         evByAction.raise = roundBb(evCheck - effPot * 0.15);
       } else {
         // Blueprint texture sizing: small 30% range-bet on high-adv dry flops, polarized 66%/100% on wet/low flops
         const sizingFracs =
           isPfr && isHighAdvDry
-            ? [0.30, 0.66, 1.02]
-            : [0.42, 0.72, 1.05];
+            ? params.flop.drySizingFracs
+            : params.flop.wetSizingFracs;
 
         const uniqueSizes: number[] = [];
         for (const f of sizingFracs) {
@@ -846,7 +895,7 @@ function decideExpertFlopHU(
           // Protect medium showdown value on wet/low boards (check back to avoid check-raises & realize equity)
           const potControlPenalty =
             !isHighAdvDry && effectiveRawEq >= 0.44 && effectiveRawEq <= 0.62 && !hasStrongDraw
-              ? effPot * 0.06
+              ? effPot * params.flop.potControlPenaltyPotFrac
               : 0;
           const adjEv = bRes.ev - potControlPenalty;
           if (adjEv > bestBetEv) {
@@ -865,11 +914,11 @@ function decideExpertFlopHU(
 
   candidates.sort((a, b) => b.ev - a.ev);
   const bestEv = candidates[0].ev;
-  // Tight precision selection: only mix actions within 0.05*pot of optimal EV (sharper than Sharp!)
-  const temp = Math.max(0.10, effPot * 0.025);
+  // Tight precision selection: only mix actions within softmaxMaxGapPotFrac*pot of optimal EV (sharper than Sharp!)
+  const temp = Math.max(0.10, effPot * params.flop.softmaxTempPotFrac);
   const weights = candidates.map((c) => {
     const gap = bestEv - c.ev;
-    if (gap > Math.max(0.18, effPot * 0.05)) return 0;
+    if (gap > Math.max(0.18, effPot * params.flop.softmaxMaxGapPotFrac)) return 0;
     return Math.exp(-gap / temp);
   });
   const wSum = weights.reduce((a, b) => a + b, 0) || 1;
@@ -896,7 +945,7 @@ function decideExpertFlopHU(
   return {
     action,
     provenance: repaired ? 'baseline_safety_fallback' : 'flop_blueprint_hybrid',
-    policyVersion: EXPERT_POLICY_VERSION,
+    policyVersion,
     fallbackUsed: repaired,
     fallbackReason: repaired ? 'legal_action_repair' : undefined,
     actionProbs,
@@ -914,12 +963,19 @@ function decideExpertFlopHU(
  *   - Multiway postflop (3+ players): Honest fallback to Sharp multiway range-EV
  *   - Never nerfs Expert bots into weak personalities.
  */
-export function createExpertPolicy(): BotPolicy {
+export function createExpertPolicy(options?: {
+  params?: DeepPartialExpertParams;
+  version?: string;
+  id?: string;
+}): BotPolicy {
+  const params = validateAndClampExpertParams(options?.params);
+  const policyVersion = options?.version ?? EXPERT_POLICY_VERSION;
+  const policyId = options?.id ?? 'expert_solver_v1';
   const sharpFallback = createSharpPolicy();
 
   return {
-    id: 'expert_solver_v1',
-    version: EXPERT_POLICY_VERSION,
+    id: policyId,
+    version: policyVersion,
     difficulty: 'expert',
     decide(obs: PokerObservation, ctx?: Partial<PolicyContext>): PolicyDecision {
       const t0 = nowMs();
@@ -935,13 +991,13 @@ export function createExpertPolicy(): BotPolicy {
       // 1. Preflop: Multi-stack GTO lookup tables
       if (obs.phase === 'PREFLOP' || obs.boardCodes.length < 3) {
         if (assets) {
-          const preDec = decideExpertPreflop(obs, assets, fullCtx.rng);
+          const preDec = decideExpertPreflop(obs, assets, fullCtx.rng, params, policyVersion);
           if (preDec) return preDec;
         }
         const fb = sharpFallback.decide(obs, fullCtx);
         return {
           ...fb,
-          policyVersion: EXPERT_POLICY_VERSION,
+          policyVersion,
           fallbackUsed: true,
           fallbackReason: assets ? 'preflop_node_missing' : 'solver_assets_not_loaded',
           computeMs: Math.max(0, nowMs() - t0),
@@ -958,7 +1014,7 @@ export function createExpertPolicy(): BotPolicy {
         return {
           ...mw,
           provenance: 'sharp_multiway_fallback',
-          policyVersion: EXPERT_POLICY_VERSION,
+          policyVersion,
           fallbackUsed: activeOpps.length > 1,
           fallbackReason: activeOpps.length > 1 ? 'multiway_postflop' : undefined,
           computeMs: Math.max(0, nowMs() - t0),
@@ -969,24 +1025,24 @@ export function createExpertPolicy(): BotPolicy {
 
       // 4. HU River: Live in-browser DCFR subgame solver!
       if (obs.boardCodes.length === 5) {
-        return decideExpertRiverHU(obs, oppRange, fullCtx);
+        return decideExpertRiverHU(obs, oppRange, fullCtx, params, policyVersion);
       }
 
       // 5. HU Turn: Equity-abstracted DCFR solver!
       if (obs.boardCodes.length === 4) {
-        return decideExpertTurnHU(obs, oppRange, fullCtx);
+        return decideExpertTurnHU(obs, oppRange, fullCtx, params, policyVersion);
       }
 
       // 6. HU Flop: Canonical texture blueprint blended with live range-EV
       if (assets) {
-        return decideExpertFlopHU(obs, oppRange, assets, sharpFallback, fullCtx);
+        return decideExpertFlopHU(obs, oppRange, assets, sharpFallback, fullCtx, params, policyVersion);
       }
 
       const fb = sharpFallback.decide(obs, fullCtx);
       return {
         ...fb,
         provenance: 'flop_blueprint_hybrid',
-        policyVersion: EXPERT_POLICY_VERSION,
+        policyVersion,
         fallbackUsed: true,
         fallbackReason: 'solver_assets_not_loaded',
         computeMs: Math.max(0, nowMs() - t0),

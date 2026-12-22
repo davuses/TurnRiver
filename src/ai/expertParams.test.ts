@@ -1,0 +1,261 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createXoshiro256StarStar } from '../domain/prng';
+import { parseCards } from '../poker/evaluator';
+import {
+  applyPlayerAction,
+  createTableFromConfig,
+  DEFAULT_ARENA_CONFIG,
+  startNewHand,
+  type PokerTableState,
+} from '../poker/tableEngine';
+import { createBaselinePolicy } from './baselinePolicy';
+import { computeAllInEvDeltas, runHeadlessBenchmark } from './benchmark';
+import {
+  DEFAULT_EXPERT_PARAMS,
+  EXPERT_PARAM_BOUNDS,
+  validateAndClampExpertParams,
+} from './expertParams';
+import { createExpertPolicy, EXPERT_POLICY_VERSION } from './expertPolicy';
+import { createPokerObservation } from './observation';
+import { ensureSolverAssetsLoaded } from './solverAssets';
+import { runParallelBenchmark } from '../../scripts/lib/parallelBench';
+import { createProbePolicy, PROBE_BOT_IDS } from '../../scripts/lib/probeBots';
+
+describe('Expert Params & Determinism', () => {
+  it('reproduces identical decisions between createExpertPolicy() and explicit DEFAULT_EXPERT_PARAMS', async () => {
+    await ensureSolverAssetsLoaded();
+    const defPolicy = createExpertPolicy();
+    const explicitPolicy = createExpertPolicy({
+      params: DEFAULT_EXPERT_PARAMS,
+      version: EXPERT_POLICY_VERSION,
+    });
+
+    assert.equal(defPolicy.version, 'expert-v1.0.0');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.0');
+
+    for (const tableSize of [2, 6] as const) {
+      const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
+      const dealRng = () => dealPrng.nextFloat();
+      let table = createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize,
+        botArchetypes:
+          tableSize === 2
+            ? ['Balanced Reg']
+            : ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive', 'Calling Station', 'Tight Nit'],
+      });
+
+      let checked = 0;
+      for (let h = 0; h < 12 && checked < 30; h++) {
+        table = startNewHand(table, dealRng);
+        let steps = 0;
+        while (
+          table.phase !== 'SHOWDOWN' &&
+          table.phase !== 'IDLE' &&
+          table.actingSeatIndex !== null &&
+          steps < 25 &&
+          checked < 30
+        ) {
+          steps++;
+          const actor = table.actingSeatIndex;
+          const obs = createPokerObservation(table, actor);
+          const seed = `exp-det-${tableSize}-${h}-${steps}`;
+          const r1 = createXoshiro256StarStar(seed);
+          const r2 = createXoshiro256StarStar(seed);
+          const d1 = defPolicy.decide(obs, { rng: () => r1.nextFloat(), speed: 'instant' });
+          const d2 = explicitPolicy.decide(obs, { rng: () => r2.nextFloat(), speed: 'instant' });
+
+          assert.deepEqual(d1.action, d2.action);
+          assert.equal(d1.provenance, d2.provenance);
+          assert.deepEqual(d1.actionProbs, d2.actionProbs);
+          checked++;
+          table = applyPlayerAction(table, actor, d1.action.type, d1.action.raiseToBb);
+        }
+      }
+      assert.ok(checked >= 20);
+    }
+  });
+
+  it('enforces bounds, sanitizes NaN/Infinity, and guarantees monotonic sizing arrays', () => {
+    const out = validateAndClampExpertParams({
+      preflop: {
+        huOpenMult: 999,
+        sixMaxOpenMult: Number.NaN,
+        huBtnVs3BetDefendShift: -5,
+        largeOpenCutSlope: Number.POSITIVE_INFINITY,
+      },
+      flop: {
+        eqrIp: 2.0,
+        eqrOop: 0.1,
+        drySizingFracs: [0.9, 0.4, 0.4],
+        wetSizingFracs: [1.5, 1.5, 1.5],
+      },
+      turn: {
+        betFractions: [1.45, 0.3],
+        dcfrPriorWeight: Number.NaN,
+      },
+      river: {
+        betFractions: [0.1, 0.1, 0.1],
+        purifyThreshold: 5,
+      },
+    });
+
+    assert.equal(out.preflop.huOpenMult, EXPERT_PARAM_BOUNDS['preflop.huOpenMult'].max);
+    assert.equal(out.preflop.sixMaxOpenMult, DEFAULT_EXPERT_PARAMS.preflop.sixMaxOpenMult);
+    assert.equal(out.preflop.huBtnVs3BetDefendShift, EXPERT_PARAM_BOUNDS['preflop.huBtnVs3BetDefendShift'].min);
+    assert.equal(out.preflop.largeOpenCutSlope, DEFAULT_EXPERT_PARAMS.preflop.largeOpenCutSlope);
+
+    assert.equal(out.flop.eqrIp, EXPERT_PARAM_BOUNDS['flop.eqrIp'].max);
+    assert.equal(out.flop.eqrOop, EXPERT_PARAM_BOUNDS['flop.eqrOop'].min);
+    assert.equal(out.turn.dcfrPriorWeight, DEFAULT_EXPERT_PARAMS.turn.dcfrPriorWeight);
+    assert.equal(out.river.purifyThreshold, EXPERT_PARAM_BOUNDS['river.purifyThreshold'].max);
+
+    const checkMono = (arr: readonly number[], key: string) => {
+      const b = EXPERT_PARAM_BOUNDS[key];
+      const gap = b.minGap ?? 0.12;
+      for (let i = 0; i < arr.length; i++) {
+        assert.ok(arr[i] >= b.min - 1e-6 && arr[i] <= b.max + 1e-6, `${key}[${i}]=${arr[i]} out of bounds`);
+        if (i > 0) {
+          assert.ok(
+            arr[i] - arr[i - 1] >= gap - 1e-6,
+            `${key}: ${arr[i]} - ${arr[i - 1]} < ${gap}`
+          );
+        }
+      }
+    };
+
+    checkMono(out.flop.drySizingFracs, 'flop.drySizingFracs');
+    checkMono(out.flop.wetSizingFracs, 'flop.wetSizingFracs');
+    checkMono(out.turn.betFractions, 'turn.betFractions');
+    checkMono(out.river.betFractions, 'river.betFractions');
+  });
+});
+
+describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
+  it('computes exact zero-sum turn all-in EV deltas (2/44 outs)', () => {
+    const turnBoard = parseCards(['9c', '6d', '3h', '2s']);
+    const riverBoard = [...turnBoard, ...parseCards(['Kc'])];
+    const base = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+    const finalState: PokerTableState = {
+      ...base,
+      phase: 'SHOWDOWN',
+      board: riverBoard,
+      potBb: 200,
+      winnerSeatIndices: [0],
+      winnerSpec: {
+        type: 'showdown',
+        winners: [{ name: 'Hero', isHero: true, position: 'BTN' }],
+        potBb: 200,
+        handLabel: 'Pair of Kings',
+        isSplit: false,
+      },
+      seats: [
+        {
+          ...base.seats[0],
+          cards: parseCards(['Kh', 'Kd']) as [ReturnType<typeof parseCards>[0], ReturnType<typeof parseCards>[0]],
+          stackBb: 200,
+          totalInvestedBb: 100,
+          allIn: true,
+          folded: false,
+        },
+        {
+          ...base.seats[1],
+          cards: parseCards(['Ah', 'As']) as [ReturnType<typeof parseCards>[0], ReturnType<typeof parseCards>[0]],
+          stackBb: 0,
+          totalInvestedBb: 100,
+          allIn: true,
+          folded: false,
+        },
+      ],
+    };
+
+    const deltas = computeAllInEvDeltas(finalState, turnBoard, 'exact-turn-aa-kk');
+    assert.ok(deltas !== null);
+    assert.equal(deltas!.length, 2);
+
+    // KK has exact 2/44 outs to beat AA on the river (no flush/straight possible)
+    const expectedKk = (2 / 44) * 200 - 100;
+    const expectedAa = (42 / 44) * 200 - 100;
+    assert.ok(Math.abs(deltas![0] - expectedKk) < 1e-6, `KK EV ${deltas![0]} != ${expectedKk}`);
+    assert.ok(Math.abs(deltas![1] - expectedAa) < 1e-6, `AA EV ${deltas![1]} != ${expectedAa}`);
+    assert.ok(Math.abs(deltas![0] + deltas![1]) < 1e-6, 'All-in EV deltas must be zero-sum');
+  });
+
+  it('produces bit-identical metrics between single-threaded and 2-worker parallel benchmarks', async () => {
+    await ensureSolverAssetsLoaded();
+    const seed = 'parallel-parity-hu-2026';
+    const expert = createExpertPolicy();
+    const baseline = createBaselinePolicy('balanced');
+
+    const single = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: expert,
+      opponent: baseline,
+      dealSets: 16,
+      seed,
+      speed: 'instant',
+    });
+
+    const parallel = await runParallelBenchmark(
+      {
+        mode: 'hu_100bb',
+        candidate: { kind: 'expert' },
+        opponent: { kind: 'baseline', difficulty: 'balanced' },
+        dealSets: 16,
+        seed,
+        speed: 'instant',
+      },
+      2
+    );
+
+    assert.equal(parallel.totalHands, single.totalHands);
+    assert.equal(parallel.bbPer100, single.bbPer100);
+    assert.equal(parallel.ci95HalfWidthBbPer100, single.ci95HalfWidthBbPer100);
+    assert.equal(parallel.evBbPer100, single.evBbPer100);
+    assert.equal(parallel.evCi95HalfWidthBbPer100, single.evCi95HalfWidthBbPer100);
+    assert.equal(parallel.candidateDecisions, single.candidateDecisions);
+    assert.equal(parallel.illegalActionCount, 0);
+    assert.equal(parallel.chipConservationFailures, 0);
+    assert.deepEqual(parallel.telemetry, single.telemetry);
+    assert.deepEqual(parallel.provenanceCounts, single.provenanceCounts);
+
+    // Verify telemetry fields are populated and valid percentages
+    assert.ok(single.telemetry.vpipPct > 0, `Expected VPIP > 0%, got ${single.telemetry.vpipPct}`);
+    assert.ok(single.telemetry.pfrPct > 0, `Expected PFR > 0%, got ${single.telemetry.pfrPct}`);
+    for (const val of [
+      single.telemetry.vpipPct,
+      single.telemetry.pfrPct,
+      single.telemetry.threeBetPct,
+      single.telemetry.foldToThreeBetPct,
+      single.telemetry.flopCbetPct,
+      single.telemetry.foldToFlopCbetPct,
+      single.telemetry.wtsdPct,
+      single.telemetry.wsdPct,
+    ]) {
+      assert.ok(val >= 0 && val <= 100, `Telemetry pct out of [0,100]: ${val}`);
+    }
+  });
+
+  it('keeps all 4 adversarial probe bots legal and chip-conserving', () => {
+    const baseline = createBaselinePolicy('balanced');
+    for (const probeId of PROBE_BOT_IDS) {
+      const probe = createProbePolicy(probeId);
+      const report = runHeadlessBenchmark({
+        mode: 'hu_100bb',
+        candidate: probe,
+        opponent: baseline,
+        dealSets: 20,
+        seed: `probe-smoke-${probeId}`,
+        speed: 'instant',
+      });
+      assert.equal(report.illegalActionCount, 0, `${probeId} made illegal actions`);
+      assert.equal(report.chipConservationFailures, 0, `${probeId} failed chip conservation`);
+      assert.ok(report.candidateDecisions > 0, `${probeId} made 0 decisions`);
+    }
+  });
+});

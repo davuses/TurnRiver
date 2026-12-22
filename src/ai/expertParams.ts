@@ -1,0 +1,359 @@
+export type ExpertParamGroup = 'preflop' | 'flop' | 'turn' | 'river';
+
+export interface ExpertPreflopParams {
+  huOpenMult: number;
+  sixMaxOpenMult: number;
+  sbOpenMult: number;
+  huThreeBetMult: number;
+  btnThreeBetMult: number;
+  oopThreeBetMult: number;
+  fourBetMult: number;
+  fourBetJamStackRatio: number;
+  huBtnVs3BetDefendShift: number;
+  largeOpenReqEqThreshold: number;
+  largeOpenCutSlope: number;
+  largeOpenMaxCut: number;
+}
+
+export interface ExpertFlopParams {
+  eqrIp: number;
+  eqrOop: number;
+  impliedBonusStrongDraw: number;
+  impliedBonusBackdoorIp: number;
+  donkWideBlendWeight: number;
+  donkExtraFoldEq: number;
+  highAdvDryExtraFoldEq: number;
+  calledEqrIp: number;
+  calledEqrOop: number;
+  counterRaiseWetMult: number;
+  counterRaiseIpAdd: number;
+  counterRaiseOopAdd: number;
+  oopCallerLeadEqThreshold: number;
+  potControlPenaltyPotFrac: number;
+  drySizingFracs: [number, number, number];
+  wetSizingFracs: [number, number, number];
+  facingBetRaisePotFrac: number;
+  softmaxTempPotFrac: number;
+  softmaxMaxGapPotFrac: number;
+}
+
+export interface ExpertTurnParams {
+  betFractions: [number, number];
+  eqrIp: number;
+  eqrOop: number;
+  checkEqrIp: number;
+  checkEqrOop: number;
+  impliedBonusStrongDraw: number;
+  calledEqrIp: number;
+  calledEqrOop: number;
+  dcfrPriorWeight: number;
+  evTempPotFrac: number;
+  evMaxLossPotFrac: number;
+}
+
+export interface ExpertRiverParams {
+  betFractions: [number, number, number];
+  purifyThreshold: number;
+}
+
+export interface ExpertParams {
+  preflop: ExpertPreflopParams;
+  flop: ExpertFlopParams;
+  turn: ExpertTurnParams;
+  river: ExpertRiverParams;
+}
+
+export interface DeepPartialExpertParams {
+  preflop?: Partial<ExpertPreflopParams>;
+  flop?: Partial<ExpertFlopParams>;
+  turn?: Partial<ExpertTurnParams>;
+  river?: Partial<ExpertRiverParams>;
+}
+
+export interface ExpertParamBound {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly group: ExpertParamGroup;
+  readonly minGap?: number;
+  readonly length?: number;
+}
+
+/**
+ * Exact strategy & blending constants for frozen `expert-v1.0.0`.
+ * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
+ * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
+ */
+export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
+  preflop: {
+    huOpenMult: 2.25,
+    sixMaxOpenMult: 2.3,
+    sbOpenMult: 3.0,
+    huThreeBetMult: 3.6,
+    btnThreeBetMult: 3.0,
+    oopThreeBetMult: 3.5,
+    fourBetMult: 2.45,
+    fourBetJamStackRatio: 0.42,
+    huBtnVs3BetDefendShift: 0.75,
+    largeOpenReqEqThreshold: 0.42,
+    largeOpenCutSlope: 2.2,
+    largeOpenMaxCut: 0.75,
+  },
+  flop: {
+    eqrIp: 1.07,
+    eqrOop: 0.92,
+    impliedBonusStrongDraw: 0.065,
+    impliedBonusBackdoorIp: 0.045,
+    donkWideBlendWeight: 0.55,
+    donkExtraFoldEq: 0.14,
+    highAdvDryExtraFoldEq: 0.05,
+    calledEqrIp: 0.99,
+    calledEqrOop: 0.9,
+    counterRaiseWetMult: 0.05,
+    counterRaiseIpAdd: 0.01,
+    counterRaiseOopAdd: 0.05,
+    oopCallerLeadEqThreshold: 0.72,
+    potControlPenaltyPotFrac: 0.06,
+    drySizingFracs: [0.3, 0.66, 1.02],
+    wetSizingFracs: [0.42, 0.72, 1.05],
+    facingBetRaisePotFrac: 0.68,
+    softmaxTempPotFrac: 0.025,
+    softmaxMaxGapPotFrac: 0.05,
+  },
+  turn: {
+    betFractions: [0.48, 0.95],
+    eqrIp: 1.04,
+    eqrOop: 0.91,
+    checkEqrIp: 1.02,
+    checkEqrOop: 0.92,
+    impliedBonusStrongDraw: 0.035,
+    calledEqrIp: 0.98,
+    calledEqrOop: 0.9,
+    dcfrPriorWeight: 0.65,
+    evTempPotFrac: 0.045,
+    evMaxLossPotFrac: 0.1,
+  },
+  river: {
+    betFractions: [0.38, 0.75, 1.25],
+    purifyThreshold: 0.03,
+  },
+};
+
+export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
+  // Preflop
+  'preflop.huOpenMult': { min: 2.0, max: 3.0, step: 0.1, group: 'preflop' },
+  'preflop.sixMaxOpenMult': { min: 2.0, max: 3.0, step: 0.1, group: 'preflop' },
+  'preflop.sbOpenMult': { min: 2.2, max: 4.0, step: 0.15, group: 'preflop' },
+  'preflop.huThreeBetMult': { min: 2.8, max: 4.8, step: 0.15, group: 'preflop' },
+  'preflop.btnThreeBetMult': { min: 2.4, max: 4.2, step: 0.15, group: 'preflop' },
+  'preflop.oopThreeBetMult': { min: 2.8, max: 4.8, step: 0.15, group: 'preflop' },
+  'preflop.fourBetMult': { min: 2.0, max: 3.2, step: 0.1, group: 'preflop' },
+  'preflop.fourBetJamStackRatio': { min: 0.25, max: 0.65, step: 0.04, group: 'preflop' },
+  'preflop.huBtnVs3BetDefendShift': { min: 0.0, max: 0.95, step: 0.08, group: 'preflop' },
+  'preflop.largeOpenReqEqThreshold': { min: 0.34, max: 0.52, step: 0.02, group: 'preflop' },
+  'preflop.largeOpenCutSlope': { min: 0.5, max: 4.0, step: 0.3, group: 'preflop' },
+  'preflop.largeOpenMaxCut': { min: 0.25, max: 0.95, step: 0.06, group: 'preflop' },
+
+  // HU Flop
+  'flop.eqrIp': { min: 0.95, max: 1.2, step: 0.02, group: 'flop' },
+  'flop.eqrOop': { min: 0.78, max: 1.04, step: 0.02, group: 'flop' },
+  'flop.impliedBonusStrongDraw': { min: 0.0, max: 0.14, step: 0.015, group: 'flop' },
+  'flop.impliedBonusBackdoorIp': { min: 0.0, max: 0.1, step: 0.01, group: 'flop' },
+  'flop.donkWideBlendWeight': { min: 0.0, max: 0.9, step: 0.08, group: 'flop' },
+  'flop.donkExtraFoldEq': { min: 0.0, max: 0.28, step: 0.025, group: 'flop' },
+  'flop.highAdvDryExtraFoldEq': { min: 0.0, max: 0.16, step: 0.015, group: 'flop' },
+  'flop.calledEqrIp': { min: 0.88, max: 1.12, step: 0.02, group: 'flop' },
+  'flop.calledEqrOop': { min: 0.76, max: 1.04, step: 0.02, group: 'flop' },
+  'flop.counterRaiseWetMult': { min: 0.0, max: 0.16, step: 0.015, group: 'flop' },
+  'flop.counterRaiseIpAdd': { min: 0.0, max: 0.1, step: 0.01, group: 'flop' },
+  'flop.counterRaiseOopAdd': { min: 0.0, max: 0.14, step: 0.015, group: 'flop' },
+  'flop.oopCallerLeadEqThreshold': { min: 0.55, max: 0.92, step: 0.04, group: 'flop' },
+  'flop.potControlPenaltyPotFrac': { min: 0.0, max: 0.18, step: 0.015, group: 'flop' },
+  'flop.drySizingFracs': {
+    min: 0.2,
+    max: 1.5,
+    step: 0.06,
+    group: 'flop',
+    minGap: 0.12,
+    length: 3,
+  },
+  'flop.wetSizingFracs': {
+    min: 0.25,
+    max: 1.5,
+    step: 0.06,
+    group: 'flop',
+    minGap: 0.12,
+    length: 3,
+  },
+  'flop.facingBetRaisePotFrac': { min: 0.35, max: 1.25, step: 0.08, group: 'flop' },
+  'flop.softmaxTempPotFrac': { min: 0.008, max: 0.1, step: 0.008, group: 'flop' },
+  'flop.softmaxMaxGapPotFrac': { min: 0.015, max: 0.18, step: 0.012, group: 'flop' },
+
+  // HU Turn
+  'turn.betFractions': {
+    min: 0.25,
+    max: 1.5,
+    step: 0.08,
+    group: 'turn',
+    minGap: 0.15,
+    length: 2,
+  },
+  'turn.eqrIp': { min: 0.94, max: 1.16, step: 0.02, group: 'turn' },
+  'turn.eqrOop': { min: 0.78, max: 1.04, step: 0.02, group: 'turn' },
+  'turn.checkEqrIp': { min: 0.92, max: 1.14, step: 0.02, group: 'turn' },
+  'turn.checkEqrOop': { min: 0.8, max: 1.04, step: 0.02, group: 'turn' },
+  'turn.impliedBonusStrongDraw': { min: 0.0, max: 0.1, step: 0.01, group: 'turn' },
+  'turn.calledEqrIp': { min: 0.88, max: 1.1, step: 0.02, group: 'turn' },
+  'turn.calledEqrOop': { min: 0.76, max: 1.04, step: 0.02, group: 'turn' },
+  'turn.dcfrPriorWeight': { min: 0.2, max: 0.95, step: 0.06, group: 'turn' },
+  'turn.evTempPotFrac': { min: 0.01, max: 0.14, step: 0.01, group: 'turn' },
+  'turn.evMaxLossPotFrac': { min: 0.02, max: 0.25, step: 0.02, group: 'turn' },
+
+  // HU River
+  'river.betFractions': {
+    min: 0.2,
+    max: 1.75,
+    step: 0.08,
+    group: 'river',
+    minGap: 0.15,
+    length: 3,
+  },
+  'river.purifyThreshold': { min: 0.005, max: 0.12, step: 0.01, group: 'river' },
+};
+
+function round6(v: number): number {
+  return Math.round(v * 1_000_000) / 1_000_000;
+}
+
+function clampScalar(raw: unknown, fallback: number, bound: ExpertParamBound): number {
+  const num = typeof raw === 'number' && Number.isFinite(raw) ? raw : fallback;
+  return round6(Math.max(bound.min, Math.min(bound.max, num)));
+}
+
+function clampMonotonicSizing<T extends readonly number[]>(
+  raw: unknown,
+  fallback: T,
+  bound: ExpertParamBound
+): number[] {
+  const len = bound.length ?? fallback.length;
+  const minGap = bound.minGap ?? 0.12;
+  const src = Array.isArray(raw) && raw.length === len ? raw : fallback;
+
+  const out = new Array<number>(len);
+  for (let i = 0; i < len; i++) {
+    const val = typeof src[i] === 'number' && Number.isFinite(src[i]) ? src[i] : fallback[i];
+    out[i] = Math.max(bound.min, Math.min(bound.max, val));
+  }
+
+  // Forward pass: enforce monotonic increasing with minimum gap
+  for (let i = 1; i < len; i++) {
+    if (out[i] < out[i - 1] + minGap) {
+      out[i] = out[i - 1] + minGap;
+    }
+  }
+
+  // Clamp top and back-adjust lower elements if top exceeded bound.max
+  if (out[len - 1] > bound.max) {
+    out[len - 1] = bound.max;
+    for (let i = len - 2; i >= 0; i--) {
+      if (out[i] > out[i + 1] - minGap) {
+        out[i] = out[i + 1] - minGap;
+      }
+    }
+  }
+
+  // Final safety clamp to [bound.min, bound.max] (in case max - min < (len - 1) * minGap)
+  for (let i = 0; i < len; i++) {
+    out[i] = round6(Math.max(bound.min, Math.min(bound.max, out[i])));
+  }
+  return out;
+}
+
+export function cloneExpertParams(params: ExpertParams): ExpertParams {
+  return {
+    preflop: { ...params.preflop },
+    flop: {
+      ...params.flop,
+      drySizingFracs: [...params.flop.drySizingFracs] as [number, number, number],
+      wetSizingFracs: [...params.flop.wetSizingFracs] as [number, number, number],
+    },
+    turn: {
+      ...params.turn,
+      betFractions: [...params.turn.betFractions] as [number, number],
+    },
+    river: {
+      ...params.river,
+      betFractions: [...params.river.betFractions] as [number, number, number],
+    },
+  };
+}
+
+/**
+ * Deep-merges partial params onto DEFAULT_EXPERT_PARAMS, replaces non-finite
+ * values with defaults, clamps every scalar to EXPERT_PARAM_BOUNDS, and enforces
+ * strictly monotonic increasing sizing arrays with minimum gaps.
+ */
+export function validateAndClampExpertParams(
+  partial?: DeepPartialExpertParams | Partial<ExpertParams>
+): ExpertParams {
+  const d = DEFAULT_EXPERT_PARAMS;
+  const p = partial?.preflop;
+  const f = partial?.flop;
+  const t = partial?.turn;
+  const r = partial?.river;
+
+  return {
+    preflop: {
+      huOpenMult: clampScalar(p?.huOpenMult, d.preflop.huOpenMult, EXPERT_PARAM_BOUNDS['preflop.huOpenMult']),
+      sixMaxOpenMult: clampScalar(p?.sixMaxOpenMult, d.preflop.sixMaxOpenMult, EXPERT_PARAM_BOUNDS['preflop.sixMaxOpenMult']),
+      sbOpenMult: clampScalar(p?.sbOpenMult, d.preflop.sbOpenMult, EXPERT_PARAM_BOUNDS['preflop.sbOpenMult']),
+      huThreeBetMult: clampScalar(p?.huThreeBetMult, d.preflop.huThreeBetMult, EXPERT_PARAM_BOUNDS['preflop.huThreeBetMult']),
+      btnThreeBetMult: clampScalar(p?.btnThreeBetMult, d.preflop.btnThreeBetMult, EXPERT_PARAM_BOUNDS['preflop.btnThreeBetMult']),
+      oopThreeBetMult: clampScalar(p?.oopThreeBetMult, d.preflop.oopThreeBetMult, EXPERT_PARAM_BOUNDS['preflop.oopThreeBetMult']),
+      fourBetMult: clampScalar(p?.fourBetMult, d.preflop.fourBetMult, EXPERT_PARAM_BOUNDS['preflop.fourBetMult']),
+      fourBetJamStackRatio: clampScalar(p?.fourBetJamStackRatio, d.preflop.fourBetJamStackRatio, EXPERT_PARAM_BOUNDS['preflop.fourBetJamStackRatio']),
+      huBtnVs3BetDefendShift: clampScalar(p?.huBtnVs3BetDefendShift, d.preflop.huBtnVs3BetDefendShift, EXPERT_PARAM_BOUNDS['preflop.huBtnVs3BetDefendShift']),
+      largeOpenReqEqThreshold: clampScalar(p?.largeOpenReqEqThreshold, d.preflop.largeOpenReqEqThreshold, EXPERT_PARAM_BOUNDS['preflop.largeOpenReqEqThreshold']),
+      largeOpenCutSlope: clampScalar(p?.largeOpenCutSlope, d.preflop.largeOpenCutSlope, EXPERT_PARAM_BOUNDS['preflop.largeOpenCutSlope']),
+      largeOpenMaxCut: clampScalar(p?.largeOpenMaxCut, d.preflop.largeOpenMaxCut, EXPERT_PARAM_BOUNDS['preflop.largeOpenMaxCut']),
+    },
+    flop: {
+      eqrIp: clampScalar(f?.eqrIp, d.flop.eqrIp, EXPERT_PARAM_BOUNDS['flop.eqrIp']),
+      eqrOop: clampScalar(f?.eqrOop, d.flop.eqrOop, EXPERT_PARAM_BOUNDS['flop.eqrOop']),
+      impliedBonusStrongDraw: clampScalar(f?.impliedBonusStrongDraw, d.flop.impliedBonusStrongDraw, EXPERT_PARAM_BOUNDS['flop.impliedBonusStrongDraw']),
+      impliedBonusBackdoorIp: clampScalar(f?.impliedBonusBackdoorIp, d.flop.impliedBonusBackdoorIp, EXPERT_PARAM_BOUNDS['flop.impliedBonusBackdoorIp']),
+      donkWideBlendWeight: clampScalar(f?.donkWideBlendWeight, d.flop.donkWideBlendWeight, EXPERT_PARAM_BOUNDS['flop.donkWideBlendWeight']),
+      donkExtraFoldEq: clampScalar(f?.donkExtraFoldEq, d.flop.donkExtraFoldEq, EXPERT_PARAM_BOUNDS['flop.donkExtraFoldEq']),
+      highAdvDryExtraFoldEq: clampScalar(f?.highAdvDryExtraFoldEq, d.flop.highAdvDryExtraFoldEq, EXPERT_PARAM_BOUNDS['flop.highAdvDryExtraFoldEq']),
+      calledEqrIp: clampScalar(f?.calledEqrIp, d.flop.calledEqrIp, EXPERT_PARAM_BOUNDS['flop.calledEqrIp']),
+      calledEqrOop: clampScalar(f?.calledEqrOop, d.flop.calledEqrOop, EXPERT_PARAM_BOUNDS['flop.calledEqrOop']),
+      counterRaiseWetMult: clampScalar(f?.counterRaiseWetMult, d.flop.counterRaiseWetMult, EXPERT_PARAM_BOUNDS['flop.counterRaiseWetMult']),
+      counterRaiseIpAdd: clampScalar(f?.counterRaiseIpAdd, d.flop.counterRaiseIpAdd, EXPERT_PARAM_BOUNDS['flop.counterRaiseIpAdd']),
+      counterRaiseOopAdd: clampScalar(f?.counterRaiseOopAdd, d.flop.counterRaiseOopAdd, EXPERT_PARAM_BOUNDS['flop.counterRaiseOopAdd']),
+      oopCallerLeadEqThreshold: clampScalar(f?.oopCallerLeadEqThreshold, d.flop.oopCallerLeadEqThreshold, EXPERT_PARAM_BOUNDS['flop.oopCallerLeadEqThreshold']),
+      potControlPenaltyPotFrac: clampScalar(f?.potControlPenaltyPotFrac, d.flop.potControlPenaltyPotFrac, EXPERT_PARAM_BOUNDS['flop.potControlPenaltyPotFrac']),
+      drySizingFracs: clampMonotonicSizing(f?.drySizingFracs, d.flop.drySizingFracs, EXPERT_PARAM_BOUNDS['flop.drySizingFracs']) as [number, number, number],
+      wetSizingFracs: clampMonotonicSizing(f?.wetSizingFracs, d.flop.wetSizingFracs, EXPERT_PARAM_BOUNDS['flop.wetSizingFracs']) as [number, number, number],
+      facingBetRaisePotFrac: clampScalar(f?.facingBetRaisePotFrac, d.flop.facingBetRaisePotFrac, EXPERT_PARAM_BOUNDS['flop.facingBetRaisePotFrac']),
+      softmaxTempPotFrac: clampScalar(f?.softmaxTempPotFrac, d.flop.softmaxTempPotFrac, EXPERT_PARAM_BOUNDS['flop.softmaxTempPotFrac']),
+      softmaxMaxGapPotFrac: clampScalar(f?.softmaxMaxGapPotFrac, d.flop.softmaxMaxGapPotFrac, EXPERT_PARAM_BOUNDS['flop.softmaxMaxGapPotFrac']),
+    },
+    turn: {
+      betFractions: clampMonotonicSizing(t?.betFractions, d.turn.betFractions, EXPERT_PARAM_BOUNDS['turn.betFractions']) as [number, number],
+      eqrIp: clampScalar(t?.eqrIp, d.turn.eqrIp, EXPERT_PARAM_BOUNDS['turn.eqrIp']),
+      eqrOop: clampScalar(t?.eqrOop, d.turn.eqrOop, EXPERT_PARAM_BOUNDS['turn.eqrOop']),
+      checkEqrIp: clampScalar(t?.checkEqrIp, d.turn.checkEqrIp, EXPERT_PARAM_BOUNDS['turn.checkEqrIp']),
+      checkEqrOop: clampScalar(t?.checkEqrOop, d.turn.checkEqrOop, EXPERT_PARAM_BOUNDS['turn.checkEqrOop']),
+      impliedBonusStrongDraw: clampScalar(t?.impliedBonusStrongDraw, d.turn.impliedBonusStrongDraw, EXPERT_PARAM_BOUNDS['turn.impliedBonusStrongDraw']),
+      calledEqrIp: clampScalar(t?.calledEqrIp, d.turn.calledEqrIp, EXPERT_PARAM_BOUNDS['turn.calledEqrIp']),
+      calledEqrOop: clampScalar(t?.calledEqrOop, d.turn.calledEqrOop, EXPERT_PARAM_BOUNDS['turn.calledEqrOop']),
+      dcfrPriorWeight: clampScalar(t?.dcfrPriorWeight, d.turn.dcfrPriorWeight, EXPERT_PARAM_BOUNDS['turn.dcfrPriorWeight']),
+      evTempPotFrac: clampScalar(t?.evTempPotFrac, d.turn.evTempPotFrac, EXPERT_PARAM_BOUNDS['turn.evTempPotFrac']),
+      evMaxLossPotFrac: clampScalar(t?.evMaxLossPotFrac, d.turn.evMaxLossPotFrac, EXPERT_PARAM_BOUNDS['turn.evMaxLossPotFrac']),
+    },
+    river: {
+      betFractions: clampMonotonicSizing(r?.betFractions, d.river.betFractions, EXPERT_PARAM_BOUNDS['river.betFractions']) as [number, number, number],
+      purifyThreshold: clampScalar(r?.purifyThreshold, d.river.purifyThreshold, EXPERT_PARAM_BOUNDS['river.purifyThreshold']),
+    },
+  };
+}
