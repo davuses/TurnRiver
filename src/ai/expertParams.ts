@@ -67,6 +67,11 @@ export interface ExpertParams {
   postflopBluffScale?: number;
   flopWeakCallEqrPenalty?: number;
   flopWeakCallEqrPivot?: number;
+  massCalibratedBluffs?: boolean;
+  realisticSmallBetFoldCap?: boolean;
+  turnCounterRaiseRisk?: number;
+  turnWeakCallEqrPenalty?: number;
+  turnWeakCallEqrPivot?: number;
 }
 
 export interface DeepPartialExpertParams {
@@ -80,6 +85,11 @@ export interface DeepPartialExpertParams {
   postflopBluffScale?: number;
   flopWeakCallEqrPenalty?: number;
   flopWeakCallEqrPivot?: number;
+  massCalibratedBluffs?: boolean;
+  realisticSmallBetFoldCap?: boolean;
+  turnCounterRaiseRisk?: number;
+  turnWeakCallEqrPenalty?: number;
+  turnWeakCallEqrPivot?: number;
 }
 
 export interface ExpertParamBound {
@@ -321,6 +331,30 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   ) {
     cloned.flopWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, params.flopWeakCallEqrPivot)));
   }
+  if (typeof params.massCalibratedBluffs === 'boolean') {
+    cloned.massCalibratedBluffs = params.massCalibratedBluffs;
+  }
+  if (typeof params.realisticSmallBetFoldCap === 'boolean') {
+    cloned.realisticSmallBetFoldCap = params.realisticSmallBetFoldCap;
+  }
+  if (
+    typeof params.turnCounterRaiseRisk === 'number' &&
+    Number.isFinite(params.turnCounterRaiseRisk)
+  ) {
+    cloned.turnCounterRaiseRisk = round6(Math.max(0, Math.min(2.0, params.turnCounterRaiseRisk)));
+  }
+  if (
+    typeof params.turnWeakCallEqrPenalty === 'number' &&
+    Number.isFinite(params.turnWeakCallEqrPenalty)
+  ) {
+    cloned.turnWeakCallEqrPenalty = round6(Math.max(0, Math.min(0.65, params.turnWeakCallEqrPenalty)));
+  }
+  if (
+    typeof params.turnWeakCallEqrPivot === 'number' &&
+    Number.isFinite(params.turnWeakCallEqrPivot)
+  ) {
+    cloned.turnWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, params.turnWeakCallEqrPivot)));
+  }
   return cloned;
 }
 
@@ -416,6 +450,30 @@ export function validateAndClampExpertParams(
     Number.isFinite(partial.flopWeakCallEqrPivot)
   ) {
     result.flopWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.flopWeakCallEqrPivot)));
+  }
+  if (typeof partial?.massCalibratedBluffs === 'boolean') {
+    result.massCalibratedBluffs = partial.massCalibratedBluffs;
+  }
+  if (typeof partial?.realisticSmallBetFoldCap === 'boolean') {
+    result.realisticSmallBetFoldCap = partial.realisticSmallBetFoldCap;
+  }
+  if (
+    typeof partial?.turnCounterRaiseRisk === 'number' &&
+    Number.isFinite(partial.turnCounterRaiseRisk)
+  ) {
+    result.turnCounterRaiseRisk = round6(Math.max(0, Math.min(2.0, partial.turnCounterRaiseRisk)));
+  }
+  if (
+    typeof partial?.turnWeakCallEqrPenalty === 'number' &&
+    Number.isFinite(partial.turnWeakCallEqrPenalty)
+  ) {
+    result.turnWeakCallEqrPenalty = round6(Math.max(0, Math.min(0.65, partial.turnWeakCallEqrPenalty)));
+  }
+  if (
+    typeof partial?.turnWeakCallEqrPivot === 'number' &&
+    Number.isFinite(partial.turnWeakCallEqrPivot)
+  ) {
+    result.turnWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.turnWeakCallEqrPivot)));
   }
   return result;
 }

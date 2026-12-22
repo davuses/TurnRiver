@@ -150,14 +150,22 @@ function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
 }
 
 function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions | undefined {
-  if (
+  const hasBluffScale =
     typeof params.postflopBluffScale === 'number' &&
     Number.isFinite(params.postflopBluffScale) &&
-    params.postflopBluffScale !== 1
-  ) {
-    return { postflopBluffScale: params.postflopBluffScale };
+    params.postflopBluffScale !== 1;
+  const hasMassCalibrated = params.massCalibratedBluffs === true;
+  if (!hasBluffScale && !hasMassCalibrated) {
+    return undefined;
   }
-  return undefined;
+  const opts: { postflopBluffScale?: number; massCalibratedBluffs?: boolean } = {};
+  if (hasBluffScale) {
+    opts.postflopBluffScale = params.postflopBluffScale;
+  }
+  if (hasMassCalibrated) {
+    opts.massCalibratedBluffs = true;
+  }
+  return opts;
 }
 
 /**
@@ -561,13 +569,42 @@ function decideExpertTurnHU(
   })();
 
   const draws = analyzeHeroDraws([obs.heroCards[0], obs.heroCards[1]], [...obs.board]);
+  const hasStrongDraw = draws.flushDraw || draws.oesd || draws.comboDraw;
   const spr = remEffStack / effPotBb;
   const eqr = inPos ? params.turn.eqrIp : params.turn.eqrOop;
   const impliedBonus =
-    spr >= 1.8 && (draws.flushDraw || draws.oesd || draws.comboDraw)
+    spr >= 1.8 && hasStrongDraw
       ? params.turn.impliedBonusStrongDraw
       : 0;
-  const realizedEq = clamp(exactTurnEq * eqr + impliedBonus, 0.01, 0.99);
+  let realizedEq: number;
+  if (
+    typeof params.turnWeakCallEqrPenalty === 'number' &&
+    params.turnWeakCallEqrPenalty > 0 &&
+    facingBetBb > 0
+  ) {
+    const pivot = params.turnWeakCallEqrPivot ?? 0.50;
+    const weakness = clamp((pivot - exactTurnEq) / pivot, 0, 1);
+    const sprFactor = clamp((spr - 0.5) / 2.2, 0, 1);
+    const drawRelief = hasStrongDraw ? 0.35 : 1.0;
+    const preBetPot = Math.max(1, effPotBb - facingBetBb);
+    const betToPrePot = facingBetBb / preBetPot;
+    const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
+    const effectiveEqr = Math.max(
+      0.45,
+      eqr - params.turnWeakCallEqrPenalty * weakness * sprFactor * drawRelief * sizeFactor
+    );
+    realizedEq = clamp(exactTurnEq * effectiveEqr + impliedBonus, 0.01, 0.99);
+  } else {
+    realizedEq = clamp(exactTurnEq * eqr + impliedBonus, 0.01, 0.99);
+  }
+
+  const turnCounterRaiseScale =
+    typeof params.turnCounterRaiseRisk === 'number' && params.turnCounterRaiseRisk > 0
+      ? params.turnCounterRaiseRisk
+      : 0;
+  const turnTexture =
+    turnCounterRaiseScale > 0 ? analyzeBoardTexture([...obs.board]) : null;
+  const realisticSmallBetFoldCap = Boolean(params.realisticSmallBetFoldCap);
 
   const numA = solved.rootActions.length;
   const off = heroComboIdx * numA;
@@ -594,7 +631,8 @@ function decideExpertTurnHU(
         betAboveCall,
         effPotBb + facingBetBb,
         95,
-        useTurnStratified
+        useTurnStratified,
+        realisticSmallBetFoldCap
       );
       const eqVsCont = (() => {
         try {
@@ -616,9 +654,18 @@ function decideExpertTurnHU(
       const villCall = Math.min(remEffStack - facingBetBb, betAboveCall);
       const calledPot = effPotBb + addedCost + Math.max(0, villCall);
       const calledEqr = inPos ? params.turn.calledEqrIp : params.turn.calledEqrOop;
+      const counterRaiseRisk =
+        turnTexture && eqVsCont < 0.58
+          ? (turnTexture.wetness * 0.05 +
+              (inPos ? 0.01 : 0.04) +
+              (facingBetBb > 0 ? 0.06 : 0)) *
+            addedCost *
+            turnCounterRaiseScale
+          : 0;
       ev =
         foldProb * effPotBb +
-        (1 - foldProb) * (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost);
+        (1 - foldProb) * (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost) -
+        counterRaiseRisk;
     }
     actionEvs[a] = ev;
     if (ev > bestActionEv) bestActionEv = ev;
@@ -829,7 +876,8 @@ function decideExpertFlopHU(
       betAboveCall,
       potAfterCall,
       100,
-      useFlopStratified
+      useFlopStratified,
+      Boolean(params.realisticSmallBetFoldCap)
     );
     // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
     const extraFoldEq =

@@ -82,6 +82,9 @@ interface Stage2Result {
   promoted: boolean;
   failReasons: string[];
   vsChampion: BenchmarkReport;
+  vsChampionConfirm?: BenchmarkReport;
+  pooledEvBbPer100?: number;
+  pooledCi95HalfWidthBbPer100?: number;
   vsHof: Array<{ version: string; report: BenchmarkReport }>;
   hofAggregateEvBbPer100: number;
   sixmaxVsSharp: BenchmarkReport;
@@ -219,7 +222,22 @@ const OPTIONAL_FLOP_TOP_LEVEL_BOUNDS = {
   flopWeakCallEqrPivot: { min: 0.35, max: 0.65, step: 0.025 },
 } as const;
 
+const OPTIONAL_TURN_TOP_LEVEL_BOUNDS = {
+  turnCounterRaiseRisk: { min: 0, max: 2.0, step: 0.15 },
+  turnWeakCallEqrPenalty: { min: 0, max: 0.65, step: 0.04 },
+  turnWeakCallEqrPivot: { min: 0.35, max: 0.65, step: 0.025 },
+} as const;
+
 type OptionalFlopTopLevelKey = keyof typeof OPTIONAL_FLOP_TOP_LEVEL_BOUNDS;
+type OptionalTurnTopLevelKey = keyof typeof OPTIONAL_TURN_TOP_LEVEL_BOUNDS;
+type OptionalTopLevelKey = OptionalFlopTopLevelKey | OptionalTurnTopLevelKey;
+
+const OPTIONAL_TOP_LEVEL_BOUNDS: Readonly<
+  Record<OptionalTopLevelKey, { readonly min: number; readonly max: number; readonly step: number }>
+> = {
+  ...OPTIONAL_FLOP_TOP_LEVEL_BOUNDS,
+  ...OPTIONAL_TURN_TOP_LEVEL_BOUNDS,
+};
 
 function mutateGroupCandidate(
   base: ExpertParams,
@@ -231,13 +249,17 @@ function mutateGroupCandidate(
   const groupKeys = Object.entries(EXPERT_PARAM_BOUNDS)
     .filter(([, b]) => b.group === group)
     .map(([k]) => k);
-  const optionalFlopKeys: OptionalFlopTopLevelKey[] =
+  const optionalKeys: OptionalTopLevelKey[] =
     group === 'flop'
       ? (Object.keys(OPTIONAL_FLOP_TOP_LEVEL_BOUNDS) as OptionalFlopTopLevelKey[]).filter(
           (k) => typeof base[k] === 'number' && Number.isFinite(base[k])
         )
-      : [];
-  const allCandidateKeys = [...groupKeys, ...optionalFlopKeys];
+      : group === 'turn'
+        ? (Object.keys(OPTIONAL_TURN_TOP_LEVEL_BOUNDS) as OptionalTurnTopLevelKey[]).filter(
+            (k) => typeof base[k] === 'number' && Number.isFinite(base[k])
+          )
+        : [];
+  const allCandidateKeys = [...groupKeys, ...optionalKeys];
 
   // Pick a correlated subset of 2..min(5, allCandidateKeys.length) keys (or all for small groups like river)
   const shuffled = [...allCandidateKeys].sort(() => rng() - 0.5);
@@ -250,9 +272,9 @@ function mutateGroupCandidate(
   const chosenKeys = shuffled.slice(0, pickCount);
 
   for (const fullKey of chosenKeys) {
-    if (fullKey in OPTIONAL_FLOP_TOP_LEVEL_BOUNDS) {
-      const optKey = fullKey as OptionalFlopTopLevelKey;
-      const bound = OPTIONAL_FLOP_TOP_LEVEL_BOUNDS[optKey];
+    if (fullKey in OPTIONAL_TOP_LEVEL_BOUNDS) {
+      const optKey = fullKey as OptionalTopLevelKey;
+      const bound = OPTIONAL_TOP_LEVEL_BOUNDS[optKey];
       const current = next[optKey];
       if (typeof current === 'number') {
         const mutated = current + nextGaussian(rng) * bound.step * sigma;
@@ -282,7 +304,7 @@ function mutateGroupCandidate(
       deltas.push({ key: fullKey, from: a, to: b });
     }
   }
-  for (const optKey of optionalFlopKeys) {
+  for (const optKey of optionalKeys) {
     const a = base[optKey];
     const b = clamped[optKey];
     if (typeof a === 'number' && typeof b === 'number' && a !== b) {
@@ -464,14 +486,16 @@ async function main() {
   const startGenRaw = Number(parseArg('--start-gen', '1'));
   const startGen = Number.isFinite(startGenRaw) && startGenRaw >= 1 ? Math.floor(startGenRaw) : 1;
   const seedParamsPath = parseArg('--seed-params');
+  const paramsPath = parseArg('--params');
   const resume = process.argv.includes('--resume');
   const dryRun = process.argv.includes('--dry-run');
   const holdoutOnly = process.argv.includes('--holdout-check');
+  const s2ConfirmEnabled = !dryRun && !process.argv.includes('--no-s2-confirm');
 
   let champion = loadOrInitChampion(dryRun);
   let seedParams: ExpertParams | null = null;
-  if (seedParamsPath) {
-    const abs = path.resolve(process.cwd(), seedParamsPath);
+  const loadParamsFile = (filePath: string): { params: ExpertParams; version?: string; abs: string } => {
+    const abs = path.resolve(process.cwd(), filePath);
     const raw = JSON.parse(fs.readFileSync(abs, 'utf8')) as Record<string, unknown>;
     const isWrapped =
       typeof raw === 'object' &&
@@ -479,10 +503,16 @@ async function main() {
       'params' in raw &&
       typeof raw.params === 'object' &&
       raw.params !== null;
-    seedParams = validateAndClampExpertParams(
+    const version = isWrapped && typeof raw.version === 'string' ? raw.version : undefined;
+    const params = validateAndClampExpertParams(
       (isWrapped ? raw.params : raw) as Partial<ExpertParams>
     );
-    console.log(`Loaded seed params from ${abs}`);
+    return { params, version, abs };
+  };
+  if (seedParamsPath) {
+    const loaded = loadParamsFile(seedParamsPath);
+    seedParams = loaded.params;
+    console.log(`Loaded seed params from ${loaded.abs}`);
   }
   let mutationBase: ExpertParams = seedParams ? cloneExpertParams(seedParams) : champion.params;
   let hasPromoted = false;
@@ -508,7 +538,19 @@ async function main() {
 
   try {
     if (holdoutOnly) {
-      await runHoldoutCheck(champion, workers, pool, dryRun);
+      const overridePath = paramsPath ?? seedParamsPath;
+      const target: ChampionFile = overridePath
+        ? (() => {
+            const loaded = loadParamsFile(overridePath);
+            console.log(`Holdout evaluating candidate params from ${loaded.abs}`);
+            return {
+              ...champion,
+              version: loaded.version ?? path.basename(loaded.abs, '.json'),
+              params: loaded.params,
+            };
+          })()
+        : champion;
+      await runHoldoutCheck(target, workers, pool, dryRun);
       return;
     }
 
@@ -806,10 +848,10 @@ async function main() {
 
         const riverCheck = checkRiverExploitability(cand.params);
 
-        const allS2 = [vsChampion, sixmaxVsSharp, ...vsHof.map((h) => h.report)];
-        const totalIllegal = allS2.reduce((s, r) => s + r.illegalActionCount, 0);
-        const totalChipErr = allS2.reduce((s, r) => s + r.chipConservationFailures, 0);
-        const maxP95Ms = Math.max(...allS2.map((r) => r.latencyP95Ms));
+        let allS2 = [vsChampion, sixmaxVsSharp, ...vsHof.map((h) => h.report)];
+        let totalIllegal = allS2.reduce((s, r) => s + r.illegalActionCount, 0);
+        let totalChipErr = allS2.reduce((s, r) => s + r.chipConservationFailures, 0);
+        let maxP95Ms = Math.max(...allS2.map((r) => r.latencyP95Ms));
         const hofAggregateEvBbPer100 =
           vsHof.length > 0
             ? vsHof.reduce((s, h) => s + h.report.evBbPer100, 0) / vsHof.length
@@ -842,12 +884,60 @@ async function main() {
           failReasons.push(`riverExploit=${riverCheck.maxPctPot.toFixed(2)}%>=1.0%`);
         }
 
+        let vsChampionConfirm: BenchmarkReport | undefined;
+        let pooledEvBbPer100: number | undefined;
+        let pooledCi95HalfWidthBbPer100: number | undefined;
+        if (s2ConfirmEnabled && failReasons.length === 0 && !cand.rejected) {
+          vsChampionConfirm = await runParallelBenchmark(
+            {
+              mode: 'hu_100bb',
+              candidate: candSpec,
+              opponent: champSpec,
+              dealSets: s2Sets.champ,
+              seed: `${s2Seed}:vs_champ_confirm`,
+              speed: 'normal',
+            },
+            workers,
+            pool
+          );
+          allS2 = [...allS2, vsChampionConfirm];
+          totalIllegal += vsChampionConfirm.illegalActionCount;
+          totalChipErr += vsChampionConfirm.chipConservationFailures;
+          maxP95Ms = Math.max(maxP95Ms, vsChampionConfirm.latencyP95Ms);
+          pooledEvBbPer100 = (vsChampion.evBbPer100 + vsChampionConfirm.evBbPer100) / 2;
+          pooledCi95HalfWidthBbPer100 =
+            Math.hypot(
+              vsChampion.evCi95HalfWidthBbPer100,
+              vsChampionConfirm.evCi95HalfWidthBbPer100
+            ) / 2;
+          if (!(vsChampionConfirm.evBbPer100 > 0)) {
+            failReasons.push(`confirm_ev=${vsChampionConfirm.evBbPer100.toFixed(1)}<=0`);
+          }
+          if (!(pooledEvBbPer100 - pooledCi95HalfWidthBbPer100 > 0)) {
+            failReasons.push(
+              `pooled_lcb=${(pooledEvBbPer100 - pooledCi95HalfWidthBbPer100).toFixed(1)}<=0`
+            );
+          }
+          if (vsChampionConfirm.illegalActionCount > 0) {
+            failReasons.push(`confirm_illegal=${vsChampionConfirm.illegalActionCount}`);
+          }
+          if (vsChampionConfirm.chipConservationFailures > 0) {
+            failReasons.push(`confirm_chipErr=${vsChampionConfirm.chipConservationFailures}`);
+          }
+          if (vsChampionConfirm.latencyP95Ms > 80) {
+            failReasons.push(`confirm_p95=${vsChampionConfirm.latencyP95Ms.toFixed(1)}ms>80`);
+          }
+        }
+
         const promoted = failReasons.length === 0 && !cand.rejected;
         stage2Results.push({
           candidateIndex: cand.candidateIndex,
           promoted,
           failReasons,
           vsChampion,
+          vsChampionConfirm,
+          pooledEvBbPer100,
+          pooledCi95HalfWidthBbPer100,
           vsHof,
           hofAggregateEvBbPer100,
           sixmaxVsSharp,
@@ -855,8 +945,11 @@ async function main() {
           maxP95Ms,
         });
 
+        const confirmLog = vsChampionConfirm
+          ? ` | confirm=${vsChampionConfirm.evBbPer100.toFixed(1)}±${vsChampionConfirm.evCi95HalfWidthBbPer100.toFixed(1)} pooled=${(pooledEvBbPer100 ?? 0).toFixed(1)}±${(pooledCi95HalfWidthBbPer100 ?? 0).toFixed(1)}`
+          : '';
         console.log(
-          `  [S2 c${cand.candidateIndex}] vsChamp=${vsChampion.evBbPer100.toFixed(1)}±${vsChampion.evCi95HalfWidthBbPer100.toFixed(1)} | HoF=${hofAggregateEvBbPer100.toFixed(1)} | 6mSharp=${sixmaxVsSharp.evBbPer100.toFixed(1)}±${sixmaxVsSharp.evCi95HalfWidthBbPer100.toFixed(1)} | riverExpl=${riverCheck.maxPctPot.toFixed(2)}% | p95=${maxP95Ms.toFixed(1)}ms | ${
+          `  [S2 c${cand.candidateIndex}] vsChamp=${vsChampion.evBbPer100.toFixed(1)}±${vsChampion.evCi95HalfWidthBbPer100.toFixed(1)}${confirmLog} | HoF=${hofAggregateEvBbPer100.toFixed(1)} | 6mSharp=${sixmaxVsSharp.evBbPer100.toFixed(1)}±${sixmaxVsSharp.evCi95HalfWidthBbPer100.toFixed(1)} | riverExpl=${riverCheck.maxPctPot.toFixed(2)}% | p95=${maxP95Ms.toFixed(1)}ms | ${
             promoted ? 'PROMOTE' : `HOLD(${failReasons.join(',')})`
           }`
         );
@@ -933,6 +1026,14 @@ async function main() {
             failReasons: s.failReasons,
             vsChampEv: s.vsChampion.evBbPer100,
             vsChampCi95: s.vsChampion.evCi95HalfWidthBbPer100,
+            ...(s.vsChampionConfirm
+              ? {
+                  confirmEv: s.vsChampionConfirm.evBbPer100,
+                  confirmCi95: s.vsChampionConfirm.evCi95HalfWidthBbPer100,
+                  pooledEv: Number((s.pooledEvBbPer100 ?? 0).toFixed(2)),
+                  pooledCi95: Number((s.pooledCi95HalfWidthBbPer100 ?? 0).toFixed(2)),
+                }
+              : {}),
             hofAggregateEv: Number(s.hofAggregateEvBbPer100.toFixed(2)),
             sixmaxSharpEv: s.sixmaxVsSharp.evBbPer100,
             sixmaxSharpCi95: s.sixmaxVsSharp.evCi95HalfWidthBbPer100,

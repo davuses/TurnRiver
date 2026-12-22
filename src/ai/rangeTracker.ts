@@ -26,6 +26,7 @@ export interface TrackedRange {
 
 export interface RangeTrackerOptions {
   readonly postflopBluffScale?: number;
+  readonly massCalibratedBluffs?: boolean;
 }
 
 const COMBO_COUNT = 1326;
@@ -578,7 +579,6 @@ export function trackSeatPublicRange(
                 : isRiver
                   ? 0.14
                   : 0.18;
-        const bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : 1);
         const drawWeight = aggLevel >= 3 ? 0.50 : aggLevel === 2 ? 0.75 : 0.85;
         const baseFloor =
           aggLevel >= 3 || (isHugeOverbet && aggLevel >= 2)
@@ -587,10 +587,49 @@ export function trackSeatPublicRange(
               ? 0.025
               : 0.055;
         const airCut = isRiver ? 0.45 : 0.26;
+        const steepness = aggLevel >= 2 || isHugeOverbet ? 15 : 11;
+        let bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : 1);
+        if (options?.massCalibratedBluffs) {
+          let valMass = 0;
+          let airMass = 0;
+          for (let i = 0; i < COMBO_COUNT; i++) {
+            const w = weights[i];
+            if (w <= 0) continue;
+            const s = strengths[i];
+            const valLike = sigmoid((s - valCut) * steepness);
+            const drawLike = !isRiver && draws[i] === 1 ? drawWeight : 0;
+            valMass += w * Math.max(valLike, drawLike);
+            if (s < airCut && (isRiver || draws[i] === 0)) {
+              airMass += w;
+            }
+          }
+          const baseTarget =
+            aggLevel >= 3
+              ? 0.06
+              : aggLevel === 2
+                ? isRiver
+                  ? 0.12
+                  : 0.16
+                : isRiver
+                  ? isHugeOverbet
+                    ? 0.20
+                    : 0.25
+                  : isHugeOverbet
+                    ? 0.22
+                    : 0.28;
+          const target =
+            !isRiver && bluffScale !== 1
+              ? Math.max(0.03, Math.min(0.45, baseTarget * bluffScale))
+              : baseTarget;
+          if (airMass > 1e-9 && valMass > 1e-9) {
+            const neededAir = valMass * (target / (1 - target));
+            bluffFloor = Math.max(rawBluffFloor * 0.5, Math.min(0.85, neededAir / airMass));
+          }
+        }
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
           const s = strengths[i];
-          const valLike = sigmoid((s - valCut) * (aggLevel >= 2 || isHugeOverbet ? 15 : 11));
+          const valLike = sigmoid((s - valCut) * steepness);
           const drawLike = !isRiver && draws[i] === 1 ? drawWeight : 0;
           const bluffLike = s < airCut ? bluffFloor : 0;
           weights[i] *= baseFloor + (1 - baseFloor) * Math.max(valLike, drawLike, bluffLike);
@@ -746,7 +785,8 @@ export function estimateFoldAndContinuingRange(
   betBb: number,
   potBb: number,
   maxCombos = 120,
-  stratified = false
+  stratified = false,
+  realisticSmallBetFoldCap = false
 ): {
   foldProb: number;
   continuingCombos: WeightedCombo[];
@@ -754,7 +794,12 @@ export function estimateFoldAndContinuingRange(
   const betFrac = potBb > 0 ? betBb / potBb : 0.5;
   // Minimum Defense Frequency (MDF) baseline adjusted softly for realistic poker defense
   const mdf = 1 / (1 + betFrac);
-  const targetContinueFrac = Math.max(0.22, Math.min(0.84, mdf * 0.94));
+  const targetContinueFrac = realisticSmallBetFoldCap
+    ? Math.max(
+        0.22,
+        Math.min(betFrac < 0.25 ? 0.97 : 0.88, mdf * (betFrac < 0.25 ? 0.97 : 0.94))
+      )
+    : Math.max(0.22, Math.min(0.84, mdf * 0.94));
 
   const scored: { idx: number; w: number; s: number }[] = [];
   let totalW = 0;
@@ -777,7 +822,10 @@ export function estimateFoldAndContinuingRange(
 
   // Absolute strength floor: villain still folds weak air even if MDF wants more defends,
   // and calls strong pairs even if bet is large.
-  const minCallStrength = Math.min(0.62, 0.24 + betFrac * 0.18);
+  const minCallStrength =
+    realisticSmallBetFoldCap && betFrac < 0.25
+      ? Math.max(0.10, 0.10 + betFrac * 0.74)
+      : Math.min(0.62, 0.24 + betFrac * 0.18);
   let contW = 0;
   const contList: { idx: number; w: number }[] = [];
   const targetW = totalW * targetContinueFrac;
@@ -807,7 +855,8 @@ export function estimateFoldAndContinuingRange(
     }
   }
 
-  const foldProb = Math.max(0.06, Math.min(0.76, 1 - contW / totalW));
+  const minFoldFloor = realisticSmallBetFoldCap ? Math.min(0.06, betFrac * 0.25) : 0.06;
+  const foldProb = Math.max(minFoldFloor, Math.min(0.76, 1 - contW / totalW));
   if (contList.length > maxCombos) {
     if (!stratified) {
       contList.sort((a, b) => b.w - a.w);

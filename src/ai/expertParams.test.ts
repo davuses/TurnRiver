@@ -402,6 +402,195 @@ describe('Expert Params & Determinism', () => {
     assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
+
+  it('preserves and clamps optional turn/range-tracker knobs while omitting them by default', () => {
+    const def = validateAndClampExpertParams({});
+    assert.equal('massCalibratedBluffs' in def, false);
+    assert.equal('realisticSmallBetFoldCap' in def, false);
+    assert.equal('turnCounterRaiseRisk' in def, false);
+    assert.equal('turnWeakCallEqrPenalty' in def, false);
+    assert.equal('turnWeakCallEqrPivot' in def, false);
+
+    const custom = validateAndClampExpertParams({
+      massCalibratedBluffs: true,
+      realisticSmallBetFoldCap: true,
+      turnCounterRaiseRisk: 1.0,
+      turnWeakCallEqrPenalty: 0.28,
+      turnWeakCallEqrPivot: 0.50,
+    });
+    assert.equal(custom.massCalibratedBluffs, true);
+    assert.equal(custom.realisticSmallBetFoldCap, true);
+    assert.equal(custom.turnCounterRaiseRisk, 1.0);
+    assert.equal(custom.turnWeakCallEqrPenalty, 0.28);
+    assert.equal(custom.turnWeakCallEqrPivot, 0.50);
+
+    const cloned = cloneExpertParams(custom);
+    assert.equal(cloned.massCalibratedBluffs, true);
+    assert.equal(cloned.realisticSmallBetFoldCap, true);
+    assert.equal(cloned.turnCounterRaiseRisk, 1.0);
+    assert.equal(cloned.turnWeakCallEqrPenalty, 0.28);
+    assert.equal(cloned.turnWeakCallEqrPivot, 0.50);
+
+    assert.equal(validateAndClampExpertParams({ turnCounterRaiseRisk: -1 }).turnCounterRaiseRisk, 0);
+    assert.equal(validateAndClampExpertParams({ turnCounterRaiseRisk: 5 }).turnCounterRaiseRisk, 2.0);
+    assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPenalty: -0.2 }).turnWeakCallEqrPenalty, 0);
+    assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPenalty: 1.5 }).turnWeakCallEqrPenalty, 0.65);
+    assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPivot: 0.1 }).turnWeakCallEqrPivot, 0.35);
+    assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPivot: 0.9 }).turnWeakCallEqrPivot, 0.65);
+    assert.equal(
+      'turnCounterRaiseRisk' in validateAndClampExpertParams({ turnCounterRaiseRisk: Number.NaN }),
+      false
+    );
+    assert.equal(
+      'turnWeakCallEqrPenalty' in validateAndClampExpertParams({ turnWeakCallEqrPenalty: Number.POSITIVE_INFINITY }),
+      false
+    );
+    assert.equal(
+      'turnWeakCallEqrPivot' in validateAndClampExpertParams({ turnWeakCallEqrPivot: Number.NaN }),
+      false
+    );
+  });
+
+  it('preserves higher multi-barrel air mass with massCalibratedBluffs while keeping false bit-identical', () => {
+    const prng = createXoshiro256StarStar('mass-bluffs-test-2026');
+    const rng = () => prng.nextFloat();
+    let table = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+
+    let foundObs: ReturnType<typeof createPokerObservation> | null = null;
+    for (let h = 0; h < 25 && !foundObs; h++) {
+      table = startNewHand(table, rng);
+      let steps = 0;
+      while (
+        table.phase !== 'SHOWDOWN' &&
+        table.phase !== 'IDLE' &&
+        table.actingSeatIndex !== null &&
+        steps < 30
+      ) {
+        steps++;
+        const actor = table.actingSeatIndex;
+        const obs = createPokerObservation(table, actor);
+        const hasFlopBet = obs.actionLog.some(
+          (e) => e.street === 'flop' && (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise')
+        );
+        const hasTurnBet = obs.actionLog.some(
+          (e) => e.street === 'turn' && (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise')
+        );
+        if (obs.street === 'turn' && hasFlopBet && hasTurnBet) {
+          foundObs = obs;
+          break;
+        }
+        const legal = obs.legalActions;
+        if (obs.street === 'preflop') {
+          if (legal.canCheck) table = applyPlayerAction(table, actor, 'check');
+          else table = applyPlayerAction(table, actor, 'call');
+        } else if (legal.canBetOrRaise && obs.effectivePotOdds.effectiveToCall === 0) {
+          table = applyPlayerAction(
+            table,
+            actor,
+            'raise',
+            Math.min(legal.maxTotalBetBb, Math.max(legal.minTotalBetBb, obs.potBb * 0.6))
+          );
+        } else if (legal.canCheck) {
+          table = applyPlayerAction(table, actor, 'check');
+        } else {
+          table = applyPlayerAction(table, actor, 'call');
+        }
+      }
+    }
+
+    assert.ok(foundObs !== null, 'Expected to find a multi-barrel turn observation');
+    const oppSeatIdx = foundObs!.seats.find(
+      (s) => s.seatIndex !== foundObs!.actingSeatIndex && !s.folded
+    )!.seatIndex;
+    const baseRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true);
+    const falseRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true, undefined, {
+      massCalibratedBluffs: false,
+    });
+    const massRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true, undefined, {
+      massCalibratedBluffs: true,
+    });
+
+    assert.deepEqual(falseRange.weights, baseRange.weights);
+
+    const airShare = (range: TrackedRange) => {
+      let air = 0;
+      let total = 0;
+      for (let i = 0; i < ALL_COMBOS.length; i++) {
+        const w = range.weights[i];
+        if (w <= 0) continue;
+        total += w;
+        const ev = evaluateComboBoardStrength(ALL_COMBOS[i].c0, ALL_COMBOS[i].c1, foundObs!.boardCodes);
+        if (ev.strength < 0.26 && !ev.hasDraw) air += w;
+      }
+      return air / Math.max(1e-9, total);
+    };
+    const baseAir = airShare(baseRange);
+    const massAir = airShare(massRange);
+    assert.ok(massAir > baseAir, `Expected massCalibratedBluffs air share (${massAir}) > legacy (${baseAir})`);
+  });
+
+  it('lowers phantom foldProb on tiny raises when realisticSmallBetFoldCap=true', () => {
+    const board = parseCardCodes(['Ks', '9d', '4c', '2s']);
+    const bSet = new Set(board);
+    const weights = new Float32Array(ALL_COMBOS.length);
+    let totalWeight = 0;
+    let activeCombos = 0;
+    for (let i = 0; i < ALL_COMBOS.length; i++) {
+      const c = ALL_COMBOS[i];
+      if (bSet.has(c.c0) || bSet.has(c.c1)) continue;
+      weights[i] = 1;
+      totalWeight += 1;
+      activeCombos++;
+    }
+    const tracked: TrackedRange = { seatIndex: 1, weights, totalWeight, activeCombos };
+
+    const legacy = estimateFoldAndContinuingRange(tracked, board, 0.5, 10, 95, false, false);
+    const realistic = estimateFoldAndContinuingRange(tracked, board, 0.5, 10, 95, false, true);
+
+    assert.ok(legacy.foldProb >= 0.15, `Expected legacy foldProb >= 0.15, got ${legacy.foldProb}`);
+    assert.ok(
+      realistic.foldProb < legacy.foldProb,
+      `Expected realistic foldProb (${realistic.foldProb}) < legacy (${legacy.foldProb})`
+    );
+    assert.ok(
+      realistic.foldProb < 0.09,
+      `Expected realistic foldProb < 0.09 on 5% pot bet, got ${realistic.foldProb}`
+    );
+  });
+
+  it('runs all 5 new opt-in knobs together with zero illegal actions and CRN zero self-play delta', async () => {
+    await ensureSolverAssetsLoaded();
+    const cfg = {
+      stratifiedFlopEv: true,
+      stratifiedTurnEv: true,
+      massCalibratedBluffs: true,
+      realisticSmallBetFoldCap: true,
+      turnCounterRaiseRisk: 1.0,
+      turnWeakCallEqrPenalty: 0.28,
+      turnWeakCallEqrPivot: 0.50,
+    };
+    const policyA = createExpertPolicy({ id: 'expert_all5_a', params: cfg });
+    const policyB = createExpertPolicy({ id: 'expert_all5_b', params: cfg });
+
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: policyA,
+      opponent: policyB,
+      dealSets: 12,
+      seed: 'crn-zero-all5-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
+  });
 });
 
 describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
