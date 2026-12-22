@@ -71,8 +71,17 @@ describe('Expert Params & Determinism', () => {
           const seed = `exp-det-${tableSize}-${h}-${steps}`;
           const r1 = createXoshiro256StarStar(seed);
           const r2 = createXoshiro256StarStar(seed);
-          const d1 = defPolicy.decide(obs, { rng: () => r1.nextFloat(), speed: 'instant' });
-          const d2 = explicitPolicy.decide(obs, { rng: () => r2.nextFloat(), speed: 'instant' });
+          // Freeze wall-clock so DCFR executes the exact same iteration count on both calls (no CI jitter)
+          const origNow = performance.now;
+          performance.now = () => 0;
+          let d1: ReturnType<typeof defPolicy.decide>;
+          let d2: ReturnType<typeof explicitPolicy.decide>;
+          try {
+            d1 = defPolicy.decide(obs, { rng: () => r1.nextFloat(), speed: 'instant' });
+            d2 = explicitPolicy.decide(obs, { rng: () => r2.nextFloat(), speed: 'instant' });
+          } finally {
+            performance.now = origNow;
+          }
 
           assert.deepEqual(d1.action, d2.action);
           assert.equal(d1.provenance, d2.provenance);
