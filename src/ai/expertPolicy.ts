@@ -512,7 +512,9 @@ function decideExpertTurnHU(
   // High-precision EV regularization using exact 44-card Turn equity against villain's
   // 130-combo range + continuing-range EV so 1-street Turn DCFR keeps equilibrium mixing
   // while never taking clearly negative-EV lines!
-  const oppFull130 = rangeToWeightedCombos(oppRange, 130);
+  const oppFull130 = params.stratifiedRangeEv
+    ? rangeToStratifiedCombos(oppRange, obs.boardCodes, 130)
+    : rangeToWeightedCombos(oppRange, 130);
   const seedBase = `exp-turn:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
   const exactTurnEq = (() => {
     try {
@@ -565,7 +567,8 @@ function decideExpertTurnHU(
         obs.boardCodes,
         betAboveCall,
         effPotBb + facingBetBb,
-        95
+        95,
+        Boolean(params.stratifiedRangeEv)
       );
       const eqVsCont = (() => {
         try {
@@ -686,7 +689,9 @@ function decideExpertFlopHU(
 
   // High-resolution 150-combo equity calculation (higher precision than Sharp + texture blueprint!)
   const samples = ctx.speed === 'instant' ? 350 : ctx.speed === 'fast' ? 700 : 1100;
-  const oppCombos = rangeToWeightedCombos(oppRange, 150);
+  const oppCombos = params.stratifiedRangeEv
+    ? rangeToStratifiedCombos(oppRange, obs.boardCodes, 150)
+    : rangeToWeightedCombos(oppRange, 150);
   const seedBase = `exp-flop:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
 
   const rawEq = (() => {
@@ -729,7 +734,9 @@ function decideExpertFlopHU(
     ? (() => {
         try {
           const preFlopOpp = trackSeatPublicRange(obs, oppRange.seatIndex, true, 'flop');
-          const wideCombos = rangeToWeightedCombos(preFlopOpp, 150);
+          const wideCombos = params.stratifiedRangeEv
+            ? rangeToStratifiedCombos(preFlopOpp, obs.boardCodes, 150)
+            : rangeToWeightedCombos(preFlopOpp, 150);
           const res = computeEquity({
             players: [
               { id: 'hero', kind: 'hand', cards: obs.heroCardCodes },
@@ -772,7 +779,8 @@ function decideExpertFlopHU(
       obs.boardCodes,
       betAboveCall,
       potAfterCall,
-      100
+      100,
+      Boolean(params.stratifiedRangeEv)
     );
     // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
     const extraFoldEq =

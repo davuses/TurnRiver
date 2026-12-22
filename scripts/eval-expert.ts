@@ -14,6 +14,7 @@ import {
   runParallelBenchmark,
   type SerializablePolicySpec,
 } from './lib/parallelBench';
+import { buildFrozenV1Spec } from './lib/frozenBaseline';
 import { PROBE_BOT_IDS } from './lib/probeBots';
 
 type SuiteName = 'quick' | 'standard' | 'full';
@@ -217,12 +218,7 @@ async function main() {
     },
     {
       mode: 'hu_100bb',
-      opponent: {
-        kind: 'expert',
-        id: 'expert_v1_frozen',
-        version: EXPERT_POLICY_VERSION,
-        params: DEFAULT_EXPERT_PARAMS,
-      },
+      opponent: buildFrozenV1Spec(),
       dealSets: cfg.expertV1Hu,
       tag: 'expert_v1_hu',
     },

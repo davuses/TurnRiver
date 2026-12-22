@@ -731,7 +731,8 @@ export function estimateFoldAndContinuingRange(
   boardCodes: readonly CardCode[],
   betBb: number,
   potBb: number,
-  maxCombos = 120
+  maxCombos = 120,
+  stratified = false
 ): {
   foldProb: number;
   continuingCombos: WeightedCombo[];
@@ -794,8 +795,44 @@ export function estimateFoldAndContinuingRange(
 
   const foldProb = Math.max(0.06, Math.min(0.76, 1 - contW / totalW));
   if (contList.length > maxCombos) {
-    contList.sort((a, b) => b.w - a.w);
-    contList.length = maxCombos;
+    if (!stratified) {
+      contList.sort((a, b) => b.w - a.w);
+      contList.length = maxCombos;
+      const continuingCombos: WeightedCombo[] = new Array(contList.length);
+      for (let i = 0; i < contList.length; i++) {
+        const c = ALL_COMBOS[contList[i].idx];
+        continuingCombos[i] = { cards: [c.c0, c.c1], weight: contList[i].w };
+      }
+      return { foldProb, continuingCombos };
+    }
+
+    // contList is already ordered by descending continueScore; use deterministic
+    // CDF-stratified quantile selection to preserve full value/draw/bluff distribution.
+    const sliceW = contW / maxCombos;
+    const out: WeightedCombo[] = [];
+    const usedIdx = new Set<number>();
+    let cum = 0;
+    let ptr = 0;
+    for (let k = 0; k < maxCombos; k++) {
+      const target = (k + 0.5) * sliceW;
+      while (ptr < contList.length - 1 && cum + contList[ptr].w < target) {
+        cum += contList[ptr].w;
+        ptr++;
+      }
+      let pick = ptr;
+      while (pick < contList.length - 1 && usedIdx.has(contList[pick].idx)) pick++;
+      while (pick > 0 && usedIdx.has(contList[pick].idx)) pick--;
+      const chosen = contList[pick];
+      if (!usedIdx.has(chosen.idx)) {
+        usedIdx.add(chosen.idx);
+        const c = ALL_COMBOS[chosen.idx];
+        out.push({ cards: [c.c0, c.c1] as const, weight: sliceW });
+      } else if (out.length > 0) {
+        const last = out[out.length - 1];
+        out[out.length - 1] = { cards: last.cards, weight: last.weight + sliceW };
+      }
+    }
+    return { foldProb, continuingCombos: out };
   }
 
   const continuingCombos: WeightedCombo[] = new Array(contList.length);

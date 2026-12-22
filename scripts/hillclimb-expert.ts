@@ -20,6 +20,11 @@ import {
   runParallelBenchmark,
   type SerializablePolicySpec,
 } from './lib/parallelBench';
+import {
+  buildFrozenV1Spec,
+  FROZEN_V1_VERSION,
+  loadFrozenV1Params,
+} from './lib/frozenBaseline';
 import { PROBE_BOT_IDS } from './lib/probeBots';
 
 const HOLDOUT_SEED = 'turnriver-expert-holdout-v1';
@@ -62,7 +67,11 @@ interface Stage1Result {
   compositeScore: number;
   evVsChampion: number;
   evVsSharp: number;
+  deltaVsSharp: number;
   probeEvs: Record<string, number>;
+  probeDeltas: Record<string, number>;
+  minProbeDelta: number;
+  meanProbeDelta: number;
   maxP95Ms: number;
   huVpipPct: number;
   huPfrPct: number;
@@ -138,13 +147,13 @@ function loadHallOfFame(champion: ChampionFile): ChampionFile[] {
       });
     }
   }
-  if (!list.some((h) => h.version === EXPERT_POLICY_VERSION)) {
+  if (!list.some((h) => h.version === FROZEN_V1_VERSION)) {
     list.unshift({
-      version: EXPERT_POLICY_VERSION,
+      version: FROZEN_V1_VERSION,
       createdAt: champion.createdAt,
       parentVersion: null,
       promotionCount: 0,
-      params: cloneExpertParams(DEFAULT_EXPERT_PARAMS),
+      params: loadFrozenV1Params(),
     });
   }
   return list;
@@ -158,7 +167,7 @@ function saveToHallOfFame(entry: ChampionFile): void {
   // Keep frozen expert-v1.0.0 plus up to the last 5 promoted champions
   const files = fs
     .readdirSync(HOF_DIR)
-    .filter((f) => f.endsWith('.json') && f !== `${EXPERT_POLICY_VERSION}.json`)
+    .filter((f) => f.endsWith('.json') && f !== `${FROZEN_V1_VERSION}.json`)
     .map((f) => {
       const full = path.join(HOF_DIR, f);
       const data = JSON.parse(fs.readFileSync(full, 'utf8')) as ChampionFile;
@@ -179,11 +188,11 @@ function bumpPatchVersion(current: string, promotionCount: number): string {
   return `expert-v1.0.${promotionCount}`;
 }
 
-function loadState(resume: boolean): HillclimbState {
+function loadState(resume: boolean, startGen = 1): HillclimbState {
   if (resume && fs.existsSync(STATE_PATH)) {
     return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) as HillclimbState;
   }
-  return { generation: 1, sigma: 1.0, stagnantGenerations: 0 };
+  return { generation: Math.max(1, Math.floor(startGen)), sigma: 1.0, stagnantGenerations: 0 };
 }
 
 function saveState(state: HillclimbState, dryRun: boolean): void {
@@ -344,12 +353,7 @@ async function runHoldoutCheck(
     version: champion.version,
     params: champion.params,
   };
-  const v1Spec: SerializablePolicySpec = {
-    kind: 'expert',
-    id: 'expert_v1_frozen',
-    version: EXPERT_POLICY_VERSION,
-    params: DEFAULT_EXPERT_PARAMS,
-  };
+  const v1Spec: SerializablePolicySpec = buildFrozenV1Spec();
 
   const vsV1 = await runParallelBenchmark(
     {
@@ -425,12 +429,14 @@ async function main() {
   const activeGroups = groups.length > 0 ? groups : [...ALL_GROUPS];
   const workersRaw = Number(parseArg('--workers', String(Math.max(1, os.cpus().length - 1))));
   const workers = Number.isFinite(workersRaw) && workersRaw >= 1 ? Math.floor(workersRaw) : 1;
+  const startGenRaw = Number(parseArg('--start-gen', '1'));
+  const startGen = Number.isFinite(startGenRaw) && startGenRaw >= 1 ? Math.floor(startGenRaw) : 1;
   const resume = process.argv.includes('--resume');
   const dryRun = process.argv.includes('--dry-run');
   const holdoutOnly = process.argv.includes('--holdout-check');
 
   let champion = loadOrInitChampion(dryRun);
-  const state = loadState(resume);
+  const state = loadState(resume, startGen);
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
 
   const s1Sets = dryRun
@@ -486,9 +492,42 @@ async function main() {
         `\n--- Generation ${gen} (sigma=${state.sigma.toFixed(3)}, stagnant=${state.stagnantGenerations}, HoF=${hof.length}) ---`
       );
 
-      // Stage 1: Fast Screening
+      // Stage 1: Fast Screening (with CRN champion baseline for Sharp & probes)
       const s1Seed = `turnriver-hc-s1-gen-${gen}`;
       const stage1Results: Stage1Result[] = [];
+
+      const champVsSharp = await runParallelBenchmark(
+        {
+          mode: 'hu_100bb',
+          candidate: champSpec,
+          opponent: { kind: 'sharp' },
+          dealSets: s1Sets.sharp,
+          seed: `${s1Seed}:vs_sharp`,
+          speed: 'instant',
+        },
+        workers,
+        pool
+      );
+      const champVsSharpEv = champVsSharp.evBbPer100;
+      const champProbeEvs: Record<string, number> = {};
+      for (const probeId of PROBE_BOT_IDS) {
+        const pr = await runParallelBenchmark(
+          {
+            mode: 'hu_100bb',
+            candidate: champSpec,
+            opponent: { kind: 'probe', id: probeId },
+            dealSets: s1Sets.probe,
+            seed: `${s1Seed}:${probeId}`,
+            speed: 'instant',
+          },
+          workers,
+          pool
+        );
+        champProbeEvs[probeId] = pr.evBbPer100;
+      }
+      console.log(
+        `  [S1 CHAMP] vsSharp=${champVsSharpEv.toFixed(1)} | probes=${PROBE_BOT_IDS.map((id) => `${id.replace('probe_', '')}:${champProbeEvs[id].toFixed(1)}`).join(' ')}`
+      );
 
       for (let cIdx = 0; cIdx < lambda; cIdx++) {
         const group = activeGroups[(gen + cIdx) % activeGroups.length];
@@ -532,6 +571,7 @@ async function main() {
 
         const probeReports: BenchmarkReport[] = [];
         const probeEvs: Record<string, number> = {};
+        const probeDeltas: Record<string, number> = {};
         for (const probeId of PROBE_BOT_IDS) {
           const pr = await runParallelBenchmark(
             {
@@ -547,6 +587,7 @@ async function main() {
           );
           probeReports.push(pr);
           probeEvs[probeId] = pr.evBbPer100;
+          probeDeltas[probeId] = pr.evBbPer100 - champProbeEvs[probeId];
         }
 
         const allS1 = [vsChamp, vsSharp, ...probeReports];
@@ -559,10 +600,29 @@ async function main() {
         if (totalChipErr > 0) rejectReasons.push(`chipErr=${totalChipErr}`);
         if (maxP95Ms > 38) rejectReasons.push(`p95=${maxP95Ms.toFixed(1)}ms>38`);
 
-        const probeEvVals = Object.values(probeEvs);
-        const minProbeEv = Math.min(...probeEvVals);
-        const meanProbeEv = probeEvVals.reduce((a, b) => a + b, 0) / probeEvVals.length;
-        if (minProbeEv < -10) rejectReasons.push(`minProbeEv=${minProbeEv.toFixed(1)}<-10`);
+        const deltaVsSharp = vsSharp.evBbPer100 - champVsSharpEv;
+        const probeDeltaVals = Object.values(probeDeltas);
+        const minProbeDelta = Math.min(...probeDeltaVals);
+        const meanProbeDelta = probeDeltaVals.reduce((a, b) => a + b, 0) / probeDeltaVals.length;
+
+        let worstProbeId: string | null = null;
+        let worstProbeDelta = Infinity;
+        for (const probeId of PROBE_BOT_IDS) {
+          const d = probeDeltas[probeId];
+          const absEv = probeEvs[probeId];
+          if (((d < -35 && absEv < 30) || d < -65) && d < worstProbeDelta) {
+            worstProbeId = probeId;
+            worstProbeDelta = d;
+          }
+        }
+        if (worstProbeId !== null) {
+          rejectReasons.push(
+            `probeRegress=${worstProbeId}:${worstProbeDelta.toFixed(1)}(abs=${probeEvs[worstProbeId].toFixed(1)})`
+          );
+        }
+        if (meanProbeDelta < -25) {
+          rejectReasons.push(`meanProbeDelta=${meanProbeDelta.toFixed(1)}<-25`);
+        }
 
         const avgVpip = (vsChamp.telemetry.vpipPct + vsSharp.telemetry.vpipPct) / 2;
         const avgPfr = (vsChamp.telemetry.pfrPct + vsSharp.telemetry.pfrPct) / 2;
@@ -572,9 +632,9 @@ async function main() {
         if (avgPfr < 35) rejectReasons.push(`pfr=${avgPfr.toFixed(1)}%`);
 
         const compositeScore =
-          0.45 * vsChamp.evBbPer100 +
-          0.25 * vsSharp.evBbPer100 +
-          0.3 * (0.5 * minProbeEv + 0.5 * meanProbeEv);
+          0.5 * vsChamp.evBbPer100 +
+          0.25 * deltaVsSharp +
+          0.25 * (0.4 * minProbeDelta + 0.6 * meanProbeDelta);
 
         stage1Results.push({
           candidateIndex: cIdx,
@@ -586,21 +646,25 @@ async function main() {
           compositeScore,
           evVsChampion: vsChamp.evBbPer100,
           evVsSharp: vsSharp.evBbPer100,
+          deltaVsSharp,
           probeEvs,
+          probeDeltas,
+          minProbeDelta,
+          meanProbeDelta,
           maxP95Ms,
           huVpipPct: avgVpip,
           huPfrPct: avgPfr,
         });
 
         console.log(
-          `  [S1 c${cIdx} ${group.padEnd(7)}] score=${compositeScore.toFixed(1).padStart(6)} | vsChamp=${vsChamp.evBbPer100.toFixed(1)} | vsSharp=${vsSharp.evBbPer100.toFixed(1)} | minProbe=${minProbeEv.toFixed(1)} | p95=${maxP95Ms.toFixed(1)}ms | ${
+          `  [S1 c${cIdx} ${group.padEnd(7)}] score=${compositeScore.toFixed(1).padStart(6)} | vsChamp=${vsChamp.evBbPer100.toFixed(1)} | dSharp=${deltaVsSharp.toFixed(1)} | dProbeMin=${minProbeDelta.toFixed(1)} dProbeMean=${meanProbeDelta.toFixed(1)} | p95=${maxP95Ms.toFixed(1)}ms | ${
             rejectReasons.length > 0 ? `REJECT(${rejectReasons.join(',')})` : 'PASS'
           }`
         );
       }
 
       const survivors = stage1Results
-        .filter((r) => !r.rejected)
+        .filter((r) => !r.rejected && r.evVsChampion > 0 && r.compositeScore > 0)
         .sort((a, b) => b.compositeScore - a.compositeScore);
       const finalists =
         survivors.length > 0
@@ -638,6 +702,10 @@ async function main() {
 
         const vsHof: Array<{ version: string; report: BenchmarkReport }> = [];
         for (const member of hof) {
+          if (member.version === champion.version) {
+            vsHof.push({ version: member.version, report: vsChampion });
+            continue;
+          }
           const r = await runParallelBenchmark(
             {
               mode: 'hu_100bb',
@@ -770,6 +838,8 @@ async function main() {
           championAfter: champion.version,
           promoted: Boolean(promotedEntry),
           sigma: state.sigma,
+          champVsSharpEv,
+          champProbeEvs,
           stage1: stage1Results.map((r) => ({
             c: r.candidateIndex,
             group: r.group,
@@ -779,7 +849,13 @@ async function main() {
             score: Number(r.compositeScore.toFixed(2)),
             evVsChampion: r.evVsChampion,
             evVsSharp: r.evVsSharp,
+            deltaVsSharp: Number(r.deltaVsSharp.toFixed(2)),
             probeEvs: r.probeEvs,
+            probeDeltas: Object.fromEntries(
+              Object.entries(r.probeDeltas).map(([k, v]) => [k, Number(v.toFixed(2))])
+            ),
+            minProbeDelta: Number(r.minProbeDelta.toFixed(2)),
+            meanProbeDelta: Number(r.meanProbeDelta.toFixed(2)),
             p95Ms: r.maxP95Ms,
             huVpipPct: r.huVpipPct,
             huPfrPct: r.huPfrPct,

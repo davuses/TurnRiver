@@ -61,6 +61,7 @@ export interface ExpertParams {
   flop: ExpertFlopParams;
   turn: ExpertTurnParams;
   river: ExpertRiverParams;
+  stratifiedRangeEv?: boolean;
 }
 
 export interface DeepPartialExpertParams {
@@ -68,6 +69,7 @@ export interface DeepPartialExpertParams {
   flop?: Partial<ExpertFlopParams>;
   turn?: Partial<ExpertTurnParams>;
   river?: Partial<ExpertRiverParams>;
+  stratifiedRangeEv?: boolean;
 }
 
 export interface ExpertParamBound {
@@ -137,6 +139,7 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
     betFractions: [0.38, 0.75, 1.25],
     purifyThreshold: 0.03,
   },
+  stratifiedRangeEv: false,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -285,6 +288,7 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
       ...params.river,
       betFractions: [...params.river.betFractions] as [number, number, number],
     },
+    stratifiedRangeEv: Boolean(params.stratifiedRangeEv),
   };
 }
 
@@ -355,5 +359,9 @@ export function validateAndClampExpertParams(
       betFractions: clampMonotonicSizing(r?.betFractions, d.river.betFractions, EXPERT_PARAM_BOUNDS['river.betFractions']) as [number, number, number],
       purifyThreshold: clampScalar(r?.purifyThreshold, d.river.purifyThreshold, EXPERT_PARAM_BOUNDS['river.purifyThreshold']),
     },
+    stratifiedRangeEv:
+      typeof partial?.stratifiedRangeEv === 'boolean'
+        ? partial.stratifiedRangeEv
+        : Boolean(d.stratifiedRangeEv),
   };
 }

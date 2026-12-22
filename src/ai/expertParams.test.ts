@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { parseCardCodes } from '../domain/cards';
 import { createXoshiro256StarStar } from '../domain/prng';
 import { parseCards } from '../poker/evaluator';
 import {
@@ -18,6 +19,11 @@ import {
 } from './expertParams';
 import { createExpertPolicy, EXPERT_POLICY_VERSION } from './expertPolicy';
 import { createPokerObservation } from './observation';
+import {
+  ALL_COMBOS,
+  estimateFoldAndContinuingRange,
+  type TrackedRange,
+} from './rangeTracker';
 import { ensureSolverAssetsLoaded } from './solverAssets';
 import { runParallelBenchmark } from '../../scripts/lib/parallelBench';
 import { createProbePolicy, PROBE_BOT_IDS } from '../../scripts/lib/probeBots';
@@ -129,6 +135,92 @@ describe('Expert Params & Determinism', () => {
     checkMono(out.flop.wetSizingFracs, 'flop.wetSizingFracs');
     checkMono(out.turn.betFractions, 'turn.betFractions');
     checkMono(out.river.betFractions, 'river.betFractions');
+  });
+
+  it('defaults stratifiedRangeEv to false and preserves true when explicitly set', () => {
+    assert.equal(validateAndClampExpertParams().stratifiedRangeEv, false);
+    assert.equal(validateAndClampExpertParams({}).stratifiedRangeEv, false);
+    assert.equal(validateAndClampExpertParams({ stratifiedRangeEv: true }).stratifiedRangeEv, true);
+    assert.equal(validateAndClampExpertParams({ stratifiedRangeEv: false }).stratifiedRangeEv, false);
+  });
+
+  it('preserves lower-weight continuing combos and total mass when stratified=true', () => {
+    const board = parseCardCodes(['Ks', '9d', '4c']);
+    const bSet = new Set(board);
+    const weights = new Float32Array(ALL_COMBOS.length);
+    let totalWeight = 0;
+    let activeCombos = 0;
+
+    // Assign high weight to weak air and lower (but non-zero) weight to strong made hands
+    // so top-K truncation drops strong made hands while stratified selection keeps them.
+    for (let i = 0; i < ALL_COMBOS.length; i++) {
+      const c = ALL_COMBOS[i];
+      if (bSet.has(c.c0) || bSet.has(c.c1)) continue;
+      const w = c.highRank <= 6 ? 1.0 : 0.2;
+      weights[i] = w;
+      totalWeight += w;
+      activeCombos++;
+    }
+    const tracked: TrackedRange = { seatIndex: 1, weights, totalWeight, activeCombos };
+
+    const topK = estimateFoldAndContinuingRange(tracked, board, 6, 10, 40, false);
+    const strat = estimateFoldAndContinuingRange(tracked, board, 6, 10, 40, true);
+
+    assert.equal(strat.foldProb, topK.foldProb);
+    assert.equal(strat.continuingCombos.length, 40);
+
+    const expectedContMass = (1 - topK.foldProb) * totalWeight;
+    const stratMass = strat.continuingCombos.reduce((s, c) => s + c.weight, 0);
+    assert.ok(
+      Math.abs(stratMass - expectedContMass) < 1e-4,
+      `Expected stratified continuing mass ~${expectedContMass}, got ${stratMass}`
+    );
+
+    const stratLowerWeightCount = strat.continuingCombos.filter((c) => {
+      const combo = ALL_COMBOS.find((x) => x.c0 === c.cards[0] && x.c1 === c.cards[1]);
+      return combo && combo.highRank > 6;
+    }).length;
+    assert.ok(
+      stratLowerWeightCount >= 10,
+      `Expected stratified selection to preserve lower-weight combos, got ${stratLowerWeightCount}`
+    );
+
+    // Top-K weight sort should drop nearly all lower-weight (0.2) combos
+    const topKLowerWeightCount = topK.continuingCombos.filter((c) => {
+      const combo = ALL_COMBOS.find((x) => x.c0 === c.cards[0] && x.c1 === c.cards[1]);
+      return combo && combo.highRank > 6;
+    }).length;
+    assert.ok(
+      stratLowerWeightCount > topKLowerWeightCount,
+      `Expected stratified (${stratLowerWeightCount}) > topK (${topKLowerWeightCount})`
+    );
+  });
+
+  it('runs stratifiedRangeEv policy cleanly with zero illegal actions and CRN zero self-play delta', async () => {
+    await ensureSolverAssetsLoaded();
+    const policyA = createExpertPolicy({
+      id: 'expert_strat_a',
+      params: { stratifiedRangeEv: true },
+    });
+    const policyB = createExpertPolicy({
+      id: 'expert_strat_b',
+      params: { stratifiedRangeEv: true },
+    });
+
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: policyA,
+      opponent: policyB,
+      dealSets: 12,
+      seed: 'crn-zero-strat-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 });
 
