@@ -446,12 +446,33 @@ async function main() {
       return;
     }
 
+    if (pool && !holdoutOnly) {
+      await runParallelBenchmark(
+        {
+          mode: 'hu_100bb',
+          candidate: {
+            kind: 'expert',
+            id: 'warmup_cand',
+            version: champion.version,
+            params: champion.params,
+          },
+          opponent: { kind: 'sharp' },
+          dealSets: workers,
+          seed: 'turnriver-hc-warmup',
+          speed: 'instant',
+        },
+        workers,
+        pool
+      );
+    }
+
     console.log(
       `\nTurnRiver Hill-Climber | champion=${champion.version} | generations=${generations} | lambda=${lambda} | groups=${activeGroups.join(',')} | workers=${workers}${dryRun ? ' | DRY-RUN' : ''}`
     );
 
     const endGen = state.generation + generations - 1;
     for (let gen = state.generation; gen <= endGen; gen++) {
+      const genT0 = Date.now();
       const genRng = createXoshiro256StarStar(`turnriver-hc-mutate-gen-${gen}`);
       const hof = loadHallOfFame(champion);
       const champSpec: SerializablePolicySpec = {
@@ -781,6 +802,9 @@ async function main() {
 
       state.generation = gen + 1;
       saveState(state, dryRun);
+      console.log(
+        `  Generation ${gen} finished in ${((Date.now() - genT0) / 1000).toFixed(1)}s | champion=${champion.version}`
+      );
     }
   } finally {
     if (pool) await pool.close();

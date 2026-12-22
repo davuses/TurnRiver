@@ -517,8 +517,9 @@ function accumulateTelemetry(target: TelemetryCounts, src: TelemetryCounts): voi
 
 /**
  * Runs a deterministic slice `[setStart, setEnd)` of a benchmark with isolated
- * per-set and per-leg PRNG streams so parallel worker execution is bit-identical
- * to single-threaded execution.
+ * per-set PRNG streams and Common Random Numbers (CRN) across duplicate legs
+ * within each set so parallel worker execution is bit-identical to
+ * single-threaded execution and identical policies cancel with zero variance.
  */
 export function runBenchmarkChunk(
   cfg: BenchmarkConfig,
@@ -571,7 +572,7 @@ export function runBenchmarkChunk(
       );
 
       // Leg A: Candidate in Seat 0, Opponent in Seat 1
-      const actionPrngA = createXoshiro256StarStar(`${seed}:set:${setIdx}:leg:0`);
+      const actionPrngA = createXoshiro256StarStar(`${seed}:set:${setIdx}:action`);
       const stateA = dealHandFromInitialDeal(deal);
       const resA = playSingleHand(
         stateA,
@@ -580,14 +581,14 @@ export function runBenchmarkChunk(
         () => actionPrngA.nextFloat(),
         speed,
         timeBudgetMs,
-        `${seed}:set:${setIdx}:leg:0:ev`
+        `${seed}:set:${setIdx}:ev`
       );
       accumulate(resA);
       const deltaA = resA.finalState.seats[0].stackBb - 100;
       const evDeltaA = resA.allInEvDeltas ? resA.allInEvDeltas[0] : deltaA;
 
       // Leg B: Opponent in Seat 0, Candidate in Seat 1 (exact mirror deal!)
-      const actionPrngB = createXoshiro256StarStar(`${seed}:set:${setIdx}:leg:1`);
+      const actionPrngB = createXoshiro256StarStar(`${seed}:set:${setIdx}:action`);
       const stateB = dealHandFromInitialDeal(deal);
       const resB = playSingleHand(
         stateB,
@@ -596,7 +597,7 @@ export function runBenchmarkChunk(
         () => actionPrngB.nextFloat(),
         speed,
         timeBudgetMs,
-        `${seed}:set:${setIdx}:leg:1:ev`
+        `${seed}:set:${setIdx}:ev`
       );
       accumulate(resB);
       const deltaB = resB.finalState.seats[1].stackBb - 100;
@@ -618,7 +619,7 @@ export function runBenchmarkChunk(
       let setDeltaSum = 0;
       let setEvDeltaSum = 0;
       for (let candSeat = 0; candSeat < 6; candSeat++) {
-        const actionPrng = createXoshiro256StarStar(`${seed}:set:${setIdx}:leg:${candSeat}`);
+        const actionPrng = createXoshiro256StarStar(`${seed}:set:${setIdx}:action`);
         const policies: BotPolicy[] = new Array(6).fill(cfg.opponent);
         policies[candSeat] = cfg.candidate;
         const state = dealHandFromInitialDeal(deal);
@@ -629,7 +630,7 @@ export function runBenchmarkChunk(
           () => actionPrng.nextFloat(),
           speed,
           timeBudgetMs,
-          `${seed}:set:${setIdx}:leg:${candSeat}:ev`
+          `${seed}:set:${setIdx}:ev`
         );
         accumulate(res);
         const delta = res.finalState.seats[candSeat].stackBb - 100;
@@ -649,7 +650,7 @@ export function runBenchmarkChunk(
       for (let candSeat = 0; candSeat < 3; candSeat++) {
         totalTournaments++;
         const tourneyPrng = createXoshiro256StarStar(`${seed}:cup:${setIdx}`);
-        const actionPrng = createXoshiro256StarStar(`${seed}:set:${setIdx}:leg:${candSeat}`);
+        const actionPrng = createXoshiro256StarStar(`${seed}:cup:${setIdx}:action`);
         const tourneyDealRng = () => tourneyPrng.nextFloat();
         const actionRng = () => actionPrng.nextFloat();
 
@@ -692,7 +693,7 @@ export function runBenchmarkChunk(
             actionRng,
             speed,
             timeBudgetMs,
-            `${seed}:set:${setIdx}:leg:${candSeat}:h:${tourneyHands}:ev`
+            `${seed}:cup:${setIdx}:h:${tourneyHands}:ev`
           );
           accumulate(res);
           table = res.finalState;

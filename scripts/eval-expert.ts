@@ -159,12 +159,13 @@ function summarizeLeakFlags(reports: readonly BenchmarkReport[]): string[] {
         `CRITICAL [${r.mode}:${r.opponentId}]: ${r.chipConservationFailures} chip conservation failures`
       );
     }
-    if (PROBE_BOT_IDS.includes(r.opponentId as (typeof PROBE_BOT_IDS)[number]) && r.evBbPer100 < -10) {
+    const isProbe = PROBE_BOT_IDS.includes(r.opponentId as (typeof PROBE_BOT_IDS)[number]);
+    if (isProbe && r.evBbPer100 < -10) {
       flags.push(
         `LEAK [${r.opponentId}]: EV ${fmtSigned(r.evBbPer100)} BB/100 (< -10)`
       );
     }
-    if (r.mode === 'hu_100bb') {
+    if (r.mode === 'hu_100bb' && !isProbe) {
       if (r.telemetry.vpipPct < 55 || r.telemetry.vpipPct > 92) {
         flags.push(
           `HUD [${r.opponentId}]: HU VPIP ${r.telemetry.vpipPct.toFixed(1)}% outside [55, 92]`

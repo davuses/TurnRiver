@@ -241,6 +241,41 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     }
   });
 
+  it('produces exact zero delta and zero CI95 for identical policies via CRN', async () => {
+    await ensureSolverAssetsLoaded();
+    const expertA = createExpertPolicy();
+    const expertB = createExpertPolicy({
+      params: DEFAULT_EXPERT_PARAMS,
+      version: EXPERT_POLICY_VERSION,
+    });
+
+    const hu = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: expertA,
+      opponent: expertB,
+      dealSets: 12,
+      seed: 'crn-zero-hu-2026',
+      speed: 'instant',
+    });
+    assert.ok(Math.abs(hu.bbPer100) < 1e-6, `Expected HU bbPer100 == 0, got ${hu.bbPer100}`);
+    assert.ok(hu.ci95HalfWidthBbPer100 < 1e-6, `Expected HU CI95 == 0, got ${hu.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(hu.evBbPer100) < 1e-6, `Expected HU evBbPer100 == 0, got ${hu.evBbPer100}`);
+    assert.ok(hu.evCi95HalfWidthBbPer100 < 1e-6, `Expected HU EV CI95 == 0, got ${hu.evCi95HalfWidthBbPer100}`);
+
+    const sixmax = runHeadlessBenchmark({
+      mode: 'sixmax_100bb',
+      candidate: expertA,
+      opponent: expertB,
+      dealSets: 4,
+      seed: 'crn-zero-6m-2026',
+      speed: 'instant',
+    });
+    assert.ok(Math.abs(sixmax.bbPer100) < 1e-6, `Expected 6m bbPer100 == 0, got ${sixmax.bbPer100}`);
+    assert.ok(sixmax.ci95HalfWidthBbPer100 < 1e-6, `Expected 6m CI95 == 0, got ${sixmax.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(sixmax.evBbPer100) < 1e-6, `Expected 6m evBbPer100 == 0, got ${sixmax.evBbPer100}`);
+    assert.ok(sixmax.evCi95HalfWidthBbPer100 < 1e-6, `Expected 6m EV CI95 == 0, got ${sixmax.evCi95HalfWidthBbPer100}`);
+  });
+
   it('keeps all 4 adversarial probe bots legal and chip-conserving', () => {
     const baseline = createBaselinePolicy('balanced');
     for (const probeId of PROBE_BOT_IDS) {
