@@ -22,6 +22,8 @@ import { createPokerObservation } from './observation';
 import {
   ALL_COMBOS,
   estimateFoldAndContinuingRange,
+  evaluateComboBoardStrength,
+  trackSeatPublicRange,
   type TrackedRange,
 } from './rangeTracker';
 import { ensureSolverAssetsLoaded } from './solverAssets';
@@ -213,6 +215,117 @@ describe('Expert Params & Determinism', () => {
       opponent: policyB,
       dealSets: 12,
       seed: 'crn-zero-strat-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
+  });
+
+  it('preserves optional per-street stratification overrides and clamps postflopBluffScale', () => {
+    const def = validateAndClampExpertParams({});
+    assert.equal('stratifiedFlopEv' in def, false);
+    assert.equal('stratifiedTurnEv' in def, false);
+    assert.equal('postflopBluffScale' in def, false);
+
+    const custom = validateAndClampExpertParams({
+      stratifiedFlopEv: true,
+      stratifiedTurnEv: false,
+      postflopBluffScale: 0.55,
+    });
+    assert.equal(custom.stratifiedFlopEv, true);
+    assert.equal(custom.stratifiedTurnEv, false);
+    assert.equal(custom.postflopBluffScale, 0.55);
+
+    assert.equal(validateAndClampExpertParams({ postflopBluffScale: 0.05 }).postflopBluffScale, 0.25);
+    assert.equal(validateAndClampExpertParams({ postflopBluffScale: 3.5 }).postflopBluffScale, 1.5);
+    assert.equal('postflopBluffScale' in validateAndClampExpertParams({ postflopBluffScale: Number.NaN }), false);
+  });
+
+  it('scales non-river bluff air weight when postflopBluffScale is passed to trackSeatPublicRange', () => {
+    const prng = createXoshiro256StarStar('bluff-scale-test-2026');
+    const rng = () => prng.nextFloat();
+    let table = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+
+    let foundObs: ReturnType<typeof createPokerObservation> | null = null;
+    for (let h = 0; h < 20 && !foundObs; h++) {
+      table = startNewHand(table, rng);
+      let steps = 0;
+      while (
+        table.phase !== 'SHOWDOWN' &&
+        table.phase !== 'IDLE' &&
+        table.actingSeatIndex !== null &&
+        steps < 25
+      ) {
+        steps++;
+        const actor = table.actingSeatIndex;
+        const obs = createPokerObservation(table, actor);
+        if (
+          obs.street === 'flop' &&
+          obs.actionLog.some((e) => e.street === 'flop' && (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise'))
+        ) {
+          foundObs = obs;
+          break;
+        }
+        const legal = obs.legalActions;
+        if (obs.street === 'preflop') {
+          if (legal.canCheck) table = applyPlayerAction(table, actor, 'check');
+          else table = applyPlayerAction(table, actor, 'call');
+        } else if (legal.canBetOrRaise && obs.effectivePotOdds.effectiveToCall === 0) {
+          table = applyPlayerAction(table, actor, 'raise', Math.min(legal.maxTotalBetBb, Math.max(legal.minTotalBetBb, obs.potBb * 0.5)));
+        } else if (legal.canCheck) {
+          table = applyPlayerAction(table, actor, 'check');
+        } else {
+          table = applyPlayerAction(table, actor, 'call');
+        }
+      }
+    }
+
+    assert.ok(foundObs !== null, 'Expected to find a flop facing-bet observation');
+    const oppSeatIdx = foundObs!.seats.find((s) => s.seatIndex !== foundObs!.actingSeatIndex && !s.folded)!.seatIndex;
+    const baseRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true);
+    const unitRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true, undefined, { postflopBluffScale: 1 });
+    const halfRange = trackSeatPublicRange(foundObs!, oppSeatIdx, true, undefined, { postflopBluffScale: 0.5 });
+
+    assert.deepEqual(unitRange.weights, baseRange.weights);
+
+    let airBase = 0;
+    let airHalf = 0;
+    for (let i = 0; i < ALL_COMBOS.length; i++) {
+      if (baseRange.weights[i] <= 0) continue;
+      const ev = evaluateComboBoardStrength(ALL_COMBOS[i].c0, ALL_COMBOS[i].c1, foundObs!.boardCodes);
+      if (ev.strength < 0.26 && !ev.hasDraw) {
+        airBase += baseRange.weights[i];
+        airHalf += halfRange.weights[i];
+      }
+    }
+    assert.ok(airHalf < airBase, `Expected half bluff-scale air weight (${airHalf}) < base (${airBase})`);
+  });
+
+  it('runs flop-only stratifiedRangeEv policy with zero illegal actions and CRN zero self-play delta', async () => {
+    await ensureSolverAssetsLoaded();
+    const policyA = createExpertPolicy({
+      id: 'expert_flop_strat_a',
+      params: { stratifiedFlopEv: true, stratifiedTurnEv: false },
+    });
+    const policyB = createExpertPolicy({
+      id: 'expert_flop_strat_b',
+      params: { stratifiedFlopEv: true, stratifiedTurnEv: false },
+    });
+
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: policyA,
+      opponent: policyB,
+      dealSets: 12,
+      seed: 'crn-zero-flop-strat-2026',
       speed: 'instant',
     });
     assert.equal(self.illegalActionCount, 0);

@@ -431,11 +431,29 @@ async function main() {
   const workers = Number.isFinite(workersRaw) && workersRaw >= 1 ? Math.floor(workersRaw) : 1;
   const startGenRaw = Number(parseArg('--start-gen', '1'));
   const startGen = Number.isFinite(startGenRaw) && startGenRaw >= 1 ? Math.floor(startGenRaw) : 1;
+  const seedParamsPath = parseArg('--seed-params');
   const resume = process.argv.includes('--resume');
   const dryRun = process.argv.includes('--dry-run');
   const holdoutOnly = process.argv.includes('--holdout-check');
 
   let champion = loadOrInitChampion(dryRun);
+  let seedParams: ExpertParams | null = null;
+  if (seedParamsPath) {
+    const abs = path.resolve(process.cwd(), seedParamsPath);
+    const raw = JSON.parse(fs.readFileSync(abs, 'utf8')) as Record<string, unknown>;
+    const isWrapped =
+      typeof raw === 'object' &&
+      raw !== null &&
+      'params' in raw &&
+      typeof raw.params === 'object' &&
+      raw.params !== null;
+    seedParams = validateAndClampExpertParams(
+      (isWrapped ? raw.params : raw) as Partial<ExpertParams>
+    );
+    console.log(`Loaded seed params from ${abs}`);
+  }
+  let mutationBase: ExpertParams = seedParams ? cloneExpertParams(seedParams) : champion.params;
+  let hasPromoted = false;
   const state = loadState(resume, startGen);
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
 
@@ -531,12 +549,16 @@ async function main() {
 
       for (let cIdx = 0; cIdx < lambda; cIdx++) {
         const group = activeGroups[(gen + cIdx) % activeGroups.length];
-        const { params, deltas } = mutateGroupCandidate(
-          champion.params,
-          group,
-          state.sigma,
-          () => genRng.nextFloat()
-        );
+        const useExactSeed =
+          seedParams !== null && !hasPromoted && gen === state.generation && cIdx === 0;
+        const { params, deltas } = useExactSeed
+          ? { params: cloneExpertParams(mutationBase), deltas: [] as ParamDelta[] }
+          : mutateGroupCandidate(
+              mutationBase,
+              group,
+              state.sigma,
+              () => genRng.nextFloat()
+            );
         const candSpec: SerializablePolicySpec = {
           kind: 'expert',
           id: `hc_g${gen}_c${cIdx}`,
@@ -813,6 +835,8 @@ async function main() {
 
       if (promotedEntry && !dryRun) {
         champion = promotedEntry;
+        mutationBase = champion.params;
+        hasPromoted = true;
         fs.writeFileSync(CHAMPION_PATH, JSON.stringify(champion, null, 2) + '\n', 'utf8');
         saveToHallOfFame(champion);
         state.sigma = 1.0;

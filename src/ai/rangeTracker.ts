@@ -24,6 +24,10 @@ export interface TrackedRange {
   readonly activeCombos: number;
 }
 
+export interface RangeTrackerOptions {
+  readonly postflopBluffScale?: number;
+}
+
 const COMBO_COUNT = 1326;
 
 /**
@@ -345,7 +349,8 @@ export function trackSeatPublicRange(
   obs: PokerObservation,
   targetSeatIndex: number,
   excludeHeroCards = true,
-  stopBeforeStreet?: Street
+  stopBeforeStreet?: Street,
+  options?: RangeTrackerOptions
 ): TrackedRange {
   const blocked = cardsToMask(
     excludeHeroCards ? [...obs.heroCardCodes, ...obs.boardCodes] : [...obs.boardCodes]
@@ -556,7 +561,12 @@ export function trackSeatPublicRange(
                 ? 0.74
                 : 0.48) + overbetTighten
         );
-        const bluffFloor =
+        const rawBluffScale = options?.postflopBluffScale;
+        const bluffScale =
+          typeof rawBluffScale === 'number' && Number.isFinite(rawBluffScale)
+            ? Math.max(0.25, Math.min(1.5, rawBluffScale))
+            : 1;
+        const rawBluffFloor =
           aggLevel >= 3
             ? 0.02
             : aggLevel === 2
@@ -568,6 +578,7 @@ export function trackSeatPublicRange(
                 : isRiver
                   ? 0.14
                   : 0.18;
+        const bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : 1);
         const drawWeight = aggLevel >= 3 ? 0.50 : aggLevel === 2 ? 0.75 : 0.85;
         const baseFloor =
           aggLevel >= 3 || (isHugeOverbet && aggLevel >= 2)
@@ -607,13 +618,16 @@ export function trackSeatPublicRange(
  * using ONLY public information from PokerObservation (position, stack depth,
  * board cards, hero blockers, and chronological actionLog).
  */
-export function trackOpponentRanges(obs: PokerObservation): Map<number, TrackedRange> {
+export function trackOpponentRanges(
+  obs: PokerObservation,
+  options?: RangeTrackerOptions
+): Map<number, TrackedRange> {
   const result = new Map<number, TrackedRange>();
   const activeOpponents = obs.seats.filter(
     (s) => s.seatIndex !== obs.actingSeatIndex && !s.folded && s.hasCards
   );
   for (const opp of activeOpponents) {
-    result.set(opp.seatIndex, trackSeatPublicRange(obs, opp.seatIndex, true));
+    result.set(opp.seatIndex, trackSeatPublicRange(obs, opp.seatIndex, true, undefined, options));
   }
   return result;
 }

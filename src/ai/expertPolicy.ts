@@ -16,6 +16,7 @@ import {
   rangeToWeightedCombos,
   trackOpponentRanges,
   trackSeatPublicRange,
+  type RangeTrackerOptions,
   type TrackedRange,
 } from './rangeTracker';
 import { solveRiverSubgameDCFR } from './riverDcfrSolver';
@@ -148,6 +149,17 @@ function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
   return `${highTier}_${suitTier}_${pairTier}`;
 }
 
+function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions | undefined {
+  if (
+    typeof params.postflopBluffScale === 'number' &&
+    Number.isFinite(params.postflopBluffScale) &&
+    params.postflopBluffScale !== 1
+  ) {
+    return { postflopBluffScale: params.postflopBluffScale };
+  }
+  return undefined;
+}
+
 /**
  * Reconstructs Hero's own perceived range from public actionLog so the DCFR subgame
  * solver sees realistic symmetric ranges (and always guarantees Hero's actual combo
@@ -156,10 +168,11 @@ function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
 function buildHeroPerceivedRange(
   obs: PokerObservation,
   maxCombos: number,
-  stopBeforeStreet?: 'flop' | 'turn' | 'river'
+  stopBeforeStreet?: 'flop' | 'turn' | 'river',
+  rangeOpts?: RangeTrackerOptions
 ): { combos: WeightedCombo[]; heroComboIdx: number } {
   // Use CDF-stratified compression of Hero's public range so value/bluff ratios stay unbiased!
-  const trackedHero = trackSeatPublicRange(obs, obs.actingSeatIndex, false, stopBeforeStreet);
+  const trackedHero = trackSeatPublicRange(obs, obs.actingSeatIndex, false, stopBeforeStreet, rangeOpts);
   const [h0, h1] = obs.heroCardCodes;
   const heroGlobalIdx = comboIndexFromCodes(h0, h1);
   const stratified = rangeToStratifiedCombos(trackedHero, obs.boardCodes, Math.max(12, maxCombos - 1));
@@ -410,10 +423,16 @@ function decideExpertRiverHU(
   const oppSeat = obs.seats[oppRange.seatIndex];
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
 
+  const rangeOpts = resolveRangeTrackerOptions(params);
   // Use exact actionLog-tracked ranges (including size-aware bet/raise narrowing and
   // exact 5-card river relative percentiles) directly in the live DCFR subgame solver.
   const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxRangeCombos);
-  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(obs, maxRangeCombos);
+  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(
+    obs,
+    maxRangeCombos,
+    undefined,
+    rangeOpts
+  );
 
   const oopRange = rootPlayer === 0 ? heroWeighted : oppWeighted;
   const ipRange = rootPlayer === 1 ? heroWeighted : oppWeighted;
@@ -492,8 +511,15 @@ function decideExpertTurnHU(
   const oppSeat = obs.seats[oppRange.seatIndex];
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
 
+  const rangeOpts = resolveRangeTrackerOptions(params);
+  const useTurnStratified = params.stratifiedTurnEv ?? Boolean(params.stratifiedRangeEv);
   const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxCombos);
-  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(obs, maxCombos);
+  const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(
+    obs,
+    maxCombos,
+    undefined,
+    rangeOpts
+  );
 
   const solved = solvePostflopComboDCFR({
     boardCodes: obs.boardCodes,
@@ -512,7 +538,7 @@ function decideExpertTurnHU(
   // High-precision EV regularization using exact 44-card Turn equity against villain's
   // 130-combo range + continuing-range EV so 1-street Turn DCFR keeps equilibrium mixing
   // while never taking clearly negative-EV lines!
-  const oppFull130 = params.stratifiedRangeEv
+  const oppFull130 = useTurnStratified
     ? rangeToStratifiedCombos(oppRange, obs.boardCodes, 130)
     : rangeToWeightedCombos(oppRange, 130);
   const seedBase = `exp-turn:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
@@ -568,7 +594,7 @@ function decideExpertTurnHU(
         betAboveCall,
         effPotBb + facingBetBb,
         95,
-        Boolean(params.stratifiedRangeEv)
+        useTurnStratified
       );
       const eqVsCont = (() => {
         try {
@@ -687,9 +713,12 @@ function decideExpertFlopHU(
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + effCall);
   const spr = remEffStack / effPot;
 
+  const rangeOpts = resolveRangeTrackerOptions(params);
+  const useFlopStratified = params.stratifiedFlopEv ?? Boolean(params.stratifiedRangeEv);
+
   // High-resolution 150-combo equity calculation (higher precision than Sharp + texture blueprint!)
   const samples = ctx.speed === 'instant' ? 350 : ctx.speed === 'fast' ? 700 : 1100;
-  const oppCombos = params.stratifiedRangeEv
+  const oppCombos = useFlopStratified
     ? rangeToStratifiedCombos(oppRange, obs.boardCodes, 150)
     : rangeToWeightedCombos(oppRange, 150);
   const seedBase = `exp-flop:${obs.handNumber}:${obs.actingSeatIndex}:${obs.actionLog.length}`;
@@ -733,8 +762,8 @@ function decideExpertFlopHU(
   const donkWideEq = isFacingDonkLead
     ? (() => {
         try {
-          const preFlopOpp = trackSeatPublicRange(obs, oppRange.seatIndex, true, 'flop');
-          const wideCombos = params.stratifiedRangeEv
+          const preFlopOpp = trackSeatPublicRange(obs, oppRange.seatIndex, true, 'flop', rangeOpts);
+          const wideCombos = useFlopStratified
             ? rangeToStratifiedCombos(preFlopOpp, obs.boardCodes, 150)
             : rangeToWeightedCombos(preFlopOpp, 150);
           const res = computeEquity({
@@ -780,7 +809,7 @@ function decideExpertFlopHU(
       betAboveCall,
       potAfterCall,
       100,
-      Boolean(params.stratifiedRangeEv)
+      useFlopStratified
     );
     // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
     const extraFoldEq =
@@ -1013,7 +1042,7 @@ export function createExpertPolicy(options?: {
       }
 
       // 2. Track active opponent ranges (needed by Flop, Turn, River, and Multiway)
-      const tracked = trackOpponentRanges(obs);
+      const tracked = trackOpponentRanges(obs, resolveRangeTrackerOptions(params));
       const activeOpps = Array.from(tracked.values());
 
       // 3. Multiway postflop (3+ players in pot): honest fallback to Sharp multiway range-EV

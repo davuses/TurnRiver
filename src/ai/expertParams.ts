@@ -62,6 +62,9 @@ export interface ExpertParams {
   turn: ExpertTurnParams;
   river: ExpertRiverParams;
   stratifiedRangeEv?: boolean;
+  stratifiedFlopEv?: boolean;
+  stratifiedTurnEv?: boolean;
+  postflopBluffScale?: number;
 }
 
 export interface DeepPartialExpertParams {
@@ -70,6 +73,9 @@ export interface DeepPartialExpertParams {
   turn?: Partial<ExpertTurnParams>;
   river?: Partial<ExpertRiverParams>;
   stratifiedRangeEv?: boolean;
+  stratifiedFlopEv?: boolean;
+  stratifiedTurnEv?: boolean;
+  postflopBluffScale?: number;
 }
 
 export interface ExpertParamBound {
@@ -158,15 +164,15 @@ export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
   'preflop.largeOpenMaxCut': { min: 0.25, max: 0.95, step: 0.06, group: 'preflop' },
 
   // HU Flop
-  'flop.eqrIp': { min: 0.95, max: 1.2, step: 0.02, group: 'flop' },
-  'flop.eqrOop': { min: 0.78, max: 1.04, step: 0.02, group: 'flop' },
+  'flop.eqrIp': { min: 0.75, max: 1.2, step: 0.02, group: 'flop' },
+  'flop.eqrOop': { min: 0.62, max: 1.04, step: 0.02, group: 'flop' },
   'flop.impliedBonusStrongDraw': { min: 0.0, max: 0.14, step: 0.015, group: 'flop' },
   'flop.impliedBonusBackdoorIp': { min: 0.0, max: 0.1, step: 0.01, group: 'flop' },
   'flop.donkWideBlendWeight': { min: 0.0, max: 0.9, step: 0.08, group: 'flop' },
   'flop.donkExtraFoldEq': { min: 0.0, max: 0.28, step: 0.025, group: 'flop' },
   'flop.highAdvDryExtraFoldEq': { min: 0.0, max: 0.16, step: 0.015, group: 'flop' },
-  'flop.calledEqrIp': { min: 0.88, max: 1.12, step: 0.02, group: 'flop' },
-  'flop.calledEqrOop': { min: 0.76, max: 1.04, step: 0.02, group: 'flop' },
+  'flop.calledEqrIp': { min: 0.8, max: 1.12, step: 0.02, group: 'flop' },
+  'flop.calledEqrOop': { min: 0.7, max: 1.04, step: 0.02, group: 'flop' },
   'flop.counterRaiseWetMult': { min: 0.0, max: 0.16, step: 0.015, group: 'flop' },
   'flop.counterRaiseIpAdd': { min: 0.0, max: 0.1, step: 0.01, group: 'flop' },
   'flop.counterRaiseOopAdd': { min: 0.0, max: 0.14, step: 0.015, group: 'flop' },
@@ -201,13 +207,13 @@ export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
     minGap: 0.15,
     length: 2,
   },
-  'turn.eqrIp': { min: 0.94, max: 1.16, step: 0.02, group: 'turn' },
-  'turn.eqrOop': { min: 0.78, max: 1.04, step: 0.02, group: 'turn' },
+  'turn.eqrIp': { min: 0.78, max: 1.16, step: 0.02, group: 'turn' },
+  'turn.eqrOop': { min: 0.66, max: 1.04, step: 0.02, group: 'turn' },
   'turn.checkEqrIp': { min: 0.92, max: 1.14, step: 0.02, group: 'turn' },
   'turn.checkEqrOop': { min: 0.8, max: 1.04, step: 0.02, group: 'turn' },
   'turn.impliedBonusStrongDraw': { min: 0.0, max: 0.1, step: 0.01, group: 'turn' },
-  'turn.calledEqrIp': { min: 0.88, max: 1.1, step: 0.02, group: 'turn' },
-  'turn.calledEqrOop': { min: 0.76, max: 1.04, step: 0.02, group: 'turn' },
+  'turn.calledEqrIp': { min: 0.8, max: 1.1, step: 0.02, group: 'turn' },
+  'turn.calledEqrOop': { min: 0.7, max: 1.04, step: 0.02, group: 'turn' },
   'turn.dcfrPriorWeight': { min: 0.2, max: 0.95, step: 0.06, group: 'turn' },
   'turn.evTempPotFrac': { min: 0.01, max: 0.14, step: 0.01, group: 'turn' },
   'turn.evMaxLossPotFrac': { min: 0.02, max: 0.25, step: 0.02, group: 'turn' },
@@ -273,7 +279,7 @@ function clampMonotonicSizing<T extends readonly number[]>(
 }
 
 export function cloneExpertParams(params: ExpertParams): ExpertParams {
-  return {
+  const cloned: ExpertParams = {
     preflop: { ...params.preflop },
     flop: {
       ...params.flop,
@@ -290,6 +296,16 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
     },
     stratifiedRangeEv: Boolean(params.stratifiedRangeEv),
   };
+  if (typeof params.stratifiedFlopEv === 'boolean') {
+    cloned.stratifiedFlopEv = params.stratifiedFlopEv;
+  }
+  if (typeof params.stratifiedTurnEv === 'boolean') {
+    cloned.stratifiedTurnEv = params.stratifiedTurnEv;
+  }
+  if (typeof params.postflopBluffScale === 'number' && Number.isFinite(params.postflopBluffScale)) {
+    cloned.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, params.postflopBluffScale)));
+  }
+  return cloned;
 }
 
 /**
@@ -306,7 +322,7 @@ export function validateAndClampExpertParams(
   const t = partial?.turn;
   const r = partial?.river;
 
-  return {
+  const result: ExpertParams = {
     preflop: {
       huOpenMult: clampScalar(p?.huOpenMult, d.preflop.huOpenMult, EXPERT_PARAM_BOUNDS['preflop.huOpenMult']),
       sixMaxOpenMult: clampScalar(p?.sixMaxOpenMult, d.preflop.sixMaxOpenMult, EXPERT_PARAM_BOUNDS['preflop.sixMaxOpenMult']),
@@ -364,4 +380,14 @@ export function validateAndClampExpertParams(
         ? partial.stratifiedRangeEv
         : Boolean(d.stratifiedRangeEv),
   };
+  if (typeof partial?.stratifiedFlopEv === 'boolean') {
+    result.stratifiedFlopEv = partial.stratifiedFlopEv;
+  }
+  if (typeof partial?.stratifiedTurnEv === 'boolean') {
+    result.stratifiedTurnEv = partial.stratifiedTurnEv;
+  }
+  if (typeof partial?.postflopBluffScale === 'number' && Number.isFinite(partial.postflopBluffScale)) {
+    result.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, partial.postflopBluffScale)));
+  }
+  return result;
 }
