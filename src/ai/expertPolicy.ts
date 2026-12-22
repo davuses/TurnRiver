@@ -797,7 +797,27 @@ function decideExpertFlopHU(
       : inPos && isFacingSmallBet && hasBackdoorOrOvercards
         ? params.flop.impliedBonusBackdoorIp
         : 0;
-  const realizedEq = clamp(effectiveRawEq * eqr + impliedBonus, 0.01, 0.99);
+  let realizedEq: number;
+  if (
+    typeof params.flopWeakCallEqrPenalty === 'number' &&
+    params.flopWeakCallEqrPenalty > 0 &&
+    effCall > 0
+  ) {
+    const pivot = params.flopWeakCallEqrPivot ?? 0.52;
+    const weakness = clamp((pivot - effectiveRawEq) / pivot, 0, 1);
+    const sprFactor = clamp((spr - 0.6) / 2.4, 0, 1);
+    const drawRelief = hasStrongDraw ? 0.35 : 1.0;
+    const preBetPot = Math.max(1, effPot - effCall);
+    const betToPrePot = effCall / preBetPot;
+    const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
+    const effectiveEqr = Math.max(
+      0.45,
+      eqr - params.flopWeakCallEqrPenalty * weakness * sprFactor * drawRelief * sizeFactor
+    );
+    realizedEq = clamp(effectiveRawEq * effectiveEqr + impliedBonus, 0.01, 0.99);
+  } else {
+    realizedEq = clamp(effectiveRawEq * eqr + impliedBonus, 0.01, 0.99);
+  }
 
   const evalBetOrRaise = (targetTotalBb: number, tag: string) => {
     const addedCost = Math.max(0, targetTotalBb - heroSeat.streetBetBb);

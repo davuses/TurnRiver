@@ -213,6 +213,14 @@ function nextGaussian(rng: () => number): number {
   return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
 }
 
+const OPTIONAL_FLOP_TOP_LEVEL_BOUNDS = {
+  postflopBluffScale: { min: 0.25, max: 1.5, step: 0.05 },
+  flopWeakCallEqrPenalty: { min: 0, max: 0.65, step: 0.04 },
+  flopWeakCallEqrPivot: { min: 0.35, max: 0.65, step: 0.025 },
+} as const;
+
+type OptionalFlopTopLevelKey = keyof typeof OPTIONAL_FLOP_TOP_LEVEL_BOUNDS;
+
 function mutateGroupCandidate(
   base: ExpertParams,
   group: ExpertParamGroup,
@@ -223,9 +231,16 @@ function mutateGroupCandidate(
   const groupKeys = Object.entries(EXPERT_PARAM_BOUNDS)
     .filter(([, b]) => b.group === group)
     .map(([k]) => k);
+  const optionalFlopKeys: OptionalFlopTopLevelKey[] =
+    group === 'flop'
+      ? (Object.keys(OPTIONAL_FLOP_TOP_LEVEL_BOUNDS) as OptionalFlopTopLevelKey[]).filter(
+          (k) => typeof base[k] === 'number' && Number.isFinite(base[k])
+        )
+      : [];
+  const allCandidateKeys = [...groupKeys, ...optionalFlopKeys];
 
-  // Pick a correlated subset of 2..min(5, groupKeys.length) keys (or all for small groups like river)
-  const shuffled = [...groupKeys].sort(() => rng() - 0.5);
+  // Pick a correlated subset of 2..min(5, allCandidateKeys.length) keys (or all for small groups like river)
+  const shuffled = [...allCandidateKeys].sort(() => rng() - 0.5);
   const maxPick = Math.min(5, shuffled.length);
   const minPick = Math.min(2, shuffled.length);
   const pickCount =
@@ -235,6 +250,16 @@ function mutateGroupCandidate(
   const chosenKeys = shuffled.slice(0, pickCount);
 
   for (const fullKey of chosenKeys) {
+    if (fullKey in OPTIONAL_FLOP_TOP_LEVEL_BOUNDS) {
+      const optKey = fullKey as OptionalFlopTopLevelKey;
+      const bound = OPTIONAL_FLOP_TOP_LEVEL_BOUNDS[optKey];
+      const current = next[optKey];
+      if (typeof current === 'number') {
+        const mutated = current + nextGaussian(rng) * bound.step * sigma;
+        next[optKey] = Math.max(bound.min, Math.min(bound.max, mutated));
+      }
+      continue;
+    }
     const [, field] = fullKey.split('.') as [ExpertParamGroup, string];
     const bound = EXPERT_PARAM_BOUNDS[fullKey];
     const targetObj = next[group] as unknown as Record<string, number | number[]>;
@@ -255,6 +280,13 @@ function mutateGroupCandidate(
     const b = (clamped[group] as unknown as Record<string, number | number[]>)[field];
     if (JSON.stringify(a) !== JSON.stringify(b)) {
       deltas.push({ key: fullKey, from: a, to: b });
+    }
+  }
+  for (const optKey of optionalFlopKeys) {
+    const a = base[optKey];
+    const b = clamped[optKey];
+    if (typeof a === 'number' && typeof b === 'number' && a !== b) {
+      deltas.push({ key: optKey, from: a, to: b });
     }
   }
 
@@ -457,9 +489,19 @@ async function main() {
   const state = loadState(resume, startGen);
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
 
+  const parsePositiveInt = (flag: string, fallback: number): number => {
+    const raw = parseArg(flag);
+    if (!raw) return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+  };
   const s1Sets = dryRun
     ? { champ: 40, sharp: 25, probe: 20 }
-    : { champ: 400, sharp: 250, probe: 150 };
+    : {
+        champ: parsePositiveInt('--s1-champ', 500),
+        sharp: parsePositiveInt('--s1-sharp', 350),
+        probe: parsePositiveInt('--s1-probe', 250),
+      };
   const s2Sets = dryRun
     ? { champ: 60, hof: 30, sixmax: 15 }
     : { champ: 1500, hof: 500, sixmax: 250 };
@@ -494,8 +536,9 @@ async function main() {
       `\nTurnRiver Hill-Climber | champion=${champion.version} | generations=${generations} | lambda=${lambda} | groups=${activeGroups.join(',')} | workers=${workers}${dryRun ? ' | DRY-RUN' : ''}`
     );
 
-    const endGen = state.generation + generations - 1;
-    for (let gen = state.generation; gen <= endGen; gen++) {
+    const initialGen = state.generation;
+    const endGen = initialGen + generations - 1;
+    for (let gen = initialGen; gen <= endGen; gen++) {
       const genT0 = Date.now();
       const genRng = createXoshiro256StarStar(`turnriver-hc-mutate-gen-${gen}`);
       const hof = loadHallOfFame(champion);
@@ -550,7 +593,7 @@ async function main() {
       for (let cIdx = 0; cIdx < lambda; cIdx++) {
         const group = activeGroups[(gen + cIdx) % activeGroups.length];
         const useExactSeed =
-          seedParams !== null && !hasPromoted && gen === state.generation && cIdx === 0;
+          seedParams !== null && !hasPromoted && gen === initialGen && cIdx === 0;
         const { params, deltas } = useExactSeed
           ? { params: cloneExpertParams(mutationBase), deltas: [] as ParamDelta[] }
           : mutateGroupCandidate(
@@ -632,7 +675,7 @@ async function main() {
         for (const probeId of PROBE_BOT_IDS) {
           const d = probeDeltas[probeId];
           const absEv = probeEvs[probeId];
-          if (((d < -35 && absEv < 30) || d < -65) && d < worstProbeDelta) {
+          if (((d < -40 && absEv < 20) || (d < -15 && absEv < -15) || d < -95) && d < worstProbeDelta) {
             worstProbeId = probeId;
             worstProbeDelta = d;
           }
@@ -642,8 +685,8 @@ async function main() {
             `probeRegress=${worstProbeId}:${worstProbeDelta.toFixed(1)}(abs=${probeEvs[worstProbeId].toFixed(1)})`
           );
         }
-        if (meanProbeDelta < -25) {
-          rejectReasons.push(`meanProbeDelta=${meanProbeDelta.toFixed(1)}<-25`);
+        if (meanProbeDelta < -30) {
+          rejectReasons.push(`meanProbeDelta=${meanProbeDelta.toFixed(1)}<-30`);
         }
 
         const avgVpip = (vsChamp.telemetry.vpipPct + vsSharp.telemetry.vpipPct) / 2;

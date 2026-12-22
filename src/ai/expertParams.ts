@@ -65,6 +65,8 @@ export interface ExpertParams {
   stratifiedFlopEv?: boolean;
   stratifiedTurnEv?: boolean;
   postflopBluffScale?: number;
+  flopWeakCallEqrPenalty?: number;
+  flopWeakCallEqrPivot?: number;
 }
 
 export interface DeepPartialExpertParams {
@@ -76,6 +78,8 @@ export interface DeepPartialExpertParams {
   stratifiedFlopEv?: boolean;
   stratifiedTurnEv?: boolean;
   postflopBluffScale?: number;
+  flopWeakCallEqrPenalty?: number;
+  flopWeakCallEqrPivot?: number;
 }
 
 export interface ExpertParamBound {
@@ -305,6 +309,18 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.postflopBluffScale === 'number' && Number.isFinite(params.postflopBluffScale)) {
     cloned.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, params.postflopBluffScale)));
   }
+  if (
+    typeof params.flopWeakCallEqrPenalty === 'number' &&
+    Number.isFinite(params.flopWeakCallEqrPenalty)
+  ) {
+    cloned.flopWeakCallEqrPenalty = round6(Math.max(0, Math.min(0.65, params.flopWeakCallEqrPenalty)));
+  }
+  if (
+    typeof params.flopWeakCallEqrPivot === 'number' &&
+    Number.isFinite(params.flopWeakCallEqrPivot)
+  ) {
+    cloned.flopWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, params.flopWeakCallEqrPivot)));
+  }
   return cloned;
 }
 
@@ -388,6 +404,18 @@ export function validateAndClampExpertParams(
   }
   if (typeof partial?.postflopBluffScale === 'number' && Number.isFinite(partial.postflopBluffScale)) {
     result.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, partial.postflopBluffScale)));
+  }
+  if (
+    typeof partial?.flopWeakCallEqrPenalty === 'number' &&
+    Number.isFinite(partial.flopWeakCallEqrPenalty)
+  ) {
+    result.flopWeakCallEqrPenalty = round6(Math.max(0, Math.min(0.65, partial.flopWeakCallEqrPenalty)));
+  }
+  if (
+    typeof partial?.flopWeakCallEqrPivot === 'number' &&
+    Number.isFinite(partial.flopWeakCallEqrPivot)
+  ) {
+    result.flopWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.flopWeakCallEqrPivot)));
   }
   return result;
 }

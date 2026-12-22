@@ -13,6 +13,7 @@ import {
 import { createBaselinePolicy } from './baselinePolicy';
 import { computeAllInEvDeltas, runHeadlessBenchmark } from './benchmark';
 import {
+  cloneExpertParams,
   DEFAULT_EXPERT_PARAMS,
   EXPERT_PARAM_BOUNDS,
   validateAndClampExpertParams,
@@ -335,6 +336,63 @@ describe('Expert Params & Determinism', () => {
       opponent: policyB,
       dealSets: 12,
       seed: 'crn-zero-flop-strat-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
+  });
+
+  it('preserves and clamps optional flopWeakCallEqr knobs', () => {
+    const def = validateAndClampExpertParams({});
+    assert.equal('flopWeakCallEqrPenalty' in def, false);
+    assert.equal('flopWeakCallEqrPivot' in def, false);
+
+    const custom = validateAndClampExpertParams({
+      flopWeakCallEqrPenalty: 0.38,
+      flopWeakCallEqrPivot: 0.52,
+    });
+    assert.equal(custom.flopWeakCallEqrPenalty, 0.38);
+    assert.equal(custom.flopWeakCallEqrPivot, 0.52);
+
+    const cloned = cloneExpertParams(custom);
+    assert.equal(cloned.flopWeakCallEqrPenalty, 0.38);
+    assert.equal(cloned.flopWeakCallEqrPivot, 0.52);
+
+    assert.equal(validateAndClampExpertParams({ flopWeakCallEqrPenalty: -0.5 }).flopWeakCallEqrPenalty, 0);
+    assert.equal(validateAndClampExpertParams({ flopWeakCallEqrPenalty: 2.0 }).flopWeakCallEqrPenalty, 0.65);
+    assert.equal(validateAndClampExpertParams({ flopWeakCallEqrPivot: 0.1 }).flopWeakCallEqrPivot, 0.35);
+    assert.equal(validateAndClampExpertParams({ flopWeakCallEqrPivot: 0.9 }).flopWeakCallEqrPivot, 0.65);
+    assert.equal(
+      'flopWeakCallEqrPenalty' in validateAndClampExpertParams({ flopWeakCallEqrPenalty: Number.NaN }),
+      false
+    );
+    assert.equal(
+      'flopWeakCallEqrPivot' in validateAndClampExpertParams({ flopWeakCallEqrPivot: Number.POSITIVE_INFINITY }),
+      false
+    );
+  });
+
+  it('runs flopWeakCallEqr policy with zero illegal actions and CRN zero self-play delta', async () => {
+    await ensureSolverAssetsLoaded();
+    const cfg = {
+      stratifiedFlopEv: true,
+      stratifiedTurnEv: false,
+      flopWeakCallEqrPenalty: 0.38,
+      flopWeakCallEqrPivot: 0.52,
+    };
+    const policyA = createExpertPolicy({ id: 'expert_weak_eqr_a', params: cfg });
+    const policyB = createExpertPolicy({ id: 'expert_weak_eqr_b', params: cfg });
+
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: policyA,
+      opponent: policyB,
+      dealSets: 12,
+      seed: 'crn-zero-weak-eqr-2026',
       speed: 'instant',
     });
     assert.equal(self.illegalActionCount, 0);
