@@ -23,6 +23,8 @@ export const FROZEN_V1_LEGACY_DEFAULTS: Partial<ExpertParams> = {
   riverBluffScale: 1,
   passiveLineBluffScale: 1,
   riverSolveFromPreBetRoot: false,
+  turnSolveFromPreBetRoot: false,
+  turnUsePureDcfr: false,
   sixMaxRangeTracking: false,
 };
 

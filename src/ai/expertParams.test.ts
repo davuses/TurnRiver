@@ -1484,4 +1484,82 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.equal(self6m.chipConservationFailures, 0);
     assert.ok(Math.abs(self6m.bbPer100) < 1e-6, `Expected 6m bbPer100 == 0, got ${self6m.bbPer100}`);
   });
+
+  it('treats 3-seat Cup hand with 1 eliminated seat (hasCards: false) as HU when sixMaxRangeTracking is enabled', () => {
+    const dealPrng = createXoshiro256StarStar('cup-eliminated-seat-hu-2026');
+    const baseTable = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 3,
+        botArchetypes: ['Balanced Reg', 'Tight-Aggressive'],
+      }),
+      () => dealPrng.nextFloat()
+    );
+    const baseObs = createPokerObservation(baseTable, baseTable.actingSeatIndex ?? 0);
+    const boardCodes = parseCardCodes(['Ks', '9d', '4c']);
+    const heroCardCodes = parseCardCodes(['Ac', 'Qd']) as unknown as readonly [number, number];
+    const activeA = baseObs.seats[0];
+    const activeB = baseObs.seats[1];
+    const eliminated = baseObs.seats[2];
+
+    const actionLog: typeof baseObs.actionLog = [
+      { street: 'preflop', seatName: activeA.name, position: 'BTN', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+      { street: 'preflop', seatName: activeB.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+      { street: 'preflop', seatName: activeA.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+      { street: 'preflop', seatName: activeB.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+      { street: 'flop', seatName: activeB.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'flop', seatName: activeA.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 3.5 } },
+    ];
+
+    const cupEliminatedObs = {
+      ...baseObs,
+      street: 'flop' as const,
+      phase: 'FLOP' as typeof baseObs.phase,
+      boardCodes,
+      heroCardCodes,
+      seats: [
+        { ...activeA, position: 'BTN' as const, hasCards: true, folded: false },
+        { ...activeB, position: 'BB' as const, hasCards: true, folded: false },
+        { ...eliminated, position: 'SB' as const, hasCards: false, folded: true, stackBb: 0 },
+      ],
+      actionLog,
+    };
+
+    const threeActiveObs = {
+      ...cupEliminatedObs,
+      seats: [
+        { ...activeA, position: 'BTN' as const, hasCards: true, folded: false },
+        { ...activeB, position: 'BB' as const, hasCards: true, folded: false },
+        { ...eliminated, position: 'SB' as const, hasCards: true, folded: false },
+      ],
+    };
+
+    const huObs = {
+      ...cupEliminatedObs,
+      seats: [
+        { ...activeA, position: 'BTN' as const, hasCards: true, folded: false },
+        { ...activeB, position: 'BB' as const, hasCards: true, folded: false },
+      ],
+    };
+
+    const rangeCupElim = trackSeatPublicRange(cupEliminatedObs, activeA.seatIndex, true, undefined, {
+      multiwayAwareTracking: true,
+    });
+    const rangeHu = trackSeatPublicRange(huObs, activeA.seatIndex, true, undefined, {
+      multiwayAwareTracking: true,
+    });
+    const range3Way = trackSeatPublicRange(threeActiveObs, activeA.seatIndex, true, undefined, {
+      multiwayAwareTracking: true,
+    });
+
+    assert.deepEqual(rangeCupElim.weights, rangeHu.weights);
+    assert.notDeepEqual(rangeCupElim.weights, range3Way.weights);
+  });
+
+  it('keeps frozen expert-v1.0.0 legacy overrides explicit for new opt-in flags', () => {
+    const frozen = loadFrozenV1Params();
+    assert.equal(frozen.sixMaxRangeTracking, false);
+    assert.equal(frozen.turnSolveFromPreBetRoot, false);
+    assert.equal(frozen.turnUsePureDcfr, false);
+  });
 });

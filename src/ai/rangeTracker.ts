@@ -430,6 +430,7 @@ export function trackSeatPublicRange(
   }
 
   const multiwayAware = Boolean(options?.multiwayAwareTracking);
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
   let preflopRaisesSeen = 0;
   let lastPreflopOpenCutoff = rfiCutoffByPosition('CO', obs.config.tableSize);
   let runningPotBb = 0;
@@ -497,7 +498,7 @@ export function trackSeatPublicRange(
       }
     }
     const activeInPot = multiwayAware
-      ? Math.max(2, obs.seats.length - foldedSeats.size)
+      ? Math.max(2, dealtSeatCount - foldedSeats.size)
       : 2;
     runningPotBb += effectiveIncremental;
     const betToPot =
