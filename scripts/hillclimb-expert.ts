@@ -228,15 +228,25 @@ const OPTIONAL_TURN_TOP_LEVEL_BOUNDS = {
   turnWeakCallEqrPivot: { min: 0.35, max: 0.65, step: 0.025 },
 } as const;
 
+const OPTIONAL_RIVER_TOP_LEVEL_BOUNDS = {
+  riverBluffScale: { min: 0.15, max: 1.5, step: 0.05 },
+  passiveLineBluffScale: { min: 0.2, max: 1.0, step: 0.05 },
+} as const;
+
 type OptionalFlopTopLevelKey = keyof typeof OPTIONAL_FLOP_TOP_LEVEL_BOUNDS;
 type OptionalTurnTopLevelKey = keyof typeof OPTIONAL_TURN_TOP_LEVEL_BOUNDS;
-type OptionalTopLevelKey = OptionalFlopTopLevelKey | OptionalTurnTopLevelKey;
+type OptionalRiverTopLevelKey = keyof typeof OPTIONAL_RIVER_TOP_LEVEL_BOUNDS;
+type OptionalTopLevelKey =
+  | OptionalFlopTopLevelKey
+  | OptionalTurnTopLevelKey
+  | OptionalRiverTopLevelKey;
 
 const OPTIONAL_TOP_LEVEL_BOUNDS: Readonly<
   Record<OptionalTopLevelKey, { readonly min: number; readonly max: number; readonly step: number }>
 > = {
   ...OPTIONAL_FLOP_TOP_LEVEL_BOUNDS,
   ...OPTIONAL_TURN_TOP_LEVEL_BOUNDS,
+  ...OPTIONAL_RIVER_TOP_LEVEL_BOUNDS,
 };
 
 function mutateGroupCandidate(
@@ -258,7 +268,11 @@ function mutateGroupCandidate(
         ? (Object.keys(OPTIONAL_TURN_TOP_LEVEL_BOUNDS) as OptionalTurnTopLevelKey[]).filter(
             (k) => typeof base[k] === 'number' && Number.isFinite(base[k])
           )
-        : [];
+        : group === 'river'
+          ? (Object.keys(OPTIONAL_RIVER_TOP_LEVEL_BOUNDS) as OptionalRiverTopLevelKey[]).filter(
+              (k) => typeof base[k] === 'number' && Number.isFinite(base[k])
+            )
+          : [];
   const allCandidateKeys = [...groupKeys, ...optionalKeys];
 
   // Pick a correlated subset of 2..min(5, allCandidateKeys.length) keys (or all for small groups like river)
