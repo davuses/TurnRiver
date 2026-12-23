@@ -1561,5 +1561,271 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.equal(frozen.sixMaxRangeTracking, false);
     assert.equal(frozen.turnSolveFromPreBetRoot, false);
     assert.equal(frozen.turnUsePureDcfr, false);
+    assert.equal(frozen.rangeTrackingOverrides, undefined);
+  });
+
+  it('defaults rangeTrackingOverrides off and isolates all 5 sub-flags cleanly', () => {
+    assert.equal('rangeTrackingOverrides' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal('rangeTrackingOverrides' in validateAndClampExpertParams({}), false);
+    assert.equal(
+      'rangeTrackingOverrides' in validateAndClampExpertParams({ rangeTrackingOverrides: {} }),
+      false
+    );
+    const invalidObj = { exactPotTracking: 'yes' } as unknown as NonNullable<
+      typeof DEFAULT_EXPERT_PARAMS.rangeTrackingOverrides
+    >;
+    assert.equal(
+      'rangeTrackingOverrides' in validateAndClampExpertParams({ rangeTrackingOverrides: invalidObj }),
+      false
+    );
+    const validated = validateAndClampExpertParams({
+      rangeTrackingOverrides: {
+        exactPotTracking: true,
+        passiveCheckRetention: false,
+      },
+    });
+    assert.deepEqual(validated.rangeTrackingOverrides, {
+      exactPotTracking: true,
+      passiveCheckRetention: false,
+    });
+    const cloned = cloneExpertParams(validated);
+    assert.deepEqual(cloned.rangeTrackingOverrides, {
+      exactPotTracking: true,
+      passiveCheckRetention: false,
+    });
+
+    const dealPrng = createXoshiro256StarStar('mw-subflags-isolation-2026');
+    const baseTable = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 6,
+        botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive', 'Calling Station', 'Tight Nit'],
+      }),
+      () => dealPrng.nextFloat()
+    );
+    const baseObs = createPokerObservation(baseTable, baseTable.actingSeatIndex ?? 0);
+    const boardCodes = parseCardCodes(['Ks', '9d', '4c', '2h', '7d']);
+    const flopCodes = boardCodes.slice(0, 3);
+    const heroCardCodes = parseCardCodes(['Ac', 'Qd']) as unknown as readonly [number, number];
+    const byPos = (p: string) => baseObs.seats.find((s) => s.position === p)!;
+    const utg = byPos('UTG');
+    const hj = byPos('HJ');
+    const co = byPos('CO');
+    const btn = byPos('BTN');
+    const sb = byPos('SB');
+    const bb = byPos('BB');
+
+    const makeObs = (
+      actionLog: typeof baseObs.actionLog,
+      street: 'preflop' | 'flop' | 'turn' | 'river',
+      bCodes = boardCodes.slice(0, street === 'preflop' ? 0 : street === 'flop' ? 3 : street === 'turn' ? 4 : 5)
+    ) => ({
+      ...baseObs,
+      street,
+      phase: street.toUpperCase() as typeof baseObs.phase,
+      boardCodes: bCodes,
+      heroCardCodes,
+      actionLog,
+    });
+
+    const preVsUtg = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'C', actionSpec: { kind: 'call', amountBb: 2.5 } },
+      ],
+      'preflop'
+    );
+    const mwFlopCheck = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'C', actionSpec: { kind: 'call', amountBb: 2.0 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: sb.name, position: 'SB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      ],
+      'flop',
+      flopCodes
+    );
+    const raiseWarRiver = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 6 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'R', actionSpec: { kind: 'raise', amountBb: 18 } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 32 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 14 } },
+        { street: 'turn', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: btn.name, position: 'BTN', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'river', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'river', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 110 } },
+      ],
+      'river',
+      boardCodes
+    );
+    const raisedFlopCall = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 5 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'R', actionSpec: { kind: 'raise', amountBb: 15 } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'C', actionSpec: { kind: 'call', amountBb: 10 } },
+      ],
+      'flop',
+      flopCodes
+    );
+
+    const all5Opts = {
+      exactPotTracking: true,
+      openerAwarePreflopTracking: true,
+      passiveCheckRetention: true,
+      multiwayPostflopTightening: true,
+      callSizeRaiseTightening: true,
+    };
+    const noneOpts = {
+      multiwayAwareTracking: true,
+      exactPotTracking: false,
+      openerAwarePreflopTracking: false,
+      passiveCheckRetention: false,
+      multiwayPostflopTightening: false,
+      callSizeRaiseTightening: false,
+    };
+
+    // Bit-identical parity: all5 == multiwayAwareTracking, all-false overrides == legacy
+    for (const [obs, seatIdx] of [
+      [preVsUtg, btn.seatIndex],
+      [mwFlopCheck, bb.seatIndex],
+      [raiseWarRiver, btn.seatIndex],
+      [raisedFlopCall, btn.seatIndex],
+    ] as const) {
+      assert.deepEqual(
+        trackSeatPublicRange(obs, seatIdx, true, undefined, all5Opts).weights,
+        trackSeatPublicRange(obs, seatIdx, true, undefined, { multiwayAwareTracking: true }).weights
+      );
+      assert.deepEqual(
+        trackSeatPublicRange(obs, seatIdx, true, undefined, noneOpts).weights,
+        trackSeatPublicRange(obs, seatIdx, true).weights
+      );
+    }
+
+    // Eliminated-seat Cup parity with all5Opts
+    const cupTable = startNewHand(
+      createTableFromConfig({ ...DEFAULT_ARENA_CONFIG, tableSize: 3, botArchetypes: ['Balanced Reg', 'Tight-Aggressive'] }),
+      () => dealPrng.nextFloat()
+    );
+    const cupBase = createPokerObservation(cupTable, cupTable.actingSeatIndex ?? 0);
+    const cupElim = {
+      ...cupBase,
+      street: 'flop' as const,
+      phase: 'FLOP' as typeof cupBase.phase,
+      boardCodes: flopCodes,
+      heroCardCodes,
+      seats: [
+        { ...cupBase.seats[0], position: 'BTN' as const, hasCards: true, folded: false },
+        { ...cupBase.seats[1], position: 'BB' as const, hasCards: true, folded: false },
+        { ...cupBase.seats[2], position: 'SB' as const, hasCards: false, folded: true, stackBb: 0 },
+      ],
+      actionLog: [
+        { street: 'preflop' as const, seatName: cupBase.seats[0].name, position: 'BTN' as const, text: 'SB', actionSpec: { kind: 'post_sb' as const, amountBb: 0.5 } },
+        { street: 'preflop' as const, seatName: cupBase.seats[1].name, position: 'BB' as const, text: 'BB', actionSpec: { kind: 'post_bb' as const, amountBb: 1 } },
+        { street: 'preflop' as const, seatName: cupBase.seats[0].name, position: 'BTN' as const, text: 'R', actionSpec: { kind: 'raise' as const, amountBb: 2.5 } },
+        { street: 'preflop' as const, seatName: cupBase.seats[1].name, position: 'BB' as const, text: 'C', actionSpec: { kind: 'call' as const, amountBb: 1.5 } },
+        { street: 'flop' as const, seatName: cupBase.seats[1].name, position: 'BB' as const, text: 'X', actionSpec: { kind: 'check' as const } },
+        { street: 'flop' as const, seatName: cupBase.seats[0].name, position: 'BTN' as const, text: 'B', actionSpec: { kind: 'bet' as const, amountBb: 3.5 } },
+      ],
+    };
+    assert.deepEqual(
+      trackSeatPublicRange(cupElim, cupBase.seats[0].seatIndex, true, undefined, all5Opts).weights,
+      trackSeatPublicRange(cupElim, cupBase.seats[0].seatIndex, true, undefined, { multiwayAwareTracking: true }).weights
+    );
+
+    // 1. exactPotTracking alone changes raise-war river, leaves multiway flop check unchanged
+    assert.notDeepEqual(
+      trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true, undefined, { exactPotTracking: true }).weights,
+      trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true).weights
+    );
+    assert.deepEqual(
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true, undefined, { exactPotTracking: true }).weights,
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true).weights
+    );
+
+    // 2. openerAwarePreflopTracking & multiwayPostflopTightening are no-ops on 2-seat HU hand
+    const huTable = startNewHand(
+      createTableFromConfig({ ...DEFAULT_ARENA_CONFIG, tableSize: 2, botArchetypes: ['Balanced Reg'] }),
+      () => dealPrng.nextFloat()
+    );
+    const huBase = createPokerObservation(huTable, huTable.actingSeatIndex ?? 0);
+    const huBtn = huBase.seats.find((s) => s.position === 'BTN')!;
+    const huBb = huBase.seats.find((s) => s.position === 'BB')!;
+    const huObs = {
+      ...huBase,
+      street: 'flop' as const,
+      phase: 'FLOP' as typeof huBase.phase,
+      boardCodes: flopCodes,
+      heroCardCodes,
+      actionLog: [
+        { street: 'preflop' as const, seatName: huBtn.name, position: 'BTN' as const, text: 'SB', actionSpec: { kind: 'post_sb' as const, amountBb: 0.5 } },
+        { street: 'preflop' as const, seatName: huBb.name, position: 'BB' as const, text: 'BB', actionSpec: { kind: 'post_bb' as const, amountBb: 1 } },
+        { street: 'preflop' as const, seatName: huBtn.name, position: 'BTN' as const, text: 'R', actionSpec: { kind: 'raise' as const, amountBb: 2.5 } },
+        { street: 'preflop' as const, seatName: huBb.name, position: 'BB' as const, text: 'C', actionSpec: { kind: 'call' as const, amountBb: 1.5 } },
+        { street: 'flop' as const, seatName: huBb.name, position: 'BB' as const, text: 'X', actionSpec: { kind: 'check' as const } },
+        { street: 'flop' as const, seatName: huBtn.name, position: 'BTN' as const, text: 'B', actionSpec: { kind: 'bet' as const, amountBb: 3.5 } },
+        { street: 'flop' as const, seatName: huBb.name, position: 'BB' as const, text: 'C', actionSpec: { kind: 'call' as const, amountBb: 3.5 } },
+      ],
+    };
+    assert.deepEqual(
+      trackSeatPublicRange(huObs, huBb.seatIndex, true, undefined, { openerAwarePreflopTracking: true }).weights,
+      trackSeatPublicRange(huObs, huBb.seatIndex, true).weights
+    );
+    assert.deepEqual(
+      trackSeatPublicRange(huObs, huBtn.seatIndex, true, undefined, { multiwayPostflopTightening: true }).weights,
+      trackSeatPublicRange(huObs, huBtn.seatIndex, true).weights
+    );
+    assert.deepEqual(
+      trackSeatPublicRange(huObs, huBb.seatIndex, true, undefined, { multiwayPostflopTightening: true }).weights,
+      trackSeatPublicRange(huObs, huBb.seatIndex, true).weights
+    );
+
+    // 3. passiveCheckRetention alone retains strong flop checks without changing raise-war river overbet
+    assert.notDeepEqual(
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true, undefined, { passiveCheckRetention: true }).weights,
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true).weights
+    );
+    assert.deepEqual(
+      trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true, undefined, { passiveCheckRetention: true }).weights,
+      trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true).weights
+    );
+
+    // 4. callSizeRaiseTightening alone tightens raised flop call without changing flop check
+    assert.notDeepEqual(
+      trackSeatPublicRange(raisedFlopCall, btn.seatIndex, true, undefined, { callSizeRaiseTightening: true }).weights,
+      trackSeatPublicRange(raisedFlopCall, btn.seatIndex, true).weights
+    );
+    assert.deepEqual(
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true, undefined, { callSizeRaiseTightening: true }).weights,
+      trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true).weights
+    );
   });
 });

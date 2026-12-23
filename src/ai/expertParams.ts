@@ -56,6 +56,14 @@ export interface ExpertRiverParams {
   purifyThreshold: number;
 }
 
+export interface RangeTrackingOverrides {
+  exactPotTracking?: boolean;
+  openerAwarePreflopTracking?: boolean;
+  passiveCheckRetention?: boolean;
+  multiwayPostflopTightening?: boolean;
+  callSizeRaiseTightening?: boolean;
+}
+
 export interface ExpertParams {
   preflop: ExpertPreflopParams;
   flop: ExpertFlopParams;
@@ -79,6 +87,7 @@ export interface ExpertParams {
   turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
+  rangeTrackingOverrides?: RangeTrackingOverrides;
 }
 
 export interface DeepPartialExpertParams {
@@ -104,6 +113,7 @@ export interface DeepPartialExpertParams {
   turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
+  rangeTrackingOverrides?: RangeTrackingOverrides;
 }
 
 export interface ExpertParamBound {
@@ -312,6 +322,29 @@ function clampMonotonicSizing<T extends readonly number[]>(
   return out;
 }
 
+function sanitizeRangeTrackingOverrides(
+  raw?: RangeTrackingOverrides
+): RangeTrackingOverrides | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: RangeTrackingOverrides = {};
+  if (typeof raw.exactPotTracking === 'boolean') {
+    out.exactPotTracking = raw.exactPotTracking;
+  }
+  if (typeof raw.openerAwarePreflopTracking === 'boolean') {
+    out.openerAwarePreflopTracking = raw.openerAwarePreflopTracking;
+  }
+  if (typeof raw.passiveCheckRetention === 'boolean') {
+    out.passiveCheckRetention = raw.passiveCheckRetention;
+  }
+  if (typeof raw.multiwayPostflopTightening === 'boolean') {
+    out.multiwayPostflopTightening = raw.multiwayPostflopTightening;
+  }
+  if (typeof raw.callSizeRaiseTightening === 'boolean') {
+    out.callSizeRaiseTightening = raw.callSizeRaiseTightening;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const cloned: ExpertParams = {
     preflop: { ...params.preflop },
@@ -402,6 +435,10 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   }
   if (typeof params.sixMaxRangeTracking === 'boolean') {
     cloned.sixMaxRangeTracking = params.sixMaxRangeTracking;
+  }
+  const clonedRangeOverrides = sanitizeRangeTrackingOverrides(params.rangeTrackingOverrides);
+  if (clonedRangeOverrides) {
+    cloned.rangeTrackingOverrides = clonedRangeOverrides;
   }
   return cloned;
 }
@@ -553,6 +590,10 @@ export function validateAndClampExpertParams(
       : d.passiveLineBluffScale;
   if (typeof partial?.sixMaxRangeTracking === 'boolean') {
     result.sixMaxRangeTracking = partial.sixMaxRangeTracking;
+  }
+  const rangeOverrides = sanitizeRangeTrackingOverrides(partial?.rangeTrackingOverrides);
+  if (rangeOverrides) {
+    result.rangeTrackingOverrides = rangeOverrides;
   }
   return result;
 }

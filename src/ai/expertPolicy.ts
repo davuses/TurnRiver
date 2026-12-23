@@ -169,12 +169,22 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     Number.isFinite(params.passiveLineBluffScale) &&
     params.passiveLineBluffScale !== 1;
   const hasMultiwayTracking = params.sixMaxRangeTracking === true;
+  const ov = params.rangeTrackingOverrides;
+  const hasRangeOverrides = Boolean(
+    ov &&
+      (typeof ov.exactPotTracking === 'boolean' ||
+        typeof ov.openerAwarePreflopTracking === 'boolean' ||
+        typeof ov.passiveCheckRetention === 'boolean' ||
+        typeof ov.multiwayPostflopTightening === 'boolean' ||
+        typeof ov.callSizeRaiseTightening === 'boolean')
+  );
   if (
     !hasBluffScale &&
     !hasRiverBluffScale &&
     !hasMassCalibrated &&
     !hasPassiveLineBluffScale &&
-    !hasMultiwayTracking
+    !hasMultiwayTracking &&
+    !hasRangeOverrides
   ) {
     return undefined;
   }
@@ -185,6 +195,11 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
     passiveLineBluffScale?: number;
     multiwayAwareTracking?: boolean;
+    exactPotTracking?: boolean;
+    openerAwarePreflopTracking?: boolean;
+    passiveCheckRetention?: boolean;
+    multiwayPostflopTightening?: boolean;
+    callSizeRaiseTightening?: boolean;
   } = {};
   if (hasBluffScale) {
     opts.postflopBluffScale = params.postflopBluffScale;
@@ -203,6 +218,23 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
   }
   if (hasMultiwayTracking) {
     opts.multiwayAwareTracking = true;
+  }
+  if (ov) {
+    if (typeof ov.exactPotTracking === 'boolean') {
+      opts.exactPotTracking = ov.exactPotTracking;
+    }
+    if (typeof ov.openerAwarePreflopTracking === 'boolean') {
+      opts.openerAwarePreflopTracking = ov.openerAwarePreflopTracking;
+    }
+    if (typeof ov.passiveCheckRetention === 'boolean') {
+      opts.passiveCheckRetention = ov.passiveCheckRetention;
+    }
+    if (typeof ov.multiwayPostflopTightening === 'boolean') {
+      opts.multiwayPostflopTightening = ov.multiwayPostflopTightening;
+    }
+    if (typeof ov.callSizeRaiseTightening === 'boolean') {
+      opts.callSizeRaiseTightening = ov.callSizeRaiseTightening;
+    }
   }
   return opts;
 }
