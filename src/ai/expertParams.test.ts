@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCardCodes } from '../domain/cards';
+import { evaluateSevenScoreFast } from '../domain/equity';
 import { createXoshiro256StarStar } from '../domain/prng';
 import { parseCards } from '../poker/evaluator';
 import {
@@ -27,6 +28,7 @@ import {
   trackSeatPublicRange,
   type TrackedRange,
 } from './rangeTracker';
+import { solveRiverSubgameDCFR } from './riverDcfrSolver';
 import { ensureSolverAssetsLoaded } from './solverAssets';
 import { runParallelBenchmark } from '../../scripts/lib/parallelBench';
 import { createProbePolicy, PROBE_BOT_IDS } from '../../scripts/lib/probeBots';
@@ -582,6 +584,272 @@ describe('Expert Params & Determinism', () => {
       opponent: policyB,
       dealSets: 12,
       seed: 'crn-zero-all5-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
+  });
+
+  it('omits river/minStreet/preBet opt-in knobs by default and clamps/clones when supplied', () => {
+    assert.equal('riverBluffScale' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal('massCalibratedBluffsMinStreet' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal('riverSolveFromPreBetRoot' in DEFAULT_EXPERT_PARAMS, false);
+
+    const validatedDefault = validateAndClampExpertParams({});
+    assert.equal('riverBluffScale' in validatedDefault, false);
+    assert.equal('massCalibratedBluffsMinStreet' in validatedDefault, false);
+    assert.equal('riverSolveFromPreBetRoot' in validatedDefault, false);
+
+    const custom = validateAndClampExpertParams({
+      riverBluffScale: 0.05,
+      massCalibratedBluffsMinStreet: 'turn',
+      riverSolveFromPreBetRoot: true,
+    });
+    assert.equal(custom.riverBluffScale, 0.15);
+    assert.equal(custom.massCalibratedBluffsMinStreet, 'turn');
+    assert.equal(custom.riverSolveFromPreBetRoot, true);
+
+    const high = validateAndClampExpertParams({
+      riverBluffScale: 3.0,
+      massCalibratedBluffsMinStreet: 'river',
+      riverSolveFromPreBetRoot: false,
+    });
+    assert.equal(high.riverBluffScale, 1.5);
+    assert.equal(high.massCalibratedBluffsMinStreet, 'river');
+    assert.equal(high.riverSolveFromPreBetRoot, false);
+
+    const cloned = cloneExpertParams(custom);
+    assert.equal(cloned.riverBluffScale, 0.15);
+    assert.equal(cloned.massCalibratedBluffsMinStreet, 'turn');
+    assert.equal(cloned.riverSolveFromPreBetRoot, true);
+
+    assert.equal(
+      'riverBluffScale' in validateAndClampExpertParams({ riverBluffScale: Number.NaN }),
+      false
+    );
+    assert.equal(
+      'massCalibratedBluffsMinStreet' in
+        validateAndClampExpertParams({
+          massCalibratedBluffsMinStreet: 'preflop' as 'flop',
+        }),
+      false
+    );
+  });
+
+  it('keeps flop weights legacy-identical with massCalibratedBluffsMinStreet=turn and scales river air with riverBluffScale', () => {
+    const prng = createXoshiro256StarStar('minstreet-river-scale-2026');
+    const rng = () => prng.nextFloat();
+    let table = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+
+    let flopObs: ReturnType<typeof createPokerObservation> | null = null;
+    let turnObs: ReturnType<typeof createPokerObservation> | null = null;
+    let riverObs: ReturnType<typeof createPokerObservation> | null = null;
+    for (let h = 0; h < 30 && (!flopObs || !turnObs || !riverObs); h++) {
+      table = startNewHand(table, rng);
+      let steps = 0;
+      while (
+        table.phase !== 'SHOWDOWN' &&
+        table.phase !== 'IDLE' &&
+        table.actingSeatIndex !== null &&
+        steps < 40
+      ) {
+        steps++;
+        const actor = table.actingSeatIndex;
+        const obs = createPokerObservation(table, actor);
+        const hasStreetBet = (st: 'flop' | 'turn' | 'river') =>
+          obs.actionLog.some(
+            (e) =>
+              e.street === st &&
+              (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise')
+          );
+        if (!flopObs && obs.street === 'flop' && hasStreetBet('flop')) {
+          flopObs = obs;
+        }
+        if (!turnObs && obs.street === 'turn' && hasStreetBet('flop') && hasStreetBet('turn')) {
+          turnObs = obs;
+        }
+        if (
+          !riverObs &&
+          obs.street === 'river' &&
+          hasStreetBet('flop') &&
+          hasStreetBet('turn') &&
+          hasStreetBet('river')
+        ) {
+          riverObs = obs;
+        }
+        const legal = obs.legalActions;
+        if (obs.street === 'preflop') {
+          table = applyPlayerAction(table, actor, legal.canCheck ? 'check' : 'call');
+        } else if (legal.canBetOrRaise && obs.effectivePotOdds.effectiveToCall === 0) {
+          table = applyPlayerAction(
+            table,
+            actor,
+            'raise',
+            Math.min(legal.maxTotalBetBb, Math.max(legal.minTotalBetBb, obs.potBb * 0.6))
+          );
+        } else {
+          table = applyPlayerAction(table, actor, legal.canCheck ? 'check' : 'call');
+        }
+      }
+    }
+
+    assert.ok(flopObs !== null, 'Expected flop bet observation');
+    assert.ok(turnObs !== null, 'Expected multi-barrel turn observation');
+    assert.ok(riverObs !== null, 'Expected multi-barrel river observation');
+
+    const oppOf = (obs: ReturnType<typeof createPokerObservation>) =>
+      obs.seats.find((s) => s.seatIndex !== obs.actingSeatIndex && !s.folded)!.seatIndex;
+
+    const flopLegacy = trackSeatPublicRange(flopObs!, oppOf(flopObs!), true);
+    const flopTurnGated = trackSeatPublicRange(flopObs!, oppOf(flopObs!), true, undefined, {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn',
+    });
+    assert.deepEqual(flopTurnGated.weights, flopLegacy.weights);
+
+    const airShare = (range: TrackedRange, boardCodes: readonly number[], airCut: number) => {
+      let air = 0;
+      let total = 0;
+      if (boardCodes.length === 5) {
+        const scored: { idx: number; score: number }[] = [];
+        for (let i = 0; i < ALL_COMBOS.length; i++) {
+          const w = range.weights[i];
+          if (w <= 0) continue;
+          const c = ALL_COMBOS[i];
+          scored.push({
+            idx: i,
+            score: evaluateSevenScoreFast(
+              c.c0,
+              c.c1,
+              boardCodes[0],
+              boardCodes[1],
+              boardCodes[2],
+              boardCodes[3],
+              boardCodes[4]
+            ),
+          });
+        }
+        scored.sort((a, b) => a.score - b.score);
+        let runStart = 0;
+        for (let k = 0; k < scored.length; k++) {
+          if (k > 0 && scored[k].score !== scored[k - 1].score) runStart = k;
+          const s = scored.length > 1 ? runStart / (scored.length - 1) : 0;
+          const w = range.weights[scored[k].idx];
+          total += w;
+          if (s < airCut) air += w;
+        }
+        return air / Math.max(1e-9, total);
+      }
+      for (let i = 0; i < ALL_COMBOS.length; i++) {
+        const w = range.weights[i];
+        if (w <= 0) continue;
+        total += w;
+        const ev = evaluateComboBoardStrength(ALL_COMBOS[i].c0, ALL_COMBOS[i].c1, boardCodes);
+        if (ev.strength < airCut && !ev.hasDraw) air += w;
+      }
+      return air / Math.max(1e-9, total);
+    };
+
+    const turnLegacy = trackSeatPublicRange(turnObs!, oppOf(turnObs!), true);
+    const turnGated = trackSeatPublicRange(turnObs!, oppOf(turnObs!), true, undefined, {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn',
+    });
+    assert.ok(
+      airShare(turnGated, turnObs!.boardCodes, 0.26) >
+        airShare(turnLegacy, turnObs!.boardCodes, 0.26)
+    );
+
+    const rivUnscaled = trackSeatPublicRange(riverObs!, oppOf(riverObs!), true, undefined, {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn',
+      riverBluffScale: 1,
+    });
+    const rivScaled = trackSeatPublicRange(riverObs!, oppOf(riverObs!), true, undefined, {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn',
+      riverBluffScale: 0.4,
+    });
+    const rivAir1 = airShare(rivUnscaled, riverObs!.boardCodes, 0.45);
+    const rivAir04 = airShare(rivScaled, riverObs!.boardCodes, 0.45);
+    assert.ok(
+      rivAir04 < rivAir1,
+      `Expected riverBluffScale=0.4 air (${rivAir04}) < scale=1 air (${rivAir1})`
+    );
+  });
+
+  it('converges <1% exploitability with solveFromPreBetRoot and preserves CRN zero-delta self-play', async () => {
+    await ensureSolverAssetsLoaded();
+    const spots = [
+      {
+        name: 'facing_half_pot',
+        board: parseCardCodes(['Ah', 'Qh', '8h', '3c', 'Td']) as [number, number, number, number, number],
+        potBb: 26,
+        stackBb: 55,
+        facingBetBb: 10,
+        rootPlayer: 1 as const,
+      },
+      {
+        name: 'facing_overbet',
+        board: parseCardCodes(['Ks', '9d', '4c', '2s', '7h']) as [number, number, number, number, number],
+        potBb: 42,
+        stackBb: 60,
+        facingBetBb: 24,
+        rootPlayer: 0 as const,
+      },
+    ];
+    for (const spot of spots) {
+      const bSet = new Set(spot.board);
+      const oop = ALL_COMBOS.filter(
+        (c) => !bSet.has(c.c0) && !bSet.has(c.c1) && c.preflopStrength >= 0.58
+      )
+        .slice(0, 36)
+        .map((c) => ({ cards: [c.c0, c.c1] as const, weight: 1 }));
+      const ip = ALL_COMBOS.filter(
+        (c) => !bSet.has(c.c0) && !bSet.has(c.c1) && c.preflopStrength >= 0.52
+      )
+        .slice(0, 36)
+        .map((c) => ({ cards: [c.c0, c.c1] as const, weight: 1 }));
+      const solved = solveRiverSubgameDCFR({
+        boardCodes: spot.board,
+        potBb: spot.potBb,
+        effectiveStackBb: spot.stackBb,
+        facingBetBb: spot.facingBetBb,
+        solveFromPreBetRoot: true,
+        rootPlayer: spot.rootPlayer,
+        oopRange: oop,
+        ipRange: ip,
+        betFractions: [0.38, 0.75, 1.25],
+        maxIterations: 150,
+        timeBudgetMs: 220,
+      });
+      assert.ok(
+        solved.exploitabilityPctPot < 1.0,
+        `${spot.name}: exploitability ${solved.exploitabilityPctPot}% >= 1.0%`
+      );
+    }
+
+    const cfg = {
+      riverSolveFromPreBetRoot: true,
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn' as const,
+      postflopBluffScale: 0.55,
+      riverBluffScale: 0.4,
+    };
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: createExpertPolicy({ id: 'expert_r_a', params: cfg }),
+      opponent: createExpertPolicy({ id: 'expert_r_b', params: cfg }),
+      dealSets: 12,
+      seed: 'crn-zero-prebet-river-2026',
       speed: 'instant',
     });
     assert.equal(self.illegalActionCount, 0);

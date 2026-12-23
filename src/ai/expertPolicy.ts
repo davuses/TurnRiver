@@ -154,16 +154,36 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     typeof params.postflopBluffScale === 'number' &&
     Number.isFinite(params.postflopBluffScale) &&
     params.postflopBluffScale !== 1;
+  const hasRiverBluffScale =
+    typeof params.riverBluffScale === 'number' &&
+    Number.isFinite(params.riverBluffScale) &&
+    params.riverBluffScale !== 1;
   const hasMassCalibrated = params.massCalibratedBluffs === true;
-  if (!hasBluffScale && !hasMassCalibrated) {
+  const hasMinStreet =
+    hasMassCalibrated &&
+    (params.massCalibratedBluffsMinStreet === 'flop' ||
+      params.massCalibratedBluffsMinStreet === 'turn' ||
+      params.massCalibratedBluffsMinStreet === 'river');
+  if (!hasBluffScale && !hasRiverBluffScale && !hasMassCalibrated) {
     return undefined;
   }
-  const opts: { postflopBluffScale?: number; massCalibratedBluffs?: boolean } = {};
+  const opts: {
+    postflopBluffScale?: number;
+    riverBluffScale?: number;
+    massCalibratedBluffs?: boolean;
+    massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
+  } = {};
   if (hasBluffScale) {
     opts.postflopBluffScale = params.postflopBluffScale;
   }
+  if (hasRiverBluffScale) {
+    opts.riverBluffScale = params.riverBluffScale;
+  }
   if (hasMassCalibrated) {
     opts.massCalibratedBluffs = true;
+  }
+  if (hasMinStreet) {
+    opts.massCalibratedBluffsMinStreet = params.massCalibratedBluffsMinStreet;
   }
   return opts;
 }
@@ -421,24 +441,59 @@ function decideExpertRiverHU(
   const inPos = isHeroInPositionHu(obs, oppRange.seatIndex);
   const rootPlayer: 0 | 1 = inPos ? 1 : 0;
 
-  const maxRangeCombos = ctx.speed === 'instant' ? 24 : ctx.speed === 'fast' ? 36 : 48;
-  const maxIterations = ctx.speed === 'instant' ? 45 : ctx.speed === 'fast' ? 85 : 120;
-  const budgetMs = Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 28 : 110);
-
   const facingBetBb = obs.effectivePotOdds.effectiveToCall;
   const effPotBb = Math.max(1, obs.effectivePotOdds.effectivePotBb);
   const heroSeat = obs.seats[obs.actingSeatIndex];
   const oppSeat = obs.seats[oppRange.seatIndex];
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
 
+  const riverAggCount = obs.actionLog.reduce((count, e) => {
+    if (e.street !== 'river') return count;
+    const k = e.actionSpec?.kind;
+    return k === 'bet' || k === 'raise' || k === 'all_in' ? count + 1 : count;
+  }, 0);
+  const usePreBetRoot =
+    Boolean(params.riverSolveFromPreBetRoot) &&
+    facingBetBb > 0 &&
+    heroSeat.streetBetBb === 0 &&
+    riverAggCount === 1 &&
+    effPotBb - facingBetBb > 0.5;
+
+  const maxRangeCombos = usePreBetRoot
+    ? ctx.speed === 'instant'
+      ? 20
+      : ctx.speed === 'fast'
+        ? 30
+        : 36
+    : ctx.speed === 'instant'
+      ? 24
+      : ctx.speed === 'fast'
+        ? 36
+        : 48;
+  const maxIterations = ctx.speed === 'instant' ? 45 : ctx.speed === 'fast' ? 85 : 120;
+  const budgetMs = Math.min(
+    ctx.timeBudgetMs,
+    usePreBetRoot
+      ? ctx.speed === 'instant'
+        ? 24
+        : 68
+      : ctx.speed === 'instant'
+        ? 28
+        : 110
+  );
+
   const rangeOpts = resolveRangeTrackerOptions(params);
   // Use exact actionLog-tracked ranges (including size-aware bet/raise narrowing and
   // exact 5-card river relative percentiles) directly in the live DCFR subgame solver.
-  const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxRangeCombos);
+  const effectiveOppRange = usePreBetRoot
+    ? trackSeatPublicRange(obs, oppRange.seatIndex, true, 'river', rangeOpts)
+    : oppRange;
+  const oppWeighted = rangeToStratifiedCombos(effectiveOppRange, obs.boardCodes, maxRangeCombos);
+  const heroStopBefore = usePreBetRoot && rootPlayer === 1 ? 'river' : undefined;
   const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(
     obs,
     maxRangeCombos,
-    undefined,
+    heroStopBefore,
     rangeOpts
   );
 
@@ -450,6 +505,7 @@ function decideExpertRiverHU(
     potBb: effPotBb,
     effectiveStackBb: Math.max(facingBetBb, remEffStack),
     facingBetBb,
+    solveFromPreBetRoot: usePreBetRoot || undefined,
     rootPlayer,
     oopRange,
     ipRange,
@@ -886,7 +942,8 @@ function decideExpertFlopHU(
         : isPfr && isHighAdvDry && effCall === 0
           ? params.flop.highAdvDryExtraFoldEq
           : 0;
-    const adjFoldProb = clamp(foldProb + extraFoldEq, 0.06, 0.78);
+    const minFoldClamp = params.realisticSmallBetFoldCap ? 0.01 : 0.06;
+    const adjFoldProb = clamp(foldProb + extraFoldEq, minFoldClamp, 0.78);
 
     const eqVsCont = (() => {
       try {

@@ -72,6 +72,9 @@ export interface ExpertParams {
   turnCounterRaiseRisk?: number;
   turnWeakCallEqrPenalty?: number;
   turnWeakCallEqrPivot?: number;
+  riverBluffScale?: number;
+  massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
+  riverSolveFromPreBetRoot?: boolean;
 }
 
 export interface DeepPartialExpertParams {
@@ -90,6 +93,9 @@ export interface DeepPartialExpertParams {
   turnCounterRaiseRisk?: number;
   turnWeakCallEqrPenalty?: number;
   turnWeakCallEqrPivot?: number;
+  riverBluffScale?: number;
+  massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
+  riverSolveFromPreBetRoot?: boolean;
 }
 
 export interface ExpertParamBound {
@@ -355,6 +361,19 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   ) {
     cloned.turnWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, params.turnWeakCallEqrPivot)));
   }
+  if (typeof params.riverBluffScale === 'number' && Number.isFinite(params.riverBluffScale)) {
+    cloned.riverBluffScale = round6(Math.max(0.15, Math.min(1.5, params.riverBluffScale)));
+  }
+  if (
+    params.massCalibratedBluffsMinStreet === 'flop' ||
+    params.massCalibratedBluffsMinStreet === 'turn' ||
+    params.massCalibratedBluffsMinStreet === 'river'
+  ) {
+    cloned.massCalibratedBluffsMinStreet = params.massCalibratedBluffsMinStreet;
+  }
+  if (typeof params.riverSolveFromPreBetRoot === 'boolean') {
+    cloned.riverSolveFromPreBetRoot = params.riverSolveFromPreBetRoot;
+  }
   return cloned;
 }
 
@@ -474,6 +493,19 @@ export function validateAndClampExpertParams(
     Number.isFinite(partial.turnWeakCallEqrPivot)
   ) {
     result.turnWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.turnWeakCallEqrPivot)));
+  }
+  if (typeof partial?.riverBluffScale === 'number' && Number.isFinite(partial.riverBluffScale)) {
+    result.riverBluffScale = round6(Math.max(0.15, Math.min(1.5, partial.riverBluffScale)));
+  }
+  if (
+    partial?.massCalibratedBluffsMinStreet === 'flop' ||
+    partial?.massCalibratedBluffsMinStreet === 'turn' ||
+    partial?.massCalibratedBluffsMinStreet === 'river'
+  ) {
+    result.massCalibratedBluffsMinStreet = partial.massCalibratedBluffsMinStreet;
+  }
+  if (typeof partial?.riverSolveFromPreBetRoot === 'boolean') {
+    result.riverSolveFromPreBetRoot = partial.riverSolveFromPreBetRoot;
   }
   return result;
 }

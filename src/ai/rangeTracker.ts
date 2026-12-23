@@ -26,7 +26,9 @@ export interface TrackedRange {
 
 export interface RangeTrackerOptions {
   readonly postflopBluffScale?: number;
+  readonly riverBluffScale?: number;
   readonly massCalibratedBluffs?: boolean;
+  readonly massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
 }
 
 const COMBO_COUNT = 1326;
@@ -567,6 +569,11 @@ export function trackSeatPublicRange(
           typeof rawBluffScale === 'number' && Number.isFinite(rawBluffScale)
             ? Math.max(0.25, Math.min(1.5, rawBluffScale))
             : 1;
+        const rawRiverBluffScale = options?.riverBluffScale;
+        const riverBluffScale =
+          typeof rawRiverBluffScale === 'number' && Number.isFinite(rawRiverBluffScale)
+            ? Math.max(0.15, Math.min(1.5, rawRiverBluffScale))
+            : 1;
         const rawBluffFloor =
           aggLevel >= 3
             ? 0.02
@@ -588,8 +595,14 @@ export function trackSeatPublicRange(
               : 0.055;
         const airCut = isRiver ? 0.45 : 0.26;
         const steepness = aggLevel >= 2 || isHugeOverbet ? 15 : 11;
-        let bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : 1);
-        if (options?.massCalibratedBluffs) {
+        let bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : riverBluffScale);
+        const minMassStreet = options?.massCalibratedBluffsMinStreet ?? 'flop';
+        const allowMassCalibrated =
+          Boolean(options?.massCalibratedBluffs) &&
+          (minMassStreet === 'flop' ||
+            (minMassStreet === 'turn' && (entry.street === 'turn' || entry.street === 'river')) ||
+            (minMassStreet === 'river' && entry.street === 'river'));
+        if (allowMassCalibrated) {
           let valMass = 0;
           let airMass = 0;
           for (let i = 0; i < COMBO_COUNT; i++) {
@@ -617,13 +630,18 @@ export function trackSeatPublicRange(
                   : isHugeOverbet
                     ? 0.22
                     : 0.28;
+          const activeScale = isRiver ? riverBluffScale : bluffScale;
           const target =
-            !isRiver && bluffScale !== 1
-              ? Math.max(0.03, Math.min(0.45, baseTarget * bluffScale))
+            activeScale !== 1
+              ? Math.max(0.02, Math.min(0.45, baseTarget * activeScale))
               : baseTarget;
           if (airMass > 1e-9 && valMass > 1e-9) {
             const neededAir = valMass * (target / (1 - target));
-            bluffFloor = Math.max(rawBluffFloor * 0.5, Math.min(0.85, neededAir / airMass));
+            const floorMin = rawBluffFloor * 0.5 * (isRiver ? riverBluffScale : 1);
+            const maxFloor = isRiver
+              ? Math.min(0.85, 0.85 * Math.max(0.35, riverBluffScale))
+              : 0.85;
+            bluffFloor = Math.max(floorMin, Math.min(maxFloor, neededAir / airMass));
           }
         }
         for (let i = 0; i < COMBO_COUNT; i++) {
