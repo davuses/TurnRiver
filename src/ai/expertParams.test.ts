@@ -30,6 +30,7 @@ import {
 } from './rangeTracker';
 import { solveRiverSubgameDCFR } from './riverDcfrSolver';
 import { ensureSolverAssetsLoaded } from './solverAssets';
+import { loadFrozenV1Params } from '../../scripts/lib/frozenBaseline';
 import { runParallelBenchmark } from '../../scripts/lib/parallelBench';
 import { createProbePolicy, PROBE_BOT_IDS } from '../../scripts/lib/probeBots';
 
@@ -42,8 +43,8 @@ describe('Expert Params & Determinism', () => {
       version: EXPERT_POLICY_VERSION,
     });
 
-    assert.equal(defPolicy.version, 'expert-v1.0.0');
-    assert.equal(explicitPolicy.version, 'expert-v1.0.0');
+    assert.equal(defPolicy.version, 'expert-v1.0.1');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.1');
 
     for (const tableSize of [2, 6] as const) {
       const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
@@ -237,24 +238,27 @@ describe('Expert Params & Determinism', () => {
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 
-  it('preserves optional per-street stratification overrides and clamps postflopBluffScale', () => {
+  it('preserves optional per-street stratification overrides and defaults promoted postflopBluffScale to 0.55', () => {
     const def = validateAndClampExpertParams({});
     assert.equal('stratifiedFlopEv' in def, false);
     assert.equal('stratifiedTurnEv' in def, false);
-    assert.equal('postflopBluffScale' in def, false);
+    assert.equal(def.postflopBluffScale, 0.55);
 
     const custom = validateAndClampExpertParams({
       stratifiedFlopEv: true,
       stratifiedTurnEv: false,
-      postflopBluffScale: 0.55,
+      postflopBluffScale: 0.72,
     });
     assert.equal(custom.stratifiedFlopEv, true);
     assert.equal(custom.stratifiedTurnEv, false);
-    assert.equal(custom.postflopBluffScale, 0.55);
+    assert.equal(custom.postflopBluffScale, 0.72);
 
     assert.equal(validateAndClampExpertParams({ postflopBluffScale: 0.05 }).postflopBluffScale, 0.25);
     assert.equal(validateAndClampExpertParams({ postflopBluffScale: 3.5 }).postflopBluffScale, 1.5);
-    assert.equal('postflopBluffScale' in validateAndClampExpertParams({ postflopBluffScale: Number.NaN }), false);
+    assert.equal(
+      validateAndClampExpertParams({ postflopBluffScale: Number.NaN }).postflopBluffScale,
+      0.55
+    );
   });
 
   it('scales non-river bluff air weight when postflopBluffScale is passed to trackSeatPublicRange', () => {
@@ -405,9 +409,10 @@ describe('Expert Params & Determinism', () => {
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 
-  it('preserves and clamps optional turn/range-tracker knobs while omitting them by default', () => {
+  it('preserves and clamps optional turn/range-tracker knobs while defaulting promoted massCalibratedBluffs to true', () => {
     const def = validateAndClampExpertParams({});
-    assert.equal('massCalibratedBluffs' in def, false);
+    assert.equal(def.massCalibratedBluffs, true);
+    assert.equal(validateAndClampExpertParams({ massCalibratedBluffs: false }).massCalibratedBluffs, false);
     assert.equal('realisticSmallBetFoldCap' in def, false);
     assert.equal('turnCounterRaiseRisk' in def, false);
     assert.equal('turnWeakCallEqrPenalty' in def, false);
@@ -594,15 +599,15 @@ describe('Expert Params & Determinism', () => {
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 
-  it('omits river/minStreet/preBet opt-in knobs by default and clamps/clones when supplied', () => {
-    assert.equal('riverBluffScale' in DEFAULT_EXPERT_PARAMS, false);
+  it('defaults promoted riverBluffScale/riverSolveFromPreBetRoot, omits minStreet, and clamps/clones when supplied', () => {
+    assert.equal(DEFAULT_EXPERT_PARAMS.riverBluffScale, 0.45);
     assert.equal('massCalibratedBluffsMinStreet' in DEFAULT_EXPERT_PARAMS, false);
-    assert.equal('riverSolveFromPreBetRoot' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal(DEFAULT_EXPERT_PARAMS.riverSolveFromPreBetRoot, true);
 
     const validatedDefault = validateAndClampExpertParams({});
-    assert.equal('riverBluffScale' in validatedDefault, false);
+    assert.equal(validatedDefault.riverBluffScale, 0.45);
     assert.equal('massCalibratedBluffsMinStreet' in validatedDefault, false);
-    assert.equal('riverSolveFromPreBetRoot' in validatedDefault, false);
+    assert.equal(validatedDefault.riverSolveFromPreBetRoot, true);
 
     const custom = validateAndClampExpertParams({
       riverBluffScale: 0.05,
@@ -628,8 +633,8 @@ describe('Expert Params & Determinism', () => {
     assert.equal(cloned.riverSolveFromPreBetRoot, true);
 
     assert.equal(
-      'riverBluffScale' in validateAndClampExpertParams({ riverBluffScale: Number.NaN }),
-      false
+      validateAndClampExpertParams({ riverBluffScale: Number.NaN }).riverBluffScale,
+      0.45
     );
     assert.equal(
       'massCalibratedBluffsMinStreet' in
@@ -860,9 +865,9 @@ describe('Expert Params & Determinism', () => {
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 
-  it('omits passiveLineBluffScale by default and clamps/clones when supplied', () => {
-    assert.equal('passiveLineBluffScale' in DEFAULT_EXPERT_PARAMS, false);
-    assert.equal('passiveLineBluffScale' in validateAndClampExpertParams({}), false);
+  it('defaults promoted passiveLineBluffScale to 0.3 and clamps/clones when supplied', () => {
+    assert.equal(DEFAULT_EXPERT_PARAMS.passiveLineBluffScale, 0.3);
+    assert.equal(validateAndClampExpertParams({}).passiveLineBluffScale, 0.3);
 
     const low = validateAndClampExpertParams({ passiveLineBluffScale: 0.05 });
     assert.equal(low.passiveLineBluffScale, 0.2);
@@ -875,9 +880,24 @@ describe('Expert Params & Determinism', () => {
     assert.equal(cloneExpertParams(mid).passiveLineBluffScale, 0.45);
 
     assert.equal(
-      'passiveLineBluffScale' in validateAndClampExpertParams({ passiveLineBluffScale: Number.NaN }),
-      false
+      validateAndClampExpertParams({ passiveLineBluffScale: Number.NaN }).passiveLineBluffScale,
+      0.3
     );
+  });
+
+  it('loads frozen expert-v1.0.0 with legacy defaults distinct from expert-v1.0.1', () => {
+    const frozen = loadFrozenV1Params();
+    assert.equal(frozen.massCalibratedBluffs, false);
+    assert.equal(frozen.postflopBluffScale, 1);
+    assert.equal(frozen.riverBluffScale, 1);
+    assert.equal(frozen.passiveLineBluffScale, 1);
+    assert.equal(frozen.riverSolveFromPreBetRoot, false);
+
+    assert.equal(DEFAULT_EXPERT_PARAMS.massCalibratedBluffs, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.postflopBluffScale, 0.55);
+    assert.equal(DEFAULT_EXPERT_PARAMS.riverBluffScale, 0.45);
+    assert.equal(DEFAULT_EXPERT_PARAMS.passiveLineBluffScale, 0.3);
+    assert.equal(DEFAULT_EXPERT_PARAMS.riverSolveFromPreBetRoot, true);
   });
 
   it('reduces river air share only on passive lines with passiveLineBluffScale and preserves CRN self-play', async () => {

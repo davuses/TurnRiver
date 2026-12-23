@@ -1,0 +1,83 @@
+{
+  "version": "expert-v1.0.1",
+  "createdAt": "2026-12-23T12:34:05.082Z",
+  "parentVersion": "expert-v1.0.0",
+  "promotionCount": 1,
+  "params": {
+    "preflop": {
+      "huOpenMult": 2.25,
+      "sixMaxOpenMult": 2.3,
+      "sbOpenMult": 3,
+      "huThreeBetMult": 3.6,
+      "btnThreeBetMult": 3,
+      "oopThreeBetMult": 3.5,
+      "fourBetMult": 2.45,
+      "fourBetJamStackRatio": 0.42,
+      "huBtnVs3BetDefendShift": 0.75,
+      "largeOpenReqEqThreshold": 0.42,
+      "largeOpenCutSlope": 2.2,
+      "largeOpenMaxCut": 0.75
+    },
+    "flop": {
+      "eqrIp": 1.07,
+      "eqrOop": 0.92,
+      "impliedBonusStrongDraw": 0.065,
+      "impliedBonusBackdoorIp": 0.045,
+      "donkWideBlendWeight": 0.55,
+      "donkExtraFoldEq": 0.14,
+      "highAdvDryExtraFoldEq": 0.05,
+      "calledEqrIp": 0.99,
+      "calledEqrOop": 0.9,
+      "counterRaiseWetMult": 0.05,
+      "counterRaiseIpAdd": 0.01,
+      "counterRaiseOopAdd": 0.05,
+      "oopCallerLeadEqThreshold": 0.72,
+      "potControlPenaltyPotFrac": 0.06,
+      "drySizingFracs": [
+        0.3,
+        0.66,
+        1.02
+      ],
+      "wetSizingFracs": [
+        0.42,
+        0.72,
+        1.05
+      ],
+      "facingBetRaisePotFrac": 0.68,
+      "softmaxTempPotFrac": 0.025,
+      "softmaxMaxGapPotFrac": 0.05
+    },
+    "turn": {
+      "betFractions": [
+        0.48,
+        0.95
+      ],
+      "eqrIp": 1.04,
+      "eqrOop": 0.91,
+      "checkEqrIp": 1.02,
+      "checkEqrOop": 0.92,
+      "impliedBonusStrongDraw": 0.035,
+      "calledEqrIp": 0.98,
+      "calledEqrOop": 0.9,
+      "dcfrPriorWeight": 0.65,
+      "evTempPotFrac": 0.045,
+      "evMaxLossPotFrac": 0.1
+    },
+    "river": {
+      "betFractions": [
+        0.38,
+        0.75,
+        1.25
+      ],
+      "purifyThreshold": 0.03
+    },
+    "stratifiedRangeEv": false,
+    "postflopBluffScale": 0.55,
+    "massCalibratedBluffs": true,
+    "riverBluffScale": 0.45,
+    "riverSolveFromPreBetRoot": true,
+    "passiveLineBluffScale": 0.3
+  },
+  "sixmaxSharpBaselineEvBbPer100": 33.78,
+  "sixmaxSharpBaselineCi95": 43.05
+}

@@ -110,7 +110,8 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for frozen `expert-v1.0.0`.
+ * Exact strategy & blending constants for `expert-v1.0.1`
+ * (promoted from `r18-r6-rs045-passive030-prebet`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
  * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
  */
@@ -168,6 +169,11 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
     purifyThreshold: 0.03,
   },
   stratifiedRangeEv: false,
+  massCalibratedBluffs: true,
+  postflopBluffScale: 0.55,
+  riverBluffScale: 0.45,
+  passiveLineBluffScale: 0.3,
+  riverSolveFromPreBetRoot: true,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -463,9 +469,10 @@ export function validateAndClampExpertParams(
   if (typeof partial?.stratifiedTurnEv === 'boolean') {
     result.stratifiedTurnEv = partial.stratifiedTurnEv;
   }
-  if (typeof partial?.postflopBluffScale === 'number' && Number.isFinite(partial.postflopBluffScale)) {
-    result.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, partial.postflopBluffScale)));
-  }
+  result.postflopBluffScale =
+    typeof partial?.postflopBluffScale === 'number' && Number.isFinite(partial.postflopBluffScale)
+      ? round6(Math.max(0.25, Math.min(1.5, partial.postflopBluffScale)))
+      : d.postflopBluffScale;
   if (
     typeof partial?.flopWeakCallEqrPenalty === 'number' &&
     Number.isFinite(partial.flopWeakCallEqrPenalty)
@@ -478,9 +485,10 @@ export function validateAndClampExpertParams(
   ) {
     result.flopWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.flopWeakCallEqrPivot)));
   }
-  if (typeof partial?.massCalibratedBluffs === 'boolean') {
-    result.massCalibratedBluffs = partial.massCalibratedBluffs;
-  }
+  result.massCalibratedBluffs =
+    typeof partial?.massCalibratedBluffs === 'boolean'
+      ? partial.massCalibratedBluffs
+      : Boolean(d.massCalibratedBluffs);
   if (typeof partial?.realisticSmallBetFoldCap === 'boolean') {
     result.realisticSmallBetFoldCap = partial.realisticSmallBetFoldCap;
   }
@@ -502,9 +510,10 @@ export function validateAndClampExpertParams(
   ) {
     result.turnWeakCallEqrPivot = round6(Math.max(0.35, Math.min(0.65, partial.turnWeakCallEqrPivot)));
   }
-  if (typeof partial?.riverBluffScale === 'number' && Number.isFinite(partial.riverBluffScale)) {
-    result.riverBluffScale = round6(Math.max(0.15, Math.min(1.5, partial.riverBluffScale)));
-  }
+  result.riverBluffScale =
+    typeof partial?.riverBluffScale === 'number' && Number.isFinite(partial.riverBluffScale)
+      ? round6(Math.max(0.15, Math.min(1.5, partial.riverBluffScale)))
+      : d.riverBluffScale;
   if (
     partial?.massCalibratedBluffsMinStreet === 'flop' ||
     partial?.massCalibratedBluffsMinStreet === 'turn' ||
@@ -512,14 +521,14 @@ export function validateAndClampExpertParams(
   ) {
     result.massCalibratedBluffsMinStreet = partial.massCalibratedBluffsMinStreet;
   }
-  if (typeof partial?.riverSolveFromPreBetRoot === 'boolean') {
-    result.riverSolveFromPreBetRoot = partial.riverSolveFromPreBetRoot;
-  }
-  if (
+  result.riverSolveFromPreBetRoot =
+    typeof partial?.riverSolveFromPreBetRoot === 'boolean'
+      ? partial.riverSolveFromPreBetRoot
+      : Boolean(d.riverSolveFromPreBetRoot);
+  result.passiveLineBluffScale =
     typeof partial?.passiveLineBluffScale === 'number' &&
     Number.isFinite(partial.passiveLineBluffScale)
-  ) {
-    result.passiveLineBluffScale = round6(Math.max(0.2, Math.min(1.0, partial.passiveLineBluffScale)));
-  }
+      ? round6(Math.max(0.2, Math.min(1.0, partial.passiveLineBluffScale)))
+      : d.passiveLineBluffScale;
   return result;
 }

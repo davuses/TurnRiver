@@ -22,6 +22,7 @@ import {
 } from './lib/parallelBench';
 import {
   buildFrozenV1Spec,
+  FROZEN_V1_LEGACY_DEFAULTS,
   FROZEN_V1_VERSION,
   loadFrozenV1Params,
 } from './lib/frozenBaseline';
@@ -146,7 +147,10 @@ function loadHallOfFame(champion: ChampionFile): ChampionFile[] {
       ) as ChampionFile;
       list.push({
         ...parsed,
-        params: validateAndClampExpertParams(parsed.params),
+        params:
+          parsed.version === FROZEN_V1_VERSION
+            ? loadFrozenV1Params()
+            : validateAndClampExpertParams(parsed.params),
       });
     }
   }
@@ -397,6 +401,7 @@ function checkRiverExploitability(params: ExpertParams): {
       oopRange: oop,
       ipRange: ip,
       betFractions: params.river.betFractions,
+      solveFromPreBetRoot: Boolean(params.riverSolveFromPreBetRoot),
       maxIterations: 150,
       timeBudgetMs: 220,
     });
@@ -518,8 +523,11 @@ async function main() {
       typeof raw.params === 'object' &&
       raw.params !== null;
     const version = isWrapped && typeof raw.version === 'string' ? raw.version : undefined;
+    const rawParams = (isWrapped ? raw.params : raw) as Partial<ExpertParams>;
     const params = validateAndClampExpertParams(
-      (isWrapped ? raw.params : raw) as Partial<ExpertParams>
+      version === FROZEN_V1_VERSION
+        ? { ...FROZEN_V1_LEGACY_DEFAULTS, ...rawParams }
+        : rawParams
     );
     return { params, version, abs };
   };
@@ -548,7 +556,11 @@ async function main() {
       };
   const s2Sets = dryRun
     ? { champ: 60, hof: 30, sixmax: 15 }
-    : { champ: 1500, hof: 500, sixmax: 250 };
+    : {
+        champ: parsePositiveInt('--s2-champ', 6000),
+        hof: parsePositiveInt('--s2-hof', 500),
+        sixmax: parsePositiveInt('--s2-sixmax', 250),
+      };
 
   try {
     if (holdoutOnly) {

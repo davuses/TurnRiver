@@ -36,7 +36,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.0';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.1';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();

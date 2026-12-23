@@ -16,6 +16,15 @@ export const FROZEN_V1_PATH = path.resolve(
   `${FROZEN_V1_VERSION}.json`
 );
 
+export const FROZEN_V1_LEGACY_DEFAULTS: Partial<ExpertParams> = {
+  stratifiedRangeEv: false,
+  massCalibratedBluffs: false,
+  postflopBluffScale: 1,
+  riverBluffScale: 1,
+  passiveLineBluffScale: 1,
+  riverSolveFromPreBetRoot: false,
+};
+
 export function loadFrozenV1Params(): ExpertParams {
   if (fs.existsSync(FROZEN_V1_PATH)) {
     const raw = JSON.parse(fs.readFileSync(FROZEN_V1_PATH, 'utf8')) as Record<string, unknown>;
@@ -25,11 +34,16 @@ export function loadFrozenV1Params(): ExpertParams {
       'params' in raw &&
       typeof raw.params === 'object' &&
       raw.params !== null;
-    return validateAndClampExpertParams(
-      (isWrapped ? raw.params : raw) as Partial<ExpertParams>
-    );
+    const rawParams = (isWrapped ? raw.params : raw) as Partial<ExpertParams>;
+    return validateAndClampExpertParams({
+      ...FROZEN_V1_LEGACY_DEFAULTS,
+      ...rawParams,
+    });
   }
-  return cloneExpertParams(DEFAULT_EXPERT_PARAMS);
+  return validateAndClampExpertParams({
+    ...cloneExpertParams(DEFAULT_EXPERT_PARAMS),
+    ...FROZEN_V1_LEGACY_DEFAULTS,
+  });
 }
 
 export function buildFrozenV1Spec(): SerializablePolicySpec {
