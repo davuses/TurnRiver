@@ -1229,4 +1229,202 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
       assert.ok(report.candidateDecisions > 0, `${probeId} made 0 decisions`);
     }
   });
+
+  it('defaults sixMaxRangeTracking off and preserves it across clone and validate', () => {
+    assert.equal('sixMaxRangeTracking' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal('sixMaxRangeTracking' in validateAndClampExpertParams({}), false);
+    assert.equal(validateAndClampExpertParams({ sixMaxRangeTracking: true }).sixMaxRangeTracking, true);
+    assert.equal(validateAndClampExpertParams({ sixMaxRangeTracking: false }).sixMaxRangeTracking, false);
+    const cloned = cloneExpertParams(validateAndClampExpertParams({ sixMaxRangeTracking: true }));
+    assert.equal(cloned.sixMaxRangeTracking, true);
+  });
+
+  it('tightens multiway calls, retains strong multiway checks, and tracks opener-aware 6-max calls when multiwayAwareTracking=true', () => {
+    const dealPrng = createXoshiro256StarStar('mw-range-tracker-unit-2026');
+    const baseTable = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 6,
+        botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive', 'Calling Station', 'Tight Nit'],
+      }),
+      () => dealPrng.nextFloat()
+    );
+    const baseObs = createPokerObservation(baseTable, baseTable.actingSeatIndex ?? 0);
+    const boardCodes = parseCardCodes(['Ks', '9d', '4c', '2h', '7d']);
+    const heroCardCodes = parseCardCodes(['Ac', 'Qd']) as unknown as readonly [number, number];
+    const byPos = (p: string) => baseObs.seats.find((s) => s.position === p)!;
+    const utg = byPos('UTG');
+    const hj = byPos('HJ');
+    const co = byPos('CO');
+    const btn = byPos('BTN');
+    const sb = byPos('SB');
+    const bb = byPos('BB');
+
+    const makeObs = (
+      actionLog: typeof baseObs.actionLog,
+      street: 'preflop' | 'flop' | 'turn' | 'river',
+      bCodes = boardCodes.slice(0, street === 'preflop' ? 0 : street === 'flop' ? 3 : street === 'turn' ? 4 : 5)
+    ) => ({
+      ...baseObs,
+      street,
+      phase: street.toUpperCase() as typeof baseObs.phase,
+      boardCodes: bCodes,
+      heroCardCodes,
+      actionLog,
+    });
+
+    // 1. Opener-aware 6-max preflop cold-call: BTN calling UTG open vs BTN calling CO open
+    const preVsUtg = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: sb.position, text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: bb.position, text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'C', actionSpec: { kind: 'call', amountBb: 2.5 } },
+      ],
+      'preflop'
+    );
+    const preVsCo = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: sb.position, text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: bb.position, text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'C', actionSpec: { kind: 'call', amountBb: 2.5 } },
+      ],
+      'preflop'
+    );
+    const btnVsUtg = trackSeatPublicRange(preVsUtg, btn.seatIndex, true, undefined, { multiwayAwareTracking: true });
+    const btnVsCo = trackSeatPublicRange(preVsCo, btn.seatIndex, true, undefined, { multiwayAwareTracking: true });
+    const avgStrength = (r: TrackedRange) => {
+      let wSum = 0;
+      let sSum = 0;
+      for (let i = 0; i < ALL_COMBOS.length; i++) {
+        wSum += r.weights[i];
+        sSum += r.weights[i] * ALL_COMBOS[i].preflopStrength;
+      }
+      return sSum / Math.max(1e-9, wSum);
+    };
+    assert.ok(
+      avgStrength(btnVsUtg) > avgStrength(btnVsCo) + 0.015,
+      `Expected calling UTG (${avgStrength(btnVsUtg).toFixed(4)}) tighter than calling CO (${avgStrength(btnVsCo).toFixed(4)})`
+    );
+
+    // 2. Multiway flop call & strong-hand check retention vs HU / legacy
+    const flopCodes = boardCodes.slice(0, 3);
+    const multiwayCheckAndCall = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'C', actionSpec: { kind: 'call', amountBb: 2.0 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: sb.name, position: 'SB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      ],
+      'flop',
+      flopCodes
+    );
+    const bbCheckLegacy = trackSeatPublicRange(multiwayCheckAndCall, bb.seatIndex, true);
+    const bbCheckMw = trackSeatPublicRange(multiwayCheckAndCall, bb.seatIndex, true, undefined, { multiwayAwareTracking: true });
+    const setComboIdx = ALL_COMBOS.findIndex(
+      (c) => (c.highRank === 7 && c.lowRank === 7) // pocket 99 = middle set on K94
+    );
+    const airComboIdx = ALL_COMBOS.findIndex(
+      (c) => c.highRank === 6 && c.lowRank === 4 && !c.isSuited
+    );
+    assert.ok(setComboIdx >= 0 && airComboIdx >= 0);
+    const legacySetToAir = bbCheckLegacy.weights[setComboIdx] / Math.max(1e-9, bbCheckLegacy.weights[airComboIdx]);
+    const mwSetToAir = bbCheckMw.weights[setComboIdx] / Math.max(1e-9, bbCheckMw.weights[airComboIdx]);
+    assert.ok(
+      mwSetToAir > legacySetToAir * 1.4,
+      `Expected multiway check to retain slowplayed set vs air (${mwSetToAir.toFixed(3)} vs ${legacySetToAir.toFixed(3)})`
+    );
+
+    // 3. Exact streetBetBySeat pot tracking prevents raise double-counting from diluting overbets
+    // Exact pot entering river = 0.5 + 2.5 + 2.5 + 32 + 32 = 69.5 -> bet 110 is 1.58x pot (huge overbet)
+    // Legacy pot double-counts flop raise targets: 0.5+1+2.5+1.5+6+18+32+14 = 75.5 -> 110/75.5 = 1.46x (< 1.5x!)
+    const raiseWarRiver = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 6 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'R', actionSpec: { kind: 'raise', amountBb: 18 } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 32 } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 14 } },
+        { street: 'turn', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: btn.name, position: 'BTN', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'river', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'river', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 110 } },
+      ],
+      'river',
+      boardCodes
+    );
+    const riverLegacy = trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true);
+    const riverMw = trackSeatPublicRange(raiseWarRiver, btn.seatIndex, true, undefined, { multiwayAwareTracking: true });
+    const medPairIdx = ALL_COMBOS.findIndex(
+      (c) => c.highRank === 7 && c.lowRank === 6 && !c.isSuited // 98o = middle pair on K9427
+    );
+    assert.ok(medPairIdx >= 0);
+    const legSetToMedPair = riverLegacy.weights[setComboIdx] / Math.max(1e-9, riverLegacy.weights[medPairIdx]);
+    const mwSetToMedPair = riverMw.weights[setComboIdx] / Math.max(1e-9, riverMw.weights[medPairIdx]);
+    assert.ok(
+      mwSetToMedPair > legSetToMedPair * 1.4,
+      `Expected exact pot overbet tracking to polarize set vs medium pair (${mwSetToMedPair.toFixed(2)} vs ${legSetToMedPair.toFixed(2)})`
+    );
+
+    // 4. Multiway flop call narrows weak combos tighter than identical HU flop call
+    const mwCallObs = makeObs(
+      [
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: utg.name, position: 'UTG', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: hj.name, position: 'HJ', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: co.name, position: 'CO', text: 'F', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: btn.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+        { street: 'preflop', seatName: sb.name, position: 'SB', text: 'C', actionSpec: { kind: 'call', amountBb: 2.0 } },
+        { street: 'preflop', seatName: bb.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+        { street: 'flop', seatName: sb.name, position: 'SB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: bb.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: btn.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 4 } },
+        { street: 'flop', seatName: sb.name, position: 'SB', text: 'C', actionSpec: { kind: 'call', amountBb: 4 } },
+      ],
+      'flop',
+      flopCodes
+    );
+    const mwCallLegacy = trackSeatPublicRange(mwCallObs, sb.seatIndex, true);
+    const mwCallNew = trackSeatPublicRange(mwCallObs, sb.seatIndex, true, undefined, { multiwayAwareTracking: true });
+    assert.ok(
+      mwCallNew.weights[setComboIdx] / Math.max(1e-9, mwCallNew.weights[airComboIdx]) >
+        mwCallLegacy.weights[setComboIdx] / Math.max(1e-9, mwCallLegacy.weights[airComboIdx]),
+      'Expected multiway flop call to concentrate stronger hands over air'
+    );
+
+    // 5. Policy CRN zero self-play delta with sixMaxRangeTracking: true
+    const pA = createExpertPolicy({ id: 'exp_mw_a', params: { sixMaxRangeTracking: true } });
+    const pB = createExpertPolicy({ id: 'exp_mw_b', params: { sixMaxRangeTracking: true } });
+    const self6m = runHeadlessBenchmark({
+      mode: 'sixmax_100bb',
+      candidate: pA,
+      opponent: pB,
+      dealSets: 4,
+      seed: 'crn-zero-6m-mw-2026',
+      speed: 'instant',
+    });
+    assert.equal(self6m.illegalActionCount, 0);
+    assert.equal(self6m.chipConservationFailures, 0);
+    assert.ok(Math.abs(self6m.bbPer100) < 1e-6, `Expected 6m bbPer100 == 0, got ${self6m.bbPer100}`);
+  });
 });

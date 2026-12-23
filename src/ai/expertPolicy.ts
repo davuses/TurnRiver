@@ -168,7 +168,14 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     typeof params.passiveLineBluffScale === 'number' &&
     Number.isFinite(params.passiveLineBluffScale) &&
     params.passiveLineBluffScale !== 1;
-  if (!hasBluffScale && !hasRiverBluffScale && !hasMassCalibrated && !hasPassiveLineBluffScale) {
+  const hasMultiwayTracking = params.sixMaxRangeTracking === true;
+  if (
+    !hasBluffScale &&
+    !hasRiverBluffScale &&
+    !hasMassCalibrated &&
+    !hasPassiveLineBluffScale &&
+    !hasMultiwayTracking
+  ) {
     return undefined;
   }
   const opts: {
@@ -177,6 +184,7 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     massCalibratedBluffs?: boolean;
     massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
     passiveLineBluffScale?: number;
+    multiwayAwareTracking?: boolean;
   } = {};
   if (hasBluffScale) {
     opts.postflopBluffScale = params.postflopBluffScale;
@@ -192,6 +200,9 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
   }
   if (hasPassiveLineBluffScale) {
     opts.passiveLineBluffScale = params.passiveLineBluffScale;
+  }
+  if (hasMultiwayTracking) {
+    opts.multiwayAwareTracking = true;
   }
   return opts;
 }

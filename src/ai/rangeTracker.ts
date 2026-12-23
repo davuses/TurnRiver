@@ -30,6 +30,7 @@ export interface RangeTrackerOptions {
   readonly massCalibratedBluffs?: boolean;
   readonly massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   readonly passiveLineBluffScale?: number;
+  readonly multiwayAwareTracking?: boolean;
 }
 
 const COMBO_COUNT = 1326;
@@ -428,8 +429,13 @@ export function trackSeatPublicRange(
     return { seatIndex: targetSeatIndex, weights, totalWeight, activeCombos };
   }
 
+  const multiwayAware = Boolean(options?.multiwayAwareTracking);
   let preflopRaisesSeen = 0;
+  let lastPreflopOpenCutoff = rfiCutoffByPosition('CO', obs.config.tableSize);
   let runningPotBb = 0;
+  let currentStreet: Street = 'preflop';
+  const streetBetBySeat = new Map<string, number>();
+  const foldedSeats = new Set<string>();
   const streetAggSeen: Record<Street, number> = {
     preflop: 0,
     flop: 0,
@@ -447,8 +453,13 @@ export function trackSeatPublicRange(
     if (stopBeforeStreet && entry.street === stopBeforeStreet) {
       break;
     }
+    if (entry.street !== currentStreet) {
+      currentStreet = entry.street;
+      streetBetBySeat.clear();
+    }
     const kind = entry.actionSpec?.kind;
     const amt = entry.actionSpec?.amountBb ?? 0;
+    const seatKey = `${entry.seatName}:${entry.position}`;
     if (
       !kind ||
       kind === 'post_ante' ||
@@ -458,19 +469,44 @@ export function trackSeatPublicRange(
       kind === 'blind'
     ) {
       runningPotBb += amt;
+      if (multiwayAware && kind && kind !== 'post_ante' && kind !== 'blind') {
+        streetBetBySeat.set(seatKey, (streetBetBySeat.get(seatKey) ?? 0) + amt);
+      }
       continue;
     }
-    const potBeforeAction = Math.max(1.5, runningPotBb);
-    runningPotBb += amt;
-    const betToPot = amt > 0 ? amt / potBeforeAction : 0.5;
     const isRaiseLike =
       kind === 'raise' ||
       kind === 'three_bet' ||
       kind === 'four_bet' ||
       kind === 'n_bet' ||
       kind === 'all_in';
+    const potBeforeAction = Math.max(1.5, runningPotBb);
+    let effectiveIncremental = amt;
+    if (multiwayAware) {
+      if (kind === 'fold') {
+        foldedSeats.add(seatKey);
+        effectiveIncremental = 0;
+      } else if (isRaiseLike) {
+        const prevCommit = streetBetBySeat.get(seatKey) ?? 0;
+        effectiveIncremental = Math.max(0, amt - prevCommit);
+        streetBetBySeat.set(seatKey, Math.max(prevCommit, amt));
+      } else if (kind === 'bet' || kind === 'call' || kind === 'call_allin') {
+        streetBetBySeat.set(seatKey, (streetBetBySeat.get(seatKey) ?? 0) + amt);
+      } else {
+        effectiveIncremental = 0;
+      }
+    }
+    const activeInPot = multiwayAware
+      ? Math.max(2, obs.seats.length - foldedSeats.size)
+      : 2;
+    runningPotBb += effectiveIncremental;
+    const betToPot =
+      effectiveIncremental > 0 ? effectiveIncremental / potBeforeAction : 0.5;
 
     if (entry.street === 'preflop' && isRaiseLike) {
+      if (preflopRaisesSeen === 0) {
+        lastPreflopOpenCutoff = rfiCutoffByPosition(entry.position, obs.config.tableSize);
+      }
       preflopRaisesSeen++;
     }
     if (entry.street !== 'preflop' && (kind === 'bet' || isRaiseLike)) {
@@ -523,8 +559,12 @@ export function trackSeatPublicRange(
             ? seat.position === 'BB'
               ? obs.config.tableSize === 2
                 ? 0.22
-                : 0.34
-              : 0.46
+                : multiwayAware
+                  ? Math.max(0.32, Math.min(0.44, 0.24 + lastPreflopOpenCutoff * 0.28))
+                  : 0.34
+              : multiwayAware && obs.config.tableSize > 2
+                ? Math.max(0.46, Math.min(0.60, lastPreflopOpenCutoff - 0.08))
+                : 0.46
             : 0.62;
         const capCeiling = preflopRaisesSeen <= 1 ? 0.88 : 0.93;
         for (let i = 0; i < COMBO_COUNT; i++) {
@@ -543,10 +583,16 @@ export function trackSeatPublicRange(
 
       const isRiver = entry.street === 'river';
       if (kind === 'check') {
+        const strongCheckKeep =
+          multiwayAware &&
+          !isRiver &&
+          (activeInPot >= 3 || targetAggByStreet.preflop === 0)
+            ? 0.68
+            : 0.38;
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
           const s = strengths[i];
-          const like = s > 0.78 ? 0.38 : s > 0.42 ? 0.88 : 0.95;
+          const like = s > 0.78 ? strongCheckKeep : s > 0.42 ? 0.88 : 0.95;
           weights[i] *= like;
         }
       } else if (kind === 'bet' || isRaiseLike) {
@@ -560,6 +606,14 @@ export function trackSeatPublicRange(
         const overbetTighten = isHugeOverbet
           ? Math.min(0.20, Math.max(0.06, (betToPot - 1.2) * 0.05))
           : 0;
+        const mwValTighten =
+          multiwayAware && activeInPot >= 3
+            ? Math.min(0.10, (activeInPot - 2) * 0.05)
+            : 0;
+        const mwBluffMult =
+          multiwayAware && activeInPot >= 3
+            ? Math.pow(0.65, activeInPot - 2)
+            : 1;
         const valCut = Math.min(
           0.95,
           (aggLevel >= 3
@@ -572,7 +626,9 @@ export function trackSeatPublicRange(
                 : 0.64
               : isRiver
                 ? 0.74
-                : 0.48) + overbetTighten
+                : 0.48) +
+            overbetTighten +
+            mwValTighten
         );
         const rawBluffScale = options?.postflopBluffScale;
         const bluffScale =
@@ -599,12 +655,12 @@ export function trackSeatPublicRange(
             ? Math.max(0.2, Math.min(1.0, rawPassiveScale))
             : 1;
         const effBluffScale =
-          passiveMult !== 1 && !isRiver
-            ? Math.max(0.15, Math.min(1.5, bluffScale * passiveMult))
+          !isRiver && (passiveMult !== 1 || mwBluffMult !== 1)
+            ? Math.max(0.12, Math.min(1.5, bluffScale * passiveMult * mwBluffMult))
             : bluffScale;
         const effRiverBluffScale =
-          passiveMult !== 1 && isRiver
-            ? Math.max(0.08, Math.min(1.5, riverBluffScale * passiveMult))
+          isRiver && (passiveMult !== 1 || mwBluffMult !== 1)
+            ? Math.max(0.08, Math.min(1.5, riverBluffScale * passiveMult * mwBluffMult))
             : riverBluffScale;
         const rawBluffFloor =
           aggLevel >= 3
@@ -686,12 +742,28 @@ export function trackSeatPublicRange(
         }
         targetAggByStreet[entry.street]++;
       } else if (kind === 'call' || kind === 'call_allin') {
-        const callCut = isRiver ? 0.56 : 0.32;
+        let callCut = isRiver ? 0.56 : 0.32;
+        if (multiwayAware) {
+          const mwTighten =
+            activeInPot >= 3 ? Math.min(0.14, (activeInPot - 2) * 0.07) : 0;
+          const sizeTighten = isRiver
+            ? Math.min(0.16, Math.max(0, betToPot - 0.5) * 0.14)
+            : Math.min(0.20, Math.max(0, betToPot - 0.45) * 0.18);
+          const raiseTighten = !isRiver && streetAggSeen[entry.street] >= 2 ? 0.10 : 0;
+          callCut = Math.min(
+            isRiver ? 0.78 : 0.62,
+            callCut + mwTighten + sizeTighten + raiseTighten
+          );
+        }
+        const drawStayMult =
+          multiwayAware && !isRiver && (streetAggSeen[entry.street] >= 2 || betToPot >= 0.9)
+            ? 0.80
+            : 0.85;
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
           const s = strengths[i];
           const above = sigmoid((s - callCut) * 10);
-          const drawStay = !isRiver && draws[i] === 1 ? 0.85 : 0;
+          const drawStay = !isRiver && draws[i] === 1 ? drawStayMult : 0;
           const cap = s > 0.84 ? 0.55 : 1.0;
           weights[i] *= 0.05 + 0.95 * Math.max(above * cap, drawStay);
         }

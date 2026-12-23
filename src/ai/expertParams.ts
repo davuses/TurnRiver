@@ -76,6 +76,7 @@ export interface ExpertParams {
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
   passiveLineBluffScale?: number;
+  sixMaxRangeTracking?: boolean;
 }
 
 export interface DeepPartialExpertParams {
@@ -98,6 +99,7 @@ export interface DeepPartialExpertParams {
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
   passiveLineBluffScale?: number;
+  sixMaxRangeTracking?: boolean;
 }
 
 export interface ExpertParamBound {
@@ -388,6 +390,9 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   ) {
     cloned.passiveLineBluffScale = round6(Math.max(0.2, Math.min(1.0, params.passiveLineBluffScale)));
   }
+  if (typeof params.sixMaxRangeTracking === 'boolean') {
+    cloned.sixMaxRangeTracking = params.sixMaxRangeTracking;
+  }
   return cloned;
 }
 
@@ -530,5 +535,8 @@ export function validateAndClampExpertParams(
     Number.isFinite(partial.passiveLineBluffScale)
       ? round6(Math.max(0.2, Math.min(1.0, partial.passiveLineBluffScale)))
       : d.passiveLineBluffScale;
+  if (typeof partial?.sixMaxRangeTracking === 'boolean') {
+    result.sixMaxRangeTracking = partial.sixMaxRangeTracking;
+  }
   return result;
 }
