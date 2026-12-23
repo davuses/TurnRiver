@@ -594,13 +594,29 @@ function decideExpertTurnHU(
   const oppSeat = obs.seats[oppRange.seatIndex];
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
 
+  const turnAggCount = obs.actionLog.reduce((count, e) => {
+    if (e.street !== 'turn') return count;
+    const k = e.actionSpec?.kind;
+    return k === 'bet' || k === 'raise' || k === 'all_in' ? count + 1 : count;
+  }, 0);
+  const usePreBetRoot =
+    Boolean(params.turnSolveFromPreBetRoot) &&
+    facingBetBb > 0 &&
+    heroSeat.streetBetBb === 0 &&
+    turnAggCount === 1 &&
+    effPotBb - facingBetBb > 0.5;
+
   const rangeOpts = resolveRangeTrackerOptions(params);
   const useTurnStratified = params.stratifiedTurnEv ?? Boolean(params.stratifiedRangeEv);
-  const oppWeighted = rangeToStratifiedCombos(oppRange, obs.boardCodes, maxCombos);
+  const effectiveOppRange = usePreBetRoot
+    ? trackSeatPublicRange(obs, oppRange.seatIndex, true, 'turn', rangeOpts)
+    : oppRange;
+  const oppWeighted = rangeToStratifiedCombos(effectiveOppRange, obs.boardCodes, maxCombos);
+  const heroStopBefore = usePreBetRoot && rootPlayer === 1 ? 'turn' : undefined;
   const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(
     obs,
     maxCombos,
-    undefined,
+    heroStopBefore,
     rangeOpts
   );
 
@@ -609,6 +625,7 @@ function decideExpertTurnHU(
     potBb: effPotBb,
     effectiveStackBb: Math.max(facingBetBb, remEffStack),
     facingBetBb,
+    solveFromPreBetRoot: usePreBetRoot || undefined,
     rootPlayer,
     oopRange: rootPlayer === 0 ? heroWeighted : oppWeighted,
     ipRange: rootPlayer === 1 ? heroWeighted : oppWeighted,
@@ -617,6 +634,45 @@ function decideExpertTurnHU(
     timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 28 : 85),
     runoutSamples: ctx.speed === 'instant' ? 22 : 44, // Exact all-44 river cards on Turn!
   });
+
+  if (params.turnUsePureDcfr) {
+    const numA = solved.rootActions.length;
+    const off = heroComboIdx * numA;
+    const { chosenIdx, normalized } = samplePurifiedIndex(
+      solved.rootProbs,
+      off,
+      numA,
+      ctx.rng
+    );
+    const actionProbs: Partial<Record<BotActionType, number>> = {};
+    for (let a = 0; a < numA; a++) {
+      const kind = solved.rootActions[a].kind;
+      const mapped: BotActionType = kind === 'bet' ? 'raise' : kind;
+      actionProbs[mapped] = roundBb((actionProbs[mapped] ?? 0) + normalized[a]);
+    }
+    const act = solved.rootActions[chosenIdx];
+    const rawAction: BotAction =
+      act.kind === 'bet'
+        ? {
+            type: 'raise',
+            raiseToBb: clamp(
+              roundBb(heroSeat.streetBetBb + act.amountBb),
+              legal.minTotalBetBb,
+              legal.maxTotalBetBb
+            ),
+          }
+        : { type: act.kind };
+    const { action, repaired } = sanitizeBotAction(rawAction, legal);
+    return {
+      action,
+      provenance: repaired ? 'baseline_safety_fallback' : 'turn_abstracted_dcfr',
+      policyVersion,
+      fallbackUsed: repaired,
+      fallbackReason: repaired ? 'legal_action_repair' : undefined,
+      actionProbs,
+      computeMs: Math.max(0, nowMs() - t0),
+    };
+  }
 
   // High-precision EV regularization using exact 44-card Turn equity against villain's
   // 130-combo range + continuing-range EV so 1-street Turn DCFR keeps equilibrium mixing

@@ -75,6 +75,8 @@ export interface ExpertParams {
   riverBluffScale?: number;
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
+  turnSolveFromPreBetRoot?: boolean;
+  turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
 }
@@ -98,6 +100,8 @@ export interface DeepPartialExpertParams {
   riverBluffScale?: number;
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
+  turnSolveFromPreBetRoot?: boolean;
+  turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
 }
@@ -384,6 +388,12 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.riverSolveFromPreBetRoot === 'boolean') {
     cloned.riverSolveFromPreBetRoot = params.riverSolveFromPreBetRoot;
   }
+  if (typeof params.turnSolveFromPreBetRoot === 'boolean') {
+    cloned.turnSolveFromPreBetRoot = params.turnSolveFromPreBetRoot;
+  }
+  if (typeof params.turnUsePureDcfr === 'boolean') {
+    cloned.turnUsePureDcfr = params.turnUsePureDcfr;
+  }
   if (
     typeof params.passiveLineBluffScale === 'number' &&
     Number.isFinite(params.passiveLineBluffScale)
@@ -530,6 +540,12 @@ export function validateAndClampExpertParams(
     typeof partial?.riverSolveFromPreBetRoot === 'boolean'
       ? partial.riverSolveFromPreBetRoot
       : Boolean(d.riverSolveFromPreBetRoot);
+  if (typeof partial?.turnSolveFromPreBetRoot === 'boolean') {
+    result.turnSolveFromPreBetRoot = partial.turnSolveFromPreBetRoot;
+  }
+  if (typeof partial?.turnUsePureDcfr === 'boolean') {
+    result.turnUsePureDcfr = partial.turnUsePureDcfr;
+  }
   result.passiveLineBluffScale =
     typeof partial?.passiveLineBluffScale === 'number' &&
     Number.isFinite(partial.passiveLineBluffScale)

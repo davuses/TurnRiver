@@ -1066,6 +1066,63 @@ describe('Expert Params & Determinism', () => {
     assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
+
+  it('keeps opt-in turnSolveFromPreBetRoot and turnUsePureDcfr off by default and preserves CRN self-play parity', async () => {
+    await ensureSolverAssetsLoaded();
+    const def = validateAndClampExpertParams({});
+    assert.equal('turnSolveFromPreBetRoot' in def, false);
+    assert.equal('turnUsePureDcfr' in def, false);
+
+    const custom = validateAndClampExpertParams({
+      turnSolveFromPreBetRoot: true,
+      turnUsePureDcfr: true,
+    });
+    assert.equal(custom.turnSolveFromPreBetRoot, true);
+    assert.equal(custom.turnUsePureDcfr, true);
+
+    const cloned = cloneExpertParams(custom);
+    assert.equal(cloned.turnSolveFromPreBetRoot, true);
+    assert.equal(cloned.turnUsePureDcfr, true);
+
+    const candCfg = {
+      turnSolveFromPreBetRoot: true,
+      realisticSmallBetFoldCap: true,
+      turnCounterRaiseRisk: 1.0,
+    };
+    const selfJ = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: createExpertPolicy({ id: 'expert_turn_j_a', params: candCfg }),
+      opponent: createExpertPolicy({ id: 'expert_turn_j_b', params: candCfg }),
+      dealSets: 12,
+      seed: 'crn-zero-turn-prebet-j-2026',
+      speed: 'instant',
+    });
+    assert.equal(selfJ.illegalActionCount, 0);
+    assert.equal(selfJ.chipConservationFailures, 0);
+    assert.ok(Math.abs(selfJ.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${selfJ.bbPer100}`);
+    assert.ok(selfJ.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${selfJ.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(selfJ.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${selfJ.evBbPer100}`);
+    assert.ok(selfJ.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${selfJ.evCi95HalfWidthBbPer100}`);
+
+    const pureCfg = {
+      turnSolveFromPreBetRoot: true,
+      turnUsePureDcfr: true,
+    };
+    const selfPure = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: createExpertPolicy({ id: 'expert_turn_pure_a', params: pureCfg }),
+      opponent: createExpertPolicy({ id: 'expert_turn_pure_b', params: pureCfg }),
+      dealSets: 12,
+      seed: 'crn-zero-turn-pure-2026',
+      speed: 'instant',
+    });
+    assert.equal(selfPure.illegalActionCount, 0);
+    assert.equal(selfPure.chipConservationFailures, 0);
+    assert.ok(Math.abs(selfPure.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${selfPure.bbPer100}`);
+    assert.ok(selfPure.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${selfPure.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(selfPure.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${selfPure.evBbPer100}`);
+    assert.ok(selfPure.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${selfPure.evCi95HalfWidthBbPer100}`);
+  });
 });
 
 describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
