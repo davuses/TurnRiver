@@ -75,6 +75,7 @@ export interface ExpertParams {
   riverBluffScale?: number;
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
+  passiveLineBluffScale?: number;
 }
 
 export interface DeepPartialExpertParams {
@@ -96,6 +97,7 @@ export interface DeepPartialExpertParams {
   riverBluffScale?: number;
   massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   riverSolveFromPreBetRoot?: boolean;
+  passiveLineBluffScale?: number;
 }
 
 export interface ExpertParamBound {
@@ -374,6 +376,12 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.riverSolveFromPreBetRoot === 'boolean') {
     cloned.riverSolveFromPreBetRoot = params.riverSolveFromPreBetRoot;
   }
+  if (
+    typeof params.passiveLineBluffScale === 'number' &&
+    Number.isFinite(params.passiveLineBluffScale)
+  ) {
+    cloned.passiveLineBluffScale = round6(Math.max(0.2, Math.min(1.0, params.passiveLineBluffScale)));
+  }
   return cloned;
 }
 
@@ -506,6 +514,12 @@ export function validateAndClampExpertParams(
   }
   if (typeof partial?.riverSolveFromPreBetRoot === 'boolean') {
     result.riverSolveFromPreBetRoot = partial.riverSolveFromPreBetRoot;
+  }
+  if (
+    typeof partial?.passiveLineBluffScale === 'number' &&
+    Number.isFinite(partial.passiveLineBluffScale)
+  ) {
+    result.passiveLineBluffScale = round6(Math.max(0.2, Math.min(1.0, partial.passiveLineBluffScale)));
   }
   return result;
 }

@@ -859,6 +859,193 @@ describe('Expert Params & Determinism', () => {
     assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
+
+  it('omits passiveLineBluffScale by default and clamps/clones when supplied', () => {
+    assert.equal('passiveLineBluffScale' in DEFAULT_EXPERT_PARAMS, false);
+    assert.equal('passiveLineBluffScale' in validateAndClampExpertParams({}), false);
+
+    const low = validateAndClampExpertParams({ passiveLineBluffScale: 0.05 });
+    assert.equal(low.passiveLineBluffScale, 0.2);
+
+    const high = validateAndClampExpertParams({ passiveLineBluffScale: 1.8 });
+    assert.equal(high.passiveLineBluffScale, 1.0);
+
+    const mid = validateAndClampExpertParams({ passiveLineBluffScale: 0.45 });
+    assert.equal(mid.passiveLineBluffScale, 0.45);
+    assert.equal(cloneExpertParams(mid).passiveLineBluffScale, 0.45);
+
+    assert.equal(
+      'passiveLineBluffScale' in validateAndClampExpertParams({ passiveLineBluffScale: Number.NaN }),
+      false
+    );
+  });
+
+  it('reduces river air share only on passive lines with passiveLineBluffScale and preserves CRN self-play', async () => {
+    const playLine = (aggressive: boolean) => {
+      const prng = createXoshiro256StarStar(
+        aggressive ? 'passive-scale-agg-2026' : 'passive-scale-pas-2026'
+      );
+      const rng = () => prng.nextFloat();
+      let table = createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 2,
+        botArchetypes: ['Balanced Reg'],
+      });
+      table = startNewHand(table, rng);
+      let steps = 0;
+      let targetSeatIdx: number | null = null;
+
+      while (
+        table.phase !== 'SHOWDOWN' &&
+        table.phase !== 'IDLE' &&
+        table.actingSeatIndex !== null &&
+        steps < 40
+      ) {
+        steps++;
+        const actor = table.actingSeatIndex;
+        const obs = createPokerObservation(table, actor);
+        const legal = obs.legalActions;
+
+        if (obs.street === 'preflop') {
+          // Both players enter passively (limp / check) so preflop has 0 raises
+          table = applyPlayerAction(table, actor, legal.canCheck ? 'check' : 'call');
+          continue;
+        }
+        if (obs.street === 'flop' || obs.street === 'turn') {
+          if (aggressive && legal.canBetOrRaise && obs.effectivePotOdds.effectiveToCall === 0) {
+            if (targetSeatIdx === null) targetSeatIdx = actor;
+            table = applyPlayerAction(
+              table,
+              actor,
+              'raise',
+              Math.min(legal.maxTotalBetBb, Math.max(legal.minTotalBetBb, obs.potBb * 0.5))
+            );
+          } else {
+            table = applyPlayerAction(table, actor, legal.canCheck ? 'check' : 'call');
+          }
+          continue;
+        }
+        // River: first bettor acts as target; return observation facing that river bet
+        if (obs.effectivePotOdds.effectiveToCall === 0 && legal.canBetOrRaise) {
+          if (targetSeatIdx === null) targetSeatIdx = actor;
+          table = applyPlayerAction(
+            table,
+            actor,
+            'raise',
+            Math.min(legal.maxTotalBetBb, Math.max(legal.minTotalBetBb, obs.potBb * 0.6))
+          );
+          continue;
+        }
+        return { obs, oppSeatIdx: targetSeatIdx! };
+      }
+      throw new Error(`Failed to reach river bet observation (aggressive=${aggressive})`);
+    };
+
+    const passiveSpot = playLine(false);
+    const aggSpot = playLine(true);
+
+    const riverAirShare = (range: TrackedRange, boardCodes: readonly number[]) => {
+      const scored: { idx: number; score: number }[] = [];
+      for (let i = 0; i < ALL_COMBOS.length; i++) {
+        const w = range.weights[i];
+        if (w <= 0) continue;
+        const c = ALL_COMBOS[i];
+        scored.push({
+          idx: i,
+          score: evaluateSevenScoreFast(
+            c.c0,
+            c.c1,
+            boardCodes[0],
+            boardCodes[1],
+            boardCodes[2],
+            boardCodes[3],
+            boardCodes[4]
+          ),
+        });
+      }
+      scored.sort((a, b) => a.score - b.score);
+      let air = 0;
+      let total = 0;
+      let runStart = 0;
+      for (let k = 0; k < scored.length; k++) {
+        if (k > 0 && scored[k].score !== scored[k - 1].score) runStart = k;
+        const s = scored.length > 1 ? runStart / (scored.length - 1) : 0;
+        const w = range.weights[scored[k].idx];
+        total += w;
+        if (s < 0.45) air += w;
+      }
+      return air / Math.max(1e-9, total);
+    };
+
+    // Standalone passiveLineBluffScale reduces river air on passive line
+    const pasBase = trackSeatPublicRange(passiveSpot.obs, passiveSpot.oppSeatIdx, true);
+    const pasScaled = trackSeatPublicRange(passiveSpot.obs, passiveSpot.oppSeatIdx, true, undefined, {
+      passiveLineBluffScale: 0.4,
+    });
+    assert.ok(
+      riverAirShare(pasScaled, passiveSpot.obs.boardCodes) <
+        riverAirShare(pasBase, passiveSpot.obs.boardCodes),
+      'Expected standalone passiveLineBluffScale=0.4 to reduce passive-line river air share'
+    );
+
+    // Combined with massCalibratedBluffs + turn gate + riverBluffScale=0.4
+    const comboOpts = {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn' as const,
+      riverBluffScale: 0.4,
+    };
+    const pasComboBase = trackSeatPublicRange(
+      passiveSpot.obs,
+      passiveSpot.oppSeatIdx,
+      true,
+      undefined,
+      comboOpts
+    );
+    const pasComboScaled = trackSeatPublicRange(
+      passiveSpot.obs,
+      passiveSpot.oppSeatIdx,
+      true,
+      undefined,
+      { ...comboOpts, passiveLineBluffScale: 0.4 }
+    );
+    assert.ok(
+      riverAirShare(pasComboScaled, passiveSpot.obs.boardCodes) <
+        riverAirShare(pasComboBase, passiveSpot.obs.boardCodes),
+      'Expected combined passiveLineBluffScale=0.4 to reduce passive-line river air share'
+    );
+
+    // Aggressive multi-barrel line must be bit-identical
+    const aggBase = trackSeatPublicRange(aggSpot.obs, aggSpot.oppSeatIdx, true, undefined, comboOpts);
+    const aggScaled = trackSeatPublicRange(aggSpot.obs, aggSpot.oppSeatIdx, true, undefined, {
+      ...comboOpts,
+      passiveLineBluffScale: 0.4,
+    });
+    assert.deepEqual(aggScaled.weights, aggBase.weights);
+
+    // 12-set CRN self-play parity
+    await ensureSolverAssetsLoaded();
+    const selfParams = {
+      massCalibratedBluffs: true,
+      massCalibratedBluffsMinStreet: 'turn' as const,
+      postflopBluffScale: 0.55,
+      riverBluffScale: 0.4,
+      passiveLineBluffScale: 0.5,
+    };
+    const self = runHeadlessBenchmark({
+      mode: 'hu_100bb',
+      candidate: createExpertPolicy({ id: 'expert_pas_a', params: selfParams }),
+      opponent: createExpertPolicy({ id: 'expert_pas_b', params: selfParams }),
+      dealSets: 12,
+      seed: 'crn-zero-passive-line-2026',
+      speed: 'instant',
+    });
+    assert.equal(self.illegalActionCount, 0);
+    assert.equal(self.chipConservationFailures, 0);
+    assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
+    assert.ok(self.ci95HalfWidthBbPer100 < 1e-6, `Expected CI95 == 0, got ${self.ci95HalfWidthBbPer100}`);
+    assert.ok(Math.abs(self.evBbPer100) < 1e-6, `Expected evBbPer100 == 0, got ${self.evBbPer100}`);
+    assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
+  });
 });
 
 describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {

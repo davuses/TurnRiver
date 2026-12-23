@@ -164,7 +164,11 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     (params.massCalibratedBluffsMinStreet === 'flop' ||
       params.massCalibratedBluffsMinStreet === 'turn' ||
       params.massCalibratedBluffsMinStreet === 'river');
-  if (!hasBluffScale && !hasRiverBluffScale && !hasMassCalibrated) {
+  const hasPassiveLineBluffScale =
+    typeof params.passiveLineBluffScale === 'number' &&
+    Number.isFinite(params.passiveLineBluffScale) &&
+    params.passiveLineBluffScale !== 1;
+  if (!hasBluffScale && !hasRiverBluffScale && !hasMassCalibrated && !hasPassiveLineBluffScale) {
     return undefined;
   }
   const opts: {
@@ -172,6 +176,7 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     riverBluffScale?: number;
     massCalibratedBluffs?: boolean;
     massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
+    passiveLineBluffScale?: number;
   } = {};
   if (hasBluffScale) {
     opts.postflopBluffScale = params.postflopBluffScale;
@@ -184,6 +189,9 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
   }
   if (hasMinStreet) {
     opts.massCalibratedBluffsMinStreet = params.massCalibratedBluffsMinStreet;
+  }
+  if (hasPassiveLineBluffScale) {
+    opts.passiveLineBluffScale = params.passiveLineBluffScale;
   }
   return opts;
 }

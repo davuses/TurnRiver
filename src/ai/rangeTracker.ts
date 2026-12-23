@@ -29,6 +29,7 @@ export interface RangeTrackerOptions {
   readonly riverBluffScale?: number;
   readonly massCalibratedBluffs?: boolean;
   readonly massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
+  readonly passiveLineBluffScale?: number;
 }
 
 const COMBO_COUNT = 1326;
@@ -435,6 +436,12 @@ export function trackSeatPublicRange(
     turn: 0,
     river: 0,
   };
+  const targetAggByStreet: Record<Street, number> = {
+    preflop: 0,
+    flop: 0,
+    turn: 0,
+    river: 0,
+  };
   for (let eIdx = 0; eIdx < obs.actionLog.length; eIdx++) {
     const entry = obs.actionLog[eIdx];
     if (stopBeforeStreet && entry.street === stopBeforeStreet) {
@@ -474,6 +481,9 @@ export function trackSeatPublicRange(
     }
 
     if (entry.street === 'preflop') {
+      if (isRaiseLike) {
+        targetAggByStreet.preflop++;
+      }
       const cutoff = rfiCutoffByPosition(seat.position, obs.config.tableSize);
       if (kind === 'raise') {
         for (let i = 0; i < COMBO_COUNT; i++) {
@@ -574,6 +584,28 @@ export function trackSeatPublicRange(
           typeof rawRiverBluffScale === 'number' && Number.isFinite(rawRiverBluffScale)
             ? Math.max(0.15, Math.min(1.5, rawRiverBluffScale))
             : 1;
+        const priorAggCount =
+          entry.street === 'turn'
+            ? targetAggByStreet.preflop + targetAggByStreet.flop
+            : entry.street === 'river'
+              ? targetAggByStreet.preflop + targetAggByStreet.flop + targetAggByStreet.turn
+              : -1;
+        const rawPassiveScale = options?.passiveLineBluffScale;
+        const passiveMult =
+          (entry.street === 'turn' || entry.street === 'river') &&
+          priorAggCount === 0 &&
+          typeof rawPassiveScale === 'number' &&
+          Number.isFinite(rawPassiveScale)
+            ? Math.max(0.2, Math.min(1.0, rawPassiveScale))
+            : 1;
+        const effBluffScale =
+          passiveMult !== 1 && !isRiver
+            ? Math.max(0.15, Math.min(1.5, bluffScale * passiveMult))
+            : bluffScale;
+        const effRiverBluffScale =
+          passiveMult !== 1 && isRiver
+            ? Math.max(0.08, Math.min(1.5, riverBluffScale * passiveMult))
+            : riverBluffScale;
         const rawBluffFloor =
           aggLevel >= 3
             ? 0.02
@@ -595,7 +627,7 @@ export function trackSeatPublicRange(
               : 0.055;
         const airCut = isRiver ? 0.45 : 0.26;
         const steepness = aggLevel >= 2 || isHugeOverbet ? 15 : 11;
-        let bluffFloor = rawBluffFloor * (!isRiver ? bluffScale : riverBluffScale);
+        let bluffFloor = rawBluffFloor * (!isRiver ? effBluffScale : effRiverBluffScale);
         const minMassStreet = options?.massCalibratedBluffsMinStreet ?? 'flop';
         const allowMassCalibrated =
           Boolean(options?.massCalibratedBluffs) &&
@@ -630,16 +662,16 @@ export function trackSeatPublicRange(
                   : isHugeOverbet
                     ? 0.22
                     : 0.28;
-          const activeScale = isRiver ? riverBluffScale : bluffScale;
+          const activeScale = isRiver ? effRiverBluffScale : effBluffScale;
           const target =
             activeScale !== 1
               ? Math.max(0.02, Math.min(0.45, baseTarget * activeScale))
               : baseTarget;
           if (airMass > 1e-9 && valMass > 1e-9) {
             const neededAir = valMass * (target / (1 - target));
-            const floorMin = rawBluffFloor * 0.5 * (isRiver ? riverBluffScale : 1);
+            const floorMin = rawBluffFloor * 0.5 * (isRiver ? effRiverBluffScale : 1);
             const maxFloor = isRiver
-              ? Math.min(0.85, 0.85 * Math.max(0.35, riverBluffScale))
+              ? Math.min(0.85, 0.85 * Math.max(0.35, effRiverBluffScale))
               : 0.85;
             bluffFloor = Math.max(floorMin, Math.min(maxFloor, neededAir / airMass));
           }
@@ -652,6 +684,7 @@ export function trackSeatPublicRange(
           const bluffLike = s < airCut ? bluffFloor : 0;
           weights[i] *= baseFloor + (1 - baseFloor) * Math.max(valLike, drawLike, bluffLike);
         }
+        targetAggByStreet[entry.street]++;
       } else if (kind === 'call' || kind === 'call_allin') {
         const callCut = isRiver ? 0.56 : 0.32;
         for (let i = 0; i < COMBO_COUNT; i++) {
