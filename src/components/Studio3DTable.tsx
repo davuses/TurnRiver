@@ -3,6 +3,7 @@ import {
   Award,
   Camera,
   Check,
+  Info,
   Maximize2,
   Minimize2,
   Move3d,
@@ -1118,14 +1119,25 @@ export function Studio3DTable({
                 <button
                   type="button"
                   disabled={!clickable}
+                  aria-haspopup={clickable ? 'dialog' : undefined}
+                  title={
+                    clickable
+                      ? isZh
+                        ? `查看 ${seat.label} 的牌友档案`
+                        : `View ${seat.label}'s club profile`
+                      : undefined
+                  }
                   onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
                   aria-label={
-                    seat.eliminated
+                    (seat.eliminated
                       ? `${seat.label} · ${isZh ? '已淘汰' : 'Eliminated'}${revealedAriaText}`
-                      : `${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`
+                      : `${seat.label} · ${seat.position} · ${seat.stackText ?? `${seat.stackBb.toFixed(1)} bb`}${revealedAriaText}`) +
+                    (clickable ? ` · ${isZh ? '查看牌友档案' : 'Inspect profile'}` : '')
                   }
-                  className={`group relative w-[142px] sm:w-[162px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
-                    clickable ? 'cursor-pointer hover:border-[#D9B36C]/70' : 'cursor-default'
+                  className={`group relative w-[142px] sm:w-[162px] rounded-xl border px-1.5 sm:px-2 py-1.5 text-left transition-[border-color,box-shadow,background-color,transform] duration-150 shadow-[0_10px_24px_rgba(4,3,2,0.62)] ${
+                    clickable
+                      ? 'cursor-pointer hover:border-[#D9B36C]/70 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#D9B36C] focus-visible:outline-offset-2'
+                      : 'cursor-default'
                   } ${
                     seat.isWinner
                       ? 'bg-[#241B10] border-[#E7C787] ring-2 ring-[#D9B36C]/50'
@@ -1190,6 +1202,15 @@ export function Studio3DTable({
                       </div>
                     </div>
                   </div>
+                  {clickable && (
+                    <span
+                      data-testid={`seat-inspect-cue-${seat.seatIndex}`}
+                      aria-hidden="true"
+                      className="absolute -top-1.5 -right-1.5 z-20 inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#2B2214] border border-[#D9B36C]/70 text-[#E7C787] shadow-[0_2px_6px_rgba(4,3,2,0.7)] group-hover:bg-[#D9B36C] group-hover:text-[#14100C] transition-colors"
+                    >
+                      <Info className="w-2.5 h-2.5 stroke-[2.5]" />
+                    </span>
+                  )}
 
                   {/* Bottom Row: Tabular Stack + Live Action/Bet Pill */}
                   <div className="mt-1 flex items-center justify-between gap-1 min-w-0">

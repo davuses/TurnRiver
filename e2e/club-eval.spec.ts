@@ -2022,4 +2022,110 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Gate 17: Home Club Cup direct entry (above the fold EN/zh-CN) & opponent seat inspect cue (2D, 3D & Friends)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      if (text.includes("WebSocket connection to 'wss://")) return;
+      consoleErrors.push(text);
+    });
+    page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+    // 1. Home Club Cup direct entry above the fold on Desktop (1280x800) & Mobile (390x844)
+    for (const vp of [
+      { width: 1280, height: 800, label: 'desktop' },
+      { width: 390, height: 844, label: 'mobile' },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+      const entry = page.getByTestId('home-club-cup-entry');
+      const sprintBtn = page.getByTestId('home-start-cup-sprint');
+      const champBtn = page.getByTestId('home-start-cup-champ');
+      await expect(entry).toBeVisible();
+      await expect(sprintBtn).toBeVisible();
+      await expect(champBtn).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+
+      const entryBox = await entry.boundingBox();
+      const sprintBox = await sprintBtn.boundingBox();
+      const champBox = await champBtn.boundingBox();
+      expect(entryBox, `${vp.label}: missing home-club-cup-entry box`).not.toBeNull();
+      expect(sprintBox && sprintBox.height >= 44, `${vp.label}: sprint button height < 44px`).toBe(true);
+      expect(champBox && champBox.height >= 44, `${vp.label}: champ button height < 44px`).toBe(true);
+      if (entryBox) {
+        expect(
+          entryBox.y + entryBox.height,
+          `${vp.label}: home-club-cup-entry pushed below fold (${entryBox.y + entryBox.height} > ${vp.height})`
+        ).toBeLessThanOrEqual(vp.height);
+      }
+    }
+
+    // Launch 3-Seat Sprint Cup directly from Home
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.getByTestId('home-start-cup-sprint').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(2);
+    await expect(page.getByTestId('table-cup-pill')).toBeVisible();
+    await expect(page.getByTestId('table-cup-pill')).toContainText('3/3');
+
+    // Launch 6-Seat Club Cup directly from Home
+    await page.goto('/');
+    await page.getByTestId('home-start-cup-champ').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('[data-testid^="opponent-seat-"]')).toHaveCount(5);
+    await expect(page.getByTestId('table-cup-pill')).toBeVisible();
+    await expect(page.getByTestId('table-cup-pill')).toContainText('6/6');
+
+    // zh-CN mobile check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/?lang=zh-CN');
+    await expect(page.getByTestId('home-club-cup-entry')).toContainText('俱乐部杯赛');
+    await expect(page.getByTestId('home-start-cup-sprint')).toContainText('3人极速杯');
+    await expect(page.getByTestId('home-start-cup-champ')).toContainText('6人锦标杯');
+    await assertNoHorizontalOverflow(page);
+
+    // 2. Opponent seat tap-to-inspect cue (2D Solo, 3D Solo, Friends negative check)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?view=play&preset=welcome_6max');
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    const cues2D = page.locator('[data-testid^="seat-inspect-cue-"]');
+    await expect(cues2D).toHaveCount(5);
+    for (let i = 0; i < 5; i++) {
+      await expect(cues2D.nth(i)).toBeVisible();
+    }
+    await page.getByTestId('opponent-seat-1').locator('button').click();
+    const dialog2D = page.locator('dialog[open]');
+    await expect(dialog2D).toBeVisible();
+    await dialog2D.getByRole('button', { name: /Close|关闭/i }).click();
+    await expect(dialog2D).toBeHidden();
+
+    // 3D Solo
+    await page.getByTestId('toggle-view-3d').click();
+    await expect(page.getByTestId('threejs-poker-canvas')).toBeVisible({ timeout: 15_000 });
+    const cues3D = page.locator('[data-testid^="seat-inspect-cue-"]');
+    await expect(cues3D).toHaveCount(5, { timeout: 10_000 });
+    await page.getByTestId('projected-seat-1').click();
+    const dialog3D = page.locator('dialog[open]');
+    await expect(dialog3D).toBeVisible();
+    await dialog3D.getByRole('button', { name: /Close|关闭/i }).click();
+    await expect(dialog3D).toBeHidden();
+
+    // Friends negative check (non-clickable seats must NOT render inspect cues in 3D or 2D)
+    await page.goto('/?view=friends');
+    await page.getByTestId('friends-create-btn').click();
+    await expect(page.getByTestId('active-room-code')).toContainText(/^TR-[A-Z0-9]{4}$/);
+    await page.getByTestId('friends-start-deal-btn').click();
+    await expect(page.getByTestId('threejs-poker-canvas')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid^="seat-inspect-cue-"]')).toHaveCount(0);
+    await page.getByTestId('toggle-view-2d').click();
+    await expect(page.getByTestId('table-2d-stage')).toBeVisible();
+    await expect(page.locator('[data-testid^="seat-inspect-cue-"]')).toHaveCount(0);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

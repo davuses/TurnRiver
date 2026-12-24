@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Award, HelpCircle } from 'lucide-react';
+import { Award, HelpCircle, Info } from 'lucide-react';
 import type { Card } from '../../poker/types';
 import { cardKey, evaluateHand } from '../../poker/evaluator';
 import type { BotId, VenueSpec } from '../../data/botsAndVenues';
@@ -466,6 +466,7 @@ export function Table2DStage({
                 <button
                   type="button"
                   disabled={!clickable}
+                  aria-haspopup={clickable ? 'dialog' : undefined}
                   title={
                     clickable
                       ? isZh
@@ -475,7 +476,9 @@ export function Table2DStage({
                   }
                   onClick={() => clickable && onSelectBotSeat?.(seat.seatIndex)}
                   className={`group flex flex-col items-center gap-0.5 sm:gap-1 rounded-xl p-0.5 sm:p-1 transition-[filter,transform] duration-200 ${
-                    clickable ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
+                    clickable
+                      ? 'cursor-pointer hover:brightness-110 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#D9B36C] focus-visible:outline-offset-2'
+                      : 'cursor-default'
                   }`}
                 >
                   <div className="relative flex items-center">
@@ -544,19 +547,34 @@ export function Table2DStage({
                         : seat.folded
                         ? 'bg-[#110D0B]/92 border-[#D9B36C]/14 text-[#B8ABA0] shadow-md'
                         : 'bg-[#161210]/94 border-[#D9B36C]/26 text-[#F5EFE6] shadow-[inset_0_1px_0_rgba(245,239,230,0.08),0_8px_18px_rgba(4,3,2,0.5)]'
+                    } ${
+                      clickable && !seat.isWinner && !seat.isActiveTurn
+                        ? 'group-hover:border-[#D9B36C]/70 group-hover:bg-[#1F1915]/96'
+                        : ''
                     }`}
                   >
-                    <p
-                      className={`text-[11px] sm:text-xs font-bold leading-tight truncate max-w-[94px] mx-auto ${
-                        seat.eliminated
-                          ? 'text-[#B8ABA0] line-through decoration-[#FDA4AF]/60'
-                          : seat.folded
-                            ? 'text-[#B8ABA0]'
-                            : 'text-[#F5EFE6]'
-                      }`}
-                    >
-                      {seat.name}
-                    </p>
+                    <div className="flex items-center justify-center gap-1 max-w-[102px] sm:max-w-[122px] mx-auto">
+                      <span
+                        className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${
+                          seat.eliminated
+                            ? 'text-[#B8ABA0] line-through decoration-[#FDA4AF]/60'
+                            : seat.folded
+                              ? 'text-[#B8ABA0]'
+                              : 'text-[#F5EFE6]'
+                        }`}
+                      >
+                        {seat.name}
+                      </span>
+                      {clickable && (
+                        <span
+                          data-testid={`seat-inspect-cue-${seat.seatIndex}`}
+                          aria-hidden="true"
+                          className="inline-flex items-center justify-center w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#2B2214] border border-[#D9B36C]/60 text-[#E7C787] group-hover:bg-[#D9B36C] group-hover:text-[#14100C] transition-colors shrink-0"
+                        >
+                          <Info className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center justify-center gap-1 mt-0.5 whitespace-nowrap">
                       {posMeta && (
                         <span
@@ -576,6 +594,11 @@ export function Table2DStage({
                       </p>
                     </div>
                   </div>
+                  {clickable && (
+                    <span className="sr-only">
+                      {isZh ? ' — 查看牌友档案与打法技巧' : ' — Inspect player profile and style tips'}
+                    </span>
+                  )}
                 </button>
 
                 {/* Winner Payout / Status / Current Street Bet Pill */}

@@ -235,6 +235,54 @@ export function HomeView({
                   </span>
                 </button>
               </div>
+
+              {/* Direct Club Cup Entry Strip (above the fold on Desktop & Mobile) */}
+              <div
+                data-testid="home-club-cup-entry"
+                className="rounded-2xl bg-[#161210]/90 border border-[#D9B36C]/32 px-3.5 py-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 backdrop-blur-sm"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="w-9 h-9 rounded-xl bg-[#2B2214] border border-[#D9B36C]/45 text-[#E7C787] flex items-center justify-center shrink-0"
+                  >
+                    <Trophy className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#F5EFE6] leading-tight">
+                      {isZh ? '俱乐部杯赛' : 'Club Cup'}
+                    </p>
+                    <p className="text-xs text-[#CBBFB2] leading-snug mt-0.5 truncate">
+                      {profile.cupsWon > 0
+                        ? isZh
+                          ? `盲注递增 · 已夺 ${profile.cupsWon} 冠`
+                          : `Rising blinds · ${profile.cupsWon} won`
+                        : isZh
+                          ? '盲注递增 · 淘汰夺冠'
+                          : 'Rising blinds · Knockout trophy'}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="home-start-cup-sprint"
+                    onClick={() => onPlaySolo({ preset: 'cup_sprint_3', venue: activeVenueId })}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-bold bg-[#1F1915] hover:bg-[#2B221A] text-[#F5EFE6] border border-[#D9B36C]/40 hover:border-[#D9B36C]/75 inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#D9B36C] focus-visible:outline-offset-2"
+                  >
+                    <span>{isZh ? '3人极速杯' : '3-Seat Sprint'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="home-start-cup-champ"
+                    onClick={() => onPlaySolo({ preset: 'cup_champ_6', venue: activeVenueId })}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-bold bg-[#2B2214] hover:bg-[#3A2D19] text-[#E7C787] border border-[#D9B36C]/55 hover:border-[#D9B36C] inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[#D9B36C] focus-visible:outline-offset-2"
+                  >
+                    <span>{isZh ? '6人锦标杯' : '6-Seat Cup'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Right Column: Active Table / Live Seat Preview Card */}
@@ -506,6 +554,7 @@ export function HomeView({
               <button
                 key={preset.id}
                 type="button"
+                data-testid={`home-mode-${preset.id}`}
                 onClick={() => onPlaySolo({ preset: preset.id, venue: activeVenueId })}
                 className="group text-left club-panel club-card-gloss rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-[#D9B36C]/50 cursor-pointer"
               >
@@ -517,7 +566,10 @@ export function HomeView({
                         : `${preset.tableSize}-Seat · ${preset.startingStackBb} BB`}
                     </span>
                     {preset.format !== 'cash' && (
-                      <Trophy className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2B2214] border border-[#D9B36C]/40 text-[10px] font-bold text-[#E7C787] shrink-0 whitespace-nowrap">
+                        <Trophy className="w-3 h-3 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                        <span>{isZh ? '淘汰杯赛' : 'Knockout Cup'}</span>
+                      </span>
                     )}
                   </div>
                   <h3 className="font-display text-lg font-bold text-[#F5EFE6] group-hover:text-[#E7C787] transition-colors">
