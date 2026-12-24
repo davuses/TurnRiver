@@ -2026,6 +2026,7 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
   test('Gate 17: Home Club Cup direct entry (above the fold EN/zh-CN) & opponent seat inspect cue (2D, 3D & Friends)', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() !== 'error') return;

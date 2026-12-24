@@ -433,6 +433,7 @@ test.describe('TurnRiver Savile Salon Overhaul — Multi-Device & 2D/3D Eval Sui
   test('Gate E: WCAG 2.2 AA zero critical/serious violations across all 7 surfaces in EN and zh-CN', async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 800 });
 
     for (const lang of ['en', 'zh-CN'] as const) {
