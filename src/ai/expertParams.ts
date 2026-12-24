@@ -72,6 +72,10 @@ export interface ExpertParams {
   stratifiedRangeEv?: boolean;
   stratifiedFlopEv?: boolean;
   stratifiedTurnEv?: boolean;
+  stratifiedFlopContinuing?: boolean;
+  stratifiedTurnContinuing?: boolean;
+  scalePostflopBluffFloor?: boolean;
+  flopRaiseCallEqrPenalty?: number;
   postflopBluffScale?: number;
   flopWeakCallEqrPenalty?: number;
   flopWeakCallEqrPivot?: number;
@@ -98,6 +102,10 @@ export interface DeepPartialExpertParams {
   stratifiedRangeEv?: boolean;
   stratifiedFlopEv?: boolean;
   stratifiedTurnEv?: boolean;
+  stratifiedFlopContinuing?: boolean;
+  stratifiedTurnContinuing?: boolean;
+  scalePostflopBluffFloor?: boolean;
+  flopRaiseCallEqrPenalty?: number;
   postflopBluffScale?: number;
   flopWeakCallEqrPenalty?: number;
   flopWeakCallEqrPivot?: number;
@@ -126,8 +134,10 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for `expert-v1.0.2`
- * (promoted from `expert-v1.0.1` + `sixMaxRangeTracking: true`, gated on `dealtSeatCount > 2`).
+ * Exact strategy & blending constants for `expert-v1.0.3`
+ * (promoted from `expert-v1.0.2` + `stratifiedFlopContinuing: true`,
+ * `stratifiedTurnContinuing: true`, `flopRaiseCallEqrPenalty: 0.18`,
+ * `turnCounterRaiseRisk: 0.6`, `realisticSmallBetFoldCap: true`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
  * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
  */
@@ -185,7 +195,12 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
     purifyThreshold: 0.03,
   },
   stratifiedRangeEv: false,
+  stratifiedFlopContinuing: true,
+  stratifiedTurnContinuing: true,
+  flopRaiseCallEqrPenalty: 0.18,
   massCalibratedBluffs: true,
+  realisticSmallBetFoldCap: true,
+  turnCounterRaiseRisk: 0.6,
   postflopBluffScale: 0.55,
   riverBluffScale: 0.45,
   passiveLineBluffScale: 0.3,
@@ -370,6 +385,21 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.stratifiedTurnEv === 'boolean') {
     cloned.stratifiedTurnEv = params.stratifiedTurnEv;
   }
+  if (typeof params.stratifiedFlopContinuing === 'boolean') {
+    cloned.stratifiedFlopContinuing = params.stratifiedFlopContinuing;
+  }
+  if (typeof params.stratifiedTurnContinuing === 'boolean') {
+    cloned.stratifiedTurnContinuing = params.stratifiedTurnContinuing;
+  }
+  if (typeof params.scalePostflopBluffFloor === 'boolean') {
+    cloned.scalePostflopBluffFloor = params.scalePostflopBluffFloor;
+  }
+  if (
+    typeof params.flopRaiseCallEqrPenalty === 'number' &&
+    Number.isFinite(params.flopRaiseCallEqrPenalty)
+  ) {
+    cloned.flopRaiseCallEqrPenalty = round6(Math.max(0, Math.min(0.5, params.flopRaiseCallEqrPenalty)));
+  }
   if (typeof params.postflopBluffScale === 'number' && Number.isFinite(params.postflopBluffScale)) {
     cloned.postflopBluffScale = round6(Math.max(0.25, Math.min(1.5, params.postflopBluffScale)));
   }
@@ -522,6 +552,22 @@ export function validateAndClampExpertParams(
   if (typeof partial?.stratifiedTurnEv === 'boolean') {
     result.stratifiedTurnEv = partial.stratifiedTurnEv;
   }
+  result.stratifiedFlopContinuing =
+    typeof partial?.stratifiedFlopContinuing === 'boolean'
+      ? partial.stratifiedFlopContinuing
+      : Boolean(d.stratifiedFlopContinuing);
+  result.stratifiedTurnContinuing =
+    typeof partial?.stratifiedTurnContinuing === 'boolean'
+      ? partial.stratifiedTurnContinuing
+      : Boolean(d.stratifiedTurnContinuing);
+  if (typeof partial?.scalePostflopBluffFloor === 'boolean') {
+    result.scalePostflopBluffFloor = partial.scalePostflopBluffFloor;
+  }
+  result.flopRaiseCallEqrPenalty =
+    typeof partial?.flopRaiseCallEqrPenalty === 'number' &&
+    Number.isFinite(partial.flopRaiseCallEqrPenalty)
+      ? round6(Math.max(0, Math.min(0.5, partial.flopRaiseCallEqrPenalty)))
+      : d.flopRaiseCallEqrPenalty;
   result.postflopBluffScale =
     typeof partial?.postflopBluffScale === 'number' && Number.isFinite(partial.postflopBluffScale)
       ? round6(Math.max(0.25, Math.min(1.5, partial.postflopBluffScale)))
@@ -542,15 +588,15 @@ export function validateAndClampExpertParams(
     typeof partial?.massCalibratedBluffs === 'boolean'
       ? partial.massCalibratedBluffs
       : Boolean(d.massCalibratedBluffs);
-  if (typeof partial?.realisticSmallBetFoldCap === 'boolean') {
-    result.realisticSmallBetFoldCap = partial.realisticSmallBetFoldCap;
-  }
-  if (
+  result.realisticSmallBetFoldCap =
+    typeof partial?.realisticSmallBetFoldCap === 'boolean'
+      ? partial.realisticSmallBetFoldCap
+      : Boolean(d.realisticSmallBetFoldCap);
+  result.turnCounterRaiseRisk =
     typeof partial?.turnCounterRaiseRisk === 'number' &&
     Number.isFinite(partial.turnCounterRaiseRisk)
-  ) {
-    result.turnCounterRaiseRisk = round6(Math.max(0, Math.min(2.0, partial.turnCounterRaiseRisk)));
-  }
+      ? round6(Math.max(0, Math.min(2.0, partial.turnCounterRaiseRisk)))
+      : d.turnCounterRaiseRisk;
   if (
     typeof partial?.turnWeakCallEqrPenalty === 'number' &&
     Number.isFinite(partial.turnWeakCallEqrPenalty)

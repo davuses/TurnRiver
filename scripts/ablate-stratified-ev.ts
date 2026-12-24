@@ -414,8 +414,8 @@ async function main() {
   const baseParams = validateAndClampExpertParams({ ...DEFAULT_EXPERT_PARAMS });
   const basePolicySpec: SerializablePolicySpec = {
     kind: 'expert',
-    id: 'expert_v1_0_2_base',
-    version: 'expert-v1.0.2',
+    id: 'expert_base',
+    version: EXPERT_POLICY_VERSION,
     params: baseParams,
   };
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
@@ -606,7 +606,7 @@ async function main() {
   const payload = {
     stage,
     timestamp: new Date().toISOString(),
-    baseVersion: 'expert-v1.0.2',
+    baseVersion: EXPERT_POLICY_VERSION,
     workers,
     speed,
     blocks,

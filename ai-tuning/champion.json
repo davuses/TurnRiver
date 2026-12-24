@@ -1,8 +1,8 @@
 {
-  "version": "expert-v1.0.2",
-  "createdAt": "2026-12-24T08:36:30.000Z",
-  "parentVersion": "expert-v1.0.1",
-  "promotionCount": 2,
+  "version": "expert-v1.0.3",
+  "createdAt": "2026-12-24T09:33:57.613Z",
+  "parentVersion": "expert-v1.0.2",
+  "promotionCount": 3,
   "params": {
     "preflop": {
       "huOpenMult": 2.25,
@@ -77,8 +77,13 @@
     "riverBluffScale": 0.45,
     "riverSolveFromPreBetRoot": true,
     "passiveLineBluffScale": 0.3,
-    "sixMaxRangeTracking": true
+    "sixMaxRangeTracking": true,
+    "stratifiedFlopContinuing": true,
+    "stratifiedTurnContinuing": true,
+    "flopRaiseCallEqrPenalty": 0.18,
+    "realisticSmallBetFoldCap": true,
+    "turnCounterRaiseRisk": 0.6
   },
-  "sixmaxSharpBaselineEvBbPer100": 37.2,
-  "sixmaxSharpBaselineCi95": 65.3
+  "sixmaxSharpBaselineEvBbPer100": 38.63,
+  "sixmaxSharpBaselineCi95": 39.97
 }

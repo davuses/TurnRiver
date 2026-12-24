@@ -26,6 +26,7 @@ export interface TrackedRange {
 
 export interface RangeTrackerOptions {
   readonly postflopBluffScale?: number;
+  readonly scalePostflopBluffFloor?: boolean;
   readonly riverBluffScale?: number;
   readonly massCalibratedBluffs?: boolean;
   readonly massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
@@ -695,6 +696,11 @@ export function trackSeatPublicRange(
             : aggLevel === 2
               ? 0.025
               : 0.055;
+        const scalePostflopBluffFloor = Boolean(options?.scalePostflopBluffFloor);
+        const effectiveBaseFloor =
+          !isRiver && scalePostflopBluffFloor && effBluffScale < 1
+            ? baseFloor * effBluffScale
+            : baseFloor;
         const airCut = isRiver ? 0.45 : 0.26;
         const steepness = aggLevel >= 2 || isHugeOverbet ? 15 : 11;
         let bluffFloor = rawBluffFloor * (!isRiver ? effBluffScale : effRiverBluffScale);
@@ -739,7 +745,10 @@ export function trackSeatPublicRange(
               : baseTarget;
           if (airMass > 1e-9 && valMass > 1e-9) {
             const neededAir = valMass * (target / (1 - target));
-            const floorMin = rawBluffFloor * 0.5 * (isRiver ? effRiverBluffScale : 1);
+            const floorMin =
+              rawBluffFloor *
+              0.5 *
+              (isRiver ? effRiverBluffScale : scalePostflopBluffFloor ? effBluffScale : 1);
             const maxFloor = isRiver
               ? Math.min(0.85, 0.85 * Math.max(0.35, effRiverBluffScale))
               : 0.85;
@@ -752,7 +761,8 @@ export function trackSeatPublicRange(
           const valLike = sigmoid((s - valCut) * steepness);
           const drawLike = !isRiver && draws[i] === 1 ? drawWeight : 0;
           const bluffLike = s < airCut ? bluffFloor : 0;
-          weights[i] *= baseFloor + (1 - baseFloor) * Math.max(valLike, drawLike, bluffLike);
+          weights[i] *=
+            effectiveBaseFloor + (1 - effectiveBaseFloor) * Math.max(valLike, drawLike, bluffLike);
         }
         targetAggByStreet[entry.street]++;
       } else if (kind === 'call' || kind === 'call_allin') {

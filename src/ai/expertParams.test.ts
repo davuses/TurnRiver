@@ -45,8 +45,8 @@ describe('Expert Params & Determinism', () => {
       version: EXPERT_POLICY_VERSION,
     });
 
-    assert.equal(defPolicy.version, 'expert-v1.0.2');
-    assert.equal(explicitPolicy.version, 'expert-v1.0.2');
+    assert.equal(defPolicy.version, 'expert-v1.0.3');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.3');
 
     for (const tableSize of [2, 6] as const) {
       const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
@@ -411,12 +411,13 @@ describe('Expert Params & Determinism', () => {
     assert.ok(self.evCi95HalfWidthBbPer100 < 1e-6, `Expected EV CI95 == 0, got ${self.evCi95HalfWidthBbPer100}`);
   });
 
-  it('preserves and clamps optional turn/range-tracker knobs while defaulting promoted massCalibratedBluffs to true', () => {
+  it('preserves and clamps optional turn/range-tracker knobs while defaulting promoted v1.0.3 knobs', () => {
     const def = validateAndClampExpertParams({});
     assert.equal(def.massCalibratedBluffs, true);
     assert.equal(validateAndClampExpertParams({ massCalibratedBluffs: false }).massCalibratedBluffs, false);
-    assert.equal('realisticSmallBetFoldCap' in def, false);
-    assert.equal('turnCounterRaiseRisk' in def, false);
+    assert.equal(def.realisticSmallBetFoldCap, true);
+    assert.equal(validateAndClampExpertParams({ realisticSmallBetFoldCap: false }).realisticSmallBetFoldCap, false);
+    assert.equal(def.turnCounterRaiseRisk, 0.6);
     assert.equal('turnWeakCallEqrPenalty' in def, false);
     assert.equal('turnWeakCallEqrPivot' in def, false);
 
@@ -447,8 +448,8 @@ describe('Expert Params & Determinism', () => {
     assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPivot: 0.1 }).turnWeakCallEqrPivot, 0.35);
     assert.equal(validateAndClampExpertParams({ turnWeakCallEqrPivot: 0.9 }).turnWeakCallEqrPivot, 0.65);
     assert.equal(
-      'turnCounterRaiseRisk' in validateAndClampExpertParams({ turnCounterRaiseRisk: Number.NaN }),
-      false
+      validateAndClampExpertParams({ turnCounterRaiseRisk: Number.NaN }).turnCounterRaiseRisk,
+      DEFAULT_EXPERT_PARAMS.turnCounterRaiseRisk
     );
     assert.equal(
       'turnWeakCallEqrPenalty' in validateAndClampExpertParams({ turnWeakCallEqrPenalty: Number.POSITIVE_INFINITY }),
@@ -2041,5 +2042,153 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
         JSON.stringify(cup3On.action) !== JSON.stringify(cup3Off.action),
       'Expected dealtSeatCount=3 (3-active Cup) to activate sixMaxRangeTracking'
     );
+  });
+
+  it('validates/clamps/clones Track 3 Stage 2 flags and keeps scalePostflopBluffFloor opt-in', () => {
+    assert.equal(DEFAULT_EXPERT_PARAMS.stratifiedFlopContinuing, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.stratifiedTurnContinuing, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.scalePostflopBluffFloor, undefined);
+    assert.equal(DEFAULT_EXPERT_PARAMS.flopRaiseCallEqrPenalty, 0.18);
+    assert.equal(DEFAULT_EXPERT_PARAMS.turnCounterRaiseRisk, 0.6);
+    assert.equal(DEFAULT_EXPERT_PARAMS.realisticSmallBetFoldCap, true);
+
+    const omitted = validateAndClampExpertParams({});
+    assert.equal(omitted.stratifiedFlopContinuing, true);
+    assert.equal(omitted.stratifiedTurnContinuing, true);
+    assert.equal(omitted.scalePostflopBluffFloor, undefined);
+    assert.equal(omitted.flopRaiseCallEqrPenalty, 0.18);
+
+    const high = validateAndClampExpertParams({
+      stratifiedFlopContinuing: true,
+      stratifiedTurnContinuing: false,
+      scalePostflopBluffFloor: true,
+      flopRaiseCallEqrPenalty: 0.9,
+    });
+    assert.equal(high.stratifiedFlopContinuing, true);
+    assert.equal(high.stratifiedTurnContinuing, false);
+    assert.equal(high.scalePostflopBluffFloor, true);
+    assert.equal(high.flopRaiseCallEqrPenalty, 0.5);
+
+    const low = validateAndClampExpertParams({ flopRaiseCallEqrPenalty: -0.25 });
+    assert.equal(low.flopRaiseCallEqrPenalty, 0);
+
+    const cloned = cloneExpertParams(high);
+    assert.equal(cloned.stratifiedFlopContinuing, true);
+    assert.equal(cloned.stratifiedTurnContinuing, false);
+    assert.equal(cloned.scalePostflopBluffFloor, true);
+    assert.equal(cloned.flopRaiseCallEqrPenalty, 0.5);
+
+    // Verify legacy expert-v1.0.2 restoration via applyLegacyVersionDefaults
+    const v102Raw = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'ai-tuning/hall_of_fame/expert-v1.0.2.json'), 'utf8')
+    ) as { params: Partial<typeof DEFAULT_EXPERT_PARAMS> };
+    const restored = applyLegacyVersionDefaults('expert-v1.0.2', v102Raw.params);
+    assert.equal(restored.stratifiedFlopContinuing, false);
+    assert.equal(restored.stratifiedTurnContinuing, false);
+    assert.equal(restored.flopRaiseCallEqrPenalty, 0);
+    assert.equal(restored.turnCounterRaiseRisk, 0);
+    assert.equal(restored.realisticSmallBetFoldCap, false);
+  });
+
+  it('scalePostflopBluffFloor strictly lowers air weight share on flop c-bet and check-raise', () => {
+    const dealPrng = createXoshiro256StarStar('scale-bluff-floor-test');
+    let table = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+    table = startNewHand(table, () => dealPrng.nextFloat());
+    // BTN raises 2.25, BB calls -> flop
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 2.25);
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'call');
+    // BB checks, BTN c-bets 2.25
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'check');
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 2.25);
+    const obsCb = createPokerObservation(table, table.actingSeatIndex!);
+    const oppCb = obsCb.seats.find((s) => s.seatIndex !== obsCb.actingSeatIndex)!.seatIndex;
+
+    const airShare = (obs: typeof obsCb, oppIdx: number, scaleFloor: boolean) => {
+      const r = trackSeatPublicRange(obs, oppIdx, true, undefined, {
+        massCalibratedBluffs: true,
+        postflopBluffScale: 0.35,
+        scalePostflopBluffFloor: scaleFloor,
+      });
+      let air = 0;
+      let total = 0;
+      for (let i = 0; i < r.weights.length; i++) {
+        const w = r.weights[i];
+        if (w <= 0) continue;
+        const c = ALL_COMBOS[i];
+        const s = evaluateComboBoardStrength(c.c0, c.c1, obs.boardCodes).strength;
+        total += w;
+        if (s < 0.26) air += w;
+      }
+      return total > 0 ? air / total : 0;
+    };
+
+    const cbUnscaled = airShare(obsCb, oppCb, false);
+    const cbScaled = airShare(obsCb, oppCb, true);
+    assert.ok(
+      cbScaled < cbUnscaled,
+      `Expected c-bet air share with scalePostflopBluffFloor (${cbScaled.toFixed(4)}) < unscaled (${cbUnscaled.toFixed(4)})`
+    );
+
+    // BB check-raises to 7.5 -> BTN faces check-raise
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 7.5);
+    const obsXr = createPokerObservation(table, table.actingSeatIndex!);
+    const oppXr = obsXr.seats.find((s) => s.seatIndex !== obsXr.actingSeatIndex)!.seatIndex;
+    const xrUnscaled = airShare(obsXr, oppXr, false);
+    const xrScaled = airShare(obsXr, oppXr, true);
+    assert.ok(
+      xrScaled < xrUnscaled,
+      `Expected check-raise air share with scalePostflopBluffFloor (${xrScaled.toFixed(4)}) < unscaled (${xrUnscaled.toFixed(4)})`
+    );
+  });
+
+  it('flopRaiseCallEqrPenalty lowers call EV facing a flop raise while leaving single c-bet identical', async () => {
+    await ensureSolverAssetsLoaded();
+    const policyBase = createExpertPolicy({
+      params: { ...DEFAULT_EXPERT_PARAMS, flopRaiseCallEqrPenalty: 0 },
+      version: 'test-base',
+    });
+    const policyPen = createExpertPolicy({
+      params: { ...DEFAULT_EXPERT_PARAMS, flopRaiseCallEqrPenalty: 0.25 },
+      version: 'test-pen',
+    });
+
+    const dealPrng = createXoshiro256StarStar('flop-raise-pen-test');
+    let table = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+    table = startNewHand(table, () => dealPrng.nextFloat());
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 2.25);
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'call');
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'check');
+    table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 2.25);
+    const obsCb = createPokerObservation(table, table.actingSeatIndex!);
+
+    const origNow = performance.now;
+    performance.now = () => 0;
+    try {
+      const cbBase = policyBase.decide(obsCb, { rng: () => 0.5, speed: 'instant' });
+      const cbPen = policyPen.decide(obsCb, { rng: () => 0.5, speed: 'instant' });
+      assert.deepEqual(cbPen.evByAction, cbBase.evByAction);
+      assert.deepEqual(cbPen.actionProbs, cbBase.actionProbs);
+
+      table = applyPlayerAction(table, table.actingSeatIndex!, 'raise', 7.5);
+      const obsXr = createPokerObservation(table, table.actingSeatIndex!);
+      const xrBase = policyBase.decide(obsXr, { rng: () => 0.5, speed: 'instant' });
+      const xrPen = policyPen.decide(obsXr, { rng: () => 0.5, speed: 'instant' });
+      assert.ok(
+        xrBase.evByAction?.call !== undefined &&
+          xrPen.evByAction?.call !== undefined &&
+          xrPen.evByAction.call < xrBase.evByAction.call,
+        `Expected call EV facing XR with penalty (${xrPen.evByAction?.call}) < base (${xrBase.evByAction?.call})`
+      );
+    } finally {
+      performance.now = origNow;
+    }
   });
 });

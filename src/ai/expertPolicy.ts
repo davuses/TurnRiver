@@ -36,7 +36,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.2';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.3';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -157,6 +157,7 @@ function resolveRangeTrackerOptions(
     typeof params.postflopBluffScale === 'number' &&
     Number.isFinite(params.postflopBluffScale) &&
     params.postflopBluffScale !== 1;
+  const hasScalePostflopBluffFloor = params.scalePostflopBluffFloor === true;
   const hasRiverBluffScale =
     typeof params.riverBluffScale === 'number' &&
     Number.isFinite(params.riverBluffScale) &&
@@ -184,6 +185,7 @@ function resolveRangeTrackerOptions(
   );
   if (
     !hasBluffScale &&
+    !hasScalePostflopBluffFloor &&
     !hasRiverBluffScale &&
     !hasMassCalibrated &&
     !hasPassiveLineBluffScale &&
@@ -194,6 +196,7 @@ function resolveRangeTrackerOptions(
   }
   const opts: {
     postflopBluffScale?: number;
+    scalePostflopBluffFloor?: boolean;
     riverBluffScale?: number;
     massCalibratedBluffs?: boolean;
     massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
@@ -207,6 +210,9 @@ function resolveRangeTrackerOptions(
   } = {};
   if (hasBluffScale) {
     opts.postflopBluffScale = params.postflopBluffScale;
+  }
+  if (hasScalePostflopBluffFloor) {
+    opts.scalePostflopBluffFloor = true;
   }
   if (hasRiverBluffScale) {
     opts.riverBluffScale = params.riverBluffScale;
@@ -644,6 +650,7 @@ function decideExpertTurnHU(
 
   const rangeOpts = resolveRangeTrackerOptions(params, obs);
   const useTurnStratified = params.stratifiedTurnEv ?? Boolean(params.stratifiedRangeEv);
+  const useTurnStratifiedCont = params.stratifiedTurnContinuing ?? useTurnStratified;
   const effectiveOppRange = usePreBetRoot
     ? trackSeatPublicRange(obs, oppRange.seatIndex, true, 'turn', rangeOpts)
     : oppRange;
@@ -798,7 +805,7 @@ function decideExpertTurnHU(
         betAboveCall,
         effPotBb + facingBetBb,
         95,
-        useTurnStratified,
+        useTurnStratifiedCont,
         realisticSmallBetFoldCap
       );
       const eqVsCont = (() => {
@@ -929,6 +936,7 @@ function decideExpertFlopHU(
 
   const rangeOpts = resolveRangeTrackerOptions(params, obs);
   const useFlopStratified = params.stratifiedFlopEv ?? Boolean(params.stratifiedRangeEv);
+  const useFlopStratifiedCont = params.stratifiedFlopContinuing ?? useFlopStratified;
 
   // High-resolution 150-combo equity calculation (higher precision than Sharp + texture blueprint!)
   const samples = ctx.speed === 'instant' ? 350 : ctx.speed === 'fast' ? 700 : 1100;
@@ -1005,29 +1013,40 @@ function decideExpertFlopHU(
 
   // Calibrated multi-street IP/OOP realization & implied odds
   const eqr = inPos ? params.flop.eqrIp : params.flop.eqrOop;
+  const raisePenalty =
+    flopBetsSoFar >= 2 &&
+    effCall > 0 &&
+    typeof params.flopRaiseCallEqrPenalty === 'number' &&
+    params.flopRaiseCallEqrPenalty > 0
+      ? params.flopRaiseCallEqrPenalty
+      : 0;
   const impliedBonus =
     spr >= 1.8 && hasStrongDraw
       ? params.flop.impliedBonusStrongDraw
-      : inPos && isFacingSmallBet && hasBackdoorOrOvercards
+      : inPos && isFacingSmallBet && hasBackdoorOrOvercards && raisePenalty === 0
         ? params.flop.impliedBonusBackdoorIp
         : 0;
   let realizedEq: number;
-  if (
+  const hasWeakPenalty =
     typeof params.flopWeakCallEqrPenalty === 'number' &&
     params.flopWeakCallEqrPenalty > 0 &&
-    effCall > 0
-  ) {
-    const pivot = params.flopWeakCallEqrPivot ?? 0.52;
-    const weakness = clamp((pivot - effectiveRawEq) / pivot, 0, 1);
-    const sprFactor = clamp((spr - 0.6) / 2.4, 0, 1);
+    effCall > 0;
+  if (hasWeakPenalty || raisePenalty > 0) {
     const drawRelief = hasStrongDraw ? 0.35 : 1.0;
-    const preBetPot = Math.max(1, effPot - effCall);
-    const betToPrePot = effCall / preBetPot;
-    const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
-    const effectiveEqr = Math.max(
-      0.45,
-      eqr - params.flopWeakCallEqrPenalty * weakness * sprFactor * drawRelief * sizeFactor
-    );
+    let penalty = 0;
+    if (hasWeakPenalty) {
+      const pivot = params.flopWeakCallEqrPivot ?? 0.52;
+      const weakness = clamp((pivot - effectiveRawEq) / pivot, 0, 1);
+      const sprFactor = clamp((spr - 0.6) / 2.4, 0, 1);
+      const preBetPot = Math.max(1, effPot - effCall);
+      const betToPrePot = effCall / preBetPot;
+      const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
+      penalty += params.flopWeakCallEqrPenalty! * weakness * sprFactor * drawRelief * sizeFactor;
+    }
+    if (raisePenalty > 0) {
+      penalty += raisePenalty * drawRelief;
+    }
+    const effectiveEqr = Math.max(0.45, eqr - penalty);
     realizedEq = clamp(effectiveRawEq * effectiveEqr + impliedBonus, 0.01, 0.99);
   } else {
     realizedEq = clamp(effectiveRawEq * eqr + impliedBonus, 0.01, 0.99);
@@ -1043,7 +1062,7 @@ function decideExpertFlopHU(
       betAboveCall,
       potAfterCall,
       100,
-      useFlopStratified,
+      useFlopStratifiedCont,
       Boolean(params.realisticSmallBetFoldCap)
     );
     // Raising an OOP donk-lead or c-betting a dry high-adv board generates realistic fold equity
