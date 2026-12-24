@@ -91,6 +91,8 @@ export interface ExpertParams {
   turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
+  dynamicTableSize?: boolean;
+  shortStackPreflopEngine?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
 }
 
@@ -121,6 +123,8 @@ export interface DeepPartialExpertParams {
   turnUsePureDcfr?: boolean;
   passiveLineBluffScale?: number;
   sixMaxRangeTracking?: boolean;
+  dynamicTableSize?: boolean;
+  shortStackPreflopEngine?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
 }
 
@@ -134,10 +138,9 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for `expert-v1.0.3`
- * (promoted from `expert-v1.0.2` + `stratifiedFlopContinuing: true`,
- * `stratifiedTurnContinuing: true`, `flopRaiseCallEqrPenalty: 0.18`,
- * `turnCounterRaiseRisk: 0.6`, `realisticSmallBetFoldCap: true`).
+ * Exact strategy & blending constants for `expert-v1.0.4`
+ * (promoted from `expert-v1.0.3` + `dynamicTableSize: true`,
+ * `shortStackPreflopEngine: true`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
  * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
  */
@@ -206,6 +209,8 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
   passiveLineBluffScale: 0.3,
   riverSolveFromPreBetRoot: true,
   sixMaxRangeTracking: true,
+  dynamicTableSize: true,
+  shortStackPreflopEngine: true,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -467,6 +472,12 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.sixMaxRangeTracking === 'boolean') {
     cloned.sixMaxRangeTracking = params.sixMaxRangeTracking;
   }
+  if (typeof params.dynamicTableSize === 'boolean') {
+    cloned.dynamicTableSize = params.dynamicTableSize;
+  }
+  if (typeof params.shortStackPreflopEngine === 'boolean') {
+    cloned.shortStackPreflopEngine = params.shortStackPreflopEngine;
+  }
   const clonedRangeOverrides = sanitizeRangeTrackingOverrides(params.rangeTrackingOverrides);
   if (clonedRangeOverrides) {
     cloned.rangeTrackingOverrides = clonedRangeOverrides;
@@ -639,6 +650,14 @@ export function validateAndClampExpertParams(
     typeof partial?.sixMaxRangeTracking === 'boolean'
       ? partial.sixMaxRangeTracking
       : Boolean(d.sixMaxRangeTracking);
+  result.dynamicTableSize =
+    typeof partial?.dynamicTableSize === 'boolean'
+      ? partial.dynamicTableSize
+      : Boolean(d.dynamicTableSize);
+  result.shortStackPreflopEngine =
+    typeof partial?.shortStackPreflopEngine === 'boolean'
+      ? partial.shortStackPreflopEngine
+      : Boolean(d.shortStackPreflopEngine);
   const rangeOverrides = sanitizeRangeTrackingOverrides(partial?.rangeTrackingOverrides);
   if (rangeOverrides) {
     result.rangeTrackingOverrides = rangeOverrides;

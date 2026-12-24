@@ -45,8 +45,8 @@ describe('Expert Params & Determinism', () => {
       version: EXPERT_POLICY_VERSION,
     });
 
-    assert.equal(defPolicy.version, 'expert-v1.0.3');
-    assert.equal(explicitPolicy.version, 'expert-v1.0.3');
+    assert.equal(defPolicy.version, 'expert-v1.0.4');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.4');
 
     for (const tableSize of [2, 6] as const) {
       const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
@@ -2051,6 +2051,8 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.equal(DEFAULT_EXPERT_PARAMS.flopRaiseCallEqrPenalty, 0.18);
     assert.equal(DEFAULT_EXPERT_PARAMS.turnCounterRaiseRisk, 0.6);
     assert.equal(DEFAULT_EXPERT_PARAMS.realisticSmallBetFoldCap, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.dynamicTableSize, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.shortStackPreflopEngine, true);
 
     const omitted = validateAndClampExpertParams({});
     assert.equal(omitted.stratifiedFlopContinuing, true);

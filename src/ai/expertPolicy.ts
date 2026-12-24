@@ -2,6 +2,7 @@ import { cardRankIndex, cardSuitIndex, type CardCode } from '../domain/cards';
 import { computeEquity, type WeightedCombo } from '../domain/equity';
 import { analyzeBoardTexture, analyzeHeroDraws } from '../poker/botAi';
 import { canonicalHandKey } from '../poker/evaluator';
+import { getActiveBlindUnitBb } from '../poker/tableEngine';
 import { checkRiverGuaranteeFast } from './baselinePolicy';
 import {
   validateAndClampExpertParams,
@@ -21,6 +22,7 @@ import {
 } from './rangeTracker';
 import { solveRiverSubgameDCFR } from './riverDcfrSolver';
 import { createSharpPolicy } from './sharpPolicy';
+import { decideShortStackPreflop } from './shortStackPreflop';
 import {
   getSolverAssetsSync,
   selectNearestStackBucket,
@@ -36,7 +38,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.3';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.4';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -113,17 +115,27 @@ function effectiveStackBb(obs: PokerObservation): number {
   return Math.min(heroTotal, maxOpp || heroTotal);
 }
 
-function activeBigBlindUnit(obs: PokerObservation): number {
+function activeBigBlindUnit(obs: PokerObservation, useCanonical = false): number {
+  let loggedPostBb = 0;
+  for (let i = 0; i < obs.actionLog.length; i++) {
+    const e = obs.actionLog[i];
+    if (e.actionSpec?.kind === 'post_bb' && e.actionSpec.amountBb && e.actionSpec.amountBb > loggedPostBb) {
+      loggedPostBb = e.actionSpec.amountBb;
+    }
+  }
+  if (useCanonical) {
+    return Math.max(
+      1,
+      getActiveBlindUnitBb({ config: obs.config, handNumber: obs.handNumber }),
+      loggedPostBb
+    );
+  }
   const bbSeat = obs.seats.find((s) => s.position === 'BB');
   if (bbSeat && bbSeat.totalInvestedBb > 0 && obs.preflopRaiseCount === 0) {
     return Math.max(1, bbSeat.totalInvestedBb);
   }
-  // Check actionLog for post_bb amount (handles escalated SNG blinds!)
-  for (let i = 0; i < obs.actionLog.length; i++) {
-    const e = obs.actionLog[i];
-    if (e.actionSpec?.kind === 'post_bb' && e.actionSpec.amountBb) {
-      return Math.max(1, e.actionSpec.amountBb);
-    }
+  if (loggedPostBb > 0) {
+    return Math.max(1, loggedPostBb);
   }
   return 1;
 }
@@ -174,6 +186,7 @@ function resolveRangeTrackerOptions(
     params.passiveLineBluffScale !== 1;
   const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
   const hasMultiwayTracking = params.sixMaxRangeTracking === true && dealtSeatCount > 2;
+  const hasDynamicTableSize = params.dynamicTableSize === true;
   const ov = params.rangeTrackingOverrides;
   const hasRangeOverrides = Boolean(
     ov &&
@@ -190,6 +203,7 @@ function resolveRangeTrackerOptions(
     !hasMassCalibrated &&
     !hasPassiveLineBluffScale &&
     !hasMultiwayTracking &&
+    !hasDynamicTableSize &&
     !hasRangeOverrides
   ) {
     return undefined;
@@ -202,6 +216,7 @@ function resolveRangeTrackerOptions(
     massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
     passiveLineBluffScale?: number;
     multiwayAwareTracking?: boolean;
+    dynamicTableSize?: boolean;
     exactPotTracking?: boolean;
     openerAwarePreflopTracking?: boolean;
     passiveCheckRetention?: boolean;
@@ -228,6 +243,9 @@ function resolveRangeTrackerOptions(
   }
   if (hasMultiwayTracking) {
     opts.multiwayAwareTracking = true;
+  }
+  if (hasDynamicTableSize) {
+    opts.dynamicTableSize = true;
   }
   if (ov) {
     if (typeof ov.exactPotTracking === 'boolean') {
@@ -290,19 +308,40 @@ function buildHeroPerceivedRange(
 function decideExpertPreflop(
   obs: PokerObservation,
   assets: LoadedSolverAssets,
-  rng: () => number,
+  ctx: PolicyContext,
   params: ExpertParams,
   policyVersion: string
 ): PolicyDecision | null {
   const t0 = nowMs();
+  const rng = ctx.rng;
   const handKey = canonicalHandKey(obs.heroCards[0], obs.heroCards[1]);
-  const bbUnit = activeBigBlindUnit(obs);
+  const useShortStack = params.shortStackPreflopEngine === true;
+  const useCanonicalBb = Boolean(params.dynamicTableSize || useShortStack);
+  const bbUnit = activeBigBlindUnit(obs, useCanonicalBb);
   const effStackBbs = effectiveStackBb(obs) / bbUnit;
-  const stackKey = selectNearestStackBucket(effStackBbs, assets.preflop.stackBuckets);
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const isHu = params.dynamicTableSize ? dealtSeatCount === 2 : obs.config.tableSize === 2;
+
+  if (useShortStack) {
+    const ssDec = decideShortStackPreflop(
+      obs,
+      bbUnit,
+      effStackBbs,
+      isHu,
+      dealtSeatCount,
+      ctx,
+      policyVersion
+    );
+    if (ssDec) return ssDec;
+  }
+
+  let stackKey = selectNearestStackBucket(effStackBbs, assets.preflop.stackBuckets);
+  if (useShortStack && effStackBbs <= 18 && assets.preflop.stacks['25']) {
+    stackKey = '25';
+  }
   const stackTable = assets.preflop.stacks[stackKey];
   if (!stackTable) return null;
 
-  const isHu = obs.config.tableSize === 2;
   const hero = obs.seats[obs.actingSeatIndex];
   const legal = obs.legalActions;
 
@@ -343,12 +382,19 @@ function decideExpertPreflop(
     }
   }
 
-  const nodeTable = stackTable[nodeKey];
+  let nodeTable = stackTable[nodeKey];
+  const toCall = obs.effectivePotOdds.effectiveToCall;
+  if (useShortStack && stackKey === '25' && assets.preflop.stacks['50']) {
+    if (nodeKey === 'hu_btn_vs_3bet' && toCall <= bbUnit * 11) {
+      nodeTable = assets.preflop.stacks['50']['hu_btn_vs_3bet'] ?? nodeTable;
+    } else if (nodeKey === 'hu_bb_vs_4bet') {
+      nodeTable = assets.preflop.stacks['50']['hu_bb_vs_4bet'] ?? nodeTable;
+    }
+  }
   const triple = nodeTable?.[handKey];
   if (!triple) return null;
 
   let [raisePct, callPct, foldPct] = triple;
-  const toCall = obs.effectivePotOdds.effectiveToCall;
 
   // In HU 100BB facing a standard 3-bet (<= 11 BB) IP on BTN, preserve proper ~55% GTO defense
   // (defending playable suited/connected/broadway/pairs IP rather than over-folding to 3-bets)
@@ -425,7 +471,44 @@ function decideExpertPreflop(
   if (roll < pRaise) {
     // Choose optimal solver sizing by stack depth & raise count
     let target: number;
-    if (effStackBbs <= 15 || obs.preflopRaiseCount >= 3) {
+    if (useShortStack) {
+      if (
+        obs.preflopRaiseCount >= 3 ||
+        (obs.preflopRaiseCount === 0 && effStackBbs <= 11) ||
+        (obs.preflopRaiseCount === 1 && effStackBbs <= 18)
+      ) {
+        target = legal.maxTotalBetBb;
+      } else if (obs.preflopRaiseCount === 0) {
+        const mult =
+          effStackBbs <= 22
+            ? isHu
+              ? 2.0
+              : hero.position === 'SB'
+                ? 2.4
+                : 2.1
+            : isHu
+              ? params.preflop.huOpenMult
+              : hero.position === 'SB'
+                ? params.preflop.sbOpenMult
+                : params.preflop.sixMaxOpenMult;
+        target = roundBb(bbUnit * mult);
+      } else if (obs.preflopRaiseCount === 1) {
+        const mult = isHu
+          ? params.preflop.huThreeBetMult
+          : hero.position === 'BTN'
+            ? params.preflop.btnThreeBetMult
+            : params.preflop.oopThreeBetMult;
+        target = roundBb(obs.currentBetBb * mult);
+        if (target >= effectiveStackBb(obs) * 0.44) {
+          target = legal.maxTotalBetBb;
+        }
+      } else {
+        target = roundBb(obs.currentBetBb * params.preflop.fourBetMult);
+        if (target >= effectiveStackBb(obs) * params.preflop.fourBetJamStackRatio) {
+          target = legal.maxTotalBetBb;
+        }
+      }
+    } else if (effStackBbs <= 15 || obs.preflopRaiseCount >= 3) {
       target = legal.maxTotalBetBb;
     } else if (obs.preflopRaiseCount === 0) {
       const mult = isHu
@@ -1283,7 +1366,7 @@ export function createExpertPolicy(options?: {
       // 1. Preflop: Multi-stack GTO lookup tables
       if (obs.phase === 'PREFLOP' || obs.boardCodes.length < 3) {
         if (assets) {
-          const preDec = decideExpertPreflop(obs, assets, fullCtx.rng, params, policyVersion);
+          const preDec = decideExpertPreflop(obs, assets, fullCtx, params, policyVersion);
           if (preDec) return preDec;
         }
         const fb = sharpFallback.decide(obs, fullCtx);

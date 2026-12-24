@@ -16,12 +16,18 @@ export const FROZEN_V1_PATH = path.resolve(
   `${FROZEN_V1_VERSION}.json`
 );
 
+const V1_0_3_LEGACY_DEFAULTS: Partial<ExpertParams> = {
+  dynamicTableSize: false,
+  shortStackPreflopEngine: false,
+};
+
 const V1_0_2_LEGACY_DEFAULTS: Partial<ExpertParams> = {
   stratifiedFlopContinuing: false,
   stratifiedTurnContinuing: false,
   flopRaiseCallEqrPenalty: 0,
   turnCounterRaiseRisk: 0,
   realisticSmallBetFoldCap: false,
+  ...V1_0_3_LEGACY_DEFAULTS,
 };
 
 export const FROZEN_V1_LEGACY_DEFAULTS: Partial<ExpertParams> = {
@@ -45,6 +51,9 @@ export const LEGACY_VERSION_DEFAULTS: Readonly<Record<string, Partial<ExpertPara
   },
   'expert-v1.0.2': {
     ...V1_0_2_LEGACY_DEFAULTS,
+  },
+  'expert-v1.0.3': {
+    ...V1_0_3_LEGACY_DEFAULTS,
   },
 };
 

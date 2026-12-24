@@ -1,5 +1,6 @@
 import { cardRankIndex, cardSuitIndex, RANK_CHARS, type CardCode } from '../domain/cards';
 import { evaluateSevenScoreFast, type WeightedCombo } from '../domain/equity';
+import { getActiveBlindUnitBb } from '../poker/tableEngine';
 import type { Position, Street } from '../poker/types';
 import type { PokerObservation } from './types';
 
@@ -32,6 +33,7 @@ export interface RangeTrackerOptions {
   readonly massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
   readonly passiveLineBluffScale?: number;
   readonly multiwayAwareTracking?: boolean;
+  readonly dynamicTableSize?: boolean;
   readonly exactPotTracking?: boolean;
   readonly openerAwarePreflopTracking?: boolean;
   readonly passiveCheckRetention?: boolean;
@@ -441,9 +443,12 @@ export function trackSeatPublicRange(
   const usePassiveCheckKeep = options?.passiveCheckRetention ?? multiwayAware;
   const useMultiwayTighten = options?.multiwayPostflopTightening ?? multiwayAware;
   const useCallSizeRaiseTighten = options?.callSizeRaiseTightening ?? multiwayAware;
+  const useDynamicTableSize = Boolean(options?.dynamicTableSize);
   const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const effectiveTableSize = useDynamicTableSize ? dealtSeatCount : obs.config.tableSize;
   let preflopRaisesSeen = 0;
-  let lastPreflopOpenCutoff = rfiCutoffByPosition('CO', obs.config.tableSize);
+  let loggedPostBb = 0;
+  let lastPreflopOpenCutoff = rfiCutoffByPosition('CO', effectiveTableSize);
   let runningPotBb = 0;
   let currentStreet: Street = 'preflop';
   const streetBetBySeat = new Map<string, number>();
@@ -481,6 +486,9 @@ export function trackSeatPublicRange(
       kind === 'blind'
     ) {
       runningPotBb += amt;
+      if (kind === 'post_bb' && amt > loggedPostBb) {
+        loggedPostBb = amt;
+      }
       if (useExactPot && kind && kind !== 'post_ante' && kind !== 'blind') {
         streetBetBySeat.set(seatKey, (streetBetBySeat.get(seatKey) ?? 0) + amt);
       }
@@ -520,7 +528,7 @@ export function trackSeatPublicRange(
 
     if (entry.street === 'preflop' && isRaiseLike) {
       if (preflopRaisesSeen === 0) {
-        lastPreflopOpenCutoff = rfiCutoffByPosition(entry.position, obs.config.tableSize);
+        lastPreflopOpenCutoff = rfiCutoffByPosition(entry.position, effectiveTableSize);
       }
       preflopRaisesSeen++;
     }
@@ -535,7 +543,7 @@ export function trackSeatPublicRange(
       if (isRaiseLike) {
         targetAggByStreet.preflop++;
       }
-      const cutoff = rfiCutoffByPosition(seat.position, obs.config.tableSize);
+      const cutoff = rfiCutoffByPosition(seat.position, effectiveTableSize);
       if (kind === 'raise') {
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
@@ -543,7 +551,7 @@ export function trackSeatPublicRange(
           weights[i] *= 0.04 + 0.96 * sigmoid((s - cutoff) * 14);
         }
       } else if (kind === 'three_bet') {
-        const valCut = obs.config.tableSize === 2 ? 0.66 : 0.76;
+        const valCut = effectiveTableSize === 2 ? 0.66 : 0.76;
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
           const c = ALL_COMBOS[i];
@@ -560,7 +568,27 @@ export function trackSeatPublicRange(
           obs.seats[obs.actingSeatIndex].stackBb +
             obs.seats[obs.actingSeatIndex].totalInvestedBb
         );
-        const jamCut = effStack <= 20 ? 0.56 : effStack <= 40 ? 0.72 : 0.84;
+        const jamCut = useDynamicTableSize
+          ? (() => {
+              const bbUnit = Math.max(
+                1,
+                getActiveBlindUnitBb({ config: obs.config, handNumber: obs.handNumber }),
+                loggedPostBb
+              );
+              const effStackInBbs = effStack / bbUnit;
+              return effStackInBbs <= 12
+                ? 0.42
+                : effStackInBbs <= 20
+                  ? 0.56
+                  : effStackInBbs <= 40
+                    ? 0.72
+                    : 0.84;
+            })()
+          : effStack <= 20
+            ? 0.56
+            : effStack <= 40
+              ? 0.72
+              : 0.84;
         for (let i = 0; i < COMBO_COUNT; i++) {
           if (weights[i] === 0) continue;
           const c = ALL_COMBOS[i];
@@ -572,12 +600,12 @@ export function trackSeatPublicRange(
         const defendFloor =
           preflopRaisesSeen <= 1
             ? seat.position === 'BB'
-              ? obs.config.tableSize === 2
+              ? effectiveTableSize === 2
                 ? 0.22
                 : useOpenerAwarePreflop
                   ? Math.max(0.32, Math.min(0.44, 0.24 + lastPreflopOpenCutoff * 0.28))
                   : 0.34
-              : useOpenerAwarePreflop && obs.config.tableSize > 2
+              : useOpenerAwarePreflop && effectiveTableSize > 2
                 ? Math.max(0.46, Math.min(0.60, lastPreflopOpenCutoff - 0.08))
                 : 0.46
             : 0.62;

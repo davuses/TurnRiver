@@ -1,0 +1,109 @@
+{
+  "version": "expert-v1.0.4",
+  "createdAt": "2026-12-24T11:39:00.000Z",
+  "parentVersion": "expert-v1.0.3",
+  "promotionCount": 4,
+  "params": {
+    "preflop": {
+      "huOpenMult": 2.25,
+      "sixMaxOpenMult": 2.3,
+      "sbOpenMult": 3,
+      "huThreeBetMult": 3.6,
+      "btnThreeBetMult": 3,
+      "oopThreeBetMult": 3.5,
+      "fourBetMult": 2.45,
+      "fourBetJamStackRatio": 0.42,
+      "huBtnVs3BetDefendShift": 0.75,
+      "largeOpenReqEqThreshold": 0.42,
+      "largeOpenCutSlope": 2.2,
+      "largeOpenMaxCut": 0.75
+    },
+    "flop": {
+      "eqrIp": 1.07,
+      "eqrOop": 0.92,
+      "impliedBonusStrongDraw": 0.065,
+      "impliedBonusBackdoorIp": 0.045,
+      "donkWideBlendWeight": 0.55,
+      "donkExtraFoldEq": 0.14,
+      "highAdvDryExtraFoldEq": 0.05,
+      "calledEqrIp": 0.99,
+      "calledEqrOop": 0.9,
+      "counterRaiseWetMult": 0.05,
+      "counterRaiseIpAdd": 0.01,
+      "counterRaiseOopAdd": 0.05,
+      "oopCallerLeadEqThreshold": 0.72,
+      "potControlPenaltyPotFrac": 0.06,
+      "drySizingFracs": [
+        0.3,
+        0.66,
+        1.02
+      ],
+      "wetSizingFracs": [
+        0.42,
+        0.72,
+        1.05
+      ],
+      "facingBetRaisePotFrac": 0.68,
+      "softmaxTempPotFrac": 0.025,
+      "softmaxMaxGapPotFrac": 0.05
+    },
+    "turn": {
+      "betFractions": [
+        0.48,
+        0.95
+      ],
+      "eqrIp": 1.04,
+      "eqrOop": 0.91,
+      "checkEqrIp": 1.02,
+      "checkEqrOop": 0.92,
+      "impliedBonusStrongDraw": 0.035,
+      "calledEqrIp": 0.98,
+      "calledEqrOop": 0.9,
+      "dcfrPriorWeight": 0.65,
+      "evTempPotFrac": 0.045,
+      "evMaxLossPotFrac": 0.1
+    },
+    "river": {
+      "betFractions": [
+        0.38,
+        0.75,
+        1.25
+      ],
+      "purifyThreshold": 0.03
+    },
+    "stratifiedRangeEv": false,
+    "postflopBluffScale": 0.55,
+    "massCalibratedBluffs": true,
+    "riverBluffScale": 0.45,
+    "riverSolveFromPreBetRoot": true,
+    "passiveLineBluffScale": 0.3,
+    "sixMaxRangeTracking": true,
+    "stratifiedFlopContinuing": true,
+    "stratifiedTurnContinuing": true,
+    "flopRaiseCallEqrPenalty": 0.18,
+    "realisticSmallBetFoldCap": true,
+    "turnCounterRaiseRisk": 0.6,
+    "dynamicTableSize": true,
+    "shortStackPreflopEngine": true
+  },
+  "sixmaxSharpBaselineEvBbPer100": 38.63,
+  "sixmaxSharpBaselineCi95": 39.97,
+  "validation": {
+    "cupHoldoutSeed": "turnriver-cup-holdout-v2",
+    "cupTournamentsPerMatchup": 1200,
+    "cupVsSharpWinRatePct": 38.6,
+    "cupVsSharpCi95Pct": 2.8,
+    "cupVsSharpAvgFinish": 1.84,
+    "cupVsSharpBeat": true,
+    "cupVsV103WinRatePct": 35.3,
+    "cupVsV103Ci95Pct": 2.7,
+    "cupVsV103AvgFinish": 1.96,
+    "fullHoldoutSeed": "turnriver-expert-holdout-v1",
+    "fullHoldoutCupWinRatePct": 38.3,
+    "fullHoldoutCupAvgFinish": 1.81,
+    "fullHoldoutHuSharpEvBbPer100": 35.3,
+    "fullHoldoutSixmaxSharpEvBbPer100": 38.6,
+    "fullHoldoutVsV1EvBbPer100": 25.0,
+    "leakFlags": []
+  }
+}
