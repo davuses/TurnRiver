@@ -30,7 +30,9 @@ import {
 } from './rangeTracker';
 import { solveRiverSubgameDCFR } from './riverDcfrSolver';
 import { ensureSolverAssetsLoaded } from './solverAssets';
-import { loadFrozenV1Params } from '../../scripts/lib/frozenBaseline';
+import fs from 'node:fs';
+import path from 'node:path';
+import { applyLegacyVersionDefaults, loadFrozenV1Params } from '../../scripts/lib/frozenBaseline';
 import { runParallelBenchmark } from '../../scripts/lib/parallelBench';
 import { createProbePolicy, PROBE_BOT_IDS } from '../../scripts/lib/probeBots';
 
@@ -43,8 +45,8 @@ describe('Expert Params & Determinism', () => {
       version: EXPERT_POLICY_VERSION,
     });
 
-    assert.equal(defPolicy.version, 'expert-v1.0.1');
-    assert.equal(explicitPolicy.version, 'expert-v1.0.1');
+    assert.equal(defPolicy.version, 'expert-v1.0.2');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.2');
 
     for (const tableSize of [2, 6] as const) {
       const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
@@ -1287,13 +1289,15 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     }
   });
 
-  it('defaults sixMaxRangeTracking off and preserves it across clone and validate', () => {
-    assert.equal('sixMaxRangeTracking' in DEFAULT_EXPERT_PARAMS, false);
-    assert.equal('sixMaxRangeTracking' in validateAndClampExpertParams({}), false);
+  it('defaults sixMaxRangeTracking on and preserves explicit false across clone and validate', () => {
+    assert.equal(DEFAULT_EXPERT_PARAMS.sixMaxRangeTracking, true);
+    assert.equal(validateAndClampExpertParams({}).sixMaxRangeTracking, true);
     assert.equal(validateAndClampExpertParams({ sixMaxRangeTracking: true }).sixMaxRangeTracking, true);
     assert.equal(validateAndClampExpertParams({ sixMaxRangeTracking: false }).sixMaxRangeTracking, false);
-    const cloned = cloneExpertParams(validateAndClampExpertParams({ sixMaxRangeTracking: true }));
-    assert.equal(cloned.sixMaxRangeTracking, true);
+    const clonedFalse = cloneExpertParams(validateAndClampExpertParams({ sixMaxRangeTracking: false }));
+    assert.equal(clonedFalse.sixMaxRangeTracking, false);
+    const clonedTrue = cloneExpertParams(validateAndClampExpertParams({ sixMaxRangeTracking: true }));
+    assert.equal(clonedTrue.sixMaxRangeTracking, true);
   });
 
   it('tightens multiway calls, retains strong multiway checks, and tracks opener-aware 6-max calls when multiwayAwareTracking=true', () => {
@@ -1556,12 +1560,31 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.notDeepEqual(rangeCupElim.weights, range3Way.weights);
   });
 
-  it('keeps frozen expert-v1.0.0 legacy overrides explicit for new opt-in flags', () => {
+  it('keeps frozen expert-v1.0.0 and expert-v1.0.1 legacy overrides explicit for new opt-in flags', () => {
     const frozen = loadFrozenV1Params();
     assert.equal(frozen.sixMaxRangeTracking, false);
     assert.equal(frozen.turnSolveFromPreBetRoot, false);
     assert.equal(frozen.turnUsePureDcfr, false);
     assert.equal(frozen.rangeTrackingOverrides, undefined);
+
+    const v100Raw = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'ai-tuning/hall_of_fame/expert-v1.0.0.json'), 'utf8')
+    ) as { version: string; params: Partial<typeof DEFAULT_EXPERT_PARAMS> };
+    const v100 = applyLegacyVersionDefaults(v100Raw.version, v100Raw.params);
+    assert.equal(v100.sixMaxRangeTracking, false);
+    assert.equal(v100.massCalibratedBluffs, false);
+    assert.equal(v100.riverSolveFromPreBetRoot, false);
+
+    const v101Raw = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'ai-tuning/hall_of_fame/expert-v1.0.1.json'), 'utf8')
+    ) as { version: string; params: Partial<typeof DEFAULT_EXPERT_PARAMS> };
+    const v101 = applyLegacyVersionDefaults(v101Raw.version, v101Raw.params);
+    assert.equal(v101.sixMaxRangeTracking, false);
+    assert.equal(v101.massCalibratedBluffs, true);
+    assert.equal(v101.riverSolveFromPreBetRoot, true);
+    assert.equal(v101.postflopBluffScale, 0.55);
+    assert.equal(v101.riverBluffScale, 0.45);
+    assert.equal(v101.passiveLineBluffScale, 0.3);
   });
 
   it('defaults rangeTrackingOverrides off and isolates all 5 sub-flags cleanly', () => {
@@ -1826,6 +1849,197 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.deepEqual(
       trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true, undefined, { callSizeRaiseTightening: true }).weights,
       trackSeatPublicRange(mwFlopCheck, bb.seatIndex, true).weights
+    );
+  });
+
+  it('gates sixMaxRangeTracking on dealtSeatCount > 2 for HU cash, 2-survivor Cup, and multiway spots', async () => {
+    await ensureSolverAssetsLoaded();
+    const policyOn = createExpertPolicy({
+      id: 'exp_gate_on',
+      params: { sixMaxRangeTracking: true },
+    });
+    const policyOff = createExpertPolicy({
+      id: 'exp_gate_off',
+      params: { sixMaxRangeTracking: false },
+    });
+
+    // 1. HU cash (tableSize 2): bit-identical decisions across 20+ decision points
+    const dealPrng = createXoshiro256StarStar('gate-hu-cash-parity-2026');
+    const dealRng = () => dealPrng.nextFloat();
+    let huTable = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      botArchetypes: ['Balanced Reg'],
+    });
+    let checked = 0;
+    let postflopChecked = 0;
+    for (let h = 0; h < 25 && (checked < 30 || postflopChecked < 12); h++) {
+      huTable = startNewHand(huTable, dealRng);
+      let steps = 0;
+      while (
+        huTable.phase !== 'SHOWDOWN' &&
+        huTable.phase !== 'IDLE' &&
+        huTable.actingSeatIndex !== null &&
+        steps < 25
+      ) {
+        steps++;
+        const actor = huTable.actingSeatIndex;
+        const obs = createPokerObservation(huTable, actor);
+        const seed = `gate-hu-${h}-${steps}`;
+        const r1 = createXoshiro256StarStar(seed);
+        const r2 = createXoshiro256StarStar(seed);
+        const origNow = performance.now;
+        performance.now = () => 0;
+        let dOn: ReturnType<typeof policyOn.decide>;
+        let dOff: ReturnType<typeof policyOff.decide>;
+        try {
+          dOn = policyOn.decide(obs, { rng: () => r1.nextFloat(), speed: 'instant' });
+          dOff = policyOff.decide(obs, { rng: () => r2.nextFloat(), speed: 'instant' });
+        } finally {
+          performance.now = origNow;
+        }
+        assert.deepEqual(dOn.action, dOff.action);
+        assert.equal(dOn.provenance, dOff.provenance);
+        assert.deepEqual(dOn.actionProbs, dOff.actionProbs);
+        checked++;
+        if (obs.street !== 'preflop') postflopChecked++;
+        huTable = applyPlayerAction(huTable, actor, dOff.action.type, dOff.action.raiseToBb);
+      }
+    }
+    assert.ok(checked >= 30, `Expected >=30 HU decisions checked, got ${checked}`);
+    assert.ok(postflopChecked >= 12, `Expected >=12 HU postflop decisions checked, got ${postflopChecked}`);
+
+    // 2. 2-survivor 3-seat Cup (1 seat eliminated, hasCards: false): bit-identical decisions
+    const cupPrng = createXoshiro256StarStar('gate-cup-2survivor-2026');
+    const cupTable = startNewHand(
+      createTableFromConfig({
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 3,
+        botArchetypes: ['Balanced Reg', 'Tight-Aggressive'],
+      }),
+      () => cupPrng.nextFloat()
+    );
+    const cupBase = createPokerObservation(cupTable, cupTable.actingSeatIndex ?? 0);
+    const riverBoard = parseCardCodes(['Ks', '9d', '4c', '2h', '7d']);
+    const heroCardCodes = parseCardCodes(['Ac', 'Qd']) as unknown as readonly [number, number];
+    const cupS0 = cupBase.seats[0];
+    const cupS1 = cupBase.seats[1];
+    const cupS2 = cupBase.seats[2];
+    const cupLog: typeof cupBase.actionLog = [
+      { street: 'preflop', seatName: cupS0.name, position: 'BTN', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+      { street: 'preflop', seatName: cupS1.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+      { street: 'preflop', seatName: cupS0.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+      { street: 'preflop', seatName: cupS1.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+      { street: 'flop', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'flop', seatName: cupS0.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 6 } },
+      { street: 'flop', seatName: cupS1.name, position: 'BB', text: 'R', actionSpec: { kind: 'raise', amountBb: 18 } },
+      { street: 'flop', seatName: cupS0.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 32 } },
+      { street: 'flop', seatName: cupS1.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 14 } },
+      { street: 'turn', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'turn', seatName: cupS0.name, position: 'BTN', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'river', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'river', seatName: cupS0.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 110 } },
+    ];
+    const cup2SurvivorRiver = {
+      ...cupBase,
+      actingSeatIndex: cupS1.seatIndex,
+      street: 'river' as const,
+      phase: 'RIVER' as typeof cupBase.phase,
+      boardCodes: riverBoard,
+      heroCardCodes,
+      potBb: 179.5,
+      effectivePotOdds: {
+        ...cupBase.effectivePotOdds,
+        effectivePotBb: 179.5,
+        effectiveToCall: 110,
+      },
+      seats: [
+        { ...cupS0, position: 'BTN' as const, hasCards: true, folded: false, streetBetBb: 110, stackBb: 60 },
+        { ...cupS1, position: 'BB' as const, hasCards: true, folded: false, streetBetBb: 0, stackBb: 170 },
+        { ...cupS2, position: 'SB' as const, hasCards: false, folded: true, streetBetBb: 0, stackBb: 0 },
+      ],
+      actionLog: cupLog,
+    };
+    const origNow = performance.now;
+    performance.now = () => 0;
+    let cupOn: ReturnType<typeof policyOn.decide>;
+    let cupOff: ReturnType<typeof policyOff.decide>;
+    try {
+      const r1 = createXoshiro256StarStar('gate-cup-2s');
+      const r2 = createXoshiro256StarStar('gate-cup-2s');
+      cupOn = policyOn.decide(cup2SurvivorRiver, { rng: () => r1.nextFloat(), speed: 'instant' });
+      cupOff = policyOff.decide(cup2SurvivorRiver, { rng: () => r2.nextFloat(), speed: 'instant' });
+    } finally {
+      performance.now = origNow;
+    }
+    assert.deepEqual(cupOn.action, cupOff.action);
+    assert.equal(cupOn.provenance, cupOff.provenance);
+    assert.deepEqual(cupOn.actionProbs, cupOff.actionProbs);
+
+    // 3. 3-active-player Cup (dealtSeatCount=3 > 2): sixMaxRangeTracking activates!
+    // S2 calls preflop (3-way flop) and folds to the flop bet, while S0 calls a raised flop bet
+    // before checking back turn and betting river — so exact pot, passive check, multiway, and
+    // call-size-raise tracking all alter S0's pre-river range and the solver decision.
+    const bluffCatchHero = parseCardCodes(['Kh', '8s']) as unknown as readonly [number, number];
+    const cup3ActiveLog: typeof cupBase.actionLog = [
+      { street: 'preflop', seatName: cupS2.name, position: 'SB', text: 'SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+      { street: 'preflop', seatName: cupS1.name, position: 'BB', text: 'BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+      { street: 'preflop', seatName: cupS0.name, position: 'BTN', text: 'R', actionSpec: { kind: 'raise', amountBb: 2.5 } },
+      { street: 'preflop', seatName: cupS2.name, position: 'SB', text: 'C', actionSpec: { kind: 'call', amountBb: 2 } },
+      { street: 'preflop', seatName: cupS1.name, position: 'BB', text: 'C', actionSpec: { kind: 'call', amountBb: 1.5 } },
+      { street: 'flop', seatName: cupS2.name, position: 'SB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'flop', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'flop', seatName: cupS0.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 6 } },
+      { street: 'flop', seatName: cupS2.name, position: 'SB', text: 'F', actionSpec: { kind: 'fold' } },
+      { street: 'flop', seatName: cupS1.name, position: 'BB', text: 'R', actionSpec: { kind: 'raise', amountBb: 18 } },
+      { street: 'flop', seatName: cupS0.name, position: 'BTN', text: 'C', actionSpec: { kind: 'call', amountBb: 12 } },
+      { street: 'turn', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'turn', seatName: cupS0.name, position: 'BTN', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'river', seatName: cupS1.name, position: 'BB', text: 'X', actionSpec: { kind: 'check' } },
+      { street: 'river', seatName: cupS0.name, position: 'BTN', text: 'B', actionSpec: { kind: 'bet', amountBb: 45 } },
+    ];
+    const cup3ActiveRiver = {
+      ...cup2SurvivorRiver,
+      heroCardCodes: bluffCatchHero,
+      potBb: 88.5,
+      effectivePotOdds: {
+        ...cupBase.effectivePotOdds,
+        effectivePotBb: 88.5,
+        effectiveToCall: 45,
+      },
+      seats: [
+        { ...cupS0, position: 'BTN' as const, hasCards: true, folded: false, streetBetBb: 45, stackBb: 120 },
+        { ...cupS1, position: 'BB' as const, hasCards: true, folded: false, streetBetBb: 0, stackBb: 165 },
+        { ...cupS2, position: 'SB' as const, hasCards: true, folded: true, streetBetBb: 0, stackBb: 97.5 },
+      ],
+      actionLog: cup3ActiveLog,
+    };
+    const cup2BluffCatch = {
+      ...cup2SurvivorRiver,
+      heroCardCodes: bluffCatchHero,
+    };
+    performance.now = () => 0;
+    let cup2BcOn: ReturnType<typeof policyOn.decide>;
+    let cup2BcOff: ReturnType<typeof policyOff.decide>;
+    let cup3On: ReturnType<typeof policyOn.decide>;
+    let cup3Off: ReturnType<typeof policyOff.decide>;
+    try {
+      const r1 = createXoshiro256StarStar('gate-cup-2bc');
+      const r2 = createXoshiro256StarStar('gate-cup-2bc');
+      cup2BcOn = policyOn.decide(cup2BluffCatch, { rng: () => r1.nextFloat(), speed: 'instant' });
+      cup2BcOff = policyOff.decide(cup2BluffCatch, { rng: () => r2.nextFloat(), speed: 'instant' });
+      const r3 = createXoshiro256StarStar('gate-cup-3a');
+      const r4 = createXoshiro256StarStar('gate-cup-3a');
+      cup3On = policyOn.decide(cup3ActiveRiver, { rng: () => r3.nextFloat(), speed: 'instant' });
+      cup3Off = policyOff.decide(cup3ActiveRiver, { rng: () => r4.nextFloat(), speed: 'instant' });
+    } finally {
+      performance.now = origNow;
+    }
+    assert.deepEqual(cup2BcOn.actionProbs, cup2BcOff.actionProbs);
+    assert.ok(
+      JSON.stringify(cup3On.actionProbs) !== JSON.stringify(cup3Off.actionProbs) ||
+        JSON.stringify(cup3On.action) !== JSON.stringify(cup3Off.action),
+      'Expected dealtSeatCount=3 (3-active Cup) to activate sixMaxRangeTracking'
     );
   });
 });

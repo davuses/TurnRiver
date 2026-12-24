@@ -28,6 +28,23 @@ export const FROZEN_V1_LEGACY_DEFAULTS: Partial<ExpertParams> = {
   sixMaxRangeTracking: false,
 };
 
+export const LEGACY_VERSION_DEFAULTS: Readonly<Record<string, Partial<ExpertParams>>> = {
+  [FROZEN_V1_VERSION]: FROZEN_V1_LEGACY_DEFAULTS,
+  'expert-v1.0.1': {
+    sixMaxRangeTracking: false,
+  },
+};
+
+export function applyLegacyVersionDefaults(
+  version: string | undefined,
+  rawParams: Partial<ExpertParams>
+): ExpertParams {
+  const legacyDefaults = version ? LEGACY_VERSION_DEFAULTS[version] : undefined;
+  return validateAndClampExpertParams(
+    legacyDefaults ? { ...legacyDefaults, ...rawParams } : rawParams
+  );
+}
+
 export function loadFrozenV1Params(): ExpertParams {
   if (fs.existsSync(FROZEN_V1_PATH)) {
     const raw = JSON.parse(fs.readFileSync(FROZEN_V1_PATH, 'utf8')) as Record<string, unknown>;

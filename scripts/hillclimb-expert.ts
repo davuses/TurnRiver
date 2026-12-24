@@ -21,8 +21,8 @@ import {
   type SerializablePolicySpec,
 } from './lib/parallelBench';
 import {
+  applyLegacyVersionDefaults,
   buildFrozenV1Spec,
-  FROZEN_V1_LEGACY_DEFAULTS,
   FROZEN_V1_VERSION,
   loadFrozenV1Params,
 } from './lib/frozenBaseline';
@@ -150,7 +150,7 @@ function loadHallOfFame(champion: ChampionFile): ChampionFile[] {
         params:
           parsed.version === FROZEN_V1_VERSION
             ? loadFrozenV1Params()
-            : validateAndClampExpertParams(parsed.params),
+            : applyLegacyVersionDefaults(parsed.version, parsed.params),
       });
     }
   }
@@ -524,11 +524,7 @@ async function main() {
       raw.params !== null;
     const version = isWrapped && typeof raw.version === 'string' ? raw.version : undefined;
     const rawParams = (isWrapped ? raw.params : raw) as Partial<ExpertParams>;
-    const params = validateAndClampExpertParams(
-      version === FROZEN_V1_VERSION
-        ? { ...FROZEN_V1_LEGACY_DEFAULTS, ...rawParams }
-        : rawParams
-    );
+    const params = applyLegacyVersionDefaults(version, rawParams);
     return { params, version, abs };
   };
   if (seedParamsPath) {

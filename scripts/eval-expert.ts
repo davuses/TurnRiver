@@ -15,9 +15,8 @@ import {
   type SerializablePolicySpec,
 } from './lib/parallelBench';
 import {
+  applyLegacyVersionDefaults,
   buildFrozenV1Spec,
-  FROZEN_V1_LEGACY_DEFAULTS,
-  FROZEN_V1_VERSION,
 } from './lib/frozenBaseline';
 import { PROBE_BOT_IDS } from './lib/probeBots';
 
@@ -94,11 +93,7 @@ function loadCandidateParams(paramsPath?: string): {
   const version =
     isWrapped && typeof raw.version === 'string' ? raw.version : 'expert-custom';
   const rawParams = (isWrapped ? raw.params : raw) as Partial<ExpertParams>;
-  const params = validateAndClampExpertParams(
-    version === FROZEN_V1_VERSION
-      ? { ...FROZEN_V1_LEGACY_DEFAULTS, ...rawParams }
-      : rawParams
-  );
+  const params = applyLegacyVersionDefaults(version, rawParams);
   return { params, version, source: abs };
 }
 

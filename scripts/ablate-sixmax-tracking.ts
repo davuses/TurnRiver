@@ -73,31 +73,31 @@ interface ConfigResult {
 }
 
 const BUILTIN_SPECS: AblationSpecInput[] = [
-  { name: 'BASE', params: {}, huActive: false },
+  { name: 'BASE', params: { sixMaxRangeTracking: false }, huActive: false },
   { name: 'ALL5', params: { sixMaxRangeTracking: true }, huActive: true },
   {
     name: 'F1_exactPot',
-    params: { rangeTrackingOverrides: { exactPotTracking: true } },
+    params: { sixMaxRangeTracking: false, rangeTrackingOverrides: { exactPotTracking: true } },
     huActive: true,
   },
   {
     name: 'F2_openerPreflop',
-    params: { rangeTrackingOverrides: { openerAwarePreflopTracking: true } },
+    params: { sixMaxRangeTracking: false, rangeTrackingOverrides: { openerAwarePreflopTracking: true } },
     huActive: false,
   },
   {
     name: 'F3_passiveCheck',
-    params: { rangeTrackingOverrides: { passiveCheckRetention: true } },
+    params: { sixMaxRangeTracking: false, rangeTrackingOverrides: { passiveCheckRetention: true } },
     huActive: true,
   },
   {
     name: 'F4_multiwayTighten',
-    params: { rangeTrackingOverrides: { multiwayPostflopTightening: true } },
+    params: { sixMaxRangeTracking: false, rangeTrackingOverrides: { multiwayPostflopTightening: true } },
     huActive: false,
   },
   {
     name: 'F5_callSizeRaise',
-    params: { rangeTrackingOverrides: { callSizeRaiseTightening: true } },
+    params: { sixMaxRangeTracking: false, rangeTrackingOverrides: { callSizeRaiseTightening: true } },
     huActive: true,
   },
 ];
@@ -277,8 +277,11 @@ function loadConfigs(): AblationConfig[] {
   return rawSpecs.map((s) => {
     const isBase = s.name === 'BASE';
     const params = isBase
-      ? validateAndClampExpertParams(DEFAULT_EXPERT_PARAMS)
-      : validateAndClampExpertParams(s.params);
+      ? validateAndClampExpertParams({ ...DEFAULT_EXPERT_PARAMS, sixMaxRangeTracking: false })
+      : validateAndClampExpertParams({
+          sixMaxRangeTracking: s.name === 'ALL5' ? true : false,
+          ...s.params,
+        });
     return {
       name: s.name,
       params,
@@ -360,8 +363,8 @@ async function main() {
   const basePolicySpec: SerializablePolicySpec = {
     kind: 'expert',
     id: 'expert_v1_0_1_base',
-    version: EXPERT_POLICY_VERSION,
-    params: validateAndClampExpertParams(DEFAULT_EXPERT_PARAMS),
+    version: 'expert-v1.0.1',
+    params: validateAndClampExpertParams({ ...DEFAULT_EXPERT_PARAMS, sixMaxRangeTracking: false }),
   };
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
@@ -505,7 +508,7 @@ async function main() {
   const payload = {
     stage,
     timestamp: new Date().toISOString(),
-    baseVersion: EXPERT_POLICY_VERSION,
+    baseVersion: 'expert-v1.0.1',
     workers,
     speed,
     blocks,

@@ -36,7 +36,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.1';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.2';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -149,7 +149,10 @@ function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
   return `${highTier}_${suitTier}_${pairTier}`;
 }
 
-function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions | undefined {
+function resolveRangeTrackerOptions(
+  params: ExpertParams,
+  obs: PokerObservation
+): RangeTrackerOptions | undefined {
   const hasBluffScale =
     typeof params.postflopBluffScale === 'number' &&
     Number.isFinite(params.postflopBluffScale) &&
@@ -168,7 +171,8 @@ function resolveRangeTrackerOptions(params: ExpertParams): RangeTrackerOptions |
     typeof params.passiveLineBluffScale === 'number' &&
     Number.isFinite(params.passiveLineBluffScale) &&
     params.passiveLineBluffScale !== 1;
-  const hasMultiwayTracking = params.sixMaxRangeTracking === true;
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const hasMultiwayTracking = params.sixMaxRangeTracking === true && dealtSeatCount > 2;
   const ov = params.rangeTrackingOverrides;
   const hasRangeOverrides = Boolean(
     ov &&
@@ -533,7 +537,7 @@ function decideExpertRiverHU(
         : 110
   );
 
-  const rangeOpts = resolveRangeTrackerOptions(params);
+  const rangeOpts = resolveRangeTrackerOptions(params, obs);
   // Use exact actionLog-tracked ranges (including size-aware bet/raise narrowing and
   // exact 5-card river relative percentiles) directly in the live DCFR subgame solver.
   const effectiveOppRange = usePreBetRoot
@@ -638,7 +642,7 @@ function decideExpertTurnHU(
     turnAggCount === 1 &&
     effPotBb - facingBetBb > 0.5;
 
-  const rangeOpts = resolveRangeTrackerOptions(params);
+  const rangeOpts = resolveRangeTrackerOptions(params, obs);
   const useTurnStratified = params.stratifiedTurnEv ?? Boolean(params.stratifiedRangeEv);
   const effectiveOppRange = usePreBetRoot
     ? trackSeatPublicRange(obs, oppRange.seatIndex, true, 'turn', rangeOpts)
@@ -923,7 +927,7 @@ function decideExpertFlopHU(
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + effCall);
   const spr = remEffStack / effPot;
 
-  const rangeOpts = resolveRangeTrackerOptions(params);
+  const rangeOpts = resolveRangeTrackerOptions(params, obs);
   const useFlopStratified = params.stratifiedFlopEv ?? Boolean(params.stratifiedRangeEv);
 
   // High-resolution 150-combo equity calculation (higher precision than Sharp + texture blueprint!)
@@ -1274,7 +1278,7 @@ export function createExpertPolicy(options?: {
       }
 
       // 2. Track active opponent ranges (needed by Flop, Turn, River, and Multiway)
-      const tracked = trackOpponentRanges(obs, resolveRangeTrackerOptions(params));
+      const tracked = trackOpponentRanges(obs, resolveRangeTrackerOptions(params, obs));
       const activeOpps = Array.from(tracked.values());
 
       // 3. Multiway postflop (3+ players in pot): honest fallback to Sharp multiway range-EV

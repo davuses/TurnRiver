@@ -126,8 +126,8 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for `expert-v1.0.1`
- * (promoted from `r18-r6-rs045-passive030-prebet`).
+ * Exact strategy & blending constants for `expert-v1.0.2`
+ * (promoted from `expert-v1.0.1` + `sixMaxRangeTracking: true`, gated on `dealtSeatCount > 2`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
  * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
  */
@@ -190,6 +190,7 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
   riverBluffScale: 0.45,
   passiveLineBluffScale: 0.3,
   riverSolveFromPreBetRoot: true,
+  sixMaxRangeTracking: true,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -588,9 +589,10 @@ export function validateAndClampExpertParams(
     Number.isFinite(partial.passiveLineBluffScale)
       ? round6(Math.max(0.2, Math.min(1.0, partial.passiveLineBluffScale)))
       : d.passiveLineBluffScale;
-  if (typeof partial?.sixMaxRangeTracking === 'boolean') {
-    result.sixMaxRangeTracking = partial.sixMaxRangeTracking;
-  }
+  result.sixMaxRangeTracking =
+    typeof partial?.sixMaxRangeTracking === 'boolean'
+      ? partial.sixMaxRangeTracking
+      : Boolean(d.sixMaxRangeTracking);
   const rangeOverrides = sanitizeRangeTrackingOverrides(partial?.rangeTrackingOverrides);
   if (rangeOverrides) {
     result.rangeTrackingOverrides = rangeOverrides;
