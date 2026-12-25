@@ -28,6 +28,7 @@ export interface ParallelBenchmarkConfig {
   speed?: PolicyContext['speed'];
   timeBudgetMs?: number;
   archetypes?: BotArchetype[];
+  freezeClock?: boolean;
 }
 
 function nowMs(): number {
@@ -158,20 +159,31 @@ export async function runParallelBenchmark(
 
   if (targetWorkers <= 1 || cfg.dealSets <= 1) {
     await ensureSolverAssetsLoaded();
-    const chunk = runBenchmarkChunk(
-      {
-        mode: cfg.mode,
-        candidate: candMeta,
-        opponent: oppMeta,
-        dealSets: cfg.dealSets,
-        seed,
-        speed: cfg.speed,
-        timeBudgetMs: cfg.timeBudgetMs,
-        archetypes: cfg.archetypes,
-      },
-      0,
-      cfg.dealSets
-    );
+    const origNow = performance.now;
+    if (cfg.freezeClock) {
+      performance.now = () => 0;
+    }
+    let chunk: BenchmarkChunkResult;
+    try {
+      chunk = runBenchmarkChunk(
+        {
+          mode: cfg.mode,
+          candidate: candMeta,
+          opponent: oppMeta,
+          dealSets: cfg.dealSets,
+          seed,
+          speed: cfg.speed,
+          timeBudgetMs: cfg.timeBudgetMs,
+          archetypes: cfg.archetypes,
+        },
+        0,
+        cfg.dealSets
+      );
+    } finally {
+      if (cfg.freezeClock) {
+        performance.now = origNow;
+      }
+    }
     return mergeBenchmarkChunks([chunk], {
       mode: cfg.mode,
       candidateId: candMeta.id,
@@ -211,6 +223,7 @@ export async function runParallelBenchmark(
           speed: cfg.speed,
           timeBudgetMs: cfg.timeBudgetMs,
           archetypes: cfg.archetypes,
+          freezeClock: cfg.freezeClock,
         })
       );
     }

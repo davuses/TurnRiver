@@ -25,5 +25,5 @@
     "strict": true,
     "noEmit": true
   },
-  "exclude": ["dist", "e2e", "playwright.config.ts"]
+  "exclude": ["dist", "e2e", "playwright.config.ts", "ai-tuning/runs"]
 }

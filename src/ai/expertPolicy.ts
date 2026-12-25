@@ -9,6 +9,7 @@ import {
   type DeepPartialExpertParams,
   type ExpertParams,
 } from './expertParams';
+import { decideExpertMultiwayPostflop } from './multiwayPostflop';
 import { sanitizeBotAction } from './observation';
 import {
   comboIndexFromCodes,
@@ -38,7 +39,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.4';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.5';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1379,11 +1380,26 @@ export function createExpertPolicy(options?: {
         };
       }
 
-      // 2. Track active opponent ranges (needed by Flop, Turn, River, and Multiway)
+      // 2. Native multiway postflop short-circuit (avoids redundant range tracking)
+      const activeOppCount = obs.seats.reduce(
+        (count, s) =>
+          s.seatIndex !== obs.actingSeatIndex && !s.folded && s.hasCards ? count + 1 : count,
+        0
+      );
+      if (activeOppCount >= 2 && params.nativeMultiwayPostflop) {
+        return decideExpertMultiwayPostflop({
+          obs,
+          ctx: fullCtx,
+          params,
+          policyVersion,
+        });
+      }
+
+      // 3. Track active opponent ranges (needed by Flop, Turn, River, and legacy Multiway)
       const tracked = trackOpponentRanges(obs, resolveRangeTrackerOptions(params, obs));
       const activeOpps = Array.from(tracked.values());
 
-      // 3. Multiway postflop (3+ players in pot): honest fallback to Sharp multiway range-EV
+      // 4. Legacy multiway postflop fallback (3+ players when nativeMultiwayPostflop is off)
       if (activeOpps.length !== 1) {
         const mw = sharpFallback.decide(obs, fullCtx);
         return {

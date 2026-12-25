@@ -36,6 +36,7 @@ export interface BenchWorkerRequest {
   speed?: PolicyContext['speed'];
   timeBudgetMs?: number;
   archetypes?: BotArchetype[];
+  freezeClock?: boolean;
 }
 
 export interface BenchWorkerResponse {
@@ -68,20 +69,31 @@ if (parentPort) {
 
       const candidate = buildPolicyFromSpec(req.candidate);
       const opponent = buildPolicyFromSpec(req.opponent);
-      const chunk = runBenchmarkChunk(
-        {
-          mode: req.mode,
-          candidate,
-          opponent,
-          dealSets: req.dealSets,
-          seed: req.seed,
-          speed: req.speed,
-          timeBudgetMs: req.timeBudgetMs,
-          archetypes: req.archetypes,
-        },
-        req.setStart,
-        req.setEnd
-      );
+      const origNow = performance.now;
+      if (req.freezeClock) {
+        performance.now = () => 0;
+      }
+      let chunk: BenchmarkChunkResult;
+      try {
+        chunk = runBenchmarkChunk(
+          {
+            mode: req.mode,
+            candidate,
+            opponent,
+            dealSets: req.dealSets,
+            seed: req.seed,
+            speed: req.speed,
+            timeBudgetMs: req.timeBudgetMs,
+            archetypes: req.archetypes,
+          },
+          req.setStart,
+          req.setEnd
+        );
+      } finally {
+        if (req.freezeClock) {
+          performance.now = origNow;
+        }
+      }
       const msg: BenchWorkerResponse = { requestId: req.requestId, chunk };
       port.postMessage(msg);
     } catch (err) {

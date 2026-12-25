@@ -53,6 +53,7 @@ export type PolicyProvenance =
   | 'flop_blueprint_hybrid'
   | 'turn_abstracted_dcfr'
   | 'river_dcfr_solved'
+  | 'multiway_native_ev'
   | 'sharp_multiway_fallback'
   | 'baseline_safety_fallback';
 

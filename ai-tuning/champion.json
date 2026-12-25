@@ -1,8 +1,8 @@
 {
-  "version": "expert-v1.0.4",
-  "createdAt": "2026-12-24T11:39:00.000Z",
-  "parentVersion": "expert-v1.0.3",
-  "promotionCount": 4,
+  "version": "expert-v1.0.5",
+  "createdAt": "2026-12-25T20:25:00.000Z",
+  "parentVersion": "expert-v1.0.4",
+  "promotionCount": 5,
   "params": {
     "preflop": {
       "huOpenMult": 2.25,
@@ -84,7 +84,8 @@
     "realisticSmallBetFoldCap": true,
     "turnCounterRaiseRisk": 0.6,
     "dynamicTableSize": true,
-    "shortStackPreflopEngine": true
+    "shortStackPreflopEngine": true,
+    "nativeMultiwayPostflop": true
   },
   "sixmaxSharpBaselineEvBbPer100": 38.63,
   "sixmaxSharpBaselineCi95": 39.97

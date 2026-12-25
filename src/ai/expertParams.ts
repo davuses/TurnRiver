@@ -64,6 +64,11 @@ export interface RangeTrackingOverrides {
   callSizeRaiseTightening?: boolean;
 }
 
+export interface MultiwayPostflopOverrides {
+  exactRiver?: boolean;
+  drySidePotExact?: boolean;
+}
+
 export interface ExpertParams {
   preflop: ExpertPreflopParams;
   flop: ExpertFlopParams;
@@ -94,6 +99,8 @@ export interface ExpertParams {
   dynamicTableSize?: boolean;
   shortStackPreflopEngine?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
+  nativeMultiwayPostflop?: boolean;
+  multiwayOverrides?: MultiwayPostflopOverrides;
 }
 
 export interface DeepPartialExpertParams {
@@ -126,6 +133,8 @@ export interface DeepPartialExpertParams {
   dynamicTableSize?: boolean;
   shortStackPreflopEngine?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
+  nativeMultiwayPostflop?: boolean;
+  multiwayOverrides?: MultiwayPostflopOverrides;
 }
 
 export interface ExpertParamBound {
@@ -138,7 +147,7 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for `expert-v1.0.4`
+ * Exact strategy & blending constants for `expert-v1.0.5`
  * (promoted from `expert-v1.0.3` + `dynamicTableSize: true`,
  * `shortStackPreflopEngine: true`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
@@ -211,6 +220,7 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
   sixMaxRangeTracking: true,
   dynamicTableSize: true,
   shortStackPreflopEngine: true,
+  nativeMultiwayPostflop: true,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -366,6 +376,20 @@ function sanitizeRangeTrackingOverrides(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function sanitizeMultiwayOverrides(
+  raw?: MultiwayPostflopOverrides
+): MultiwayPostflopOverrides | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: MultiwayPostflopOverrides = {};
+  if (typeof raw.exactRiver === 'boolean') {
+    out.exactRiver = raw.exactRiver;
+  }
+  if (typeof raw.drySidePotExact === 'boolean') {
+    out.drySidePotExact = raw.drySidePotExact;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const cloned: ExpertParams = {
     preflop: { ...params.preflop },
@@ -481,6 +505,13 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const clonedRangeOverrides = sanitizeRangeTrackingOverrides(params.rangeTrackingOverrides);
   if (clonedRangeOverrides) {
     cloned.rangeTrackingOverrides = clonedRangeOverrides;
+  }
+  if (typeof params.nativeMultiwayPostflop === 'boolean') {
+    cloned.nativeMultiwayPostflop = params.nativeMultiwayPostflop;
+  }
+  const clonedMwOverrides = sanitizeMultiwayOverrides(params.multiwayOverrides);
+  if (clonedMwOverrides) {
+    cloned.multiwayOverrides = clonedMwOverrides;
   }
   return cloned;
 }
@@ -661,6 +692,14 @@ export function validateAndClampExpertParams(
   const rangeOverrides = sanitizeRangeTrackingOverrides(partial?.rangeTrackingOverrides);
   if (rangeOverrides) {
     result.rangeTrackingOverrides = rangeOverrides;
+  }
+  result.nativeMultiwayPostflop =
+    typeof partial?.nativeMultiwayPostflop === 'boolean'
+      ? partial.nativeMultiwayPostflop
+      : Boolean(d.nativeMultiwayPostflop);
+  const mwOverrides = sanitizeMultiwayOverrides(partial?.multiwayOverrides);
+  if (mwOverrides) {
+    result.multiwayOverrides = mwOverrides;
   }
   return result;
 }

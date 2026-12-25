@@ -16,9 +16,14 @@ export const FROZEN_V1_PATH = path.resolve(
   `${FROZEN_V1_VERSION}.json`
 );
 
+const V1_0_4_LEGACY_DEFAULTS: Partial<ExpertParams> = {
+  nativeMultiwayPostflop: false,
+};
+
 const V1_0_3_LEGACY_DEFAULTS: Partial<ExpertParams> = {
   dynamicTableSize: false,
   shortStackPreflopEngine: false,
+  ...V1_0_4_LEGACY_DEFAULTS,
 };
 
 const V1_0_2_LEGACY_DEFAULTS: Partial<ExpertParams> = {
@@ -54,6 +59,9 @@ export const LEGACY_VERSION_DEFAULTS: Readonly<Record<string, Partial<ExpertPara
   },
   'expert-v1.0.3': {
     ...V1_0_3_LEGACY_DEFAULTS,
+  },
+  'expert-v1.0.4': {
+    ...V1_0_4_LEGACY_DEFAULTS,
   },
 };
 
