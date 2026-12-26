@@ -71,6 +71,7 @@ export function resolveRangeTrackerOptions(
   const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
   const hasMultiwayTracking = params.sixMaxRangeTracking === true && dealtSeatCount > 2;
   const hasDynamicTableSize = params.dynamicTableSize === true;
+  const hasSizingAwareBet = params.sizingAwareBetTracking === true;
   const ov = params.rangeTrackingOverrides;
   const hasRangeOverrides = Boolean(
     ov &&
@@ -91,6 +92,7 @@ export function resolveRangeTrackerOptions(
     !hasPassiveLineBluffScale &&
     !hasMultiwayTracking &&
     !hasDynamicTableSize &&
+    !hasSizingAwareBet &&
     !hasRangeOverrides
   ) {
     return undefined;
@@ -136,6 +138,9 @@ export function resolveRangeTrackerOptions(
   }
   if (hasDynamicTableSize) {
     opts.dynamicTableSize = true;
+  }
+  if (hasSizingAwareBet) {
+    opts.sizingAwareBetTracking = true;
   }
   if (ov) {
     if (typeof ov.exactPotTracking === 'boolean') {

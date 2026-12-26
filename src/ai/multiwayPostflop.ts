@@ -682,19 +682,22 @@ export function decideExpertMultiwayPostflop(
   const legal = obs.legalActions;
 
   const ov = params.multiwayOverrides;
+  const useMwV2 = params.multiwayPostflopV2 === true;
   const useExactRiver = ov?.exactRiver ?? true;
   const useDrySidePot = ov?.drySidePotExact ?? true;
-  const useSubsetBetEv = Boolean(ov?.subsetBetEv);
+  const useSubsetBetEv = ov?.subsetBetEv ?? useMwV2;
   const useBehindCallDecomp = Boolean(ov?.behindCallDecomp);
   const defenseBurden =
     typeof ov?.defenseBurden === 'number' && Number.isFinite(ov.defenseBurden)
       ? clamp(ov.defenseBurden, 0, 1)
-      : 0.3;
+      : useMwV2
+        ? 0.2
+        : 0.3;
   const useOppCalib = Boolean(ov?.oppCalibratedDefense);
   const useRiverMwDcfr = Boolean(ov?.riverMultiwayDcfr);
   const useTurnMwDcfr = Boolean(ov?.turnMultiwayDcfr);
-  const useMwSizingDisc = Boolean(ov?.mwSizingAndDiscipline);
-  const useSharedRangeTracker = Boolean(ov?.useSharedRangeTracker);
+  const useMwSizingDisc = ov?.mwSizingAndDiscipline ?? useMwV2;
+  const useSharedRangeTracker = ov?.useSharedRangeTracker ?? useMwV2;
   const useSymmetricStrat = Boolean(ov?.symmetricStratifiedMw);
   const mwWeakCallPenalty =
     typeof ov?.mwWeakCallEqrPenalty === 'number' && Number.isFinite(ov.mwWeakCallEqrPenalty)

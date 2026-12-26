@@ -403,9 +403,11 @@ function makeExpertSpec(
   const base = cloneExpertParams(DEFAULT_EXPERT_PARAMS);
   const params: ExpertParams = validateAndClampExpertParams({
     ...base,
+    sizingAwareBetTracking: false,
+    multiwayPostflopV2: false,
     ...overrides,
-    rangeTrackingOverrides: overrides.rangeTrackingOverrides ?? base.rangeTrackingOverrides,
-    multiwayOverrides: overrides.multiwayOverrides ?? base.multiwayOverrides,
+    rangeTrackingOverrides: overrides.rangeTrackingOverrides,
+    multiwayOverrides: overrides.multiwayOverrides,
   });
   return { kind: 'expert', id, version, params };
 }
@@ -550,6 +552,8 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
 
   const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
     nativeMultiwayPostflop: true,
+    sizingAwareBetTracking: false,
+    multiwayPostflopV2: false,
   });
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
@@ -975,6 +979,8 @@ async function runStage1Pooled(
 
   const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
     nativeMultiwayPostflop: true,
+    sizingAwareBetTracking: false,
+    multiwayPostflopV2: false,
   });
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 

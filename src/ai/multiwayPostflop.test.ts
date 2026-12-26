@@ -567,13 +567,20 @@ describe('Native Multiway Postflop Foundation', () => {
     await ensureSolverAssetsLoaded();
     const basePolicy = createExpertPolicy({
       id: 'expert_base_parity',
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: false },
+      params: {
+        ...DEFAULT_EXPERT_PARAMS,
+        nativeMultiwayPostflop: false,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
+      },
     });
     const spParityPolicy = createExpertPolicy({
       id: 'expert_sp_parity',
       params: {
         ...DEFAULT_EXPERT_PARAMS,
         nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
         multiwayOverrides: { exactRiver: false, drySidePotExact: false },
       },
     });
@@ -889,13 +896,13 @@ describe('Native Multiway Postflop Foundation', () => {
     const decNaive = decideExpertMultiwayPostflop({
       obs: obsBehind,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false },
       policyVersion: 'test',
     });
     const decBehind = decideExpertMultiwayPostflop({
       obs: obsBehind,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, multiwayOverrides: { behindCallDecomp: true, defenseBurden: 0.65 } },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false, multiwayOverrides: { behindCallDecomp: true, defenseBurden: 0.65 } },
       policyVersion: 'test',
     });
     assert.ok(
@@ -907,13 +914,13 @@ describe('Native Multiway Postflop Foundation', () => {
     const decClosedNaive = decideExpertMultiwayPostflop({
       obs: obsClosed,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false },
       policyVersion: 'test',
     });
     const decClosedBehind = decideExpertMultiwayPostflop({
       obs: obsClosed,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, multiwayOverrides: { behindCallDecomp: true, defenseBurden: 0.65 } },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false, multiwayOverrides: { behindCallDecomp: true, defenseBurden: 0.65 } },
       policyVersion: 'test',
     });
     assert.equal(decClosedBehind.evByAction?.call, decClosedNaive.evByAction?.call);
@@ -1063,7 +1070,7 @@ describe('Native Multiway Postflop Foundation', () => {
     const dBase = decideExpertMultiwayPostflop({
       obs,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false },
       policyVersion: 'test',
     });
     const dOpp = decideExpertMultiwayPostflop({
@@ -1072,6 +1079,8 @@ describe('Native Multiway Postflop Foundation', () => {
       params: {
         ...DEFAULT_EXPERT_PARAMS,
         nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
         multiwayOverrides: { oppCalibratedDefense: true },
       },
       policyVersion: 'test',
@@ -1302,7 +1311,7 @@ describe('Native Multiway Postflop Foundation', () => {
     const dBase = decideExpertMultiwayPostflop({
       obs,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false },
       policyVersion: 'test',
     });
     const dSub = decideExpertMultiwayPostflop({
@@ -1311,6 +1320,8 @@ describe('Native Multiway Postflop Foundation', () => {
       params: {
         ...DEFAULT_EXPERT_PARAMS,
         nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
         multiwayOverrides: { subsetBetEv: true, defenseBurden: 0.25 },
       },
       policyVersion: 'test',
@@ -1389,7 +1400,7 @@ describe('Native Multiway Postflop Foundation', () => {
     const dBase = decideExpertMultiwayPostflop({
       obs,
       ctx,
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true, sizingAwareBetTracking: false, multiwayPostflopV2: false },
       policyVersion: 'test',
     });
     const dSub = decideExpertMultiwayPostflop({
@@ -1398,6 +1409,8 @@ describe('Native Multiway Postflop Foundation', () => {
       params: {
         ...DEFAULT_EXPERT_PARAMS,
         nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
         multiwayOverrides: { subsetBetEv: true, defenseBurden: 0.25 },
       },
       policyVersion: 'test',
@@ -2022,7 +2035,12 @@ describe('Native Multiway Postflop Foundation', () => {
     const dDef = decideExpertMultiwayPostflop({
       obs: obs4w,
       ctx: { rng: () => createXoshiro256StarStar('mw-def-eq').nextFloat(), speed: 'instant', timeBudgetMs: 120, allowAdaptation: false },
-      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      params: {
+        ...DEFAULT_EXPERT_PARAMS,
+        nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
+      },
       policyVersion: 'def',
     });
     const dOff = decideExpertMultiwayPostflop({
@@ -2031,6 +2049,8 @@ describe('Native Multiway Postflop Foundation', () => {
       params: {
         ...DEFAULT_EXPERT_PARAMS,
         nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
         multiwayOverrides: {
           useSharedRangeTracker: false,
           symmetricStratifiedMw: false,
@@ -2042,5 +2062,136 @@ describe('Native Multiway Postflop Foundation', () => {
     assert.deepEqual(dOff.action, dDef.action);
     assert.deepEqual(dOff.actionProbs, dDef.actionProbs);
     assert.deepEqual(dOff.evByAction, dDef.evByAction);
+  });
+
+  it('matches promoted expert-v1.0.6 defaults bit-for-bit to RT_SIZE_MW2_B20 in 6-max and expert-v1.0.5 in HU', async () => {
+    await ensureSolverAssetsLoaded();
+    const defPolicy = createExpertPolicy({ id: 'expert_v106_default' });
+    assert.equal(defPolicy.version, 'expert-v1.0.6');
+    const explicitRtSizeMw2Policy = createExpertPolicy({
+      id: 'expert_rt_size_mw2_b20',
+      params: {
+        ...DEFAULT_EXPERT_PARAMS,
+        nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
+        rangeTrackingOverrides: { sizingAwareBetTracking: true },
+        multiwayOverrides: {
+          useSharedRangeTracker: true,
+          subsetBetEv: true,
+          defenseBurden: 0.2,
+          mwSizingAndDiscipline: true,
+        },
+      },
+    });
+    const v105Policy = createExpertPolicy({
+      id: 'expert_v105_ref',
+      params: {
+        ...DEFAULT_EXPERT_PARAMS,
+        nativeMultiwayPostflop: true,
+        sizingAwareBetTracking: false,
+        multiwayPostflopV2: false,
+      },
+    });
+
+    // 1. 6-max multiway & overall decision parity: default v1.0.6 === explicit RT_SIZE_MW2_B20
+    const prng6 = createXoshiro256StarStar('v106-6m-parity');
+    const rng6 = () => prng6.nextFloat();
+    let table6: PokerTableState = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 6,
+      arenaFormat: 'cash',
+      startingStackBb: 100,
+      botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive', 'Calling Station', 'Tight Nit'],
+    });
+    let mwSpots = 0;
+    let totalSpots6 = 0;
+    for (let h = 0; h < 250 && (mwSpots < 25 || totalSpots6 < 60); h++) {
+      table6 = startNewHand(table6, rng6);
+      let steps = 0;
+      while (
+        table6.phase !== 'SHOWDOWN' &&
+        table6.phase !== 'IDLE' &&
+        table6.actingSeatIndex !== null &&
+        steps < 40
+      ) {
+        steps++;
+        const actor = table6.actingSeatIndex;
+        const obs = createPokerObservation(table6, actor);
+        const seed = `v106-6m-${h}-${steps}`;
+        const origNow = performance.now;
+        performance.now = () => 0;
+        let dDef: ReturnType<typeof defPolicy.decide>;
+        let dExp: ReturnType<typeof explicitRtSizeMw2Policy.decide>;
+        try {
+          dDef = defPolicy.decide(obs, {
+            rng: () => createXoshiro256StarStar(seed).nextFloat(),
+            speed: 'instant',
+          });
+          dExp = explicitRtSizeMw2Policy.decide(obs, {
+            rng: () => createXoshiro256StarStar(seed).nextFloat(),
+            speed: 'instant',
+          });
+        } finally {
+          performance.now = origNow;
+        }
+        assert.deepEqual(dDef.action, dExp.action, `6M action mismatch at ${seed}`);
+        assert.deepEqual(dDef.actionProbs, dExp.actionProbs, `6M probs mismatch at ${seed}`);
+        assert.deepEqual(dDef.evByAction, dExp.evByAction, `6M ev mismatch at ${seed}`);
+        if (dDef.provenance === 'multiway_native_ev') mwSpots++;
+        totalSpots6++;
+        table6 = applyPlayerAction(table6, actor, dDef.action.type, dDef.action.raiseToBb);
+      }
+    }
+    assert.ok(mwSpots >= 25, `Expected >= 25 multiway spots, got ${mwSpots}`);
+
+    // 2. HU 100BB exact parity: default v1.0.6 === v1.0.5
+    const prng2 = createXoshiro256StarStar('v106-hu-parity');
+    const rng2 = () => prng2.nextFloat();
+    let table2: PokerTableState = createTableFromConfig({
+      ...DEFAULT_ARENA_CONFIG,
+      tableSize: 2,
+      arenaFormat: 'cash',
+      startingStackBb: 100,
+      botArchetypes: ['Balanced Reg'],
+    });
+    let huSpots = 0;
+    for (let h = 0; h < 20 && huSpots < 50; h++) {
+      table2 = startNewHand(table2, rng2);
+      let steps = 0;
+      while (
+        table2.phase !== 'SHOWDOWN' &&
+        table2.phase !== 'IDLE' &&
+        table2.actingSeatIndex !== null &&
+        steps < 40
+      ) {
+        steps++;
+        const actor = table2.actingSeatIndex;
+        const obs = createPokerObservation(table2, actor);
+        const seed = `v106-hu-${h}-${steps}`;
+        const origNow = performance.now;
+        performance.now = () => 0;
+        let dDef: ReturnType<typeof defPolicy.decide>;
+        let d105: ReturnType<typeof v105Policy.decide>;
+        try {
+          dDef = defPolicy.decide(obs, {
+            rng: () => createXoshiro256StarStar(seed).nextFloat(),
+            speed: 'instant',
+          });
+          d105 = v105Policy.decide(obs, {
+            rng: () => createXoshiro256StarStar(seed).nextFloat(),
+            speed: 'instant',
+          });
+        } finally {
+          performance.now = origNow;
+        }
+        assert.deepEqual(dDef.action, d105.action, `HU action mismatch at ${seed}`);
+        assert.deepEqual(dDef.actionProbs, d105.actionProbs, `HU probs mismatch at ${seed}`);
+        assert.deepEqual(dDef.evByAction, d105.evByAction, `HU ev mismatch at ${seed}`);
+        huSpots++;
+        table2 = applyPlayerAction(table2, actor, dDef.action.type, dDef.action.raiseToBb);
+      }
+    }
+    assert.ok(huSpots >= 40, `Expected >= 40 HU spots, got ${huSpots}`);
   });
 });

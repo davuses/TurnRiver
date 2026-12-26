@@ -40,7 +40,7 @@ import {
   type PokerObservation,
 } from './types';
 
-export const EXPERT_POLICY_VERSION = 'expert-v1.0.5';
+export const EXPERT_POLICY_VERSION = 'expert-v1.0.6';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();

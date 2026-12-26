@@ -45,8 +45,8 @@ describe('Expert Params & Determinism', () => {
       version: EXPERT_POLICY_VERSION,
     });
 
-    assert.equal(defPolicy.version, 'expert-v1.0.5');
-    assert.equal(explicitPolicy.version, 'expert-v1.0.5');
+    assert.equal(defPolicy.version, 'expert-v1.0.6');
+    assert.equal(explicitPolicy.version, 'expert-v1.0.6');
 
     for (const tableSize of [2, 6] as const) {
       const dealPrng = createXoshiro256StarStar(`exp-param-parity-${tableSize}`);
@@ -2053,6 +2053,8 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     assert.equal(DEFAULT_EXPERT_PARAMS.realisticSmallBetFoldCap, true);
     assert.equal(DEFAULT_EXPERT_PARAMS.dynamicTableSize, true);
     assert.equal(DEFAULT_EXPERT_PARAMS.shortStackPreflopEngine, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.sizingAwareBetTracking, true);
+    assert.equal(DEFAULT_EXPERT_PARAMS.multiwayPostflopV2, true);
 
     const omitted = validateAndClampExpertParams({});
     assert.equal(omitted.stratifiedFlopContinuing, true);
@@ -2097,6 +2099,17 @@ describe('All-in EV Adjustment, Telemetry & Parallel Worker Parity', () => {
     ) as { params: Partial<typeof DEFAULT_EXPERT_PARAMS> };
     const restoredV104 = applyLegacyVersionDefaults('expert-v1.0.4', v104Raw.params);
     assert.equal(restoredV104.nativeMultiwayPostflop, false);
+    assert.equal(restoredV104.sizingAwareBetTracking, false);
+    assert.equal(restoredV104.multiwayPostflopV2, false);
+
+    // Verify legacy expert-v1.0.5 restoration via applyLegacyVersionDefaults
+    const v105Raw = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'ai-tuning/hall_of_fame/expert-v1.0.5.json'), 'utf8')
+    ) as { params: Partial<typeof DEFAULT_EXPERT_PARAMS> };
+    const restoredV105 = applyLegacyVersionDefaults('expert-v1.0.5', v105Raw.params);
+    assert.equal(restoredV105.nativeMultiwayPostflop, true);
+    assert.equal(restoredV105.sizingAwareBetTracking, false);
+    assert.equal(restoredV105.multiwayPostflopV2, false);
   });
 
   it('scalePostflopBluffFloor strictly lowers air weight share on flop c-bet and check-raise', () => {

@@ -111,8 +111,10 @@ export interface ExpertParams {
   sixMaxRangeTracking?: boolean;
   dynamicTableSize?: boolean;
   shortStackPreflopEngine?: boolean;
+  sizingAwareBetTracking?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
   nativeMultiwayPostflop?: boolean;
+  multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
 }
 
@@ -145,8 +147,10 @@ export interface DeepPartialExpertParams {
   sixMaxRangeTracking?: boolean;
   dynamicTableSize?: boolean;
   shortStackPreflopEngine?: boolean;
+  sizingAwareBetTracking?: boolean;
   rangeTrackingOverrides?: RangeTrackingOverrides;
   nativeMultiwayPostflop?: boolean;
+  multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
 }
 
@@ -160,9 +164,9 @@ export interface ExpertParamBound {
 }
 
 /**
- * Exact strategy & blending constants for `expert-v1.0.5`
- * (promoted from `expert-v1.0.3` + `dynamicTableSize: true`,
- * `shortStackPreflopEngine: true`).
+ * Exact strategy & blending constants for `expert-v1.0.6`
+ * (promoted from `expert-v1.0.5` + `sizingAwareBetTracking: true`,
+ * `multiwayPostflopV2: true`).
  * Compute budgets (maxIterations, maxRangeCombos, maxCombos, Monte Carlo samples,
  * timeBudgetMs) are intentionally excluded so tuning improves strategy, not latency.
  */
@@ -233,7 +237,9 @@ export const DEFAULT_EXPERT_PARAMS: ExpertParams = {
   sixMaxRangeTracking: true,
   dynamicTableSize: true,
   shortStackPreflopEngine: true,
+  sizingAwareBetTracking: true,
   nativeMultiwayPostflop: true,
+  multiwayPostflopV2: true,
 };
 
 export const EXPERT_PARAM_BOUNDS: Readonly<Record<string, ExpertParamBound>> = {
@@ -557,12 +563,18 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   if (typeof params.shortStackPreflopEngine === 'boolean') {
     cloned.shortStackPreflopEngine = params.shortStackPreflopEngine;
   }
+  if (typeof params.sizingAwareBetTracking === 'boolean') {
+    cloned.sizingAwareBetTracking = params.sizingAwareBetTracking;
+  }
   const clonedRangeOverrides = sanitizeRangeTrackingOverrides(params.rangeTrackingOverrides);
   if (clonedRangeOverrides) {
     cloned.rangeTrackingOverrides = clonedRangeOverrides;
   }
   if (typeof params.nativeMultiwayPostflop === 'boolean') {
     cloned.nativeMultiwayPostflop = params.nativeMultiwayPostflop;
+  }
+  if (typeof params.multiwayPostflopV2 === 'boolean') {
+    cloned.multiwayPostflopV2 = params.multiwayPostflopV2;
   }
   const clonedMwOverrides = sanitizeMultiwayOverrides(params.multiwayOverrides);
   if (clonedMwOverrides) {
@@ -744,6 +756,10 @@ export function validateAndClampExpertParams(
     typeof partial?.shortStackPreflopEngine === 'boolean'
       ? partial.shortStackPreflopEngine
       : Boolean(d.shortStackPreflopEngine);
+  result.sizingAwareBetTracking =
+    typeof partial?.sizingAwareBetTracking === 'boolean'
+      ? partial.sizingAwareBetTracking
+      : Boolean(d.sizingAwareBetTracking);
   const rangeOverrides = sanitizeRangeTrackingOverrides(partial?.rangeTrackingOverrides);
   if (rangeOverrides) {
     result.rangeTrackingOverrides = rangeOverrides;
@@ -752,6 +768,10 @@ export function validateAndClampExpertParams(
     typeof partial?.nativeMultiwayPostflop === 'boolean'
       ? partial.nativeMultiwayPostflop
       : Boolean(d.nativeMultiwayPostflop);
+  result.multiwayPostflopV2 =
+    typeof partial?.multiwayPostflopV2 === 'boolean'
+      ? partial.multiwayPostflopV2
+      : Boolean(d.multiwayPostflopV2);
   const mwOverrides = sanitizeMultiwayOverrides(partial?.multiwayOverrides);
   if (mwOverrides) {
     result.multiwayOverrides = mwOverrides;
