@@ -235,8 +235,74 @@ const STAGE1_V4_VARIANTS: readonly VariantSpec[] = [
   },
 ];
 
+const STAGE1_V5_VARIANTS: readonly VariantSpec[] = [
+  {
+    id: 'BASE',
+    overrides: { nativeMultiwayPostflop: true },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_SIZE',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: { sizingAwareBetTracking: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_SIZE_MW_SYMM',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: { sizingAwareBetTracking: true },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_SIZE_FLOOR_MW_SYMM',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: {
+        sizingAwareBetTracking: true,
+        sizingAwareBigBetFloor: true,
+      },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_SIZE_MW2_B20',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: { sizingAwareBetTracking: true },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+];
+
 function getStage1Variants(): readonly VariantSpec[] {
-  return parseArg('--suite', 'v3') === 'v4' ? STAGE1_V4_VARIANTS : STAGE1_VARIANTS;
+  const suite = parseArg('--suite', 'v3');
+  if (suite === 'v5') return STAGE1_V5_VARIANTS;
+  if (suite === 'v4') return STAGE1_V4_VARIANTS;
+  return STAGE1_VARIANTS;
 }
 
 function poolCashReports(reports: readonly BenchmarkReport[]) {
@@ -627,7 +693,9 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
   const overridesRaw = parseArg('--candidate-overrides');
   let candidateOverrides: DeepPartialExpertParams;
   if (variantId) {
-    const match = STAGE1_VARIANTS.find((v) => v.id === variantId);
+    const match = [...STAGE1_V5_VARIANTS, ...STAGE1_V4_VARIANTS, ...STAGE1_VARIANTS].find(
+      (v) => v.id === variantId
+    );
     if (!match) {
       throw new Error(`Unknown --variant "${variantId}"`);
     }

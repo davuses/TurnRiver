@@ -63,6 +63,7 @@ export interface RangeTrackingOverrides {
   multiwayPostflopTightening?: boolean;
   callSizeRaiseTightening?: boolean;
   sizingAwareBetTracking?: boolean;
+  sizingAwareBigBetFloor?: boolean;
   multiStreetCheckAndPreflopCap?: boolean;
 }
 
@@ -387,6 +388,9 @@ function sanitizeRangeTrackingOverrides(
   }
   if (typeof raw.sizingAwareBetTracking === 'boolean') {
     out.sizingAwareBetTracking = raw.sizingAwareBetTracking;
+  }
+  if (typeof raw.sizingAwareBigBetFloor === 'boolean') {
+    out.sizingAwareBigBetFloor = raw.sizingAwareBigBetFloor;
   }
   if (typeof raw.multiStreetCheckAndPreflopCap === 'boolean') {
     out.multiStreetCheckAndPreflopCap = raw.multiStreetCheckAndPreflopCap;

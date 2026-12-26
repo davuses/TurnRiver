@@ -41,6 +41,7 @@ export interface RangeTrackerOptions {
   readonly multiwayPostflopTightening?: boolean;
   readonly callSizeRaiseTightening?: boolean;
   readonly sizingAwareBetTracking?: boolean;
+  readonly sizingAwareBigBetFloor?: boolean;
   readonly multiStreetCheckAndPreflopCap?: boolean;
 }
 
@@ -79,6 +80,7 @@ export function resolveRangeTrackerOptions(
         typeof ov.multiwayPostflopTightening === 'boolean' ||
         typeof ov.callSizeRaiseTightening === 'boolean' ||
         typeof ov.sizingAwareBetTracking === 'boolean' ||
+        typeof ov.sizingAwareBigBetFloor === 'boolean' ||
         typeof ov.multiStreetCheckAndPreflopCap === 'boolean')
   );
   if (
@@ -108,6 +110,7 @@ export function resolveRangeTrackerOptions(
     multiwayPostflopTightening?: boolean;
     callSizeRaiseTightening?: boolean;
     sizingAwareBetTracking?: boolean;
+    sizingAwareBigBetFloor?: boolean;
     multiStreetCheckAndPreflopCap?: boolean;
   } = {};
   if (hasBluffScale) {
@@ -152,6 +155,9 @@ export function resolveRangeTrackerOptions(
     }
     if (typeof ov.sizingAwareBetTracking === 'boolean') {
       opts.sizingAwareBetTracking = ov.sizingAwareBetTracking;
+    }
+    if (typeof ov.sizingAwareBigBetFloor === 'boolean') {
+      opts.sizingAwareBigBetFloor = ov.sizingAwareBigBetFloor;
     }
     if (typeof ov.multiStreetCheckAndPreflopCap === 'boolean') {
       opts.multiStreetCheckAndPreflopCap = ov.multiStreetCheckAndPreflopCap;
@@ -567,6 +573,8 @@ export function trackSeatPublicRange(
   const effectiveTableSize = useDynamicTableSize ? dealtSeatCount : obs.config.tableSize;
   const isSixMax = effectiveTableSize > 2;
   const useSizingAwareBet = isSixMax && Boolean(options?.sizingAwareBetTracking);
+  const useSizingAwareBigBetFloor =
+    useSizingAwareBet && Boolean(options?.sizingAwareBigBetFloor);
   const useMultiStreetCap = isSixMax && Boolean(options?.multiStreetCheckAndPreflopCap);
   let targetChecksPostflop = 0;
   let preflopRaisesSeen = 0;
@@ -902,10 +910,17 @@ export function trackSeatPublicRange(
               ? 0.025
               : 0.055;
         const scalePostflopBluffFloor = Boolean(options?.scalePostflopBluffFloor);
+        const scaleBigMwBetFloor =
+          useSizingAwareBigBetFloor &&
+          !isRiver &&
+          activeInPot >= 3 &&
+          ((aggLevel === 1 && betToPot >= 0.75) || aggLevel >= 2);
         const effectiveBaseFloor =
           !isRiver && scalePostflopBluffFloor && effBluffScale < 1
             ? baseFloor * effBluffScale
-            : baseFloor;
+            : scaleBigMwBetFloor && effBluffScale < 1
+              ? baseFloor * Math.max(0.18, effBluffScale)
+              : baseFloor;
         const airCut = isRiver ? 0.45 : 0.26;
         const steepness = aggLevel >= 2 || isHugeOverbet ? 15 : 11;
         let bluffFloor = rawBluffFloor * (!isRiver ? effBluffScale : effRiverBluffScale);

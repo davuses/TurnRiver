@@ -1633,6 +1633,7 @@ describe('Native Multiway Postflop Foundation', () => {
       dynamicTableSize: true,
       exactPotTracking: true,
       sizingAwareBetTracking: true,
+      sizingAwareBigBetFloor: true,
       multiStreetCheckAndPreflopCap: true,
     });
     assert.deepEqual(Array.from(rNew.weights), Array.from(rBase.weights));
@@ -1755,6 +1756,92 @@ describe('Native Multiway Postflop Foundation', () => {
     assert.ok(
       rCap.weights[setIdx] / rCap.totalWeight < rNoCap.weights[setIdx] / rNoCap.totalWeight,
       'Double-checked range should heavily cap flopped sets'
+    );
+  });
+
+  it('reduces normalized air share and raises set share on pot-sized 3-way flop bets with sizingAwareBigBetFloor', () => {
+    const board = parseCardCodes(['Ks', '9d', '4c']) as [CardCode, CardCode, CardCode];
+    const heroCards = parseCardCodes(['Ah', 'Qd']) as [CardCode, CardCode];
+    const obs: PokerObservation = {
+      observationVersion: 1,
+      config: { ...DEFAULT_ARENA_CONFIG, tableSize: 6 },
+      handNumber: 25,
+      phase: 'FLOP',
+      street: 'flop',
+      buttonSeatIndex: 3,
+      actingSeatIndex: 1,
+      preflopAggressorSeatIndex: 0,
+      preflopRaiseCount: 1,
+      flopCbetActive: true,
+      potBb: 19.5,
+      currentBetBb: 9.5,
+      minRaiseBb: 19,
+      lastFullRaiseIncrementBb: 9.5,
+      callOnlySeatIndices: [],
+      heroCards: [makeCard('A', 'h'), makeCard('Q', 'd')],
+      heroCardCodes: heroCards,
+      board: [makeCard('K', 's'), makeCard('9', 'd'), makeCard('4', 'c')],
+      boardCodes: board,
+      seats: [
+        makeSeat({ seatIndex: 0, position: 'UTG', streetBetBb: 9.5, didPfrThisHand: true }),
+        makeSeat({ seatIndex: 1, position: 'BB', isHero: true, streetBetBb: 0 }),
+        makeSeat({ seatIndex: 2, position: 'CO', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 3, position: 'BTN', folded: true }),
+        makeSeat({ seatIndex: 4, position: 'SB', folded: true }),
+        makeSeat({ seatIndex: 5, position: 'HJ', folded: true }),
+      ],
+      actionLog: [
+        { street: 'preflop', seatName: 'Seat4', isHero: false, position: 'SB', text: 'Post SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Post BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Raise', actionSpec: { kind: 'raise', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat5', isHero: false, position: 'HJ', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat2', isHero: false, position: 'CO', text: 'Call', actionSpec: { kind: 'call', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat3', isHero: false, position: 'BTN', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat4', isHero: false, position: 'SB', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Call', actionSpec: { kind: 'call', amountBb: 2 } },
+        { street: 'flop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Bet', actionSpec: { kind: 'bet', amountBb: 9.5 } },
+      ],
+      legalActions: {
+        canFold: true,
+        canCheck: false,
+        callAmountBb: 9.5,
+        canBetOrRaise: true,
+        isBet: false,
+        minTotalBetBb: 19,
+        maxTotalBetBb: 80,
+      },
+      effectivePotOdds: {
+        effectiveToCall: 9.5,
+        effectivePotBb: 19.5,
+        reqEq: 9.5 / 29,
+      },
+    };
+    const baseOpts = {
+      postflopBluffScale: 0.55,
+      massCalibratedBluffs: true,
+      multiwayAwareTracking: true,
+      dynamicTableSize: true,
+      sizingAwareBetTracking: true,
+    };
+    const rBase = trackSeatPublicRange(obs, 0, true, undefined, baseOpts);
+    const rFloor = trackSeatPublicRange(obs, 0, true, undefined, {
+      ...baseOpts,
+      sizingAwareBigBetFloor: true,
+    });
+    const setIdx = comboIndexFromCodes(...(parseCardCodes(['9s', '9c']) as [CardCode, CardCode]));
+    const airIdx = comboIndexFromCodes(...(parseCardCodes(['7h', '6c']) as [CardCode, CardCode]));
+    const airShareBase = rBase.weights[airIdx] / rBase.totalWeight;
+    const airShareFloor = rFloor.weights[airIdx] / rFloor.totalWeight;
+    const setShareBase = rBase.weights[setIdx] / rBase.totalWeight;
+    const setShareFloor = rFloor.weights[setIdx] / rFloor.totalWeight;
+    assert.ok(
+      airShareFloor < airShareBase,
+      `Expected normalized air share (${airShareFloor}) < base (${airShareBase})`
+    );
+    assert.ok(
+      setShareFloor > setShareBase,
+      `Expected normalized set share (${setShareFloor}) > base (${setShareBase})`
     );
   });
 
