@@ -22,8 +22,9 @@ import {
   decideExpertMultiwayPostflop,
 } from './multiwayPostflop';
 import { solveMultiwayRiverDCFR } from './multiwayRiverDcfrSolver';
+import { solveMultiwayTurnDCFR } from './multiwayTurnDcfrSolver';
 import { createPokerObservation, isActionLegal } from './observation';
-import { ALL_COMBOS } from './rangeTracker';
+import { ALL_COMBOS, comboIndexFromCodes, trackSeatPublicRange } from './rangeTracker';
 import { ensureSolverAssetsLoaded } from './solverAssets';
 import type { ObservedSeat, PokerObservation } from './types';
 
@@ -1564,5 +1565,395 @@ describe('Native Multiway Postflop Foundation', () => {
         huTable = applyPlayerAction(huTable, actor, dMw2.action.type, dMw2.action.raiseToBb);
       }
     }
+  });
+
+  it('keeps sizingAwareBetTracking and multiStreetCheckAndPreflopCap exact no-ops in HU', () => {
+    const board = parseCardCodes(['Kd', '9c', '4s', '2h']) as [
+      CardCode,
+      CardCode,
+      CardCode,
+      CardCode,
+    ];
+    const heroCards = parseCardCodes(['As', 'Qd']) as [CardCode, CardCode];
+    const obsHu: PokerObservation = {
+      observationVersion: 1,
+      config: {
+        ...DEFAULT_ARENA_CONFIG,
+        tableSize: 2,
+      },
+      handNumber: 12,
+      phase: 'TURN',
+      street: 'turn',
+      buttonSeatIndex: 0,
+      actingSeatIndex: 1,
+      preflopAggressorSeatIndex: 0,
+      preflopRaiseCount: 1,
+      flopCbetActive: false,
+      potBb: 16,
+      currentBetBb: 12,
+      minRaiseBb: 24,
+      lastFullRaiseIncrementBb: 12,
+      callOnlySeatIndices: [],
+      heroCards: [makeCard('A', 's'), makeCard('Q', 'd')],
+      heroCardCodes: heroCards,
+      board: [makeCard('K', 'd'), makeCard('9', 'c'), makeCard('4', 's'), makeCard('2', 'h')],
+      boardCodes: board,
+      seats: [
+        makeSeat({ seatIndex: 0, position: 'BTN', streetBetBb: 12, didPfrThisHand: true }),
+        makeSeat({ seatIndex: 1, position: 'BB', isHero: true, streetBetBb: 0 }),
+      ],
+      actionLog: [
+        { street: 'preflop', seatName: 'Seat0', isHero: false, position: 'BTN', text: 'Raise', actionSpec: { kind: 'raise', amountBb: 2.25 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Call', actionSpec: { kind: 'call', amountBb: 1.25 } },
+        { street: 'flop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat0', isHero: false, position: 'BTN', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: 'Seat0', isHero: false, position: 'BTN', text: 'Bet', actionSpec: { kind: 'bet', amountBb: 6 } },
+      ],
+      legalActions: {
+        canFold: true,
+        canCheck: false,
+        callAmountBb: 12,
+        canBetOrRaise: true,
+        isBet: false,
+        minTotalBetBb: 24,
+        maxTotalBetBb: 80,
+      },
+      effectivePotOdds: {
+        effectiveToCall: 12,
+        effectivePotBb: 16,
+        reqEq: 12 / 28,
+      },
+    };
+    const rBase = trackSeatPublicRange(obsHu, 0, true, undefined, {
+      dynamicTableSize: true,
+      exactPotTracking: true,
+    });
+    const rNew = trackSeatPublicRange(obsHu, 0, true, undefined, {
+      dynamicTableSize: true,
+      exactPotTracking: true,
+      sizingAwareBetTracking: true,
+      multiStreetCheckAndPreflopCap: true,
+    });
+    assert.deepEqual(Array.from(rNew.weights), Array.from(rBase.weights));
+  });
+
+  it('weights monsters higher on pot-sized bets than small bets and caps monsters on double-check/limp in 6-max', () => {
+    const board = parseCardCodes(['Ks', '9d', '4c']) as [CardCode, CardCode, CardCode];
+    const heroCards = parseCardCodes(['Ah', 'Qd']) as [CardCode, CardCode];
+    const make6mObs = (flopBetBb: number): PokerObservation => ({
+      observationVersion: 1,
+      config: { ...DEFAULT_ARENA_CONFIG, tableSize: 6 },
+      handNumber: 20,
+      phase: 'FLOP',
+      street: 'flop',
+      buttonSeatIndex: 3,
+      actingSeatIndex: 1,
+      preflopAggressorSeatIndex: 0,
+      preflopRaiseCount: 1,
+      flopCbetActive: true,
+      potBb: 10 + flopBetBb,
+      currentBetBb: flopBetBb,
+      minRaiseBb: flopBetBb * 2,
+      lastFullRaiseIncrementBb: flopBetBb,
+      callOnlySeatIndices: [],
+      heroCards: [makeCard('A', 'h'), makeCard('Q', 'd')],
+      heroCardCodes: heroCards,
+      board: [makeCard('K', 's'), makeCard('9', 'd'), makeCard('4', 'c')],
+      boardCodes: board,
+      seats: [
+        makeSeat({ seatIndex: 0, position: 'UTG', streetBetBb: flopBetBb, didPfrThisHand: true }),
+        makeSeat({ seatIndex: 1, position: 'BB', isHero: true, streetBetBb: 0 }),
+        makeSeat({ seatIndex: 2, position: 'CO', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 3, position: 'BTN', folded: true }),
+        makeSeat({ seatIndex: 4, position: 'SB', folded: true }),
+        makeSeat({ seatIndex: 5, position: 'HJ', folded: true }),
+      ],
+      actionLog: [
+        { street: 'preflop', seatName: 'Seat4', isHero: false, position: 'SB', text: 'Post SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Post BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Raise', actionSpec: { kind: 'raise', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat5', isHero: false, position: 'HJ', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat2', isHero: false, position: 'CO', text: 'Call', actionSpec: { kind: 'call', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat3', isHero: false, position: 'BTN', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat4', isHero: false, position: 'SB', text: 'Fold', actionSpec: { kind: 'fold' } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Call', actionSpec: { kind: 'call', amountBb: 2 } },
+        { street: 'flop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Bet', actionSpec: { kind: 'bet', amountBb: flopBetBb } },
+      ],
+      legalActions: {
+        canFold: true,
+        canCheck: false,
+        callAmountBb: flopBetBb,
+        canBetOrRaise: true,
+        isBet: false,
+        minTotalBetBb: flopBetBb * 2,
+        maxTotalBetBb: 80,
+      },
+      effectivePotOdds: {
+        effectiveToCall: flopBetBb,
+        effectivePotBb: 10 + flopBetBb,
+        reqEq: flopBetBb / (10 + flopBetBb * 2),
+      },
+    });
+
+    const opts = { dynamicTableSize: true, exactPotTracking: true, sizingAwareBetTracking: true };
+    const rSmall = trackSeatPublicRange(make6mObs(3.0), 0, true, undefined, opts);
+    const rPot = trackSeatPublicRange(make6mObs(10.0), 0, true, undefined, opts);
+    const setIdx = comboIndexFromCodes(...(parseCardCodes(['9h', '9c']) as [CardCode, CardCode]));
+    const airIdx = comboIndexFromCodes(...(parseCardCodes(['7h', '6h']) as [CardCode, CardCode]));
+    assert.ok(
+      rPot.weights[setIdx] / rPot.totalWeight > rSmall.weights[setIdx] / rSmall.totalWeight,
+      'Set posterior mass should be higher after a pot-sized bet than a 30% bet'
+    );
+    assert.ok(
+      rPot.weights[airIdx] < rSmall.weights[airIdx] &&
+        rPot.weights[airIdx] / rPot.weights[setIdx] <
+          rSmall.weights[airIdx] / rSmall.weights[setIdx],
+      'Air weight and air-to-set ratio should be lower after a pot-sized bet than a 30% bet'
+    );
+
+    // Double check and limp cap test
+    const turnObs: PokerObservation = {
+      ...make6mObs(0),
+      phase: 'TURN',
+      street: 'turn',
+      board: [makeCard('K', 's'), makeCard('9', 'd'), makeCard('4', 'c'), makeCard('2', 'h')],
+      boardCodes: parseCardCodes(['Ks', '9d', '4c', '2h']),
+      potBb: 10,
+      currentBetBb: 0,
+      preflopRaiseCount: 0,
+      actionLog: [
+        { street: 'preflop', seatName: 'Seat4', isHero: false, position: 'SB', text: 'Post SB', actionSpec: { kind: 'post_sb', amountBb: 0.5 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Post BB', actionSpec: { kind: 'post_bb', amountBb: 1 } },
+        { street: 'preflop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Call', actionSpec: { kind: 'call', amountBb: 1 } },
+        { street: 'preflop', seatName: 'Seat2', isHero: false, position: 'CO', text: 'Call', actionSpec: { kind: 'call', amountBb: 1 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'flop', seatName: 'Seat2', isHero: false, position: 'CO', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: 'Seat1', isHero: true, position: 'BB', text: 'Check', actionSpec: { kind: 'check' } },
+        { street: 'turn', seatName: 'Seat0', isHero: false, position: 'UTG', text: 'Check', actionSpec: { kind: 'check' } },
+      ],
+    };
+    const rNoCap = trackSeatPublicRange(turnObs, 0, true, undefined, {
+      dynamicTableSize: true,
+      exactPotTracking: true,
+      passiveCheckRetention: true,
+    });
+    const rCap = trackSeatPublicRange(turnObs, 0, true, undefined, {
+      dynamicTableSize: true,
+      exactPotTracking: true,
+      passiveCheckRetention: true,
+      multiStreetCheckAndPreflopCap: true,
+    });
+    const aaIdx = comboIndexFromCodes(...(parseCardCodes(['Ac', 'Ad']) as [CardCode, CardCode]));
+    assert.ok(
+      rCap.weights[aaIdx] / rCap.totalWeight < rNoCap.weights[aaIdx] / rNoCap.totalWeight,
+      'Limped + double-checked range should heavily cap AA'
+    );
+    assert.ok(
+      rCap.weights[setIdx] / rCap.totalWeight < rNoCap.weights[setIdx] / rNoCap.totalWeight,
+      'Double-checked range should heavily cap flopped sets'
+    );
+  });
+
+  it('solveMultiwayTurnDCFR returns normalized probabilities, favors nuts over air, handles blockers, and runs under 60ms', () => {
+    const board = parseCardCodes(['As', 'Kd', '7c', '2h']) as [
+      CardCode,
+      CardCode,
+      CardCode,
+      CardCode,
+    ];
+    const nuts = parseCardCodes(['Ac', 'Ad']) as [CardCode, CardCode]; // top set
+    const air = parseCardCodes(['6h', '5s']) as [CardCode, CardCode]; // missed low cards
+    const p0Range: WeightedCombo[] = [
+      { cards: nuts, weight: 1 },
+      { cards: air, weight: 1 },
+      { cards: parseCardCodes(['Kh', 'Kc']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['Qd', 'Jd']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['Th', '9h']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['8d', '8c']) as [CardCode, CardCode], weight: 1 },
+    ];
+    const p1Range: WeightedCombo[] = [
+      { cards: parseCardCodes(['Ah', 'Qd']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['Kc', 'Qc']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['Jc', 'Tc']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['9s', '8s']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['7h', '7s']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['5d', '4d']) as [CardCode, CardCode], weight: 1 },
+    ];
+    const p2Range: WeightedCombo[] = [
+      { cards: parseCardCodes(['As', 'Qd']) as [CardCode, CardCode], weight: 1 }, // board-blocked combo must be ignored safely
+      { cards: parseCardCodes(['Ks', 'Js']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['Qs', 'Ts']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['9c', '6c']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['5c', '3c']) as [CardCode, CardCode], weight: 1 },
+      { cards: parseCardCodes(['4h', '3h']) as [CardCode, CardCode], weight: 1 },
+    ];
+
+    const res = solveMultiwayTurnDCFR({
+      boardCodes: board,
+      potBb: 18,
+      remStacks: [60, 60, 60],
+      streetBets: [0, 8, 0],
+      currentBetBb: 8,
+      actedMask: [false, true, false],
+      rootPlayer: 0,
+      ranges: [p0Range, p1Range, p2Range],
+      betFractions: [0.38, 0.78],
+      maxIterations: 32,
+      timeBudgetMs: 45,
+      runoutSamples: 16,
+    });
+
+    const numA = res.rootActions.length;
+    assert.ok(numA >= 2);
+    assert.ok(res.elapsedMs < 60, `Expected <60ms, got ${res.elapsedMs.toFixed(1)}ms`);
+
+    const sumRow = (h: number) => {
+      let s = 0;
+      for (let a = 0; a < numA; a++) s += res.rootProbs[h * numA + a];
+      return s;
+    };
+    assert.ok(Math.abs(sumRow(0) - 1) < 1e-4);
+    assert.ok(Math.abs(sumRow(1) - 1) < 1e-4);
+
+    const foldIdx = res.rootActions.findIndex((a) => a.kind === 'fold');
+    assert.ok(foldIdx >= 0);
+    assert.ok(res.rootProbs[0 * numA + foldIdx] < 0.05, 'Top set should almost never fold');
+    assert.ok(
+      res.rootProbs[1 * numA + foldIdx] > res.rootProbs[0 * numA + foldIdx],
+      'Air should fold more often than top set'
+    );
+  });
+
+  it('decideExpertMultiwayPostflop runs cleanly on 4-way checked flop and 3-way turn with new v3 flags while preserving default bit-identity', async () => {
+    await ensureSolverAssetsLoaded();
+    const obs4w: PokerObservation = {
+      observationVersion: 1,
+      config: { ...DEFAULT_ARENA_CONFIG, tableSize: 6 },
+      handNumber: 77,
+      phase: 'FLOP',
+      street: 'flop',
+      buttonSeatIndex: 3,
+      actingSeatIndex: 0,
+      preflopAggressorSeatIndex: 0,
+      preflopRaiseCount: 1,
+      flopCbetActive: false,
+      potBb: 14,
+      currentBetBb: 0,
+      minRaiseBb: 1,
+      lastFullRaiseIncrementBb: 1,
+      callOnlySeatIndices: [],
+      heroCards: [makeCard('A', 's'), makeCard('K', 'c')],
+      heroCardCodes: parseCardCodes(['As', 'Kc']) as [CardCode, CardCode],
+      board: [makeCard('K', 'd'), makeCard('8', 'h'), makeCard('3', 's')],
+      boardCodes: parseCardCodes(['Kd', '8h', '3s']),
+      seats: [
+        makeSeat({ seatIndex: 0, position: 'UTG', isHero: true, streetBetBb: 0, didPfrThisHand: true }),
+        makeSeat({ seatIndex: 1, position: 'HJ', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 2, position: 'CO', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 3, position: 'BTN', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 4, position: 'SB', folded: true }),
+        makeSeat({ seatIndex: 5, position: 'BB', folded: true }),
+      ],
+      actionLog: [
+        { street: 'preflop', seatName: 'Seat0', isHero: true, position: 'UTG', text: 'Raise', actionSpec: { kind: 'raise', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat1', isHero: false, position: 'HJ', text: 'Call', actionSpec: { kind: 'call', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat2', isHero: false, position: 'CO', text: 'Call', actionSpec: { kind: 'call', amountBb: 3 } },
+        { street: 'preflop', seatName: 'Seat3', isHero: false, position: 'BTN', text: 'Call', actionSpec: { kind: 'call', amountBb: 3 } },
+      ],
+      legalActions: {
+        canFold: false,
+        canCheck: true,
+        callAmountBb: 0,
+        canBetOrRaise: true,
+        isBet: true,
+        minTotalBetBb: 1,
+        maxTotalBetBb: 80,
+      },
+      effectivePotOdds: { effectiveToCall: 0, effectivePotBb: 14, reqEq: 0 },
+    };
+
+    const obs3wTurn: PokerObservation = {
+      ...obs4w,
+      phase: 'TURN',
+      street: 'turn',
+      board: [makeCard('K', 'd'), makeCard('8', 'h'), makeCard('3', 's'), makeCard('2', 'c')],
+      boardCodes: parseCardCodes(['Kd', '8h', '3s', '2c']),
+      seats: [
+        makeSeat({ seatIndex: 0, position: 'UTG', isHero: true, streetBetBb: 0, didPfrThisHand: true }),
+        makeSeat({ seatIndex: 1, position: 'CO', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 2, position: 'BTN', streetBetBb: 0 }),
+        makeSeat({ seatIndex: 3, position: 'HJ', folded: true }),
+        makeSeat({ seatIndex: 4, position: 'SB', folded: true }),
+        makeSeat({ seatIndex: 5, position: 'BB', folded: true }),
+      ],
+    };
+
+    const v3Params = {
+      ...DEFAULT_EXPERT_PARAMS,
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: {
+        sizingAwareBetTracking: true,
+        multiStreetCheckAndPreflopCap: true,
+      },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+        turnMultiwayDcfr: true,
+        riverMultiwayDcfr: true,
+      },
+    };
+
+    const d4w = decideExpertMultiwayPostflop({
+      obs: obs4w,
+      ctx: { rng: () => createXoshiro256StarStar('mw-v3-4w').nextFloat(), speed: 'instant', timeBudgetMs: 120, allowAdaptation: false },
+      params: v3Params,
+      policyVersion: 'v3-test',
+    });
+    assert.equal(isActionLegal(d4w.action, obs4w.legalActions), true);
+    assert.equal(d4w.fallbackUsed, false);
+    assert.equal(d4w.provenance, 'multiway_native_ev');
+
+    const d3wTurn = decideExpertMultiwayPostflop({
+      obs: obs3wTurn,
+      ctx: { rng: () => createXoshiro256StarStar('mw-v3-turn').nextFloat(), speed: 'instant', timeBudgetMs: 120, allowAdaptation: false },
+      params: v3Params,
+      policyVersion: 'v3-test',
+    });
+    assert.equal(isActionLegal(d3wTurn.action, obs3wTurn.legalActions), true);
+    assert.equal(d3wTurn.fallbackUsed, false);
+    assert.equal(d3wTurn.provenance, 'multiway_native_ev');
+    assert.ok(d3wTurn.computeMs < 100);
+
+    // Explicit false flags stay bit-identical to default v1.0.5
+    const dDef = decideExpertMultiwayPostflop({
+      obs: obs4w,
+      ctx: { rng: () => createXoshiro256StarStar('mw-def-eq').nextFloat(), speed: 'instant', timeBudgetMs: 120, allowAdaptation: false },
+      params: { ...DEFAULT_EXPERT_PARAMS, nativeMultiwayPostflop: true },
+      policyVersion: 'def',
+    });
+    const dOff = decideExpertMultiwayPostflop({
+      obs: obs4w,
+      ctx: { rng: () => createXoshiro256StarStar('mw-def-eq').nextFloat(), speed: 'instant', timeBudgetMs: 120, allowAdaptation: false },
+      params: {
+        ...DEFAULT_EXPERT_PARAMS,
+        nativeMultiwayPostflop: true,
+        multiwayOverrides: {
+          useSharedRangeTracker: false,
+          symmetricStratifiedMw: false,
+          turnMultiwayDcfr: false,
+        },
+      },
+      policyVersion: 'def',
+    });
+    assert.deepEqual(dOff.action, dDef.action);
+    assert.deepEqual(dOff.actionProbs, dDef.actionProbs);
+    assert.deepEqual(dOff.evByAction, dDef.evByAction);
   });
 });

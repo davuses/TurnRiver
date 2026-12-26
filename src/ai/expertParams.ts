@@ -62,6 +62,8 @@ export interface RangeTrackingOverrides {
   passiveCheckRetention?: boolean;
   multiwayPostflopTightening?: boolean;
   callSizeRaiseTightening?: boolean;
+  sizingAwareBetTracking?: boolean;
+  multiStreetCheckAndPreflopCap?: boolean;
 }
 
 export interface MultiwayPostflopOverrides {
@@ -73,6 +75,10 @@ export interface MultiwayPostflopOverrides {
   oppCalibratedDefense?: boolean;
   riverMultiwayDcfr?: boolean;
   mwSizingAndDiscipline?: boolean;
+  useSharedRangeTracker?: boolean;
+  symmetricStratifiedMw?: boolean;
+  mwWeakCallEqrPenalty?: number; // [0, 0.5], default 0.18 when symmetricStratifiedMw is true
+  turnMultiwayDcfr?: boolean;
 }
 
 export interface ExpertParams {
@@ -379,6 +385,12 @@ function sanitizeRangeTrackingOverrides(
   if (typeof raw.callSizeRaiseTightening === 'boolean') {
     out.callSizeRaiseTightening = raw.callSizeRaiseTightening;
   }
+  if (typeof raw.sizingAwareBetTracking === 'boolean') {
+    out.sizingAwareBetTracking = raw.sizingAwareBetTracking;
+  }
+  if (typeof raw.multiStreetCheckAndPreflopCap === 'boolean') {
+    out.multiStreetCheckAndPreflopCap = raw.multiStreetCheckAndPreflopCap;
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -410,6 +422,21 @@ function sanitizeMultiwayOverrides(
   }
   if (typeof raw.mwSizingAndDiscipline === 'boolean') {
     out.mwSizingAndDiscipline = raw.mwSizingAndDiscipline;
+  }
+  if (typeof raw.useSharedRangeTracker === 'boolean') {
+    out.useSharedRangeTracker = raw.useSharedRangeTracker;
+  }
+  if (typeof raw.symmetricStratifiedMw === 'boolean') {
+    out.symmetricStratifiedMw = raw.symmetricStratifiedMw;
+  }
+  if (
+    typeof raw.mwWeakCallEqrPenalty === 'number' &&
+    Number.isFinite(raw.mwWeakCallEqrPenalty)
+  ) {
+    out.mwWeakCallEqrPenalty = round6(Math.max(0, Math.min(0.5, raw.mwWeakCallEqrPenalty)));
+  }
+  if (typeof raw.turnMultiwayDcfr === 'boolean') {
+    out.turnMultiwayDcfr = raw.turnMultiwayDcfr;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

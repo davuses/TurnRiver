@@ -17,12 +17,14 @@ import {
   evaluateComboBoardStrength,
   rangeToStratifiedCombos,
   rangeToWeightedCombos,
+  resolveRangeTrackerOptions,
   trackOpponentRanges,
   trackSeatPublicRange,
   type RangeTrackerOptions,
   type TrackedRange,
 } from './rangeTracker';
 import { solveMultiwayRiverDCFR } from './multiwayRiverDcfrSolver';
+import { solveMultiwayTurnDCFR } from './multiwayTurnDcfrSolver';
 import type {
   BotAction,
   BotActionType,
@@ -690,7 +692,14 @@ export function decideExpertMultiwayPostflop(
       : 0.3;
   const useOppCalib = Boolean(ov?.oppCalibratedDefense);
   const useRiverMwDcfr = Boolean(ov?.riverMultiwayDcfr);
+  const useTurnMwDcfr = Boolean(ov?.turnMultiwayDcfr);
   const useMwSizingDisc = Boolean(ov?.mwSizingAndDiscipline);
+  const useSharedRangeTracker = Boolean(ov?.useSharedRangeTracker);
+  const useSymmetricStrat = Boolean(ov?.symmetricStratifiedMw);
+  const mwWeakCallPenalty =
+    typeof ov?.mwWeakCallEqrPenalty === 'number' && Number.isFinite(ov.mwWeakCallEqrPenalty)
+      ? clamp(ov.mwWeakCallEqrPenalty, 0, 0.5)
+      : 0.18;
 
   // River guarantee fast-path (exact match to sharpPolicy.ts)
   const guarantee = checkRiverGuaranteeFast(obs);
@@ -741,16 +750,18 @@ export function decideExpertMultiwayPostflop(
     };
   }
 
-  const rangeOpts: RangeTrackerOptions | undefined = useOppCalib
-    ? {
-        exactPotTracking: true,
-        dynamicTableSize: true,
-        openerAwarePreflopTracking: true,
-        callSizeRaiseTightening: true,
-        passiveCheckRetention: false,
-        multiwayPostflopTightening: false,
-      }
-    : undefined;
+  const rangeOpts: RangeTrackerOptions | undefined = useSharedRangeTracker
+    ? resolveRangeTrackerOptions(params, obs)
+    : useOppCalib
+      ? {
+          exactPotTracking: true,
+          dynamicTableSize: true,
+          openerAwarePreflopTracking: true,
+          callSizeRaiseTightening: true,
+          passiveCheckRetention: false,
+          multiwayPostflopTightening: false,
+        }
+      : undefined;
   const opps = Array.from(trackOpponentRanges(obs, rangeOpts).values());
   const isMultiway = opps.length >= 2;
   const isRiver = obs.boardCodes.length === 5;
@@ -817,10 +828,14 @@ export function decideExpertMultiwayPostflop(
           ? 550
           : 700;
   const maxCombos = isMultiway ? 64 : 110;
+  const compressRange = (r: TrackedRange, limit: number): WeightedCombo[] =>
+    useSymmetricStrat
+      ? rangeToStratifiedCombos(r, obs.boardCodes, limit)
+      : rangeToWeightedCombos(r, limit);
 
   const fullOppSpecs = opps.map((r) => ({
     id: `seat_${r.seatIndex}`,
-    combos: rangeToWeightedCombos(r, maxCombos),
+    combos: compressRange(r, maxCombos),
   }));
 
   const rawEq =
@@ -831,13 +846,13 @@ export function decideExpertMultiwayPostflop(
   const allInSpecs = hasDrySideSplit
     ? allInOpps.map((r) => ({
         id: `seat_${r.seatIndex}`,
-        combos: rangeToWeightedCombos(r, 48),
+        combos: compressRange(r, 48),
       }))
     : [];
   const liveSpecs = hasDrySideSplit
     ? liveOpps.map((r) => ({
         id: `seat_${r.seatIndex}`,
-        combos: rangeToWeightedCombos(r, maxCombos),
+        combos: compressRange(r, maxCombos),
       }))
     : [];
 
@@ -1033,12 +1048,105 @@ export function decideExpertMultiwayPostflop(
       }
 
       const eqExp = (p10 * eq10 + p01 * eq01 + p11 * eq11) / Math.max(1e-6, remProb);
+      let behindPenalty = 0;
+      if (useSymmetricStrat && !isRiver && eqExp < 0.62) {
+        const heroOrder = postflopOrderKey(obs, obs.actingSeatIndex);
+        let oppsBehindCount = 0;
+        for (let i = 0; i < aggroOpps.length; i++) {
+          if (postflopOrderKey(obs, aggroOpps[i].seatIndex) > heroOrder) oppsBehindCount++;
+        }
+        behindPenalty = oppsBehindCount * 0.035 * addedCost;
+      }
       const counterRaiseRisk =
-        !isRiver && eqExp < 0.56
+        (!isRiver && eqExp < 0.56
           ? (texture.wetness * 0.05 + (inPos ? 0.01 : 0.04)) * addedCost
-          : 0;
+          : 0) + behindPenalty;
       const ev = p00 * foldMainVal + p10 * ev10 + p01 * ev01 + p11 * ev11 - counterRaiseRisk;
       return { ev, foldEq: p00, eqVsCont: eqExp };
+    }
+
+    // Component 1b: 4+-way checked-pot subset approximation when symmetricStratifiedMw is active
+    if (
+      useSymmetricStrat &&
+      useSubsetBetEv &&
+      effCall === 0 &&
+      aggroOpps.length >= 3 &&
+      !hasDrySideSplit
+    ) {
+      const oppInfos = aggroOpps.map((r) => {
+        const seat = obs.seats[r.seatIndex];
+        const callAmt = Math.min(seat.stackBb, Math.max(0, targetTotalBb - seat.streetBetBb));
+        const cal = computeOppCalibration(obs, r.seatIndex, useOppCalib);
+        const est = estimateMultiwayFoldAndContinuing(
+          r,
+          obs.boardCodes,
+          Math.max(0.1, callAmt),
+          Math.max(1, potAfterCall),
+          aggroOpps.length,
+          defenseBurden,
+          cal.foldMult,
+          36
+        );
+        return { opp: r, callAmt, foldProb: est.foldProb, contCombos: est.continuingCombos };
+      });
+
+      let prodAllFold = 1;
+      for (let i = 0; i < oppInfos.length; i++) prodAllFold *= oppInfos[i].foldProb;
+      const pAllFold = clamp(prodAllFold, 0.01, 0.70);
+      const remProb = Math.max(0.05, 1 - pAllFold);
+
+      let expCallSum = 0;
+      let rawExactlyOneSum = 0;
+      for (let i = 0; i < oppInfos.length; i++) {
+        expCallSum += (1 - oppInfos[i].foldProb) * oppInfos[i].callAmt;
+        let pOnlyI = 1 - oppInfos[i].foldProb;
+        for (let j = 0; j < oppInfos.length; j++) {
+          if (j !== i) pOnlyI *= oppInfos[j].foldProb;
+        }
+        rawExactlyOneSum += pOnlyI;
+      }
+      const expCallChips = expCallSum / remProb;
+      const pExactlyOne = clamp(rawExactlyOneSum / remProb, 0, 1);
+
+      const allContSpecs = oppInfos.map((o) => ({
+        id: `seat_${o.opp.seatIndex}`,
+        combos: o.contCombos.slice(0, 32),
+      }));
+      const firstContSpec = [{ id: `seat_${oppInfos[0].opp.seatIndex}`, combos: oppInfos[0].contCombos }];
+      const eqVsAllCont = computeHeroRangeEquitySharp(
+        obs,
+        allContSpecs,
+        branchSamples,
+        `${tag}:4w_all`,
+        useExactRiver
+      );
+      const eqVsSingle = computeHeroRangeEquitySharp(
+        obs,
+        firstContSpec,
+        branchSamples,
+        `${tag}:4w_one`,
+        useExactRiver
+      );
+      const blendedEq = pExactlyOne * eqVsSingle + (1 - pExactlyOne) * eqVsAllCont;
+      const mwEqr = isRiver ? 0.98 : inPos ? 0.92 : 0.84;
+      const calledPot = effPot + addedCost + expCallChips;
+
+      const heroOrder = postflopOrderKey(obs, obs.actingSeatIndex);
+      let oppsBehindCount = 0;
+      for (let i = 0; i < aggroOpps.length; i++) {
+        if (postflopOrderKey(obs, aggroOpps[i].seatIndex) > heroOrder) oppsBehindCount++;
+      }
+      const counterRaiseRisk =
+        (!isRiver && blendedEq < 0.56
+          ? (texture.wetness * 0.05 + (inPos ? 0.01 : 0.04)) * addedCost
+          : 0) +
+        (!isRiver && blendedEq < 0.62 ? oppsBehindCount * 0.035 * addedCost : 0);
+
+      const ev =
+        pAllFold * effPot +
+        (1 - pAllFold) * (clamp(blendedEq * mwEqr, 0.01, 0.99) * calledPot - addedCost) -
+        counterRaiseRisk;
+      return { ev, foldEq: pAllFold, eqVsCont: blendedEq };
     }
 
     const primaryOpp = aggroOpps[0];
@@ -1091,7 +1199,7 @@ export function decideExpertMultiwayPostflop(
       combos:
         idx === 0 && continuingCombos.length > 0
           ? continuingCombos
-          : rangeToWeightedCombos(r, 48),
+          : compressRange(r, 48),
     }));
 
     if (!hasDrySideSplit) {
@@ -1157,8 +1265,15 @@ export function decideExpertMultiwayPostflop(
   const evByAction: Partial<Record<BotActionType, number>> = {};
 
   if (effCall > 0) {
+    const weakCallDisc =
+      useSymmetricStrat && !isRiver && rawEq < 0.44 && !hasStrongDraw && spr >= 1.4
+        ? clamp((0.44 - rawEq) / 0.44, 0, 1) *
+          clamp((spr - 0.8) / 2.0, 0, 1) *
+          mwWeakCallPenalty
+        : 0;
+    const minCallEqr = useSymmetricStrat ? 0.52 : 0.55;
     const realizedEq = clamp(
-      rawEq * Math.max(0.55, baseEqr - raisePenalty) + drawImpliedBonus,
+      rawEq * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) + drawImpliedBonus,
       0.01,
       0.99
     );
@@ -1183,7 +1298,7 @@ export function decideExpertMultiwayPostflop(
       const branchSamples = Math.max(220, Math.floor(mcSamples * 0.65));
       const committedSpecs = committedOpps.map((r) => ({
         id: `seat_${r.seatIndex}`,
-        combos: rangeToWeightedCombos(r, maxCombos),
+        combos: compressRange(r, maxCombos),
       }));
       const behindEstimates = behindOpps.map((r) => {
         const bSeat = obs.seats[r.seatIndex];
@@ -1223,7 +1338,7 @@ export function decideExpertMultiwayPostflop(
             : 0.9
           : 0.9 + 0.14 * computeMultiwayPositionFrac(obs, obs.actingSeatIndex, committedOpps);
       const realizedCommEq = clamp(
-        eqCommitted * Math.max(0.55, commEqr - raisePenalty) + drawImpliedBonus,
+        eqCommitted * Math.max(minCallEqr, commEqr - raisePenalty - weakCallDisc) + drawImpliedBonus,
         0.01,
         0.99
       );
@@ -1240,7 +1355,8 @@ export function decideExpertMultiwayPostflop(
         useExactRiver
       );
       const realizedBehindEq = clamp(
-        eqWithBehindCont * Math.max(0.55, baseEqr - raisePenalty) + drawImpliedBonus,
+        eqWithBehindCont * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) +
+          drawImpliedBonus,
         0.01,
         0.99
       );
@@ -1283,12 +1399,14 @@ export function decideExpertMultiwayPostflop(
             useExactRiver
           );
           const rCommLive = clamp(
-            eqCommLive * Math.max(0.55, commEqr - raisePenalty) + drawImpliedBonus,
+            eqCommLive * Math.max(minCallEqr, commEqr - raisePenalty - weakCallDisc) +
+              drawImpliedBonus,
             0.01,
             0.99
           );
           const rBehindLive = clamp(
-            eqBehindLive * Math.max(0.55, baseEqr - raisePenalty) + drawImpliedBonus,
+            eqBehindLive * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) +
+              drawImpliedBonus,
             0.01,
             0.99
           );
@@ -1338,7 +1456,8 @@ export function decideExpertMultiwayPostflop(
       const heroToSide = effCall - heroToMain;
       if (existingSidePot + heroToSide > 0) {
         const realizedLiveEq = clamp(
-          getLiveOnlyEq() * Math.max(0.55, baseEqr - raisePenalty) + drawImpliedBonus,
+          getLiveOnlyEq() * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) +
+            drawImpliedBonus,
           0.01,
           0.99
         );
@@ -1451,15 +1570,28 @@ export function decideExpertMultiwayPostflop(
     }
   }
 
-  // Component 4: Optional 3-player River DCFR subgame refinement with EV regularization
-  if (useRiverMwDcfr && isRiver && opps.length === 2 && !hasDrySideSplit) {
+  // Component 4: Optional 3-player Turn/River DCFR subgame refinement with EV regularization
+  const runThreePlayerDcfr = (
+    street: 'turn' | 'river'
+  ): PolicyDecision | null => {
     const activeSeatIndices = [
       obs.actingSeatIndex,
       opps[0].seatIndex,
       opps[1].seatIndex,
     ].sort((a, b) => postflopOrderKey(obs, a) - postflopOrderKey(obs, b));
     const rootPlayer = activeSeatIndices.indexOf(obs.actingSeatIndex) as 0 | 1 | 2;
-    const maxCombosDcfr = ctx.speed === 'instant' ? 12 : ctx.speed === 'fast' ? 14 : 16;
+    const maxCombosDcfr =
+      street === 'river'
+        ? ctx.speed === 'instant'
+          ? 12
+          : ctx.speed === 'fast'
+            ? 14
+            : 16
+        : ctx.speed === 'instant'
+          ? 10
+          : ctx.speed === 'fast'
+            ? 11
+            : 12;
 
     const built = activeSeatIndices.map((sIdx) =>
       buildSeatPerceivedRangeForMw(
@@ -1483,11 +1615,11 @@ export function decideExpertMultiwayPostflop(
       Math.max(0, obs.seats[activeSeatIndices[2]].streetBetBb),
     ];
 
-    // Track whether each seat has already acted since the last river bet/raise
+    // Track whether each seat has already acted since the last bet/raise on this street
     const actedBySeatKey = new Map<string, boolean>();
     for (let i = 0; i < obs.actionLog.length; i++) {
       const e = obs.actionLog[i];
-      if (e.street !== 'river') continue;
+      if (e.street !== street) continue;
       const k = e.actionSpec?.kind;
       const key = `${e.seatName}:${e.position}`;
       if (k === 'bet' || k === 'raise' || k === 'all_in') {
@@ -1515,102 +1647,129 @@ export function decideExpertMultiwayPostflop(
       ),
     ];
 
-    const solved = solveMultiwayRiverDCFR({
-      boardCodes: obs.boardCodes as [CardCode, CardCode, CardCode, CardCode, CardCode],
-      potBb: effPot,
-      remStacks,
-      streetBets,
-      currentBetBb: obs.currentBetBb,
-      actedMask,
-      rootPlayer,
-      ranges: [built[0].combos, built[1].combos, built[2].combos],
-      betFractions: [0.4, 0.85],
-      maxIterations: ctx.speed === 'instant' ? 30 : ctx.speed === 'fast' ? 45 : 60,
-      timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 20 : 55),
-    });
+    const solved =
+      street === 'river'
+        ? solveMultiwayRiverDCFR({
+            boardCodes: obs.boardCodes as [CardCode, CardCode, CardCode, CardCode, CardCode],
+            potBb: effPot,
+            remStacks,
+            streetBets,
+            currentBetBb: obs.currentBetBb,
+            actedMask,
+            rootPlayer,
+            ranges: [built[0].combos, built[1].combos, built[2].combos],
+            betFractions: [0.4, 0.85],
+            maxIterations: ctx.speed === 'instant' ? 30 : ctx.speed === 'fast' ? 45 : 60,
+            timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 20 : 55),
+          })
+        : solveMultiwayTurnDCFR({
+            boardCodes: obs.boardCodes as [CardCode, CardCode, CardCode, CardCode],
+            potBb: effPot,
+            remStacks,
+            streetBets,
+            currentBetBb: obs.currentBetBb,
+            actedMask,
+            rootPlayer,
+            ranges: [built[0].combos, built[1].combos, built[2].combos],
+            betFractions: [0.38, 0.78],
+            maxIterations: ctx.speed === 'instant' ? 28 : ctx.speed === 'fast' ? 36 : 42,
+            timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 18 : 35),
+            runoutSamples: ctx.speed === 'instant' ? 14 : 18,
+          });
 
     const numA = solved.rootActions.length;
-    if (numA > 1 && heroComboIdx >= 0 && heroComboIdx * numA + numA <= solved.rootProbs.length) {
-      const off = heroComboIdx * numA;
-      const mappedActions: BotAction[] = [];
-      const mappedEvs: number[] = [];
-      const dcfrEvByAction: Partial<Record<BotActionType, number>> = {};
-      let bestDcfrEv = -Infinity;
-
-      for (let a = 0; a < numA; a++) {
-        const ra = solved.rootActions[a];
-        let botAct: BotAction;
-        let ev: number;
-        if (ra.kind === 'fold') {
-          botAct = { type: 'fold' };
-          ev = evByAction.fold ?? 0;
-        } else if (ra.kind === 'check') {
-          botAct = { type: 'check' };
-          ev = evByAction.check ?? rawEq * effPot;
-        } else if (ra.kind === 'call') {
-          botAct = { type: 'call' };
-          ev = evByAction.call ?? rawEq * (effPot + effCall) - effCall;
-        } else {
-          const targetTotal = clamp(
-            roundBb(heroSeat.streetBetBb + ra.amountBb),
-            legal.minTotalBetBb,
-            legal.maxTotalBetBb
-          );
-          botAct = { type: 'raise', raiseToBb: targetTotal };
-          ev = evaluateAggroEv(targetTotal, `dcfr_${a}`).ev;
-        }
-        mappedActions.push(botAct);
-        mappedEvs.push(ev);
-        if (ev > bestDcfrEv) bestDcfrEv = ev;
-        const prev = dcfrEvByAction[botAct.type];
-        if (prev === undefined || ev > prev) {
-          dcfrEvByAction[botAct.type] = roundBb(ev);
-        }
-      }
-
-      const evTemp = Math.max(0.12, effPot * 0.04);
-      const maxLoss = Math.max(0.35, effPot * 0.10);
-      const blended = new Array<number>(numA);
-      let bSum = 0;
-      for (let a = 0; a < numA; a++) {
-        const loss = bestDcfrEv - mappedEvs[a];
-        const evFactor = loss > maxLoss ? 0 : Math.exp(-loss / evTemp);
-        const w = (0.75 * solved.rootProbs[off + a] + 0.25 / numA) * evFactor;
-        blended[a] = w;
-        bSum += w;
-      }
-      if (bSum <= 1e-9) {
-        let bestIdx = 0;
-        for (let a = 1; a < numA; a++) {
-          if (mappedEvs[a] > mappedEvs[bestIdx]) bestIdx = a;
-        }
-        blended.fill(0);
-        blended[bestIdx] = 1;
-      } else {
-        for (let a = 0; a < numA; a++) blended[a] /= bSum;
-      }
-
-      const { chosenIdx, normalized } = samplePurifiedProbs(blended, ctx.rng, 0.04);
-      const actionProbs: Partial<Record<BotActionType, number>> = {};
-      for (let a = 0; a < numA; a++) {
-        if (normalized[a] > 0) {
-          const k = mappedActions[a].type;
-          actionProbs[k] = roundBb((actionProbs[k] ?? 0) + normalized[a]);
-        }
-      }
-
-      const { action, repaired } = sanitizeBotAction(mappedActions[chosenIdx], legal);
-      return {
-        action,
-        provenance: repaired ? 'baseline_safety_fallback' : 'multiway_native_ev',
-        policyVersion,
-        fallbackUsed: repaired,
-        fallbackReason: repaired ? 'legal_action_repair' : undefined,
-        evByAction: dcfrEvByAction,
-        actionProbs,
-        computeMs: Math.max(0, nowMs() - t0),
-      };
+    if (numA <= 1 || heroComboIdx < 0 || heroComboIdx * numA + numA > solved.rootProbs.length) {
+      return null;
     }
+
+    const off = heroComboIdx * numA;
+    const mappedActions: BotAction[] = [];
+    const mappedEvs: number[] = [];
+    const dcfrEvByAction: Partial<Record<BotActionType, number>> = {};
+    let bestDcfrEv = -Infinity;
+
+    for (let a = 0; a < numA; a++) {
+      const ra = solved.rootActions[a];
+      let botAct: BotAction;
+      let ev: number;
+      if (ra.kind === 'fold') {
+        botAct = { type: 'fold' };
+        ev = evByAction.fold ?? 0;
+      } else if (ra.kind === 'check') {
+        botAct = { type: 'check' };
+        ev = evByAction.check ?? rawEq * effPot;
+      } else if (ra.kind === 'call') {
+        botAct = { type: 'call' };
+        ev = evByAction.call ?? rawEq * (effPot + effCall) - effCall;
+      } else {
+        const targetTotal = clamp(
+          roundBb(heroSeat.streetBetBb + ra.amountBb),
+          legal.minTotalBetBb,
+          legal.maxTotalBetBb
+        );
+        botAct = { type: 'raise', raiseToBb: targetTotal };
+        ev = evaluateAggroEv(targetTotal, `dcfr_${a}`).ev;
+      }
+      mappedActions.push(botAct);
+      mappedEvs.push(ev);
+      if (ev > bestDcfrEv) bestDcfrEv = ev;
+      const prev = dcfrEvByAction[botAct.type];
+      if (prev === undefined || ev > prev) {
+        dcfrEvByAction[botAct.type] = roundBb(ev);
+      }
+    }
+
+    const evTemp = Math.max(0.12, effPot * 0.04);
+    const maxLoss = Math.max(0.35, effPot * 0.10);
+    const blended = new Array<number>(numA);
+    let bSum = 0;
+    for (let a = 0; a < numA; a++) {
+      const loss = bestDcfrEv - mappedEvs[a];
+      const evFactor = loss > maxLoss ? 0 : Math.exp(-loss / evTemp);
+      const w = (0.75 * solved.rootProbs[off + a] + 0.25 / numA) * evFactor;
+      blended[a] = w;
+      bSum += w;
+    }
+    if (bSum <= 1e-9) {
+      let bestIdx = 0;
+      for (let a = 1; a < numA; a++) {
+        if (mappedEvs[a] > mappedEvs[bestIdx]) bestIdx = a;
+      }
+      blended.fill(0);
+      blended[bestIdx] = 1;
+    } else {
+      for (let a = 0; a < numA; a++) blended[a] /= bSum;
+    }
+
+    const { chosenIdx, normalized } = samplePurifiedProbs(blended, ctx.rng, 0.04);
+    const actionProbs: Partial<Record<BotActionType, number>> = {};
+    for (let a = 0; a < numA; a++) {
+      if (normalized[a] > 0) {
+        const k = mappedActions[a].type;
+        actionProbs[k] = roundBb((actionProbs[k] ?? 0) + normalized[a]);
+      }
+    }
+
+    const { action, repaired } = sanitizeBotAction(mappedActions[chosenIdx], legal);
+    return {
+      action,
+      provenance: repaired ? 'baseline_safety_fallback' : 'multiway_native_ev',
+      policyVersion,
+      fallbackUsed: repaired,
+      fallbackReason: repaired ? 'legal_action_repair' : undefined,
+      evByAction: dcfrEvByAction,
+      actionProbs,
+      computeMs: Math.max(0, nowMs() - t0),
+    };
+  };
+
+  if (useRiverMwDcfr && isRiver && opps.length === 2 && !hasDrySideSplit) {
+    const dcfrDec = runThreePlayerDcfr('river');
+    if (dcfrDec) return dcfrDec;
+  }
+  if (useTurnMwDcfr && isTurn && opps.length === 2 && !hasDrySideSplit) {
+    const dcfrDec = runThreePlayerDcfr('turn');
+    if (dcfrDec) return dcfrDec;
   }
 
   // Softmax selection (Sharp-parity default; sharper when mwSizingAndDiscipline is enabled)

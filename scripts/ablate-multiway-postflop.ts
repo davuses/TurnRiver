@@ -132,8 +132,111 @@ const STAGE1_VARIANTS: readonly VariantSpec[] = [
   },
 ];
 
+const STAGE1_V4_VARIANTS: readonly VariantSpec[] = [
+  {
+    id: 'BASE',
+    overrides: { nativeMultiwayPostflop: true },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_SIZE',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: { sizingAwareBetTracking: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_CAP',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: { multiStreetCheckAndPreflopCap: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'RT_BOTH',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: {
+        sizingAwareBetTracking: true,
+        multiStreetCheckAndPreflopCap: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW_SYMM',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW_DCFR',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+        turnMultiwayDcfr: true,
+        riverMultiwayDcfr: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'FULL_V3',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: {
+        sizingAwareBetTracking: true,
+        multiStreetCheckAndPreflopCap: true,
+      },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'FULL_V3_DCFR',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      rangeTrackingOverrides: {
+        sizingAwareBetTracking: true,
+        multiStreetCheckAndPreflopCap: true,
+      },
+      multiwayOverrides: {
+        useSharedRangeTracker: true,
+        symmetricStratifiedMw: true,
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+        turnMultiwayDcfr: true,
+        riverMultiwayDcfr: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+];
+
 function getStage1Variants(): readonly VariantSpec[] {
-  return STAGE1_VARIANTS;
+  return parseArg('--suite', 'v3') === 'v4' ? STAGE1_V4_VARIANTS : STAGE1_VARIANTS;
 }
 
 function poolCashReports(reports: readonly BenchmarkReport[]) {
@@ -235,6 +338,7 @@ function makeExpertSpec(
   const params: ExpertParams = validateAndClampExpertParams({
     ...base,
     ...overrides,
+    rangeTrackingOverrides: overrides.rangeTrackingOverrides ?? base.rangeTrackingOverrides,
     multiwayOverrides: overrides.multiwayOverrides ?? base.multiwayOverrides,
   });
   return { kind: 'expert', id, version, params };

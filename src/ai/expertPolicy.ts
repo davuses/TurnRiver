@@ -16,6 +16,7 @@ import {
   estimateFoldAndContinuingRange,
   rangeToStratifiedCombos,
   rangeToWeightedCombos,
+  resolveRangeTrackerOptions,
   trackOpponentRanges,
   trackSeatPublicRange,
   type RangeTrackerOptions,
@@ -160,112 +161,6 @@ function classifyCanonicalFlopTexture(boardCodes: readonly CardCode[]): string {
   const pairTier = paired ? 'paired' : 'unpaired';
 
   return `${highTier}_${suitTier}_${pairTier}`;
-}
-
-function resolveRangeTrackerOptions(
-  params: ExpertParams,
-  obs: PokerObservation
-): RangeTrackerOptions | undefined {
-  const hasBluffScale =
-    typeof params.postflopBluffScale === 'number' &&
-    Number.isFinite(params.postflopBluffScale) &&
-    params.postflopBluffScale !== 1;
-  const hasScalePostflopBluffFloor = params.scalePostflopBluffFloor === true;
-  const hasRiverBluffScale =
-    typeof params.riverBluffScale === 'number' &&
-    Number.isFinite(params.riverBluffScale) &&
-    params.riverBluffScale !== 1;
-  const hasMassCalibrated = params.massCalibratedBluffs === true;
-  const hasMinStreet =
-    hasMassCalibrated &&
-    (params.massCalibratedBluffsMinStreet === 'flop' ||
-      params.massCalibratedBluffsMinStreet === 'turn' ||
-      params.massCalibratedBluffsMinStreet === 'river');
-  const hasPassiveLineBluffScale =
-    typeof params.passiveLineBluffScale === 'number' &&
-    Number.isFinite(params.passiveLineBluffScale) &&
-    params.passiveLineBluffScale !== 1;
-  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
-  const hasMultiwayTracking = params.sixMaxRangeTracking === true && dealtSeatCount > 2;
-  const hasDynamicTableSize = params.dynamicTableSize === true;
-  const ov = params.rangeTrackingOverrides;
-  const hasRangeOverrides = Boolean(
-    ov &&
-      (typeof ov.exactPotTracking === 'boolean' ||
-        typeof ov.openerAwarePreflopTracking === 'boolean' ||
-        typeof ov.passiveCheckRetention === 'boolean' ||
-        typeof ov.multiwayPostflopTightening === 'boolean' ||
-        typeof ov.callSizeRaiseTightening === 'boolean')
-  );
-  if (
-    !hasBluffScale &&
-    !hasScalePostflopBluffFloor &&
-    !hasRiverBluffScale &&
-    !hasMassCalibrated &&
-    !hasPassiveLineBluffScale &&
-    !hasMultiwayTracking &&
-    !hasDynamicTableSize &&
-    !hasRangeOverrides
-  ) {
-    return undefined;
-  }
-  const opts: {
-    postflopBluffScale?: number;
-    scalePostflopBluffFloor?: boolean;
-    riverBluffScale?: number;
-    massCalibratedBluffs?: boolean;
-    massCalibratedBluffsMinStreet?: 'flop' | 'turn' | 'river';
-    passiveLineBluffScale?: number;
-    multiwayAwareTracking?: boolean;
-    dynamicTableSize?: boolean;
-    exactPotTracking?: boolean;
-    openerAwarePreflopTracking?: boolean;
-    passiveCheckRetention?: boolean;
-    multiwayPostflopTightening?: boolean;
-    callSizeRaiseTightening?: boolean;
-  } = {};
-  if (hasBluffScale) {
-    opts.postflopBluffScale = params.postflopBluffScale;
-  }
-  if (hasScalePostflopBluffFloor) {
-    opts.scalePostflopBluffFloor = true;
-  }
-  if (hasRiverBluffScale) {
-    opts.riverBluffScale = params.riverBluffScale;
-  }
-  if (hasMassCalibrated) {
-    opts.massCalibratedBluffs = true;
-  }
-  if (hasMinStreet) {
-    opts.massCalibratedBluffsMinStreet = params.massCalibratedBluffsMinStreet;
-  }
-  if (hasPassiveLineBluffScale) {
-    opts.passiveLineBluffScale = params.passiveLineBluffScale;
-  }
-  if (hasMultiwayTracking) {
-    opts.multiwayAwareTracking = true;
-  }
-  if (hasDynamicTableSize) {
-    opts.dynamicTableSize = true;
-  }
-  if (ov) {
-    if (typeof ov.exactPotTracking === 'boolean') {
-      opts.exactPotTracking = ov.exactPotTracking;
-    }
-    if (typeof ov.openerAwarePreflopTracking === 'boolean') {
-      opts.openerAwarePreflopTracking = ov.openerAwarePreflopTracking;
-    }
-    if (typeof ov.passiveCheckRetention === 'boolean') {
-      opts.passiveCheckRetention = ov.passiveCheckRetention;
-    }
-    if (typeof ov.multiwayPostflopTightening === 'boolean') {
-      opts.multiwayPostflopTightening = ov.multiwayPostflopTightening;
-    }
-    if (typeof ov.callSizeRaiseTightening === 'boolean') {
-      opts.callSizeRaiseTightening = ov.callSizeRaiseTightening;
-    }
-  }
-  return opts;
 }
 
 /**
