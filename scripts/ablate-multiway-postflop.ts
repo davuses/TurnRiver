@@ -29,37 +29,104 @@ interface VariantSpec {
 const STAGE1_VARIANTS: readonly VariantSpec[] = [
   {
     id: 'BASE',
-    overrides: { nativeMultiwayPostflop: false },
+    overrides: { nativeMultiwayPostflop: true },
     runCupInStage1: true,
   },
   {
-    id: 'SP_PARITY',
+    id: 'MW2_SUBSET_B20',
     overrides: {
       nativeMultiwayPostflop: true,
-      multiwayOverrides: { exactRiver: false, drySidePotExact: false },
+      multiwayOverrides: { subsetBetEv: true, defenseBurden: 0.2 },
     },
     runCupInStage1: true,
   },
   {
-    id: 'SP_EXACT_RIVER',
+    id: 'MW2_SUBSET_B25',
     overrides: {
       nativeMultiwayPostflop: true,
-      multiwayOverrides: { exactRiver: true, drySidePotExact: false },
+      multiwayOverrides: { subsetBetEv: true, defenseBurden: 0.25 },
     },
     runCupInStage1: true,
   },
   {
-    id: 'SP_DRY_SIDE',
+    id: 'MW2_SUBSET_B35',
     overrides: {
       nativeMultiwayPostflop: true,
-      multiwayOverrides: { exactRiver: false, drySidePotExact: true },
+      multiwayOverrides: { subsetBetEv: true, defenseBurden: 0.35 },
     },
     runCupInStage1: true,
   },
   {
-    id: 'SP_CLEAN_CORE',
+    id: 'MW2_SUBSET_OPP_B25',
     overrides: {
       nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.25,
+        oppCalibratedDefense: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW2_SUBSET_OPP_B35',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.35,
+        oppCalibratedDefense: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW2_CORE_NOBEHIND_B25',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.25,
+        oppCalibratedDefense: true,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW2_CORE_NOBEHIND_B35',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.35,
+        oppCalibratedDefense: true,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW2_SUBSET_DISC_B20',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.2,
+        mwSizingAndDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW2_SUBSET_DISC_B25',
+    overrides: {
+      nativeMultiwayPostflop: true,
+      multiwayOverrides: {
+        subsetBetEv: true,
+        defenseBurden: 0.25,
+        mwSizingAndDiscipline: true,
+      },
     },
     runCupInStage1: true,
   },
@@ -311,8 +378,8 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
   const allVariants = getStage1Variants();
   const variants = wanted ? allVariants.filter((v) => wanted.has(v.id)) : allVariants;
 
-  const baseSpec = makeExpertSpec('expert_v1_0_4_base', 'expert-v1.0.4', {
-    nativeMultiwayPostflop: false,
+  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
+    nativeMultiwayPostflop: true,
   });
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
@@ -361,12 +428,13 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
             dealSets: h2hSets,
             seed: `${seed}:6m_h2h`,
             speed,
+            freezeClock: true,
           },
           workers,
           pool
         );
         console.log(
-          `  6M H2H vs v1.0.4 (${sixmaxH2hVsBase.totalHands}h): EV=${fmtSigned(sixmaxH2hVsBase.evBbPer100)}±${sixmaxH2hVsBase.evCi95HalfWidthBbPer100.toFixed(1)} | raw=${fmtSigned(sixmaxH2hVsBase.bbPer100)}±${sixmaxH2hVsBase.ci95HalfWidthBbPer100.toFixed(1)} | p95=${sixmaxH2hVsBase.latencyP95Ms.toFixed(1)}ms | ill/chip=${sixmaxH2hVsBase.illegalActionCount}/${sixmaxH2hVsBase.chipConservationFailures}`
+          `  6M H2H vs v1.0.5 (${sixmaxH2hVsBase.totalHands}h, clock frozen): EV=${fmtSigned(sixmaxH2hVsBase.evBbPer100)}±${sixmaxH2hVsBase.evCi95HalfWidthBbPer100.toFixed(1)} | raw=${fmtSigned(sixmaxH2hVsBase.bbPer100)}±${sixmaxH2hVsBase.ci95HalfWidthBbPer100.toFixed(1)} | p95=${sixmaxH2hVsBase.latencyP95Ms.toFixed(1)}ms | ill/chip=${sixmaxH2hVsBase.illegalActionCount}/${sixmaxH2hVsBase.chipConservationFailures}`
         );
       }
 
@@ -402,7 +470,7 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
             pool
           );
           console.log(
-            `  Cup vs v1.0.4 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms | ${cupVsBase.illegalActionCount}/${cupVsBase.chipConservationFailures}`
+            `  Cup vs v1.0.5 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms | ${cupVsBase.illegalActionCount}/${cupVsBase.chipConservationFailures}`
           );
         }
       }
@@ -414,7 +482,7 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
   }
 
   const baseSharpEv = results.BASE?.sixmaxVsSharp.evBbPer100 ?? 0;
-  console.log('\n| Variant | 6M vs Sharp (EV ± CI95) | dSharp | 6M H2H vs v1.0.4 | fb% | p95ms | Ill/Chip |');
+  console.log('\n| Variant | 6M vs Sharp (EV ± CI95) | dSharp | 6M H2H vs v1.0.5 | fb% | p95ms | Ill/Chip |');
   console.log('|---|---:|---:|---:|---:|---:|---:|');
   for (const v of variants) {
     const r = results[v.id];
@@ -469,10 +537,10 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
     candidateOverrides = { nativeMultiwayPostflop: true };
   }
 
-  const baseSpec = makeExpertSpec('expert_v1_0_4_base', 'expert-v1.0.4', {
-    nativeMultiwayPostflop: false,
+  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
+    nativeMultiwayPostflop: true,
   });
-  const candSpec = makeExpertSpec('expert_v1_0_5_cand', 'expert-v1.0.5-cand', candidateOverrides);
+  const candSpec = makeExpertSpec('expert_v1_0_6_cand', 'expert-v1.0.6-cand', candidateOverrides);
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
@@ -556,7 +624,7 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
       pool
     );
     console.log(
-      `  Cup vs v1.0.4 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms`
+      `  Cup vs v1.0.5 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms`
     );
 
     cupSharpBase = await runParallelBenchmark(
@@ -673,10 +741,10 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
     `6M H2H pooled: ${fmtSigned(pooledH2h.evBbPer100)} ± ${pooledH2h.evCi95.toFixed(2)} (LCB=${fmtSigned(pooledH2h.lcbBbPer100)}, blocks+=${pooledH2h.positiveBlocks}/${pooledH2h.totalBlocks} [${pooledH2h.blockEvs.join(', ')}])`
   );
   console.log(`6M vs Sharp CRN Δ: ${fmtSigned(sharpCrnDelta)} BB/100 (CAND=${fmtSigned(sharpCand.evBbPer100)}±${sharpCand.evCi95HalfWidthBbPer100.toFixed(1)}, BASE=${fmtSigned(sharpBase.evBbPer100)}±${sharpBase.evCi95HalfWidthBbPer100.toFixed(1)})`);
-  console.log(`Cup vs v1.0.4: ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% | Cup vs Sharp CRN Δ: ${fmtSigned(cupCrnDelta)}%`);
+  console.log(`Cup vs v1.0.5: ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% | Cup vs Sharp CRN Δ: ${fmtSigned(cupCrnDelta)}%`);
   console.log(`HU Parity: EV=${fmtSigned(huParity.evBbPer100)} raw=${fmtSigned(huParity.bbPer100)} | maxP95=${maxP95Ms}ms | ill/chip=${totalIll}/${totalChip} | mwFb=${totalMwFallback} | riverDCFR max=${riverDcfr.maxExploitabilityPctPot}%`);
   console.log(`Gates: ${JSON.stringify(gates)}`);
-  console.log(`ALL PASSED: ${allPassed ? 'YES — PROMOTE expert-v1.0.5' : 'NO — HOLD'}`);
+  console.log(`ALL PASSED: ${allPassed ? 'YES — PROMOTE expert-v1.0.6' : 'NO — HOLD'}`);
 
   const elapsedSec = round2((Date.now() - t0) / 1000);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -733,8 +801,8 @@ async function runStage1Pooled(
   const allVariants = getStage1Variants();
   const variants = wanted ? allVariants.filter((v) => wanted.has(v.id)) : allVariants;
 
-  const baseSpec = makeExpertSpec('expert_v1_0_4_base', 'expert-v1.0.4', {
-    nativeMultiwayPostflop: false,
+  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
+    nativeMultiwayPostflop: true,
   });
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
@@ -800,6 +868,7 @@ async function runStage1Pooled(
               dealSets: h2hSets,
               seed: `${seed}:6m_h2h`,
               speed,
+              freezeClock: true,
             },
             workers,
             pool

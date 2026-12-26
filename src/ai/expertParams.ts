@@ -67,6 +67,12 @@ export interface RangeTrackingOverrides {
 export interface MultiwayPostflopOverrides {
   exactRiver?: boolean;
   drySidePotExact?: boolean;
+  subsetBetEv?: boolean;
+  behindCallDecomp?: boolean;
+  defenseBurden?: number; // [0, 1], default 0.3 when subsetBetEv or behindCallDecomp is true
+  oppCalibratedDefense?: boolean;
+  riverMultiwayDcfr?: boolean;
+  mwSizingAndDiscipline?: boolean;
 }
 
 export interface ExpertParams {
@@ -386,6 +392,24 @@ function sanitizeMultiwayOverrides(
   }
   if (typeof raw.drySidePotExact === 'boolean') {
     out.drySidePotExact = raw.drySidePotExact;
+  }
+  if (typeof raw.subsetBetEv === 'boolean') {
+    out.subsetBetEv = raw.subsetBetEv;
+  }
+  if (typeof raw.behindCallDecomp === 'boolean') {
+    out.behindCallDecomp = raw.behindCallDecomp;
+  }
+  if (typeof raw.defenseBurden === 'number' && Number.isFinite(raw.defenseBurden)) {
+    out.defenseBurden = round6(Math.max(0, Math.min(1, raw.defenseBurden)));
+  }
+  if (typeof raw.oppCalibratedDefense === 'boolean') {
+    out.oppCalibratedDefense = raw.oppCalibratedDefense;
+  }
+  if (typeof raw.riverMultiwayDcfr === 'boolean') {
+    out.riverMultiwayDcfr = raw.riverMultiwayDcfr;
+  }
+  if (typeof raw.mwSizingAndDiscipline === 'boolean') {
+    out.mwSizingAndDiscipline = raw.mwSizingAndDiscipline;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
