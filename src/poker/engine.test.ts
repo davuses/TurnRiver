@@ -69,6 +69,7 @@ import {
   replayHandTimeline,
   type HandReplayEvent,
   getSngTournamentStatus,
+  isEliminationTable,
   isSeatEliminated,
   isSngFormat,
   buildPresetConfig,
@@ -3229,6 +3230,70 @@ test('isSeatEliminated distinguishes cash, mid-hand all-in, bust-out showdown, a
     .map((s) => s.position)
     .sort();
   assert.deepEqual(alivePositions, ['BB', 'BTN', 'CO', 'SB']);
+});
+
+test('allowRebuy: false in cash mode enforces fixed blinds, no auto top-up, elimination, straddle cutoff & survivor finish', () => {
+  const base = createTableFromConfig({
+    ...DEFAULT_ARENA_CONFIG,
+    tableSize: 4,
+    startingStackBb: 100,
+    arenaFormat: 'cash',
+    allowRebuy: false,
+    straddleEnabled: true,
+    botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive'],
+  });
+  assert.equal(isEliminationTable(base.config), true);
+  assert.equal(getActiveBlindUnitBb(base), 1);
+
+  // Deal hand #1 with 4 live players -> straddle posts
+  const h1 = startNewHand(base, () => 0.37);
+  assert.equal(getActiveBlindUnitBb(h1), 1);
+  assert.ok(h1.actionLog.some((e) => e.actionSpec?.kind === 'post_straddle'));
+
+  // Seat 0 (Host) busts, seat 1 drops below 20% threshold (10bb), seats 2 & 3 stay alive
+  const afterBust: PokerTableState = {
+    ...h1,
+    phase: 'SHOWDOWN',
+    handNumber: 12,
+    buttonSeatIndex: 3,
+    seats: h1.seats.map((s, idx) => {
+      if (idx === 0) return { ...s, stackBb: 0, cards: null, folded: true };
+      if (idx === 1) return { ...s, stackBb: 10, cards: null, folded: false };
+      return { ...s, stackBb: 195, cards: null, folded: false };
+    }),
+  };
+  assert.equal(isSeatEliminated(afterBust, afterBust.seats[0]), true);
+
+  // rebuyHeroTo100 is blocked when allowRebuy: false
+  const triedRebuy = rebuyHeroTo100(afterBust);
+  assert.equal(triedRebuy.seats[0].stackBb, 0);
+
+  // Game MUST continue even though seat 0 (Host) is busted because 3 players still have chips
+  const h13 = startNewHand(afterBust, () => 0.51);
+  assert.equal(h13.handNumber, 13);
+  assert.equal(getActiveBlindUnitBb(h13), 1); // Fixed blinds — never escalates!
+  assert.equal(h13.seats[0].stackBb, 0);
+  assert.equal(h13.seats[0].cards, null);
+  assert.equal(isSeatEliminated(h13, h13.seats[0]), true);
+  assert.equal(h13.buttonSeatIndex, 1); // Button skips busted seat 0
+  // Seat 1 below 20% threshold (10bb) must NOT auto top-up to 100bb
+  assert.ok(h13.seats[1].stackBb <= 10, `Expected no auto top-up for seat 1, got ${h13.seats[1].stackBb}`);
+  // Fewer than 4 live players -> UTG straddle does NOT post
+  assert.equal(
+    h13.actionLog.some((e) => e.actionSpec?.kind === 'post_straddle'),
+    false
+  );
+
+  // Once <= 1 player has chips, startNewHand stops dealing
+  const finishedState: PokerTableState = {
+    ...h13,
+    phase: 'SHOWDOWN',
+    seats: h13.seats.map((s, idx) =>
+      idx === 2 ? { ...s, stackBb: 400 } : { ...s, stackBb: 0, cards: null, folded: true }
+    ),
+  };
+  const stopped = startNewHand(finishedState, () => 0.7);
+  assert.equal(stopped, finishedState);
 });
 
 

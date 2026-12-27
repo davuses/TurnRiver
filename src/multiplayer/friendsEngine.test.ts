@@ -911,4 +911,128 @@ describe('Expanded Play with Friends Engine', () => {
     assert.ok(optedOut && optedOut.role === 'guest');
     assert.equal(optedOut.archiveEnabled, false);
   });
+
+  it('enforces rebuyEnabled toggle: blocks manual & auto rebuys, clears pending, skips eliminated bots on late join, and rematches cleanly', () => {
+    // 1. Normalization defaults to true and preserves explicit false
+    assert.equal(normalizeFriendRoomSettings({ roomCode: 'RB01' }).rebuyEnabled, true);
+    const noRebuySettings = normalizeFriendRoomSettings({
+      roomCode: 'RB02',
+      maxSeats: 4,
+      startingStackBb: 100,
+      fillWithBots: true,
+      rebuyEnabled: false,
+    });
+    assert.equal(noRebuySettings.rebuyEnabled, false);
+
+    // 2. Host creates a 4-seat no-rebuy table
+    const initialMeta: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h', clientToken: 'th', name: 'Host', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(noRebuySettings, initialMeta);
+    assert.equal(table.config.allowRebuy, false);
+
+    // Manual rebuy blocked when rebuyEnabled is false
+    assert.equal(
+      applySeatRebuyOnHost({
+        table,
+        seatMeta: finalMeta,
+        settings: noRebuySettings,
+        seatIndex: 0,
+        mode: 'add_50',
+      }),
+      null
+    );
+
+    // 3. Deal next hand with a short stack (<20%), a busted bot seat, and stale pendingRebuyBb
+    const staleMeta = finalMeta.map((m, i) =>
+      i === 1 ? { ...m, pendingRebuyBb: 50 } : m
+    );
+    const preNext = {
+      ...table,
+      phase: 'SHOWDOWN' as const,
+      seats: table.seats.map((s, i) => {
+        if (i === 1) return { ...s, stackBb: 10 }; // below 20% threshold
+        if (i === 2) return { ...s, stackBb: 0, folded: true, cards: null }; // busted bot
+        return { ...s, stackBb: 195 };
+      }),
+    };
+    const nextRes = dealNextHostHand(preNext, staleMeta, { settings: noRebuySettings });
+    assert.equal(nextRes.seatMeta[1].pendingRebuyBb, 0); // stale pending cleared without adding
+    assert.ok(nextRes.table.seats[1].stackBb <= 10); // no auto top-up
+    assert.equal(nextRes.table.seats[2].stackBb, 0);
+    assert.equal(nextRes.table.seats[2].cards, null);
+
+    // Late joiner must NOT replace the eliminated bot seat (seat 2)
+    const lateJoiner = upsertPeerSeatOnHost(
+      nextRes.seatMeta,
+      'p-late',
+      { name: 'LatePlayer', clientToken: 'tok-late' },
+      4,
+      true,
+      'Guest',
+      { allowLateJoin: true, table: nextRes.table }
+    );
+    assert.ok(lateJoiner);
+    assert.notEqual(lateJoiner.seatIndex, 2);
+
+    // Snapshot flags eliminated seat and freezeoutFinished=false while 3 survive
+    const midSnap = buildPublicRoomSnapshot(
+      noRebuySettings,
+      'playing',
+      nextRes.table,
+      nextRes.seatMeta
+    );
+    assert.equal(midSnap.seats[2].eliminated, true);
+    assert.equal(midSnap.freezeoutFinished, false);
+
+    // When only 1 seat has chips at SHOWDOWN, snapshot marks freezeoutFinished=true
+    const endedTable = {
+      ...nextRes.table,
+      phase: 'SHOWDOWN' as const,
+      winnerSeatIndices: [0],
+      seats: nextRes.table.seats.map((s, i) =>
+        i === 0 ? { ...s, stackBb: 400 } : { ...s, stackBb: 0, cards: null, folded: true }
+      ),
+    };
+    const endSnap = buildPublicRoomSnapshot(
+      noRebuySettings,
+      'playing',
+      endedTable,
+      nextRes.seatMeta
+    );
+    assert.equal(endSnap.freezeoutFinished, true);
+
+    // Resetting stacks brings all busted seats back to life for a rematch
+    const resetRes = resetTableStacksOnHost(endedTable, nextRes.seatMeta, noRebuySettings);
+    assert.ok(resetRes);
+    assert.equal(resetRes.table.seats.every((s) => s.stackBb === 100 && !s.folded), true);
+    const rematchDealt = dealNextHostHand(resetRes.table, resetRes.seatMeta, {
+      settings: noRebuySettings,
+    });
+    assert.equal(rematchDealt.table.seats.every((s) => s.cards !== null), true);
+
+    // Mid-game settings update toggles rebuyEnabled off immediately & clears pending rebuys
+    const rebuyOn = normalizeFriendRoomSettings({
+      roomCode: 'RB03',
+      maxSeats: 2,
+      rebuyEnabled: true,
+    });
+    const onRoom = createHostTableForSeats(rebuyOn, [
+      { seatIndex: 0, kind: 'host', peerId: 'h', clientToken: 'th', name: 'Host', connected: true },
+    ]);
+    const queuedMeta = onRoom.finalMeta.map((m, i) =>
+      i === 0 ? { ...m, pendingRebuyBb: 50 } : m
+    );
+    const toggledOff = applyHostSettingsUpdate({
+      currentSettings: rebuyOn,
+      pendingSettings: null,
+      patch: { rebuyEnabled: false },
+      table: onRoom.table,
+      seatMeta: queuedMeta,
+    });
+    assert.equal(toggledOff.immediateChanged, true);
+    assert.equal(toggledOff.settings.rebuyEnabled, false);
+    assert.equal(toggledOff.table?.config.allowRebuy, false);
+    assert.equal(toggledOff.seatMeta[0].pendingRebuyBb, 0);
+  });
 });

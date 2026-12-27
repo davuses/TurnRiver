@@ -193,6 +193,9 @@ export function RoomControlsDialog({
   const [draftAllowLateJoin, setDraftAllowLateJoin] = useState<boolean>(
     Boolean(snapshot?.allowLateJoin)
   );
+  const [draftRebuyEnabled, setDraftRebuyEnabled] = useState<boolean>(
+    snapshot?.settings.rebuyEnabled !== false
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -215,6 +218,7 @@ export function RoomControlsDialog({
         setDraftFillWithBots(snapshot.settings.fillWithBots);
         setDraftBotDifficulty(snapshot.settings.botDifficulty);
         setDraftAllowLateJoin(Boolean(snapshot.allowLateJoin));
+        setDraftRebuyEnabled(snapshot.settings.rebuyEnabled !== false);
       }
       el.showModal();
     } else if (!open && el.open) {
@@ -246,6 +250,7 @@ export function RoomControlsDialog({
   };
 
   const activeSettings = snapshot?.settings;
+  const rebuyEnabled = activeSettings?.rebuyEnabled !== false;
   const pendingSettings = snapshot?.pendingSettings ?? null;
   const bbChips = activeSettings?.bigBlindChips ?? 20;
   const targetStartBb = (pendingSettings ?? activeSettings)?.startingStackBb ?? 100;
@@ -278,6 +283,7 @@ export function RoomControlsDialog({
         turnTimerSec: draftTurnTimerSec,
         fillWithBots: draftFillWithBots,
         botDifficulty: draftBotDifficulty,
+        rebuyEnabled: draftRebuyEnabled,
       },
       draftAllowLateJoin
     );
@@ -342,12 +348,20 @@ export function RoomControlsDialog({
               <div className="min-w-0">
                 <h1 id={titleId} className="text-base sm:text-lg font-extrabold text-[#F5EFE6] leading-tight truncate">
                   {isHost
-                    ? isZh
-                      ? '房间管理与补码'
-                      : 'Room Controls & Rebuys'
-                    : isZh
-                      ? '补充筹码与牌桌信息'
-                      : 'Rebuys & Table Info'}
+                    ? rebuyEnabled
+                      ? isZh
+                        ? '房间管理与补码'
+                        : 'Room Controls & Rebuys'
+                      : isZh
+                        ? '房间管理与座位'
+                        : 'Room Controls & Seats'
+                    : rebuyEnabled
+                      ? isZh
+                        ? '补充筹码与牌桌信息'
+                        : 'Rebuys & Table Info'
+                      : isZh
+                        ? '座位与牌桌信息'
+                        : 'Seats & Table Info'}
                 </h1>
                 <p className="text-xs font-mono text-[#B8ABA0] truncate tabular-nums">
                   {activeSettings?.roomCode}
@@ -395,7 +409,15 @@ export function RoomControlsDialog({
               }`}
             >
               <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isZh ? '座位与补码' : 'Seats & Rebuys'}</span>
+              <span>
+                {rebuyEnabled
+                  ? isZh
+                    ? '座位与补码'
+                    : 'Seats & Rebuys'
+                  : isZh
+                    ? '座位与筹码'
+                    : 'Seats & Stacks'}
+              </span>
               {activeTab === 'seats' && (
                 <span
                   aria-hidden="true"
@@ -476,74 +498,99 @@ export function RoomControlsDialog({
               <div className="space-y-4">
                 {/* Quick Self Rebuy Card (Live Game) */}
                 {isPlaying && mySeat && (
-                  <section
-                    data-testid="friends-self-rebuy-card"
-                    aria-label={isZh ? '我的筹码与补码' : 'Your stack and rebuy'}
-                    className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/28 p-3.5 sm:p-4 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Coins className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
-                        <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
-                          {isZh ? '补充筹码（免费娱乐筹码）' : 'Rebuy / Top Up Stack'}
-                        </h2>
+                  rebuyEnabled ? (
+                    <section
+                      data-testid="friends-self-rebuy-card"
+                      aria-label={isZh ? '我的筹码与补码' : 'Your stack and rebuy'}
+                      className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/28 p-3.5 sm:p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Coins className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+                          <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                            {isZh ? '补充筹码（免费娱乐筹码）' : 'Rebuy / Top Up Stack'}
+                          </h2>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[#E7C787] tabular-nums">
+                          {formatBb(mySeat.stackBb)} BB ({Math.round(mySeat.stackBb * bbChips).toLocaleString()})
+                        </span>
                       </div>
-                      <span className="text-xs font-mono font-bold text-[#E7C787] tabular-nums">
-                        {formatBb(mySeat.stackBb)} BB ({Math.round(mySeat.stackBb * bbChips).toLocaleString()})
-                      </span>
-                    </div>
 
-                    <p className="text-xs text-[#B8ABA0]">
-                      {isBetweenHands
-                        ? isZh
-                          ? '当前处于两手之间，补码会立即加到你的桌上筹码中。'
-                          : 'Between hands — chips are added to your stack right away.'
-                        : isZh
-                          ? '当前牌局进行中，补码会安全排队并在下一手开始前自动加码。'
-                          : 'Mid-hand — rebuy queues safely and adds automatically before the next hand.'}
-                    </p>
+                      <p className="text-xs text-[#B8ABA0]">
+                        {isBetweenHands
+                          ? isZh
+                            ? '当前处于两手之间，补码会立即加到你的桌上筹码中。'
+                            : 'Between hands — chips are added to your stack right away.'
+                          : isZh
+                            ? '当前牌局进行中，补码会安全排队并在下一手开始前自动加码。'
+                            : 'Mid-hand — rebuy queues safely and adds automatically before the next hand.'}
+                      </p>
 
-                    {(mySeat.pendingRebuyBb ?? 0) > 0 && (
-                      <div
-                        data-testid="friends-my-pending-rebuy"
-                        className="rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/40 px-3 py-2 text-xs font-bold text-[#E7C787] font-mono tabular-nums"
-                      >
+                      {(mySeat.pendingRebuyBb ?? 0) > 0 && (
+                        <div
+                          data-testid="friends-my-pending-rebuy"
+                          className="rounded-xl bg-[#D9B36C]/14 border border-[#D9B36C]/40 px-3 py-2 text-xs font-bold text-[#E7C787] font-mono tabular-nums"
+                        >
+                          {isZh
+                            ? `已预约下局自动补码：+${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`
+                            : `Queued for next hand: +${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          data-testid="friends-rebuy-topup"
+                          disabled={!canMyTopUp}
+                          onClick={() => onRequestRebuy(mySeatIndex, 'top_up')}
+                          className={pillClass(canMyTopUp, !canMyTopUp)}
+                        >
+                          {isZh ? `补满 ${targetStartBb} BB` : `Top up ${targetStartBb} BB`}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="friends-rebuy-add50"
+                          disabled={!canMyAdd50}
+                          onClick={() => onRequestRebuy(mySeatIndex, 'add_50')}
+                          className={pillClass(false, !canMyAdd50)}
+                        >
+                          +50 BB
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="friends-rebuy-add100"
+                          disabled={!canMyAdd100}
+                          onClick={() => onRequestRebuy(mySeatIndex, 'add_100')}
+                          className={pillClass(false, !canMyAdd100)}
+                        >
+                          +100 BB
+                        </button>
+                      </div>
+                    </section>
+                  ) : (
+                    <section
+                      data-testid="friends-rebuy-disabled-notice"
+                      aria-label={isZh ? '补码已关闭' : 'Rebuys disabled'}
+                      className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/22 p-3.5 sm:p-4 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Coins className="w-4 h-4 text-[#B8ABA0] shrink-0" aria-hidden="true" />
+                          <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                            {isZh ? '禁止补码（淘汰模式）' : 'Rebuys Off (No Top-Up)'}
+                          </h2>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-[#E7C787] tabular-nums">
+                          {formatBb(mySeat.stackBb)} BB ({Math.round(mySeat.stackBb * bbChips).toLocaleString()})
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#B8ABA0]">
                         {isZh
-                          ? `已预约下局自动补码：+${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`
-                          : `Queued for next hand: +${formatBb(mySeat.pendingRebuyBb ?? 0)} BB`}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        data-testid="friends-rebuy-topup"
-                        disabled={!canMyTopUp}
-                        onClick={() => onRequestRebuy(mySeatIndex, 'top_up')}
-                        className={pillClass(canMyTopUp, !canMyTopUp)}
-                      >
-                        {isZh ? `补满 ${targetStartBb} BB` : `Top up ${targetStartBb} BB`}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="friends-rebuy-add50"
-                        disabled={!canMyAdd50}
-                        onClick={() => onRequestRebuy(mySeatIndex, 'add_50')}
-                        className={pillClass(false, !canMyAdd50)}
-                      >
-                        +50 BB
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="friends-rebuy-add100"
-                        disabled={!canMyAdd100}
-                        onClick={() => onRequestRebuy(mySeatIndex, 'add_100')}
-                        className={pillClass(false, !canMyAdd100)}
-                      >
-                        +100 BB
-                      </button>
-                    </div>
-                  </section>
+                          ? '本桌已关闭手动补码与自动补满。筹码归零的玩家将被淘汰，直到只剩最后一位赢家。'
+                          : 'Manual rebuys and auto top-ups are turned off. Players reaching 0 chips are eliminated until one winner remains.'}
+                      </p>
+                    </section>
+                  )
                 )}
 
                 {/* Seats Roster */}
@@ -665,7 +712,12 @@ export function RoomControlsDialog({
                                                 : 'Offline'}
                                     </span>
                                   )}
-                                  {seat.position && (
+                                  {seat.eliminated && (
+                                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#2A1217] border border-[#D94254]/45 text-[#FDA4AF]">
+                                      {isZh ? '已淘汰' : 'Eliminated'}
+                                    </span>
+                                  )}
+                                  {seat.position && !seat.eliminated && (
                                     <span className="text-[11px] font-bold text-[#E7C787]">
                                       {seat.position}
                                     </span>
@@ -733,7 +785,7 @@ export function RoomControlsDialog({
                           {/* Host Per-Seat Actions */}
                           {isHost && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              {isPlaying && (
+                              {isPlaying && rebuyEnabled && (
                                 <button
                                   type="button"
                                   data-testid={`seat-rebuy-${seat.seatIndex}`}
@@ -1042,6 +1094,39 @@ export function RoomControlsDialog({
                         setRulesSavedFeedback(null);
                       }}
                       className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                  </div>
+
+                  {/* Allow Rebuys & Auto Top-Up */}
+                  <div className="rounded-xl bg-[#161210] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="rc-rebuy-toggle"
+                        className={`text-xs sm:text-sm font-semibold block ${
+                          isHost ? 'text-[#F5EFE6] cursor-pointer' : 'text-[#B8ABA0]'
+                        }`}
+                      >
+                        {isZh ? '允许补码与自动补满' : 'Rebuys & auto top-up'}
+                      </label>
+                      <p id="rc-rebuy-help" className="text-[11px] text-[#B8ABA0]">
+                        {isZh
+                          ? '关闭后禁止手动补码与自动补满，筹码归零的玩家将被淘汰（盲注保持不变）。'
+                          : 'When off, manual rebuys and auto top-ups stop and 0-chip players are eliminated (fixed blinds).'}
+                      </p>
+                    </div>
+                    <input
+                      id="rc-rebuy-toggle"
+                      name="rebuyEnabled"
+                      data-testid="rc-rebuy-toggle"
+                      type="checkbox"
+                      aria-describedby="rc-rebuy-help"
+                      disabled={!isHost}
+                      checked={draftRebuyEnabled}
+                      onChange={(e) => {
+                        setDraftRebuyEnabled(e.target.checked);
+                        setRulesSavedFeedback(null);
+                      }}
+                      className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9B36C]"
                     />
                   </div>
                 </div>

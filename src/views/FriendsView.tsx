@@ -190,6 +190,7 @@ export function FriendsView({
   const [hostStartingStackBb, setHostStartingStackBb] = useState<FriendStartingStackBb>(100);
   const [hostAnteBb, setHostAnteBb] = useState<FriendAnteBb>(0);
   const [hostStraddleEnabled, setHostStraddleEnabled] = useState<boolean>(false);
+  const [hostRebuyEnabled, setHostRebuyEnabled] = useState<boolean>(true);
   const [hostTurnTimerSec, setHostTurnTimerSec] = useState<FriendTurnTimerSec>(0);
   const [fillWithBots, setFillWithBots] = useState<boolean>(true);
   const [hostBotDifficulty, setHostBotDifficulty] = useState<AiDifficulty>('balanced');
@@ -550,7 +551,7 @@ export function FriendsView({
         markPeerAlive(peerId);
         if (msg.type === 'rebuy_request') {
           const curSettings = hostSettingsRef.current;
-          if (!curSettings || !hostTableRef.current) return;
+          if (!curSettings || !curSettings.rebuyEnabled || !hostTableRef.current) return;
           const peerMeta = hostSeatMetaRef.current.find(
             (m) => m.kind === 'peer' && m.peerId === peerId
           );
@@ -1005,6 +1006,7 @@ export function FriendsView({
       setHostStartingStackBb(saved.settings.startingStackBb);
       setHostAnteBb(saved.settings.anteBb);
       setHostStraddleEnabled(saved.settings.straddleEnabled);
+      setHostRebuyEnabled(saved.settings.rebuyEnabled);
       setHostTurnTimerSec(saved.settings.turnTimerSec);
       setFillWithBots(saved.settings.fillWithBots);
       setHostBotDifficulty(saved.settings.botDifficulty);
@@ -1310,6 +1312,7 @@ export function FriendsView({
       startingStackBb: hostStartingStackBb,
       anteBb: hostAnteBb,
       straddleEnabled: hostMaxSeats >= 4 ? hostStraddleEnabled : false,
+      rebuyEnabled: hostRebuyEnabled,
       turnTimerSec: hostTurnTimerSec,
     });
 
@@ -1397,6 +1400,7 @@ export function FriendsView({
         setHostStartingStackBb(nextSettings.startingStackBb);
         setHostAnteBb(nextSettings.anteBb);
         setHostStraddleEnabled(nextSettings.straddleEnabled);
+        setHostRebuyEnabled(nextSettings.rebuyEnabled);
       }
     }
     hostHandStartStacksRef.current = handStartStacksBb;
@@ -1425,7 +1429,7 @@ export function FriendsView({
   const handleRequestRebuy = (seatIndex: number, mode: RebuyMode) => {
     if (role === 'host') {
       const settings = hostSettingsRef.current;
-      if (!settings || !hostTableRef.current) return;
+      if (!settings || !settings.rebuyEnabled || !hostTableRef.current) return;
       const res = applySeatRebuyOnHost({
         table: hostTableRef.current,
         seatMeta: hostSeatMetaRef.current,
@@ -1472,6 +1476,7 @@ export function FriendsView({
     hostSettingsRef.current = result.settings;
     hostPendingSettingsRef.current = result.pendingSettings;
     hostTableRef.current = result.table;
+    hostSeatMetaRef.current = result.seatMeta;
     hostAllowLateJoinRef.current = allowLateJoin;
 
     setHostVenue(result.settings.venueId);
@@ -1480,6 +1485,7 @@ export function FriendsView({
     setHostStartingStackBb(result.settings.startingStackBb);
     setHostAnteBb(result.settings.anteBb);
     setHostStraddleEnabled(result.settings.straddleEnabled);
+    setHostRebuyEnabled(result.settings.rebuyEnabled);
     setHostTurnTimerSec(result.settings.turnTimerSec);
     setFillWithBots(result.settings.fillWithBots);
     setHostBotDifficulty(result.settings.botDifficulty);
@@ -1604,6 +1610,48 @@ export function FriendsView({
     setConnectionNote(isZh ? textZh : textEn);
     channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
     broadcastHostState({ preserveExistingDeadline: true });
+  };
+
+  const handleHostRematch = () => {
+    if (role !== 'host' || !hostSettingsRef.current || !hostTableRef.current) return;
+    const reset = resetTableStacksOnHost(
+      hostTableRef.current,
+      hostSeatMetaRef.current,
+      hostSettingsRef.current,
+      hostPendingSettingsRef.current
+    );
+    if (!reset) return;
+    const dealt = dealNextHostHand(reset.table, reset.seatMeta, {
+      settings: hostSettingsRef.current,
+      pendingSettings: hostPendingSettingsRef.current,
+    });
+    hostTableRef.current = dealt.table;
+    hostSeatMetaRef.current = dealt.seatMeta;
+    if (dealt.settings) {
+      hostSettingsRef.current = dealt.settings;
+    }
+    if (dealt.appliedPendingSettings) {
+      hostPendingSettingsRef.current = null;
+      if (dealt.settings) {
+        setHostBigBlind(dealt.settings.bigBlindChips);
+        setHostStartingStackBb(dealt.settings.startingStackBb);
+        setHostAnteBb(dealt.settings.anteBb);
+        setHostStraddleEnabled(dealt.settings.straddleEnabled);
+        setHostRebuyEnabled(dealt.settings.rebuyEnabled);
+      }
+    }
+    hostHandStartStacksRef.current = dealt.handStartStacksBb;
+    hostTurnDeadlineRef.current = null;
+    hostTurnKeyRef.current = '';
+    playTableEventSound('card', {
+      enabled: profile.soundEnabled,
+      is3DManaged: tableViewMode === '3d',
+    });
+    const textEn = 'Host reset all stacks for a new game.';
+    const textZh = '房主已重置全桌筹码，开始新一局。';
+    setConnectionNote(isZh ? textZh : textEn);
+    channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    broadcastHostState();
   };
 
   const handleHostRecoverOfflineSeat = () => {
@@ -2068,6 +2116,33 @@ export function FriendsView({
                   {isZh ? '进阶规则与电脑设置' : 'House rules & bots'}
                 </p>
 
+                {/* Rebuy & Auto Top-Up Toggle */}
+                <div className="min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="friends-rebuy-toggle"
+                      className="text-xs sm:text-sm font-semibold text-[#F5EFE6] block cursor-pointer"
+                    >
+                      {isZh ? '允许补码与自动补满' : 'Allow rebuys & auto top-up'}
+                    </label>
+                    <p id="friends-rebuy-help" className="text-[11px] text-[#B8ABA0]">
+                      {isZh
+                        ? '关闭后禁止手动补码与自动补满，筹码归零将被淘汰（盲注不变）。'
+                        : 'Turn off for no-rebuy elimination with fixed blinds.'}
+                    </p>
+                  </div>
+                  <input
+                    id="friends-rebuy-toggle"
+                    name="rebuyEnabled"
+                    data-testid="friends-rebuy-toggle"
+                    type="checkbox"
+                    aria-describedby="friends-rebuy-help"
+                    checked={hostRebuyEnabled}
+                    onChange={(e) => setHostRebuyEnabled(e.target.checked)}
+                    className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9B36C]"
+                  />
+                </div>
+
                 {/* Straddle Toggle */}
                 <label
                   htmlFor="friends-straddle-toggle"
@@ -2329,34 +2404,41 @@ export function FriendsView({
         publicSnap?.phase === 'SHOWDOWN' && publicSnap.winnerSeatIndices.includes(s.seatIndex)
       ),
       folded: s.folded,
+      eliminated: Boolean(s.eliminated),
       allIn: s.allIn,
       stackChips: bbToChips(s.stackBb),
       streetBetChips: bbToChips(s.streetBetBb),
-      cards: isMe
-        ? myPrivateCards
-        : s.revealedCards ?? (s.folded ? null : [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }]),
-      revealCards: isMe || Boolean(s.revealedCards),
-      statusTag: !s.connected
+      cards: s.eliminated
+        ? null
+        : isMe
+          ? myPrivateCards
+          : s.revealedCards ?? (s.folded ? null : [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }]),
+      revealCards: !s.eliminated && (isMe || Boolean(s.revealedCards)),
+      statusTag: s.eliminated
         ? isZh
-          ? '离线'
-          : 'Offline'
-        : s.folded
+          ? '已淘汰'
+          : 'Eliminated'
+        : !s.connected
           ? isZh
-            ? '已弃牌'
-            : 'Folded'
-          : s.allIn
+            ? '离线'
+            : 'Offline'
+          : s.folded
             ? isZh
-              ? '全下'
-              : 'All-In'
-            : s.lastActionKind === 'post_straddle'
+              ? '已弃牌'
+              : 'Folded'
+            : s.allIn
               ? isZh
-                ? '抓头'
-                : 'Straddle'
-              : s.lastActionKind === 'check'
+                ? '全下'
+                : 'All-In'
+              : s.lastActionKind === 'post_straddle'
                 ? isZh
-                  ? '过牌'
-                  : 'Check'
-                : undefined,
+                  ? '抓头'
+                  : 'Straddle'
+                : s.lastActionKind === 'check'
+                  ? isZh
+                    ? '过牌'
+                    : 'Check'
+                  : undefined,
     };
   });
 
@@ -2369,6 +2451,9 @@ export function FriendsView({
     }
     if (activeSettings.straddleEnabled) {
       ruleBadges.push(isZh ? '抓头 2×' : 'Straddle 2×');
+    }
+    if (!activeSettings.rebuyEnabled) {
+      ruleBadges.push(isZh ? '禁止补码' : 'No Rebuy');
     }
     if (activeSettings.turnTimerSec > 0) {
       ruleBadges.push(isZh ? `${activeSettings.turnTimerSec}秒限时` : `${activeSettings.turnTimerSec}s Timer`);
@@ -2879,7 +2964,7 @@ export function FriendsView({
 
   const friendsExtraRight = (
     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-      {mySeat && (
+      {mySeat && activeSettings?.rebuyEnabled !== false && (
         <button
           type="button"
           data-testid="friends-quick-rebuy-btn"
@@ -3256,6 +3341,22 @@ export function FriendsView({
             onRaiseTo={(total) => handleMyAction('raise', total)}
             onNextHand={handleHostNextHand}
             canDealNextHand={role === 'host'}
+            friendsFinished={
+              publicSnap.freezeoutFinished
+                ? (() => {
+                    const winnerSeat =
+                      publicSnap.seats.find((s) => s.stackBb > 0) ??
+                      publicSnap.seats[publicSnap.winnerSeatIndices[0] ?? 0];
+                    return {
+                      winnerName: winnerSeat?.name ?? (isZh ? '赢家' : 'Winner'),
+                      isHost: role === 'host',
+                      isWinner: winnerSeat?.seatIndex === mySeatIndex,
+                      handsPlayed: publicSnap.handNumber,
+                    };
+                  })()
+                : null
+            }
+            onRestartFriendsTable={handleHostRematch}
             soundEnabled={profile.soundEnabled}
             inTheater
           />

@@ -547,4 +547,58 @@ test.describe('Play with Friends Multi-Context E2E (Encrypted Realtime Relay)', 
       await host.context.close();
     }
   });
+
+  test('No-Rebuy room hides quick rebuy & shows disabled notice, then mid-game toggle restores rebuy live', async ({
+    browser,
+  }) => {
+    const relay = createFriendsRoomRelay();
+    const host = await openPlayerPage(browser, relay);
+    const guest = await openPlayerPage(browser, relay);
+
+    try {
+      await host.page.goto('/?view=friends', { waitUntil: 'load' });
+      await host.page.locator('#friends-nickname').fill('NoRebuyHost');
+      await host.page.locator('#host-seats').selectOption('2');
+      await host.page.getByTestId('friends-fill-bots-toggle').uncheck();
+      await host.page.getByTestId('friends-rebuy-toggle').uncheck();
+      await host.page.getByTestId('friends-create-btn').click();
+
+      const roomCode = (await host.page.getByTestId('active-room-code').innerText()).trim();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText(/No Rebuy/i);
+
+      await guest.page.goto(`/?room=${roomCode}`, { waitUntil: 'load' });
+      await guest.page.locator('#friends-nickname').fill('NoRebuyGuest');
+      await guest.page.getByTestId('friends-join-btn').click();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText('NoRebuyGuest');
+
+      await host.page.getByTestId('friends-start-deal-btn').click();
+      await expect(host.page.getByTestId('table-2d-stage')).toBeVisible();
+      await expect(guest.page.getByTestId('table-2d-stage')).toBeVisible();
+
+      // Neither Host nor Guest sees the quick rebuy button while Rebuy is Off
+      await expect(host.page.getByTestId('friends-quick-rebuy-btn')).toHaveCount(0);
+      await expect(guest.page.getByTestId('friends-quick-rebuy-btn')).toHaveCount(0);
+
+      // Room Controls Seats tab shows disabled notice and zero rebuy buttons
+      await host.page.getByTestId('friends-room-controls-btn').click();
+      await expect(host.page.getByTestId('friends-rebuy-disabled-notice')).toBeVisible();
+      await expect(host.page.getByTestId('friends-self-rebuy-card')).toHaveCount(0);
+      await expect(host.page.locator('[data-testid^="seat-rebuy-"]')).toHaveCount(0);
+
+      // Host enables Rebuys & auto top-up live from Table Rules -> quick rebuy button appears for both
+      await host.page.getByTestId('room-controls-tab-rules').click();
+      const rebuyToggle = host.page.getByTestId('rc-rebuy-toggle');
+      await expect(rebuyToggle).not.toBeChecked();
+      await rebuyToggle.check();
+      await host.page.getByTestId('room-rules-apply-btn').click();
+      await expect(host.page.getByTestId('room-rules-saved-feedback')).toBeVisible();
+      await host.page.getByTestId('room-controls-close').click();
+
+      await expect(host.page.getByTestId('friends-quick-rebuy-btn')).toBeVisible({ timeout: 5_000 });
+      await expect(guest.page.getByTestId('friends-quick-rebuy-btn')).toBeVisible({ timeout: 5_000 });
+    } finally {
+      await guest.context.close();
+      await host.context.close();
+    }
+  });
 });

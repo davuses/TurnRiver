@@ -98,6 +98,12 @@ export function isFreezeoutFormat(format?: ArenaFormat): boolean {
   return format === 'hu_freezeout';
 }
 
+export function isEliminationTable(
+  config: Pick<ArenaConfig, 'arenaFormat' | 'allowRebuy'>
+): boolean {
+  return isSngFormat(config.arenaFormat) || config.allowRebuy === false;
+}
+
 export function getSngBlindLevel(
   handNumber: number,
   format?: ArenaFormat
@@ -187,7 +193,7 @@ export function isSeatEliminated(
   state: Pick<PokerTableState, 'config' | 'phase'>,
   seat: Pick<TableSeat, 'stackBb' | 'cards' | 'folded'>
 ): boolean {
-  if (!isSngFormat(state.config.arenaFormat)) return false;
+  if (!isEliminationTable(state.config)) return false;
   if (seat.stackBb > 0) return false;
   if (state.phase === 'SHOWDOWN' || state.phase === 'IDLE') {
     return true;
@@ -199,6 +205,7 @@ export interface ArenaConfig {
   tableSize: ArenaSize;
   startingStackBb: 50 | 100 | 200;
   arenaFormat?: ArenaFormat;
+  allowRebuy?: boolean;
   sbBb?: number;
   anteBb?: number;
   straddleEnabled?: boolean;
@@ -768,6 +775,7 @@ function finalizeDealtHand(
 ): PokerTableState {
   const size = config.tableSize;
   const isSng = isSngFormat(config.arenaFormat);
+  const noRebuy = isEliminationTable(config);
   const sngLevel = isSng ? getSngBlindLevel(handNumber, config.arenaFormat) : null;
   const blindMult = sngLevel ? sngLevel.multiplier : 1;
   const bbUnit = roundBb(1.0 * blindMult);
@@ -778,7 +786,7 @@ function finalizeDealtHand(
     stats: { ...s.stats },
   }));
 
-  seats = isSng
+  seats = noRebuy
     ? assignSngPositions(seats, buttonSeatIndex)
     : assignPositions(seats, buttonSeatIndex, size);
 
@@ -861,8 +869,8 @@ function finalizeDealtHand(
   // First preflop actor: first non-folded, non-all-in seat left of BB (wraps to BTN/SB in HU!)
   let firstPreflopIndex: number | null = nextSeatToAct(seats, bbSeat.seatIndex);
 
-  // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments)
-  if (!isSng && config.straddleEnabled && size >= 4 && firstPreflopIndex !== null) {
+  // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments or when < 4 active players remain)
+  if (!isSng && config.straddleEnabled && size >= 4 && liveSeats.length >= 4 && firstPreflopIndex !== null) {
     const utgIdx = firstPreflopIndex;
     const utgSeat = seats[utgIdx];
     const straddleAmt = roundBb(Math.min(utgSeat.stackBb, roundBb(bbUnit * 2)));
@@ -940,6 +948,7 @@ export function startNewHand(
 ): PokerTableState {
   const defaultStack = prev.config.startingStackBb;
   const isSng = isSngFormat(prev.config.arenaFormat);
+  const noRebuy = isEliminationTable(prev.config);
 
   // Do not deal another hand once an SNG tournament has concluded
   if (isSng && prev.phase === 'SHOWDOWN') {
@@ -948,22 +957,31 @@ export function startNewHand(
       return prev;
     }
   }
+  // Do not deal another hand on a fixed-blind no-rebuy table once <= 1 player has chips
+  if (
+    !isSng &&
+    noRebuy &&
+    prev.phase === 'SHOWDOWN' &&
+    prev.seats.filter((s) => s.stackBb > 0).length <= 1
+  ) {
+    return prev;
+  }
 
-  const nextBtn = computeNextButtonIndex(prev, isSng);
+  const nextBtn = computeNextButtonIndex(prev, noRebuy);
   const deck = shuffleDeck(createDeck(), rng);
   let cursor = 0;
 
   const nextHandNum = prev.handNumber + 1;
 
-  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG never tops up busted seats
+  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG / no-rebuy never tops up busted seats
   const minThreshold = Math.max(15, defaultStack * 0.2);
   const seats: TableSeat[] = prev.seats.map((s) => {
-    const toppedStack = isSng
+    const toppedStack = noRebuy
       ? roundBb(Math.max(0, s.stackBb))
       : s.stackBb < minThreshold
         ? defaultStack
         : roundBb(s.stackBb);
-    const busted = isSng && toppedStack <= 0;
+    const busted = noRebuy && toppedStack <= 0;
     const c1 = busted ? null : deck[cursor++];
     const c2 = busted ? null : deck[cursor++];
     return {
@@ -995,7 +1013,7 @@ export function startNewHand(
 }
 
 export function rebuyHeroTo100(state: PokerTableState): PokerTableState {
-  if (isSngFormat(state.config.arenaFormat)) {
+  if (isEliminationTable(state.config)) {
     return state;
   }
   if (state.phase !== 'IDLE' && state.phase !== 'SHOWDOWN') {
@@ -2655,10 +2673,10 @@ export function extractInitialDeal(dealtState: PokerTableState): HandInitialDeal
  * from a HandInitialDeal using the exact same rules path as startNewHand().
  */
 export function dealHandFromInitialDeal(initialDeal: HandInitialDeal): PokerTableState {
-  const isSng = isSngFormat(initialDeal.config.arenaFormat);
+  const noRebuy = isEliminationTable(initialDeal.config);
   const seats: TableSeat[] = initialDeal.seats.map((s) => {
     const stackBb = roundBb(Math.max(0, s.startingStackBb));
-    const busted = (isSng && stackBb <= 0) || s.cards === null;
+    const busted = (noRebuy && stackBb <= 0) || s.cards === null;
     const baseStats = s.preHandStats ? { ...s.preHandStats } : createEmptyHudStats();
     return {
       seatIndex: s.seatIndex,

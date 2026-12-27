@@ -13,6 +13,7 @@ import {
   applyPlayerAction,
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
+  isSeatEliminated,
   startNewHand,
   type ArenaConfig,
   type ArenaSize,
@@ -102,6 +103,7 @@ export interface FriendRoomSettings {
   anteBb?: FriendAnteBb;
   straddleEnabled?: boolean;
   turnTimerSec?: FriendTurnTimerSec;
+  rebuyEnabled?: boolean;
 }
 
 export interface NormalizedFriendRoomSettings {
@@ -116,6 +118,7 @@ export interface NormalizedFriendRoomSettings {
   anteBb: FriendAnteBb;
   straddleEnabled: boolean;
   turnTimerSec: FriendTurnTimerSec;
+  rebuyEnabled: boolean;
 }
 
 export interface RoomSeatMeta {
@@ -143,6 +146,7 @@ export interface PublicSeatSnapshot {
   streetBetBb: number;
   totalInvestedBb?: number;
   folded: boolean;
+  eliminated?: boolean;
   allIn: boolean;
   lastActionKind?: string;
   revealedCards: [Card, Card] | null;
@@ -178,6 +182,7 @@ export interface PublicRoomSnapshot {
   winnerSummary?: string | null;
   winnerSpec?: WinnerSummarySpec | null;
   isUncontestedShowdown?: boolean;
+  freezeoutFinished?: boolean;
   turnTimerSec: FriendTurnTimerSec;
   turnRemainingMs: number | null;
   actionLogTail?: PublicActionLogTailEntry[];
@@ -315,6 +320,7 @@ export function normalizeFriendRoomSettings(
     typeof raw.turnTimerSec === 'number' && VALID_TIMERS.has(raw.turnTimerSec as FriendTurnTimerSec)
       ? (raw.turnTimerSec as FriendTurnTimerSec)
       : 0;
+  const rebuyEnabled = raw.rebuyEnabled !== false;
 
   return {
     roomCode,
@@ -328,6 +334,7 @@ export function normalizeFriendRoomSettings(
     anteBb,
     straddleEnabled,
     turnTimerSec,
+    rebuyEnabled,
   };
 }
 
@@ -405,9 +412,12 @@ export function upsertPeerSeatOnHost(
     if (!opts?.allowLateJoin) {
       return null;
     }
-    // Prefer a folded bot seat, then a non-acting bot seat, to minimize live disruption
+    // Prefer a folded bot seat, then a non-acting bot seat, to minimize live disruption.
+    // Never seat a late joiner onto an already-eliminated bot seat.
     const table = opts.table;
-    const botSeats = seatMeta.filter((m) => m.kind === 'bot');
+    const botSeats = seatMeta.filter(
+      (m) => m.kind === 'bot' && (!table || !isSeatEliminated(table, table.seats[m.seatIndex]))
+    );
     if (botSeats.length === 0) return null;
     const preferredBot =
       (table && table.phase !== 'SHOWDOWN'
@@ -488,6 +498,7 @@ export function buildPublicRoomSnapshot(
       winnerSummary: null,
       winnerSpec: null,
       isUncontestedShowdown: false,
+      freezeoutFinished: false,
       turnTimerSec: normalizedSettings.turnTimerSec,
       turnRemainingMs: null,
       actionLogTail: [],
@@ -503,6 +514,7 @@ export function buildPublicRoomSnapshot(
         streetBetBb: 0,
         totalInvestedBb: 0,
         folded: false,
+        eliminated: false,
         allIn: false,
         revealedCards: null,
         pendingRebuyBb: m.pendingRebuyBb ? round2(m.pendingRebuyBb) : 0,
@@ -517,6 +529,11 @@ export function buildPublicRoomSnapshot(
   const isUncontestedShowdown =
     table.phase === 'SHOWDOWN' &&
     (table.winnerSpec?.type === 'uncontested' || !contestedShowdown);
+  const aliveSeats = table.seats.filter((s) => s.stackBb > 0);
+  const freezeoutFinished =
+    !normalizedSettings.rebuyEnabled &&
+    table.phase === 'SHOWDOWN' &&
+    aliveSeats.length <= 1;
 
   const actionLogTail: PublicActionLogTailEntry[] = (table.actionLog ?? [])
     .slice(-40)
@@ -553,6 +570,7 @@ export function buildPublicRoomSnapshot(
     winnerSummary: table.winnerSummary ?? null,
     winnerSpec: table.winnerSpec ?? null,
     isUncontestedShowdown,
+    freezeoutFinished,
     turnTimerSec: normalizedSettings.turnTimerSec,
     turnRemainingMs: safeTurnRemainingMs,
     actionLogTail,
@@ -578,6 +596,7 @@ export function buildPublicRoomSnapshot(
         streetBetBb: seat.streetBetBb,
         totalInvestedBb: seat.totalInvestedBb,
         folded: seat.folded,
+        eliminated: isSeatEliminated(table, seat),
         allIn: seat.allIn,
         lastActionKind: seat.lastActionSpec?.kind,
         // STRICT PRIVACY: never expose hole cards unless legitimately shown at showdown
@@ -646,6 +665,7 @@ export function createHostTableForSeats(
     anteBb: normalized.anteBb,
     straddleEnabled: engineSize >= 4 ? normalized.straddleEnabled : false,
     arenaFormat: 'cash',
+    allowRebuy: normalized.rebuyEnabled,
     poolPreset: 'custom',
     botArchetypes,
     speed: 'fast',
@@ -702,9 +722,13 @@ export function dealNextHostHand(
         anteBb: activeSettings.anteBb,
         straddleEnabled: table.seats.length >= 4 ? activeSettings.straddleEnabled : false,
         botDifficulty: activeSettings.botDifficulty,
+        allowRebuy: activeSettings.rebuyEnabled,
       }
     : table.config;
 
+  const rebuyAllowed = activeSettings
+    ? activeSettings.rebuyEnabled
+    : nextConfig.allowRebuy !== false;
   const nextSeatMeta: RoomSeatMeta[] = seatMeta.map((m) => ({ ...m }));
   const minThreshold = Math.max(15, nextConfig.startingStackBb * 0.2);
 
@@ -712,9 +736,12 @@ export function dealNextHostHand(
   const syncedSeats = table.seats.map((seat, idx) => {
     const meta = nextSeatMeta[idx];
     const pendingAdd =
-      meta && typeof meta.pendingRebuyBb === 'number' && meta.pendingRebuyBb > 0
+      rebuyAllowed && meta && typeof meta.pendingRebuyBb === 'number' && meta.pendingRebuyBb > 0
         ? round2(meta.pendingRebuyBb)
         : 0;
+    if (!rebuyAllowed && meta && meta.pendingRebuyBb) {
+      meta.pendingRebuyBb = 0;
+    }
     let adjustedStack = round2(seat.stackBb + pendingAdd);
     if (pendingAdd > 0 && meta) {
       adjustedStack = Math.min(MAX_FRIEND_STACK_BB, adjustedStack);
@@ -722,8 +749,11 @@ export function dealNextHostHand(
       meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + pendingAdd);
       meta.pendingRebuyBb = 0;
     }
-    const effectiveStartStack =
-      adjustedStack < minThreshold ? nextConfig.startingStackBb : adjustedStack;
+    const effectiveStartStack = rebuyAllowed
+      ? adjustedStack < minThreshold
+        ? nextConfig.startingStackBb
+        : adjustedStack
+      : round2(Math.max(0, adjustedStack));
     preDealStartStacks.push(round2(effectiveStartStack));
     return {
       ...seat,
@@ -763,6 +793,7 @@ export function applyHostSettingsUpdate(params: {
   settings: NormalizedFriendRoomSettings;
   pendingSettings: NormalizedFriendRoomSettings | null;
   table: PokerTableState | null;
+  seatMeta: RoomSeatMeta[];
   immediateChanged: boolean;
   queuedNextHand: boolean;
 } {
@@ -784,18 +815,21 @@ export function applyHostSettingsUpdate(params: {
       settings: nextSettings,
       pendingSettings: null,
       table: null,
+      seatMeta: seatMeta.map((m) => ({ ...m })),
       immediateChanged: changed,
       queuedNextHand: false,
     };
   }
 
-  // Live table: immediate visual / AI / timer settings
+  // Live table: immediate visual / AI / timer / rebuy settings
   const nextImmediate = normalizeFriendRoomSettings({
     ...currentSettings,
     roomName: patch.roomName !== undefined ? patch.roomName : currentSettings.roomName,
     venueId: patch.venueId ?? currentSettings.venueId,
     botDifficulty: patch.botDifficulty ?? currentSettings.botDifficulty,
     turnTimerSec: patch.turnTimerSec ?? currentSettings.turnTimerSec,
+    rebuyEnabled:
+      patch.rebuyEnabled !== undefined ? Boolean(patch.rebuyEnabled) : currentSettings.rebuyEnabled,
     roomCode: currentSettings.roomCode,
     maxSeats: currentSettings.maxSeats,
     fillWithBots: currentSettings.fillWithBots,
@@ -806,18 +840,25 @@ export function applyHostSettingsUpdate(params: {
     nextImmediate.roomName !== currentSettings.roomName ||
     nextImmediate.venueId !== currentSettings.venueId ||
     nextImmediate.botDifficulty !== currentSettings.botDifficulty ||
-    nextImmediate.turnTimerSec !== currentSettings.turnTimerSec;
+    nextImmediate.turnTimerSec !== currentSettings.turnTimerSec ||
+    nextImmediate.rebuyEnabled !== currentSettings.rebuyEnabled;
 
   const updatedTable: PokerTableState =
-    nextImmediate.botDifficulty !== table.config.botDifficulty
+    nextImmediate.botDifficulty !== table.config.botDifficulty ||
+    nextImmediate.rebuyEnabled !== table.config.allowRebuy
       ? {
           ...table,
           config: {
             ...table.config,
             botDifficulty: nextImmediate.botDifficulty,
+            allowRebuy: nextImmediate.rebuyEnabled,
           },
         }
       : table;
+
+  const nextSeatMeta: RoomSeatMeta[] = seatMeta.map((m) =>
+    !nextImmediate.rebuyEnabled && m.pendingRebuyBb ? { ...m, pendingRebuyBb: 0 } : { ...m }
+  );
 
   // Next-hand structural rules (blinds, starting stack, ante, straddle)
   const baseForPending = pendingSettings ?? currentSettings;
@@ -831,6 +872,7 @@ export function applyHostSettingsUpdate(params: {
     venueId: nextImmediate.venueId,
     botDifficulty: nextImmediate.botDifficulty,
     turnTimerSec: nextImmediate.turnTimerSec,
+    rebuyEnabled: nextImmediate.rebuyEnabled,
     straddleEnabled:
       table.seats.length >= 4
         ? (patch.straddleEnabled ?? baseForPending.straddleEnabled)
@@ -847,6 +889,7 @@ export function applyHostSettingsUpdate(params: {
     settings: nextImmediate,
     pendingSettings: hasNextHandDiff ? candidatePending : null,
     table: updatedTable,
+    seatMeta: nextSeatMeta,
     immediateChanged,
     queuedNextHand: hasNextHandDiff,
   };
@@ -874,6 +917,9 @@ export function applySeatRebuyOnHost(params: {
 } | null {
   const { table, seatMeta, settings, pendingSettings, seatIndex, mode } = params;
   if (!table) return null;
+  if (!settings.rebuyEnabled || (pendingSettings && !pendingSettings.rebuyEnabled)) {
+    return null;
+  }
   const seat = table.seats[seatIndex];
   const meta = seatMeta[seatIndex];
   if (!seat || !meta) return null;
@@ -939,7 +985,13 @@ export function resetTableStacksOnHost(
   return {
     table: {
       ...table,
-      seats: table.seats.map((s) => ({ ...s, stackBb: targetStartBb })),
+      seats: table.seats.map((s) => ({
+        ...s,
+        stackBb: targetStartBb,
+        folded: false,
+        allIn: false,
+        lastActionText: '',
+      })),
     },
     seatMeta: seatMeta.map((m) => ({
       ...m,
