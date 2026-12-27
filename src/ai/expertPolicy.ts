@@ -26,6 +26,10 @@ import { solveRiverSubgameDCFR } from './riverDcfrSolver';
 import { createSharpPolicy } from './sharpPolicy';
 import { decideShortStackPreflop } from './shortStackPreflop';
 import {
+  decideSixMaxPreflopV2,
+  hasAnySixMaxPreflopOverride,
+} from './sixMaxPreflop';
+import {
   getSolverAssetsSync,
   selectNearestStackBucket,
   type LoadedSolverAssets,
@@ -237,6 +241,21 @@ function decideExpertPreflop(
   }
   const stackTable = assets.preflop.stacks[stackKey];
   if (!stackTable) return null;
+
+  if (!isHu && hasAnySixMaxPreflopOverride(params.sixMaxPreflopOverrides)) {
+    const sixMaxDec = decideSixMaxPreflopV2({
+      obs,
+      assets,
+      stackKey,
+      bbUnit,
+      effStackBbs,
+      dealtSeatCount,
+      ctx,
+      params,
+      policyVersion,
+    });
+    if (sixMaxDec) return sixMaxDec;
+  }
 
   const hero = obs.seats[obs.actingSeatIndex];
   const legal = obs.legalActions;

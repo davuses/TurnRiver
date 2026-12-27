@@ -82,6 +82,14 @@ export interface MultiwayPostflopOverrides {
   turnMultiwayDcfr?: boolean;
 }
 
+export interface SixMaxPreflopOverrides {
+  openerAwareDefense?: boolean;
+  squeezeAndMwDefend?: boolean;
+  limpIsolation?: boolean;
+  coldVs3BetFix?: boolean;
+  coldAndPosition3BetDefense?: boolean;
+}
+
 export interface ExpertParams {
   preflop: ExpertPreflopParams;
   flop: ExpertFlopParams;
@@ -116,6 +124,7 @@ export interface ExpertParams {
   nativeMultiwayPostflop?: boolean;
   multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
+  sixMaxPreflopOverrides?: SixMaxPreflopOverrides;
 }
 
 export interface DeepPartialExpertParams {
@@ -152,6 +161,7 @@ export interface DeepPartialExpertParams {
   nativeMultiwayPostflop?: boolean;
   multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
+  sixMaxPreflopOverrides?: SixMaxPreflopOverrides;
 }
 
 export interface ExpertParamBound {
@@ -451,6 +461,29 @@ function sanitizeMultiwayOverrides(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function sanitizeSixMaxPreflopOverrides(
+  raw?: SixMaxPreflopOverrides
+): SixMaxPreflopOverrides | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: SixMaxPreflopOverrides = {};
+  if (typeof raw.openerAwareDefense === 'boolean') {
+    out.openerAwareDefense = raw.openerAwareDefense;
+  }
+  if (typeof raw.squeezeAndMwDefend === 'boolean') {
+    out.squeezeAndMwDefend = raw.squeezeAndMwDefend;
+  }
+  if (typeof raw.limpIsolation === 'boolean') {
+    out.limpIsolation = raw.limpIsolation;
+  }
+  if (typeof raw.coldVs3BetFix === 'boolean') {
+    out.coldVs3BetFix = raw.coldVs3BetFix;
+  }
+  if (typeof raw.coldAndPosition3BetDefense === 'boolean') {
+    out.coldAndPosition3BetDefense = raw.coldAndPosition3BetDefense;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const cloned: ExpertParams = {
     preflop: { ...params.preflop },
@@ -579,6 +612,12 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const clonedMwOverrides = sanitizeMultiwayOverrides(params.multiwayOverrides);
   if (clonedMwOverrides) {
     cloned.multiwayOverrides = clonedMwOverrides;
+  }
+  const clonedSixMaxPreflopOverrides = sanitizeSixMaxPreflopOverrides(
+    params.sixMaxPreflopOverrides
+  );
+  if (clonedSixMaxPreflopOverrides) {
+    cloned.sixMaxPreflopOverrides = clonedSixMaxPreflopOverrides;
   }
   return cloned;
 }
@@ -775,6 +814,12 @@ export function validateAndClampExpertParams(
   const mwOverrides = sanitizeMultiwayOverrides(partial?.multiwayOverrides);
   if (mwOverrides) {
     result.multiwayOverrides = mwOverrides;
+  }
+  const sixMaxPreflopOverrides = sanitizeSixMaxPreflopOverrides(
+    partial?.sixMaxPreflopOverrides
+  );
+  if (sixMaxPreflopOverrides) {
+    result.sixMaxPreflopOverrides = sixMaxPreflopOverrides;
   }
   return result;
 }

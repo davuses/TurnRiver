@@ -298,11 +298,175 @@ const STAGE1_V5_VARIANTS: readonly VariantSpec[] = [
   },
 ];
 
+const STAGE1_V6_VARIANTS: readonly VariantSpec[] = [
+  {
+    id: 'BASE',
+    overrides: {},
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_OPENER',
+    overrides: {
+      sixMaxPreflopOverrides: { openerAwareDefense: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_SQUEEZE',
+    overrides: {
+      sixMaxPreflopOverrides: { squeezeAndMwDefend: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_LIMP',
+    overrides: {
+      sixMaxPreflopOverrides: { limpIsolation: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_3BET',
+    overrides: {
+      sixMaxPreflopOverrides: { coldAndPosition3BetDefense: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_ALL',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        openerAwareDefense: true,
+        squeezeAndMwDefend: true,
+        limpIsolation: true,
+        coldAndPosition3BetDefense: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'MW_BEHIND',
+    overrides: {
+      multiwayOverrides: { behindCallDecomp: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_ALL_MW_BEHIND',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        openerAwareDefense: true,
+        squeezeAndMwDefend: true,
+        limpIsolation: true,
+        coldAndPosition3BetDefense: true,
+      },
+      multiwayOverrides: { behindCallDecomp: true },
+    },
+    runCupInStage1: true,
+  },
+];
+
+const STAGE1_V7_VARIANTS: readonly VariantSpec[] = [
+  {
+    id: 'BASE',
+    overrides: {},
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_COLD3B',
+    overrides: {
+      sixMaxPreflopOverrides: { coldVs3BetFix: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_SQZ_COLD3B',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        squeezeAndMwDefend: true,
+        coldVs3BetFix: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_OP_SQZ_COLD3B',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        openerAwareDefense: true,
+        squeezeAndMwDefend: true,
+        coldVs3BetFix: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_V2_FIXED',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        openerAwareDefense: true,
+        squeezeAndMwDefend: true,
+        limpIsolation: true,
+        coldAndPosition3BetDefense: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF_V2_FIXED_MWB',
+    overrides: {
+      sixMaxPreflopOverrides: {
+        openerAwareDefense: true,
+        squeezeAndMwDefend: true,
+        limpIsolation: true,
+        coldAndPosition3BetDefense: true,
+      },
+      multiwayOverrides: { behindCallDecomp: true },
+    },
+    runCupInStage1: true,
+  },
+];
+
 function getStage1Variants(): readonly VariantSpec[] {
   const suite = parseArg('--suite', 'v3');
+  if (suite === 'v7') return STAGE1_V7_VARIANTS;
+  if (suite === 'v6') return STAGE1_V6_VARIANTS;
   if (suite === 'v5') return STAGE1_V5_VARIANTS;
   if (suite === 'v4') return STAGE1_V4_VARIANTS;
   return STAGE1_VARIANTS;
+}
+
+function resolveBaselineSpec(): {
+  spec: Extract<SerializablePolicySpec, { kind: 'expert' }>;
+  label: string;
+  baseOverrides: DeepPartialExpertParams;
+} {
+  const explicit = parseArg('--baseline');
+  const suite = parseArg('--suite', 'v3');
+  const useV106 =
+    explicit === 'v1.0.6' || (!explicit && (suite === 'v6' || suite === 'v7'));
+  if (useV106) {
+    const baseOverrides: DeepPartialExpertParams = {
+      nativeMultiwayPostflop: true,
+      sizingAwareBetTracking: true,
+      multiwayPostflopV2: true,
+    };
+    return {
+      spec: makeExpertSpec('expert_v1_0_6_base', 'expert-v1.0.6', baseOverrides),
+      label: 'expert-v1.0.6',
+      baseOverrides,
+    };
+  }
+  const baseOverrides: DeepPartialExpertParams = {
+    nativeMultiwayPostflop: true,
+    sizingAwareBetTracking: false,
+    multiwayPostflopV2: false,
+  };
+  return {
+    spec: makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', baseOverrides),
+    label: 'expert-v1.0.5',
+    baseOverrides,
+  };
 }
 
 function poolCashReports(reports: readonly BenchmarkReport[]) {
@@ -399,15 +563,14 @@ function makeExpertSpec(
   id: string,
   version: string,
   overrides: DeepPartialExpertParams
-): SerializablePolicySpec {
+): Extract<SerializablePolicySpec, { kind: 'expert' }> {
   const base = cloneExpertParams(DEFAULT_EXPERT_PARAMS);
   const params: ExpertParams = validateAndClampExpertParams({
     ...base,
-    sizingAwareBetTracking: false,
-    multiwayPostflopV2: false,
     ...overrides,
     rangeTrackingOverrides: overrides.rangeTrackingOverrides,
     multiwayOverrides: overrides.multiwayOverrides,
+    sixMaxPreflopOverrides: overrides.sixMaxPreflopOverrides,
   });
   return { kind: 'expert', id, version, params };
 }
@@ -550,11 +713,11 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
   const allVariants = getStage1Variants();
   const variants = wanted ? allVariants.filter((v) => wanted.has(v.id)) : allVariants;
 
-  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
-    nativeMultiwayPostflop: true,
-    sizingAwareBetTracking: false,
-    multiwayPostflopV2: false,
-  });
+  const { spec: baseSpec, label: baseLabel, baseOverrides } = resolveBaselineSpec();
+  const baseFlags = {
+    sizingAwareBetTracking: Boolean(baseSpec.params?.sizingAwareBetTracking),
+    multiwayPostflopV2: Boolean(baseSpec.params?.multiwayPostflopV2),
+  };
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
@@ -568,10 +731,13 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
 
   try {
     console.log(
-      `\n[ablate-multiway-postflop] STAGE 1 DEV | workers=${workers} | speed=${speed} | seed=${seed} | 6mSharp=${sharpSets} | 6mH2H=${h2hSets} | cup=${cupSets}`
+      `\n[ablate-multiway-postflop] STAGE 1 DEV | suite=${parseArg('--suite', 'v3')} | base=${baseLabel} (sizingAware=${baseFlags.sizingAwareBetTracking}, mwV2=${baseFlags.multiwayPostflopV2}) | workers=${workers} | speed=${speed} | seed=${seed} | 6mSharp=${sharpSets} | 6mH2H=${h2hSets} | cup=${cupSets}`
     );
     for (const v of variants) {
-      const candSpec = makeExpertSpec(`mw_${v.id.toLowerCase()}`, `${EXPERT_POLICY_VERSION}+${v.id}`, v.overrides);
+      const candSpec = makeExpertSpec(`mw_${v.id.toLowerCase()}`, `${EXPERT_POLICY_VERSION}+${v.id}`, {
+        ...baseOverrides,
+        ...v.overrides,
+      });
       console.log(`\n=== ${v.id} ===`);
 
       const sixmaxVsSharp = await runParallelBenchmark(
@@ -608,7 +774,7 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
           pool
         );
         console.log(
-          `  6M H2H vs v1.0.5 (${sixmaxH2hVsBase.totalHands}h, clock frozen): EV=${fmtSigned(sixmaxH2hVsBase.evBbPer100)}±${sixmaxH2hVsBase.evCi95HalfWidthBbPer100.toFixed(1)} | raw=${fmtSigned(sixmaxH2hVsBase.bbPer100)}±${sixmaxH2hVsBase.ci95HalfWidthBbPer100.toFixed(1)} | p95=${sixmaxH2hVsBase.latencyP95Ms.toFixed(1)}ms | ill/chip=${sixmaxH2hVsBase.illegalActionCount}/${sixmaxH2hVsBase.chipConservationFailures}`
+          `  6M H2H vs ${baseLabel} (${sixmaxH2hVsBase.totalHands}h, clock frozen): EV=${fmtSigned(sixmaxH2hVsBase.evBbPer100)}±${sixmaxH2hVsBase.evCi95HalfWidthBbPer100.toFixed(1)} | raw=${fmtSigned(sixmaxH2hVsBase.bbPer100)}±${sixmaxH2hVsBase.ci95HalfWidthBbPer100.toFixed(1)} | p95=${sixmaxH2hVsBase.latencyP95Ms.toFixed(1)}ms | ill/chip=${sixmaxH2hVsBase.illegalActionCount}/${sixmaxH2hVsBase.chipConservationFailures}`
         );
       }
 
@@ -644,7 +810,7 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
             pool
           );
           console.log(
-            `  Cup vs v1.0.5 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms | ${cupVsBase.illegalActionCount}/${cupVsBase.chipConservationFailures}`
+            `  Cup vs ${baseLabel} (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms | ${cupVsBase.illegalActionCount}/${cupVsBase.chipConservationFailures}`
           );
         }
       }
@@ -656,7 +822,7 @@ async function runStage1(workers: number, speed: PolicyContext['speed'], seed: s
   }
 
   const baseSharpEv = results.BASE?.sixmaxVsSharp.evBbPer100 ?? 0;
-  console.log('\n| Variant | 6M vs Sharp (EV ± CI95) | dSharp | 6M H2H vs v1.0.5 | fb% | p95ms | Ill/Chip |');
+  console.log(`\n| Variant | 6M vs Sharp (EV ± CI95) | dSharp | 6M H2H vs ${baseLabel} | fb% | p95ms | Ill/Chip |`);
   console.log('|---|---:|---:|---:|---:|---:|---:|');
   for (const v of variants) {
     const r = results[v.id];
@@ -697,9 +863,13 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
   const overridesRaw = parseArg('--candidate-overrides');
   let candidateOverrides: DeepPartialExpertParams;
   if (variantId) {
-    const match = [...STAGE1_V5_VARIANTS, ...STAGE1_V4_VARIANTS, ...STAGE1_VARIANTS].find(
-      (v) => v.id === variantId
-    );
+    const match = [
+      ...STAGE1_V7_VARIANTS,
+      ...STAGE1_V6_VARIANTS,
+      ...STAGE1_V5_VARIANTS,
+      ...STAGE1_V4_VARIANTS,
+      ...STAGE1_VARIANTS,
+    ].find((v) => v.id === variantId);
     if (!match) {
       throw new Error(`Unknown --variant "${variantId}"`);
     }
@@ -713,10 +883,15 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
     candidateOverrides = { nativeMultiwayPostflop: true };
   }
 
-  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
-    nativeMultiwayPostflop: true,
+  const { spec: baseSpec, label: baseLabel, baseOverrides } = resolveBaselineSpec();
+  const baseFlags = {
+    sizingAwareBetTracking: Boolean(baseSpec.params?.sizingAwareBetTracking),
+    multiwayPostflopV2: Boolean(baseSpec.params?.multiwayPostflopV2),
+  };
+  const candSpec = makeExpertSpec('expert_cand', `${EXPERT_POLICY_VERSION}-cand`, {
+    ...baseOverrides,
+    ...candidateOverrides,
   });
-  const candSpec = makeExpertSpec('expert_v1_0_6_cand', 'expert-v1.0.6-cand', candidateOverrides);
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
@@ -731,7 +906,10 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
 
   try {
     console.log(
-      `\n[ablate-multiway-postflop] STAGE 2 HOLDOUT | workers=${workers} | speed=${speed} | seed=${seed} | blocks=${blocks}x${h2hSetsPerBlock} | 6mSharp=${sharpSets} | cup=${cupSets} | huParity=${huParitySets}`
+      `\n[ablate-multiway-postflop] STAGE 2 HOLDOUT | base=${baseLabel} (sizingAware=${baseFlags.sizingAwareBetTracking}, mwV2=${baseFlags.multiwayPostflopV2}) | workers=${workers} | speed=${speed} | seed=${seed} | blocks=${blocks}x${h2hSetsPerBlock} | 6mSharp=${sharpSets} | cup=${cupSets} | huParity=${huParitySets}`
+    );
+    console.log(
+      `cand (sizingAware=${candSpec.params?.sizingAwareBetTracking}, mwV2=${candSpec.params?.multiwayPostflopV2}, sixMaxPf=${JSON.stringify(candSpec.params?.sixMaxPreflopOverrides ?? null)})`
     );
     console.log(`Candidate overrides: ${JSON.stringify(candidateOverrides)}`);
 
@@ -800,7 +978,7 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
       pool
     );
     console.log(
-      `  Cup vs v1.0.5 (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms`
+      `  Cup vs ${baseLabel} (${cupVsBase.totalTournaments}t): ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% (pl ${cupVsBase.avgFinishPlace?.toFixed(2)}) | p95=${cupVsBase.latencyP95Ms.toFixed(1)}ms`
     );
 
     cupSharpBase = await runParallelBenchmark(
@@ -917,10 +1095,10 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
     `6M H2H pooled: ${fmtSigned(pooledH2h.evBbPer100)} ± ${pooledH2h.evCi95.toFixed(2)} (LCB=${fmtSigned(pooledH2h.lcbBbPer100)}, blocks+=${pooledH2h.positiveBlocks}/${pooledH2h.totalBlocks} [${pooledH2h.blockEvs.join(', ')}])`
   );
   console.log(`6M vs Sharp CRN Δ: ${fmtSigned(sharpCrnDelta)} BB/100 (CAND=${fmtSigned(sharpCand.evBbPer100)}±${sharpCand.evCi95HalfWidthBbPer100.toFixed(1)}, BASE=${fmtSigned(sharpBase.evBbPer100)}±${sharpBase.evCi95HalfWidthBbPer100.toFixed(1)})`);
-  console.log(`Cup vs v1.0.5: ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% | Cup vs Sharp CRN Δ: ${fmtSigned(cupCrnDelta)}%`);
+  console.log(`Cup vs ${baseLabel}: ${cupVsBase.cupWinRatePct?.toFixed(1)}%±${cupVsBase.cupWinRateCi95Pct?.toFixed(1)}% | Cup vs Sharp CRN Δ: ${fmtSigned(cupCrnDelta)}%`);
   console.log(`HU Parity: EV=${fmtSigned(huParity.evBbPer100)} raw=${fmtSigned(huParity.bbPer100)} | maxP95=${maxP95Ms}ms | ill/chip=${totalIll}/${totalChip} | mwFb=${totalMwFallback} | riverDCFR max=${riverDcfr.maxExploitabilityPctPot}%`);
   console.log(`Gates: ${JSON.stringify(gates)}`);
-  console.log(`ALL PASSED: ${allPassed ? 'YES — PROMOTE expert-v1.0.6' : 'NO — HOLD'}`);
+  console.log(`ALL PASSED: ${allPassed ? 'YES — PROMOTE' : 'NO — HOLD'}`);
 
   const elapsedSec = round2((Date.now() - t0) / 1000);
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -930,6 +1108,8 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
       {
         stage: 2,
         gateMode,
+        baseLabel,
+        baseFlags,
         seed,
         workers,
         speed,
@@ -977,11 +1157,11 @@ async function runStage1Pooled(
   const allVariants = getStage1Variants();
   const variants = wanted ? allVariants.filter((v) => wanted.has(v.id)) : allVariants;
 
-  const baseSpec = makeExpertSpec('expert_v1_0_5_base', 'expert-v1.0.5', {
-    nativeMultiwayPostflop: true,
-    sizingAwareBetTracking: false,
-    multiwayPostflopV2: false,
-  });
+  const { spec: baseSpec, label: baseLabel, baseOverrides } = resolveBaselineSpec();
+  const baseFlags = {
+    sizingAwareBetTracking: Boolean(baseSpec.params?.sizingAwareBetTracking),
+    multiwayPostflopV2: Boolean(baseSpec.params?.multiwayPostflopV2),
+  };
   const sharpSpec: SerializablePolicySpec = { kind: 'sharp' };
 
   const pool = workers > 1 ? new BenchmarkWorkerPool(workers) : undefined;
@@ -1006,14 +1186,17 @@ async function runStage1Pooled(
 
   try {
     console.log(
-      `\n[ablate-multiway-postflop] STAGE 1 POOLED DEV | suite=${parseArg('--suite', 'v3')} | workers=${workers} | speed=${speed} | seeds=[${seeds.join(', ')}] | 6mSharp=${sharpSets}/seed | 6mH2H=${h2hSets}/seed | cup=${cupSets}/seed | cupH2H=${runCupH2h}`
+      `\n[ablate-multiway-postflop] STAGE 1 POOLED DEV | suite=${parseArg('--suite', 'v3')} | base=${baseLabel} (sizingAware=${baseFlags.sizingAwareBetTracking}, mwV2=${baseFlags.multiwayPostflopV2}) | workers=${workers} | speed=${speed} | seeds=[${seeds.join(', ')}] | 6mSharp=${sharpSets}/seed | 6mH2H=${h2hSets}/seed | cup=${cupSets}/seed | cupH2H=${runCupH2h}`
     );
 
     for (const v of variants) {
       const candSpec = makeExpertSpec(
         `mw_${v.id.toLowerCase()}`,
         `${EXPERT_POLICY_VERSION}+${v.id}`,
-        v.overrides
+        {
+          ...baseOverrides,
+          ...v.overrides,
+        }
       );
       const sharpReports: BenchmarkReport[] = [];
       const h2hReports: BenchmarkReport[] = [];
@@ -1192,6 +1375,8 @@ async function runStage1Pooled(
         stage: 1,
         pooled: true,
         suite: parseArg('--suite', 'v3'),
+        baseLabel,
+        baseFlags,
         seeds,
         workers,
         speed,

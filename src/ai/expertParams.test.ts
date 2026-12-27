@@ -224,14 +224,21 @@ describe('Expert Params & Determinism', () => {
       params: { stratifiedRangeEv: true },
     });
 
-    const self = runHeadlessBenchmark({
-      mode: 'hu_100bb',
-      candidate: policyA,
-      opponent: policyB,
-      dealSets: 12,
-      seed: 'crn-zero-strat-2026',
-      speed: 'instant',
-    });
+    const origNow = performance.now;
+    performance.now = () => 0;
+    let self: ReturnType<typeof runHeadlessBenchmark>;
+    try {
+      self = runHeadlessBenchmark({
+        mode: 'hu_100bb',
+        candidate: policyA,
+        opponent: policyB,
+        dealSets: 12,
+        seed: 'crn-zero-strat-2026',
+        speed: 'instant',
+      });
+    } finally {
+      performance.now = origNow;
+    }
     assert.equal(self.illegalActionCount, 0);
     assert.equal(self.chipConservationFailures, 0);
     assert.ok(Math.abs(self.bbPer100) < 1e-6, `Expected bbPer100 == 0, got ${self.bbPer100}`);
