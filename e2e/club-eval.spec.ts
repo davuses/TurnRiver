@@ -230,12 +230,18 @@ test.describe('TurnRiver Product & UX Eval Gates', () => {
     await expect(page.getByTestId('table-2d-stage')).toBeVisible();
     await expect(page.getByTestId('table-pot-pill')).toBeVisible();
 
-    // Invite link (?room=TR-4K9M) on mobile puts Join Table ABOVE Create Private Table
+    // Invite link (?room=TR-4K9M) on mobile opens directly on the Join by Code tab
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?room=TR-4K9M');
-    const joinBox = await page.getByTestId('friends-join-btn').boundingBox();
-    const createBox = await page.getByTestId('friends-create-btn').boundingBox();
-    expect(joinBox && createBox && joinBox.y < createBox.y).toBe(true);
+    await expect(page.getByTestId('friends-tab-join')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('friends-join-btn')).toBeVisible();
+    await expect(page.getByTestId('friends-create-btn')).toBeHidden();
+
+    // Switching to Host a Table tab reveals the Host form and hides Join
+    await page.getByTestId('friends-tab-host').click();
+    await expect(page.getByTestId('friends-tab-host')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('friends-create-btn')).toBeVisible();
+    await expect(page.getByTestId('friends-join-btn')).toBeHidden();
 
     // Reload resilience on deep link (?view=play&guided=1)
     await page.goto('/?view=play&guided=1');

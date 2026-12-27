@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   BookmarkCheck,
   Check,
@@ -148,6 +148,41 @@ export function FriendsView({
     !isDefaultOrFallbackNickname(profile.nickname) ? profile.nickname : ''
   );
   const [joinCodeInput, setJoinCodeInput] = useState(initialRoomCode ?? '');
+  const [lobbyTab, setLobbyTab] = useState<'host' | 'join'>(() =>
+    normalizeRoomCode(initialRoomCode ?? '') ? 'join' : 'host'
+  );
+  const hostTabRef = useRef<HTMLButtonElement | null>(null);
+  const joinTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (normalizeRoomCode(initialRoomCode ?? '')) {
+      setLobbyTab('join');
+    }
+  }, [initialRoomCode]);
+
+  const selectLobbyTab = useCallback((next: 'host' | 'join', focusTab = false) => {
+    setLobbyTab(next);
+    if (focusTab) {
+      if (next === 'host') hostTabRef.current?.focus();
+      else joinTabRef.current?.focus();
+    }
+  }, []);
+
+  const handleLobbyTabKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        selectLobbyTab(lobbyTab === 'host' ? 'join' : 'host', true);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        selectLobbyTab('host', true);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        selectLobbyTab('join', true);
+      }
+    },
+    [lobbyTab, selectLobbyTab]
+  );
   const [hostRoomName, setHostRoomName] = useState<string>('');
   const [hostVenue, setHostVenue] = useState<VenueId>('brooklyn');
   const [hostMaxSeats, setHostMaxSeats] = useState<ArenaSize>(6);
@@ -1687,7 +1722,7 @@ export function FriendsView({
     const isInviteLanding = Boolean(inviteCode);
 
     return (
-      <div className="max-w-[980px] mx-auto px-3 sm:px-6 pt-4 sm:pt-5 pb-24 lg:pb-12 space-y-4 sm:space-y-5">
+      <div className="max-w-[740px] mx-auto px-3 sm:px-6 pt-3 sm:pt-3.5 pb-24 lg:pb-10 space-y-3 sm:space-y-3.5">
         <div className="space-y-1.5">
           {isInviteLanding ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0F261E] border border-[#2EB886]/40 text-xs font-bold text-[#A7F3D0] mb-1">
@@ -1793,7 +1828,7 @@ export function FriendsView({
         )}
 
         {/* Shared Nickname Field */}
-        <div className="club-panel rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+        <div className="club-panel rounded-2xl px-3 py-2.5 sm:px-3.5 sm:py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
           <label htmlFor="friends-nickname" className="text-sm font-bold text-[#F5EFE6] shrink-0">
             {isZh ? '你的玩家昵称' : 'Your display name'}
           </label>
@@ -1811,47 +1846,59 @@ export function FriendsView({
           />
         </div>
 
-        {/* Mobile Quick-Jump Bar so invited players with a room code can jump straight to Join */}
-        {!isInviteLanding && (
-          <div className="md:hidden grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById('friends-host-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-              className="min-h-[44px] px-3 rounded-xl bg-[#1F1915] border border-[#D9B36C]/40 text-xs font-bold text-[#E7C787] cursor-pointer"
-            >
-              {isZh ? '创建私局' : 'Host a Table'}
-            </button>
-            <button
-              type="button"
-              data-testid="friends-mobile-jump-join"
-              onClick={() => {
-                const input = document.getElementById('join-code');
-                input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                input?.focus({ preventScroll: true });
-              }}
-              className="min-h-[44px] px-3 rounded-xl bg-[#0F261E] border border-[#2EB886]/50 text-xs font-bold text-[#A7F3D0] cursor-pointer"
-            >
-              {isZh ? '输入房间码加入' : 'Join by Code'}
-            </button>
-          </div>
-        )}
+        {/* Host / Join Mode Tabs */}
+        <div
+          role="tablist"
+          aria-label={isZh ? '私人牌桌模式' : 'Private table mode'}
+          className="grid grid-cols-2 rounded-2xl bg-[#161210] border border-[#D9B36C]/22 p-1 gap-1"
+        >
+          <button
+            ref={hostTabRef}
+            id="friends-tab-host"
+            data-testid="friends-tab-host"
+            type="button"
+            role="tab"
+            aria-selected={lobbyTab === 'host'}
+            tabIndex={lobbyTab === 'host' ? 0 : -1}
+            onClick={() => selectLobbyTab('host')}
+            onKeyDown={handleLobbyTabKeyDown}
+            className="relative min-h-[44px] px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap inline-flex items-center justify-center transition-colors cursor-pointer text-[#B8ABA0] hover:text-[#F5EFE6] hover:bg-[#1C1613] aria-selected:bg-[#241D18] aria-selected:text-[#F5EFE6] aria-selected:after:content-[''] aria-selected:after:absolute aria-selected:after:inset-x-4 aria-selected:after:bottom-0 aria-selected:after:border-b-[3px] aria-selected:after:border-[#D9B36C]"
+          >
+            {isZh ? '创建私局' : 'Host a Table'}
+          </button>
+          <button
+            ref={joinTabRef}
+            id="friends-tab-join"
+            data-testid="friends-tab-join"
+            type="button"
+            role="tab"
+            aria-selected={lobbyTab === 'join'}
+            tabIndex={lobbyTab === 'join' ? 0 : -1}
+            onClick={() => selectLobbyTab('join')}
+            onKeyDown={handleLobbyTabKeyDown}
+            className="relative min-h-[44px] px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap inline-flex items-center justify-center transition-colors cursor-pointer text-[#B8ABA0] hover:text-[#F5EFE6] hover:bg-[#1C1613] aria-selected:bg-[#10261F] aria-selected:text-[#F5EFE6] aria-selected:after:content-[''] aria-selected:after:absolute aria-selected:after:inset-x-4 aria-selected:after:bottom-0 aria-selected:after:border-b-[3px] aria-selected:after:border-[#2EB886]"
+          >
+            {isZh ? '输入房间码加入' : 'Join by Code'}
+          </button>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-start">
-          {/* Host Card (moves second when arriving via an invite link) */}
+        {/* Host Tab Panel */}
+        <div
+          role="tabpanel"
+          id="friends-panel-host"
+          aria-labelledby="friends-tab-host"
+          hidden={lobbyTab !== 'host'}
+        >
           <form
             aria-labelledby="friends-host-heading"
             onSubmit={(e) => {
               e.preventDefault();
               startHosting();
             }}
-            className={`club-panel rounded-2xl p-4 sm:p-5 space-y-3 border-t-2 border-t-[#D9B36C] ${
-              isInviteLanding ? 'order-2' : 'order-1'
-            }`}
+            className="club-panel rounded-2xl p-3.5 sm:p-4 space-y-2.5 border-t-2 border-t-[#D9B36C]"
           >
             <div className="space-y-0.5">
-              <h2 id="friends-host-heading" className="text-xl font-bold text-[#F5EFE6]">
+              <h2 id="friends-host-heading" className="text-lg sm:text-xl font-bold text-[#F5EFE6]">
                 {isZh ? '创建私人牌桌' : 'Host a private table'}
               </h2>
               <p className="text-xs sm:text-sm text-[#B8ABA0]">
@@ -1861,7 +1908,7 @@ export function FriendsView({
               </p>
             </div>
 
-            <div className="space-y-3 text-sm">
+            <div className="space-y-2.5 text-sm">
               {/* Optional Table Name + Venue side-by-side */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -2120,8 +2167,15 @@ export function FriendsView({
               </div>
             </div>
           </form>
+        </div>
 
-          {/* Join Card (appears FIRST above the fold when arriving via an invite link) */}
+        {/* Join Tab Panel */}
+        <div
+          role="tabpanel"
+          id="friends-panel-join"
+          aria-labelledby="friends-tab-join"
+          hidden={lobbyTab !== 'join'}
+        >
           <form
             aria-labelledby="friends-join-heading"
             onSubmit={(e) => {
@@ -2129,7 +2183,7 @@ export function FriendsView({
               joinExistingRoom();
             }}
             className={`club-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 border-t-2 border-t-[#2EB886] ${
-              isInviteLanding ? 'order-1 ring-1 ring-[#2EB886]/40' : 'order-2'
+              isInviteLanding ? 'ring-1 ring-[#2EB886]/40' : ''
             }`}
           >
             <div className="space-y-4">
