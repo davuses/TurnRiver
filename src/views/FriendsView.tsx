@@ -1867,7 +1867,7 @@ export function FriendsView({
               </span>
             </span>
           ) : (
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D9B36C]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D9B36C]">
               {isZh ? '私人俱乐部包间' : 'Private Salon Tables'}
             </p>
           )}
@@ -2199,12 +2199,12 @@ export function FriendsView({
 
               {/* House rules & bots remain directly interactive below the primary button */}
               <div className="pt-2 border-t border-[#D9B36C]/15 space-y-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#B8ABA0]">
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#B8ABA0]">
                   {isZh ? '进阶规则与电脑设置' : 'House rules & bots'}
                 </p>
 
                 {/* Rebuy & Auto Top-Up Toggle */}
-                <div className="min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2 flex items-center justify-between gap-3">
+                <div className="min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <label
                       htmlFor="friends-rebuy-toggle"
@@ -2212,10 +2212,10 @@ export function FriendsView({
                     >
                       {isZh ? '允许补码与自动补满' : 'Allow rebuys & auto top-up'}
                     </label>
-                    <p id="friends-rebuy-help" className="text-[11px] text-[#B8ABA0]">
+                    <p id="friends-rebuy-help" className="text-xs text-[#B8ABA0] leading-snug mt-0.5">
                       {isZh
-                        ? '关闭后禁止手动补码与自动补满，筹码归零将被淘汰（盲注不变）。'
-                        : 'Turn off for no-rebuy elimination with fixed blinds.'}
+                        ? '关闭后禁止补码与自动补满，筹码归零将被淘汰（可搭配下方升盲开启 SNG）。'
+                        : 'Turn off for no-rebuy elimination (pair with Sit & Go below for rising blinds).'}
                     </p>
                   </div>
                   <input
@@ -2230,15 +2230,19 @@ export function FriendsView({
                       setHostRebuyEnabled(next);
                       if (next) setHostBlindEscalationHands(0);
                     }}
-                    className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9B36C]"
+                    className="club-switch shrink-0 cursor-pointer"
                   />
                 </div>
 
                 {/* Sit & Go Blind Escalation Pace */}
-                <fieldset className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3 space-y-2">
-                  <legend className="text-xs font-bold text-[#D9B36C] px-1">
+                <div
+                  role="group"
+                  aria-labelledby="friends-sng-heading"
+                  className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-2.5"
+                >
+                  <p id="friends-sng-heading" className="text-xs font-bold text-[#D9B36C]">
                     {isZh ? '升盲节奏（SNG 锦标赛）' : 'Blind escalation (Sit & Go)'}
-                  </legend>
+                  </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {SNG_PACE_OPTIONS.map((opt) => (
                       <button
@@ -2262,19 +2266,19 @@ export function FriendsView({
                   {hostBlindEscalationHands > 0 && (
                     <p
                       data-testid="friends-sng-note"
-                      className="text-[11px] text-[#E7C787] leading-snug"
+                      className="text-xs text-[#E7C787] leading-snug"
                     >
                       {isZh
                         ? `已开启 SNG 模式：禁止补码与抓头，每 ${hostBlindEscalationHands} 手自动升盲，自动统计最终排名与奖池结算。`
                         : `Sit & Go active: rebuys & straddle off, blinds rise every ${hostBlindEscalationHands} hands, final standings & prize split tracked.`}
                     </p>
                   )}
-                </fieldset>
+                </div>
 
                 {/* Straddle Toggle */}
                 <label
                   htmlFor="friends-straddle-toggle"
-                  className={`min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2 flex items-center justify-between gap-3 ${
+                  className={`min-h-[44px] rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3.5 py-2.5 flex items-center justify-between gap-3 ${
                     hostMaxSeats < 4 ? 'cursor-not-allowed' : 'cursor-pointer'
                   }`}
                 >
@@ -2286,7 +2290,7 @@ export function FriendsView({
                     >
                       {isZh ? '开启 UTG 抓头（2× 大盲）' : 'UTG Straddle (2× BB)'}
                     </span>
-                    <span className="text-[11px] text-[#B8ABA0] block">
+                    <span className="text-xs text-[#B8ABA0] block leading-snug mt-0.5">
                       {hostMaxSeats < 4
                         ? isZh
                           ? '仅 4 人桌或 6 人桌可用'
@@ -2303,12 +2307,12 @@ export function FriendsView({
                     disabled={hostMaxSeats < 4}
                     checked={hostMaxSeats >= 4 && hostStraddleEnabled}
                     onChange={(e) => setHostStraddleEnabled(e.target.checked)}
-                    className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    className="club-switch shrink-0 cursor-pointer"
                   />
                 </label>
 
                 {/* Bot Fill & 4-Tier Bot Skill */}
-                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3 space-y-2">
+                <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3.5 space-y-2">
                   <label
                     htmlFor="friends-fill-bots-toggle"
                     className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer"
@@ -2322,7 +2326,7 @@ export function FriendsView({
                       type="checkbox"
                       checked={fillWithBots}
                       onChange={(e) => setFillWithBots(e.target.checked)}
-                      className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer"
+                      className="club-switch shrink-0 cursor-pointer"
                     />
                   </label>
 
@@ -2351,21 +2355,21 @@ export function FriendsView({
                 {/* Hand Archiving (default ON, persisted locally) */}
                 <label
                   htmlFor="friends-host-archive-toggle"
-                  className="min-h-[44px] flex items-center gap-3 cursor-pointer"
+                  className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer px-1"
                 >
+                  <span className="text-xs sm:text-sm text-[#F5EFE6]">
+                    {isZh
+                      ? '将打完的好友局牌局保存到“我的战绩”'
+                      : 'Save finished hands to My Game'}
+                  </span>
                   <input
                     id="friends-host-archive-toggle"
                     data-testid="friends-archive-toggle"
                     type="checkbox"
                     checked={archiveEnabled}
                     onChange={(e) => handleToggleArchiveEnabled(e.target.checked)}
-                    className="w-6 h-6 accent-[#D9B36C] cursor-pointer shrink-0"
+                    className="club-switch shrink-0 cursor-pointer"
                   />
-                  <span className="text-xs sm:text-sm text-[#F5EFE6]">
-                    {isZh
-                      ? '将打完的好友局牌局保存到“我的战绩”'
-                      : 'Save finished hands to My Game'}
-                  </span>
                 </label>
               </div>
             </div>

@@ -52,7 +52,14 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
+    scrollbar-color: rgba(217, 179, 108, 0.45) #110D0B;
+    accent-color: #D9B36C;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background-color: rgba(217, 179, 108, 0.32);
+    color: #F5EFE6;
   }
 
   button,
@@ -69,6 +76,36 @@
     }
   }
 
+  dialog {
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-snappy);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog {
+      transform: translateY(8px) scale(0.985);
+    }
+  }
+
+  dialog[open] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(0) scale(1);
+
+      @starting-style {
+        transform: translateY(8px) scale(0.985);
+      }
+    }
+  }
+
   dialog:modal {
     overscroll-behavior: contain;
     margin: auto;
@@ -77,10 +114,31 @@
   }
 
   dialog::backdrop {
-    background: rgba(8, 6, 5, 0.78);
-    backdrop-filter: blur(8px);
+    background: rgba(8, 6, 5, 0);
+    backdrop-filter: blur(0px);
     overflow: hidden;
     overscroll-behavior: contain;
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 180ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  dialog[open]::backdrop {
+    background: rgba(8, 6, 5, 0.78);
+    backdrop-filter: blur(8px);
+
+    @starting-style {
+      background: rgba(8, 6, 5, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog,
+    dialog::backdrop {
+      transition-duration: 80ms;
+    }
   }
 
   [popover]:is(:popover-open, .\:popover-open) {
@@ -415,8 +473,67 @@
     0 10px 22px rgba(5, 3, 2, 0.58);
 }
 
-/* Club-styled customizable <select> (progressive enhancement via base-select) */
+/* Club-styled native toggle switch for checkbox inputs */
 @layer components {
+  .club-switch {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 2.5rem;
+    height: 1.5rem;
+    border-radius: 9999px;
+    background-color: #2A221C;
+    border: 1px solid rgba(217, 179, 108, 0.34);
+    transition: background-color 160ms var(--ease-snappy), border-color 160ms var(--ease-snappy);
+    flex-shrink: 0;
+  }
+
+  .club-switch::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 9999px;
+    background-color: #F5EFE6;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    transition: transform 160ms var(--ease-snappy), background-color 160ms var(--ease-snappy);
+  }
+
+  .club-switch:hover:not(:disabled) {
+    border-color: rgba(217, 179, 108, 0.65);
+  }
+
+  .club-switch:checked {
+    background-color: #D9B36C;
+    border-color: #E7C787;
+  }
+
+  .club-switch:checked::before {
+    background-color: #14100C;
+    transform: translateX(1rem);
+  }
+
+  .club-switch:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .club-switch:focus-visible {
+    outline: 2px solid #D9B36C;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .club-switch,
+    .club-switch::before {
+      transition-duration: 0.01ms;
+    }
+  }
+
+  /* Club-styled customizable <select> (progressive enhancement via base-select) */
   .club-select {
     color-scheme: dark;
     background-color: #161210;

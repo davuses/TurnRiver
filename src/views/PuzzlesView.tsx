@@ -138,9 +138,26 @@ export function PuzzlesView({
               {profile.dailyDateKey}
             </span>
           </div>
-          <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
-            {profile.dailySolvedSlots.length} / 3 {isZh ? '已完成' : 'solved'}
-          </span>
+          <div className="inline-flex items-center gap-2">
+            <div
+              className="inline-flex items-center gap-1"
+              aria-hidden="true"
+            >
+              {[0, 1, 2].map((slot) => (
+                <span
+                  key={slot}
+                  className={`h-1.5 w-4 rounded-full transition-colors ${
+                    slot < profile.dailySolvedSlots.length
+                      ? 'bg-[#D9B36C]'
+                      : 'bg-[#110D0B] border border-[#D9B36C]/35'
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
+              {profile.dailySolvedSlots.length} / 3 {isZh ? '已完成' : 'solved'}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -188,7 +205,11 @@ export function PuzzlesView({
       </section>
 
       {/* Category Filter */}
-      <div role="tablist" aria-label={isZh ? '谜题分类' : 'Puzzle categories'} className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label={isZh ? '谜题分类' : 'Puzzle categories'}
+        className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5"
+      >
         {categoryTabs.map((tab) => {
           const isActive = categoryFilter === tab.id;
           return (
@@ -207,7 +228,7 @@ export function PuzzlesView({
                   selectPuzzle(list[0].id);
                 }
               }}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-[#D9B36C] text-[#14100C] font-bold shadow-[0_6px_18px_rgba(217,179,108,0.22)]'
                   : 'bg-[#161210] text-[#B8ABA0] border border-[#D9B36C]/22 hover:text-[#F5EFE6] hover:border-[#D9B36C]/45 hover:bg-[#1F1915]'
@@ -225,7 +246,11 @@ export function PuzzlesView({
         className="club-panel rounded-2xl overflow-hidden"
       >
         {/* Felt Card Presentation */}
-        <div className="felt-brooklyn px-4 sm:px-6 py-4 sm:py-5 space-y-3.5 sm:space-y-4">
+        <div className="relative felt-brooklyn px-4 sm:px-6 py-4 sm:py-5 space-y-3.5 sm:space-y-4">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-2.5 sm:inset-3 rounded-xl border border-[#D9B36C]/22"
+          />
           <div className="text-center space-y-1 max-w-xl mx-auto">
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#F5EFE6]">
               {isZh ? activePuzzle.titleZh : activePuzzle.titleEn}
@@ -306,7 +331,7 @@ export function PuzzlesView({
         {/* Answer Options & Instant Feedback */}
         <div className="p-3.5 sm:p-4 space-y-3 bg-[#161210] border-t border-[#D9B36C]/22">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {activePuzzle.options.map((opt) => {
+            {activePuzzle.options.map((opt, idx) => {
               const isSelected = pickedOption?.id === opt.id;
               const revealed = Boolean(pickedOption);
               let styleClass =
@@ -331,9 +356,19 @@ export function PuzzlesView({
                   data-testid={`puzzle-opt-${opt.id}`}
                   disabled={revealed}
                   onClick={() => handleChoose(opt)}
-                  className={`min-h-[48px] px-4 py-2.5 rounded-xl border text-sm sm:text-[15px] font-bold transition-colors cursor-pointer disabled:cursor-default ${styleClass}`}
+                  className={`min-h-[48px] px-4 py-2.5 rounded-xl border text-sm sm:text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.99] transition-[background-color,border-color,color,transform] duration-150 cursor-pointer disabled:cursor-default ${styleClass}`}
                 >
-                  {isZh ? opt.labelZh : opt.labelEn}
+                  <span
+                    aria-hidden="true"
+                    className={`w-5 h-5 rounded-md font-mono text-xs font-bold inline-flex items-center justify-center shrink-0 border ${
+                      revealed && opt.grade === 'best'
+                        ? 'bg-[#2EB886]/25 border-[#2EB886]/60 text-emerald-100'
+                        : 'bg-[#110D0B]/70 border-[#D9B36C]/28 text-[#D9B36C]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span>{isZh ? opt.labelZh : opt.labelEn}</span>
                 </button>
               );
             })}
@@ -403,13 +438,13 @@ export function PuzzlesView({
               key={p.id}
               type="button"
               onClick={() => selectPuzzle(p.id)}
-              className={`min-h-[48px] text-left rounded-xl px-3.5 py-2.5 border text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+              className={`min-h-[48px] text-left rounded-xl px-3 sm:px-3.5 py-2.5 border text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                 current
                   ? 'bg-[#1F1915] border-[#D9B36C]/70 text-[#F5EFE6] shadow-[inset_0_1px_0_rgba(245,239,230,0.08)]'
                   : 'bg-[#161210] border-[#D9B36C]/18 hover:border-[#D9B36C]/45 hover:bg-[#1F1915] text-[#DDD3C6]'
               }`}
             >
-              <span className="truncate">{isZh ? p.titleZh : p.titleEn}</span>
+              <span className="leading-snug line-clamp-2">{isZh ? p.titleZh : p.titleEn}</span>
               {solved && <CheckCircle2 className="w-4 h-4 text-[#2EB886] shrink-0" aria-hidden="true" />}
             </button>
           );

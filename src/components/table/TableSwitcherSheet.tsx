@@ -82,7 +82,7 @@ export function TableSwitcherSheet({
           {/* Header */}
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#D9B36C]/18 bg-[#110D0B] shrink-0">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D9B36C]">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D9B36C]">
                 {isZh ? '私人俱乐部牌厅' : 'Club Rooms & Formats'}
               </p>
               <h1 id={titleId} className="text-lg sm:text-xl font-bold text-[#F5EFE6] leading-tight">
@@ -125,7 +125,7 @@ export function TableSwitcherSheet({
                         onSelectVenue(v.id);
                         onClose();
                       }}
-                      className={`group text-left rounded-xl p-3 border transition-all cursor-pointer flex flex-col gap-2.5 ${
+                      className={`group text-left rounded-xl p-3 border transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer flex flex-col gap-2.5 ${
                         active
                           ? 'bg-[#1F1915] border-[#D9B36C] ring-1 ring-[#D9B36C]/40 shadow-[0_8px_24px_rgba(4,2,2,0.5)]'
                           : 'bg-[#110D0B] border-[#D9B36C]/18 hover:border-[#D9B36C]/48 hover:bg-[#1A1411]'
@@ -135,7 +135,7 @@ export function TableSwitcherSheet({
                       <div
                         className={`relative h-12 w-full rounded-lg overflow-hidden border border-[#D9B36C]/25 ${v.feltClass}`}
                       >
-                        <span className="absolute left-2 bottom-1.5 px-2 py-0.5 rounded-md bg-[#0D0B0A]/80 border border-[#D9B36C]/30 font-mono text-[11px] font-bold text-[#F5EFE6] tabular-nums">
+                        <span className="absolute left-2 bottom-1.5 px-2 py-0.5 rounded-md bg-[#0D0B0A]/80 border border-[#D9B36C]/30 font-mono text-xs font-bold text-[#F5EFE6] tabular-nums">
                           {v.blindsLabel}
                         </span>
                         {active && (
@@ -166,7 +166,7 @@ export function TableSwitcherSheet({
                   {isZh ? '选择牌局模式' : 'Select Game Format'}
                 </h2>
                 {isCustomTableSize && customModeLabel && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D9B36C]/15 border border-[#D9B36C]/40 text-[11px] font-semibold text-[#E7C787]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D9B36C]/15 border border-[#D9B36C]/40 text-xs font-semibold text-[#E7C787]">
                     <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>{customModeLabel}</span>
                   </span>
@@ -186,7 +186,7 @@ export function TableSwitcherSheet({
                         onSelectPreset(p.id);
                         onClose();
                       }}
-                      className={`text-left rounded-xl p-3.5 border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                      className={`text-left rounded-xl p-3.5 border transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer flex flex-col justify-between gap-2 ${
                         active
                           ? 'bg-[#1F1915] border-[#D9B36C] ring-1 ring-[#D9B36C]/40 shadow-[0_8px_22px_rgba(4,2,2,0.45)]'
                           : 'bg-[#110D0B] border-[#D9B36C]/18 hover:border-[#D9B36C]/48 hover:bg-[#1A1411]'
@@ -197,7 +197,7 @@ export function TableSwitcherSheet({
                           {isZh ? p.titleZh : p.titleEn}
                         </span>
                         <span
-                          className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tabular-nums border ${
+                          className={`shrink-0 px-2 py-0.5 rounded-md font-mono text-xs font-bold tabular-nums border ${
                             active
                               ? 'bg-[#D9B36C] text-[#14100C] border-[#D9B36C]'
                               : 'bg-[#1F1915] text-[#E7C787] border-[#D9B36C]/24'

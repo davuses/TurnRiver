@@ -112,7 +112,9 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
   return (
     <dialog
       ref={dialogRef}
+      {...({ closedby: 'any' } as Record<string, string>)}
       aria-labelledby={titleId}
+      onCancel={onClose}
       onClose={onClose}
       onClick={(e) => {
         const el = dialogRef.current;
@@ -122,7 +124,7 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
           e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
         if (outside) onClose();
       }}
-      className="w-[540px] rounded-2xl p-0 bg-[#161210] text-[#F5EFE6] border border-[#D9B36C]/28 shadow-2xl overflow-hidden"
+      className="w-[min(540px,calc(100vw-1.5rem))] rounded-2xl p-0 bg-[#161210] text-[#F5EFE6] border border-[#D9B36C]/28 shadow-2xl overflow-hidden"
     >
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#D9B36C]/20 bg-[#110D0B]">
         <div>
@@ -151,7 +153,7 @@ export function PokerTermsDialog({ open, onClose }: PokerTermsDialogProps) {
           return (
             <div
               key={id}
-              className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-4 py-3 space-y-1"
+              className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 hover:border-[#D9B36C]/35 px-4 py-3 space-y-1 transition-colors"
             >
               <p className="text-sm font-bold text-[#D9B36C]">{item.label}</p>
               <p className="text-sm text-[#F5EFE6] leading-relaxed">{item.short}</p>

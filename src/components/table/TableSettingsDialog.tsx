@@ -247,7 +247,7 @@ export function TableSettingsDialog({
                   <h2 className="font-sans text-xs font-bold uppercase tracking-[0.12em] text-[#D9B36C]">
                     {isZh ? '牌面与音效' : 'Display & Audio'}
                   </h2>
-                  <span className="text-[11px] text-[#6EE7B7] font-medium">
+                  <span className="text-xs text-[#6EE7B7] font-medium">
                     {isZh ? '即时生效' : 'Applies immediately'}
                   </span>
                 </div>
@@ -681,7 +681,7 @@ export function TableSettingsDialog({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#D9B36C]/18 bg-[#110D0B] shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#D9B36C]/18 bg-[#110D0B] shadow-[0_-10px_24px_rgba(4,2,2,0.55)] shrink-0">
             <button
               type="button"
               data-testid="table-settings-reset"

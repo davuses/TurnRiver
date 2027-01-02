@@ -100,7 +100,7 @@ export function TableFloatingHeader({
                 {switcherLabel}
               </span>
               {switcherSubLabel && (
-                <span className="hidden sm:block text-[11px] text-[#B8ABA0] truncate leading-tight">
+                <span className="hidden sm:block text-xs text-[#B8ABA0] truncate leading-tight">
                   {switcherSubLabel}
                 </span>
               )}
@@ -118,7 +118,7 @@ export function TableFloatingHeader({
                 {switcherLabel}
               </span>
               {switcherSubLabel && (
-                <span className="hidden sm:block text-[11px] text-[#B8ABA0] truncate leading-tight">
+                <span className="hidden sm:block text-xs text-[#B8ABA0] truncate leading-tight">
                   {switcherSubLabel}
                 </span>
               )}

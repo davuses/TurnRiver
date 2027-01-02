@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Play, Sparkles } from 'lucide-react';
 import { GUIDED_STEPS } from '../data/guidedHands';
 import { HAND_RANK_LADDER } from '../data/puzzlesCatalog';
 import { ESSENTIAL_TERM_IDS, getTermText } from '../data/pokerTerms';
@@ -29,9 +29,14 @@ export function LearnView({
       <section className="club-panel rounded-2xl p-6 sm:p-8 border-t-2 border-t-[#D9B36C] space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
-            <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#F5EFE6] tracking-[-0.02em]">
-              {isZh ? '打 5 手真牌，轻松学会德州。' : 'Learn poker by playing 5 real hands.'}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#F5EFE6] tracking-[-0.02em]">
+                {isZh ? '打 5 手真牌，轻松学会德州。' : 'Learn poker by playing 5 real hands.'}
+              </h1>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#0E4D3A]/45 border border-[#2EB886]/45 font-mono text-xs font-bold text-emerald-200 tabular-nums shrink-0">
+                {Math.min(5, profile.guidedHandsDone)}/5
+              </span>
+            </div>
             <p className="text-sm sm:text-base text-[#B8ABA0] leading-relaxed">
               {isZh
                 ? '没有冗长教材，也不考枯燥公式。直接坐上牌桌，每手只看一句温柔小提示，随时暂停或跳过。'
@@ -62,12 +67,14 @@ export function LearnView({
           {GUIDED_STEPS.map((step) => {
             const done = profile.guidedHandsDone >= step.step;
             return (
-              <div
+              <button
                 key={step.step}
-                className={`rounded-xl p-3.5 border space-y-1.5 ${
+                type="button"
+                onClick={onStartGuidedHands}
+                className={`text-left rounded-xl p-3.5 border space-y-1.5 cursor-pointer transition-colors ${
                   done
-                    ? 'bg-[#0E4D3A]/35 border-[#2EB886]/50'
-                    : 'bg-[#110D0B] border-[#D9B36C]/18'
+                    ? 'bg-[#0E4D3A]/35 border-[#2EB886]/50 hover:border-[#2EB886]/75'
+                    : 'bg-[#110D0B] border-[#D9B36C]/18 hover:border-[#D9B36C]/45 hover:bg-[#1A1411]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -79,7 +86,7 @@ export function LearnView({
                 <p className="text-sm font-bold text-[#F5EFE6]">
                   {isZh ? step.titleZh : step.titleEn}
                 </p>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -139,11 +146,37 @@ export function LearnView({
           </div>
 
           {/* Live 5-Card Visual Preview */}
-          <div className="lg:col-span-7 felt-brooklyn rounded-2xl p-6 sm:p-8 border border-[#D9B36C]/35 space-y-5 text-center">
-            <div className="space-y-2">
-              <p className="inline-flex items-center px-3 py-0.5 rounded-full bg-[#0D0B0A]/50 border border-[#D9B36C]/35 font-mono text-xs font-bold text-[#E7C787] tabular-nums">
-                #{activeRank.rank} / 10
-              </p>
+          <div className="relative lg:col-span-7 felt-brooklyn rounded-2xl px-3.5 py-6 sm:p-8 border border-[#D9B36C]/35 space-y-5 text-center overflow-hidden">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-2.5 rounded-xl border border-[#D9B36C]/22"
+            />
+            <div className="relative z-10 space-y-2">
+              <div className="inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={isZh ? '上一个牌型' : 'Previous hand rank'}
+                  onClick={() =>
+                    setSelectedRank((r) => (r <= 1 ? HAND_RANK_LADDER.length : r - 1))
+                  }
+                  className="w-8 h-8 rounded-full bg-[#0D0B0A]/55 hover:bg-[#0D0B0A]/80 border border-[#D9B36C]/35 text-[#E7C787] inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <p className="inline-flex items-center px-3 py-1 rounded-full bg-[#0D0B0A]/50 border border-[#D9B36C]/35 font-mono text-xs font-bold text-[#E7C787] tabular-nums">
+                  #{activeRank.rank} / 10
+                </p>
+                <button
+                  type="button"
+                  aria-label={isZh ? '下一个牌型' : 'Next hand rank'}
+                  onClick={() =>
+                    setSelectedRank((r) => (r >= HAND_RANK_LADDER.length ? 1 : r + 1))
+                  }
+                  className="w-8 h-8 rounded-full bg-[#0D0B0A]/55 hover:bg-[#0D0B0A]/80 border border-[#D9B36C]/35 text-[#E7C787] inline-flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
               <h3 className="font-display text-2xl font-bold text-[#F5EFE6]">
                 {isZh ? activeRank.nameZh : activeRank.nameEn}
               </h3>
@@ -152,7 +185,7 @@ export function LearnView({
               </p>
             </div>
 
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 flex-wrap">
+            <div className="relative z-10 flex items-center justify-center gap-1.5 sm:gap-2.5 flex-wrap">
               {activeRank.cards.map((c, idx) => (
                 <PokerCard
                   key={`${activeRank.rank}-${idx}`}
@@ -188,11 +221,14 @@ export function LearnView({
             return (
               <div
                 key={id}
-                className="club-panel rounded-xl p-4 sm:p-5 space-y-2"
+                className="club-panel rounded-xl p-4 sm:p-5 space-y-2 hover:border-[#D9B36C]/40 transition-colors"
               >
                 <h3 className="font-display text-base font-bold text-[#E7C787]">{term.label}</h3>
                 <p className="text-sm text-[#F5EFE6] leading-relaxed">{term.short}</p>
                 <p className="text-[13px] text-[#B8ABA0] leading-snug pt-1.5 border-t border-[#D9B36C]/15">
+                  <span className="italic text-[#D9B36C]/85 mr-1">
+                    {isZh ? '举例：' : 'Example:'}
+                  </span>
                   {term.example}
                 </p>
               </div>

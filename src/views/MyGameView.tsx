@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   Lightbulb,
   Play,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Trash2,
@@ -451,7 +453,7 @@ function MetricCard({ metric, isZh }: { metric: RegularizedMetric; isZh: boolean
         <div className="space-y-1.5">
           <div className="h-2 rounded-full bg-[#1F1915] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#D9B36C]/75 transition-all"
+              className="h-full rounded-full bg-[#D9B36C]/75 transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -885,8 +887,9 @@ export function MyGameView({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
-              <p className="text-xs font-bold text-[#D9B36C]">
-                {isZh ? '① 每手自动归档' : '1. Automatic Hand Log'}
+              <p className="text-xs font-bold text-[#D9B36C] inline-flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isZh ? '每手自动归档' : 'Automatic Hand Log'}</span>
               </p>
               <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
@@ -895,8 +898,9 @@ export function MyGameView({
               </p>
             </div>
             <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
-              <p className="text-xs font-bold text-emerald-300">
-                {isZh ? '② 样本充足才下结论' : '2. Smart Sample Thresholds'}
+              <p className="text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isZh ? '样本充足才下结论' : 'Smart Sample Thresholds'}</span>
               </p>
               <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
@@ -905,8 +909,9 @@ export function MyGameView({
               </p>
             </div>
             <div className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-4 space-y-1.5">
-              <p className="text-xs font-bold text-[#E7C787]">
-                {isZh ? '③ 一键联动谜题练习' : '3. Linked to Quick Puzzles'}
+              <p className="text-xs font-bold text-[#E7C787] inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isZh ? '一键联动谜题练习' : 'Linked to Quick Puzzles'}</span>
               </p>
               <p className="text-xs text-[#B8ABA0] leading-relaxed">
                 {isZh
@@ -1096,7 +1101,7 @@ export function MyGameView({
                   </p>
                   <div className="h-2 max-w-sm rounded-full bg-[#1F1915] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#D9B36C] transition-all"
+                      className="h-full rounded-full bg-[#D9B36C] transition-[width] duration-300"
                       style={{ width: `${coachingProgressPct}%` }}
                     />
                   </div>
@@ -1762,8 +1767,12 @@ export function MyGameView({
             <Download className="w-4 h-4 text-[#D9B36C]" aria-hidden="true" />
             <span>{isZh ? '本地数据备份与迁移' : 'Local Backup & Transfer'}</span>
           </span>
-          <span className="font-mono text-xs font-medium text-[#B8ABA0] tabular-nums">
-            {isZh ? `已保存 ${hands.length} 手牌` : `${hands.length} hands stored`}
+          <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#B8ABA0] tabular-nums shrink-0">
+            <span>{isZh ? `已保存 ${hands.length} 手牌` : `${hands.length} hands stored`}</span>
+            <ChevronDown
+              className="w-4 h-4 text-[#D9B36C] transition-transform duration-200 group-open:rotate-180 shrink-0"
+              aria-hidden="true"
+            />
           </span>
         </summary>
 

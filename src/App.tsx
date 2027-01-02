@@ -587,7 +587,7 @@ function TurnRiverClubShell() {
                   href={hrefForView(item.id)}
                   onClick={handleLinkClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap active:scale-95 transition-[color,transform] cursor-pointer ${
                     isActive ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
                   }`}
                 >
@@ -597,7 +597,13 @@ function TurnRiverClubShell() {
                       className="absolute top-0 inset-x-3 h-[2px] rounded-full bg-[#D9B36C]"
                     />
                   )}
-                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  <span
+                    className={`inline-flex items-center justify-center rounded-xl px-2.5 py-0.5 transition-colors ${
+                      isActive ? 'bg-[#D9B36C]/12' : ''
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </span>
                   <span>
                     {isZh
                       ? (item.mobileLabelZh ?? item.labelZh)

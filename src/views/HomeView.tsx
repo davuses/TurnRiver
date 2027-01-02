@@ -152,7 +152,7 @@ export function HomeView({
                   aria-hidden="true"
                   className="w-1.5 h-1.5 rounded-full bg-[#D9B36C] shrink-0"
                 />
-                <span className="text-[10.5px] sm:text-xs font-semibold uppercase tracking-[0.09em] sm:tracking-[0.16em] text-[#E7C787] truncate">
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] sm:tracking-[0.12em] text-[#E7C787] truncate">
                   {isZh
                     ? '私人俱乐部牌室 · 免注册即刻开局'
                     : "Private Members' Room · No Signup Required"}
@@ -294,7 +294,7 @@ export function HomeView({
                 {/* Card Header: Venue & Seat Status */}
                 <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-3 border-b border-[#D9B36C]/15">
                   <div className="min-w-0 space-y-1">
-                    <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D9B36C]">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#D9B36C]">
                       <span
                         aria-hidden="true"
                         className="w-2 h-2 rounded-full shrink-0"
@@ -316,7 +316,7 @@ export function HomeView({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-[#B8ABA0]">
+                    <p className="text-xs uppercase tracking-[0.1em] text-[#B8ABA0]">
                       {isZh ? '盲注' : 'Blinds'}
                     </p>
                     <p className="font-mono text-sm sm:text-base font-semibold text-[#E7C787] tabular-nums">
@@ -330,8 +330,12 @@ export function HomeView({
                   <div
                     className={`${featuredVenue.feltClass} rounded-xl px-4 py-5 sm:py-6 flex items-center justify-between gap-4 relative overflow-hidden`}
                   >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-2 rounded-[10px] border border-[#D9B36C]/22"
+                    />
                     <div className="space-y-1.5 relative z-10 min-w-0">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F5EFE6]/85">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#F5EFE6]/85">
                         <span
                           aria-hidden="true"
                           className="w-1.5 h-1.5 rounded-full"
@@ -380,7 +384,7 @@ export function HomeView({
                 {/* 3 Crisp Tabular Micro-Stats */}
                 <div className="grid grid-cols-3 divide-x divide-[#D9B36C]/15 border-t border-[#D9B36C]/15 bg-[#110D0B]/75">
                   <div className="px-3.5 py-3 text-center">
-                    <p className="text-[11px] font-medium text-[#B8ABA0] truncate">
+                    <p className="text-xs font-medium text-[#B8ABA0] truncate">
                       {isZh ? '今日谜题' : 'Daily Puzzles'}
                     </p>
                     <p className="font-mono text-sm sm:text-[15px] font-bold text-[#F5EFE6] tabular-nums mt-0.5">
@@ -388,7 +392,7 @@ export function HomeView({
                     </p>
                   </div>
                   <div className="px-3.5 py-3 text-center">
-                    <p className="text-[11px] font-medium text-[#B8ABA0] truncate">
+                    <p className="text-xs font-medium text-[#B8ABA0] truncate">
                       {secondaryStatLabel}
                     </p>
                     <p className="font-mono text-sm sm:text-[15px] font-bold text-[#E7C787] tabular-nums mt-0.5 truncate">
@@ -396,7 +400,7 @@ export function HomeView({
                     </p>
                   </div>
                   <div className="px-3.5 py-3 text-center">
-                    <p className="text-[11px] font-medium text-[#B8ABA0] truncate">
+                    <p className="text-xs font-medium text-[#B8ABA0] truncate">
                       {isZh ? '牌桌视图' : 'AI & View'}
                     </p>
                     <p className="font-mono text-sm sm:text-[15px] font-bold text-[#A7F3D0] tabular-nums mt-0.5 inline-flex items-center justify-center gap-1">
@@ -417,7 +421,7 @@ export function HomeView({
         <section aria-labelledby="club-rooms-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D9B36C]">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D9B36C]">
                 {isZh ? '三间私人沙龙' : 'Three Private Salons'}
               </p>
               <h2
@@ -444,9 +448,9 @@ export function HomeView({
                   type="button"
                   data-testid={`home-venue-${venue.id}`}
                   onClick={() => onPlaySolo({ preset: 'welcome_6max', venue: venue.id })}
-                  className={`group relative text-left rounded-2xl overflow-hidden min-h-[172px] p-5 flex flex-col justify-between gap-4 border transition-all duration-200 cursor-pointer bg-[#161210] ${
+                  className={`group relative text-left rounded-2xl overflow-hidden min-h-[172px] p-5 flex flex-col justify-between gap-4 border transition-[border-color,box-shadow,transform] duration-200 cursor-pointer bg-[#161210] ${
                     isSelected
-                      ? 'border-[#D9B36C]/70 shadow-[0_14px_34px_rgba(4,3,2,0.62)]'
+                      ? 'border-[#D9B36C]/70 ring-1 ring-[#D9B36C]/35 shadow-[0_14px_34px_rgba(4,3,2,0.62)]'
                       : 'border-[#D9B36C]/22 hover:border-[#D9B36C]/55 shadow-[0_12px_28px_rgba(4,3,2,0.5)]'
                   }`}
                 >
@@ -457,7 +461,7 @@ export function HomeView({
                       aria-hidden="true"
                       loading="lazy"
                       decoding="async"
-                      className="absolute inset-0 w-full h-full object-cover object-center opacity-52 group-hover:opacity-65 group-hover:scale-[1.03] transition-all duration-300"
+                      className="absolute inset-0 w-full h-full object-cover object-center opacity-52 group-hover:opacity-65 group-hover:scale-[1.03] transition-[transform,opacity] duration-300"
                     />
                   )}
                   <div
@@ -507,7 +511,7 @@ export function HomeView({
         <section aria-labelledby="table-modes-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D9B36C]">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D9B36C]">
                 {isZh ? '牌桌节奏' : 'House Formats'}
               </p>
               <h2
@@ -560,13 +564,13 @@ export function HomeView({
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-[#D9B36C] tabular-nums">
+                    <span className="font-mono text-xs font-semibold text-[#D9B36C] tabular-nums">
                       {isZh
                         ? `${preset.tableSize} 人桌 · ${preset.startingStackBb} BB`
                         : `${preset.tableSize}-Seat · ${preset.startingStackBb} BB`}
                     </span>
                     {preset.format !== 'cash' && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2B2214] border border-[#D9B36C]/40 text-[10px] font-bold text-[#E7C787] shrink-0 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#2B2214] border border-[#D9B36C]/40 text-xs font-bold text-[#E7C787] shrink-0 whitespace-nowrap">
                         <Trophy className="w-3 h-3 text-[#D9B36C] shrink-0" aria-hidden="true" />
                         <span>{isZh ? '淘汰杯赛' : 'Knockout Cup'}</span>
                       </span>
@@ -580,7 +584,7 @@ export function HomeView({
                   </p>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.1em] text-[#D9B36C] group-hover:text-[#E7C787]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D9B36C] group-hover:text-[#E7C787]">
                   <span>{isZh ? '入座开打' : 'Sit down'}</span>
                   <ArrowRight
                     className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"
@@ -600,7 +604,7 @@ export function HomeView({
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D9B36C]">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D9B36C]">
                 {isZh ? '大师级挑战' : 'High-Table Challenges'}
               </p>
               <h2
@@ -786,7 +790,7 @@ export function HomeView({
         <section aria-labelledby="club-roster-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D9B36C]">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D9B36C]">
                 {isZh ? '俱乐部常客' : 'House Roster'}
               </p>
               <h2
@@ -809,14 +813,20 @@ export function HomeView({
                 key={bot.id}
                 type="button"
                 onClick={() => onPlaySolo({ preset: 'welcome_6max', venue: activeVenueId })}
-                className="group text-left club-panel club-card-gloss rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#D9B36C]/45 cursor-pointer"
+                className="group text-left club-panel club-card-gloss rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-[#D9B36C]/45 hover:ring-1 hover:ring-[#D9B36C]/35 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <BotAvatar id={bot.id} name={isZh ? bot.nameZh : bot.nameEn} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#F5EFE6] group-hover:text-[#E7C787] transition-colors truncate">
-                      {isZh ? bot.nameZh : bot.nameEn}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-[#F5EFE6] group-hover:text-[#E7C787] transition-colors truncate">
+                        {isZh ? bot.nameZh : bot.nameEn}
+                      </p>
+                      <span className="text-xs font-semibold text-[#D9B36C] opacity-75 group-hover:opacity-100 transition-opacity inline-flex items-center gap-0.5 shrink-0">
+                        <span>{isZh ? '开局' : 'Play'}</span>
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </span>
+                    </div>
                     <p className="text-xs font-medium text-[#DDD2C4] flex items-center gap-1.5 truncate mt-0.5">
                       <span
                         aria-hidden="true"

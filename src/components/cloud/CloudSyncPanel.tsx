@@ -128,7 +128,7 @@ export function CloudSyncPanel({
             </h2>
             <span
               data-testid="mygame-cloud-status-badge"
-              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${badge.tone}`}
+              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${badge.tone}`}
             >
               {badge.label}
             </span>
