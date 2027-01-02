@@ -655,4 +655,64 @@ test.describe('Play with Friends Multi-Context E2E (Encrypted Realtime Relay)', 
       await host.context.close();
     }
   });
+
+  test('Private Table Sit-&-Go escalates blinds after 3 hands, updates Standings & payouts, and copies summary', async ({
+    browser,
+  }) => {
+    const relay = createFriendsRoomRelay();
+    const host = await openPlayerPage(browser, relay);
+    const guest = await openPlayerPage(browser, relay);
+
+    try {
+      await host.page.goto('/?view=friends', { waitUntil: 'load' });
+      await host.page.locator('#friends-nickname').fill('SngHost');
+      await host.page.locator('#host-seats').selectOption('2');
+      await host.page.getByTestId('friends-fill-bots-toggle').uncheck();
+      // Selecting Turbo (3h) automatically disables rebuys and shows SNG note
+      await host.page.getByTestId('friends-sng-pace-3').click();
+      await expect(host.page.getByTestId('friends-rebuy-toggle')).not.toBeChecked();
+      await expect(host.page.getByTestId('friends-sng-note')).toBeVisible();
+      await host.page.getByTestId('friends-create-btn').click();
+
+      const roomCode = (await host.page.getByTestId('active-room-code').innerText()).trim();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText(/Turbo/i);
+
+      await guest.page.goto(`/?room=${roomCode}`, { waitUntil: 'load' });
+      await guest.page.locator('#friends-nickname').fill('SngGuest');
+      await guest.page.getByTestId('friends-join-btn').click();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText('SngGuest');
+
+      await host.page.getByTestId('friends-start-deal-btn').click();
+      await expect(host.page.getByTestId('friends-sng-pill')).toContainText('Lv.1');
+      await expect(host.page.getByTestId('friends-sng-pill')).toContainText('10/20');
+      await expect(guest.page.getByTestId('friends-sng-pill')).toContainText('Lv.1');
+
+      // Play Hands 1, 2, 3 and deal Hand 4 -> blinds escalate to Lv.2 (15/30)
+      for (let h = 1; h <= 3; h++) {
+        await actUntilShowdown([host.page, guest.page]);
+        await expect(host.page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 10_000 });
+        await host.page.getByTestId('dock-next-hand').click();
+        await expect(host.page.getByTestId('table-floating-header')).toContainText(`Hand ${h + 1}`);
+      }
+
+      await expect(host.page.getByTestId('friends-sng-pill')).toContainText('Lv.2');
+      await expect(host.page.getByTestId('friends-sng-pill')).toContainText('15/30');
+      await expect(guest.page.getByTestId('friends-sng-pill')).toContainText('Lv.2');
+      await expect(host.page.getByTestId('friends-status-note')).toContainText(/Level 2: 15\/30/i);
+
+      // Open Standings tab, switch payout override, preview & copy summary
+      await host.page.getByTestId('friends-ledger-btn').click();
+      await expect(host.page.getByTestId('friends-standings-table')).toBeVisible();
+      await expect(host.page.getByTestId('friends-standings-table')).toContainText('SngHost');
+      await expect(host.page.getByTestId('friends-standings-table')).toContainText('SngGuest');
+      await expect(host.page.getByTestId('friends-standings-transfers')).toContainText(/Balanced|奖池已平/i);
+      await host.page.getByTestId('friends-payout-top_2').click();
+      await expect(host.page.getByTestId('friends-payout-top_2')).toHaveAttribute('aria-pressed', 'true');
+      await host.page.getByTestId('friends-ledger-copy-btn').click();
+      await expect(host.page.getByTestId('friends-ledger-copy-status')).toContainText(/Copied|Copy failed/i);
+    } finally {
+      await guest.context.close();
+      await host.context.close();
+    }
+  });
 });

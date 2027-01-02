@@ -65,6 +65,7 @@ import {
   extractInitialDeal,
   getActiveBlindUnitBb,
   getSngBlindLevel,
+  getTableBlindLevel,
   replayHandFromEvents,
   replayHandTimeline,
   type HandReplayEvent,
@@ -3294,6 +3295,82 @@ test('allowRebuy: false in cash mode enforces fixed blinds, no auto top-up, elim
   };
   const stopped = startNewHand(finishedState, () => 0.7);
   assert.equal(stopped, finishedState);
+});
+
+test('custom blindEscalationHands escalates blinds on cash elimination tables, suppresses straddle, anchors blindLevelStartHand, and continues after Host busts', () => {
+  const base = createTableFromConfig({
+    ...DEFAULT_ARENA_CONFIG,
+    tableSize: 4,
+    startingStackBb: 100,
+    arenaFormat: 'cash',
+    allowRebuy: false,
+    blindEscalationHands: 3,
+    blindLevelStartHand: 1,
+    straddleEnabled: true,
+    anteBb: 0.1,
+    botArchetypes: ['Balanced Reg', 'Tight-Aggressive', 'Loose-Aggressive'],
+  });
+
+  // Hand 1-3 are Level 1 (1x), Hand 4-6 are Level 2 (1.5x)
+  const lv1 = getTableBlindLevel(base.config, 1);
+  assert.equal(lv1.level, 1);
+  assert.equal(lv1.multiplier, 1);
+  assert.equal(lv1.handsUntilNextLevel, 3);
+  assert.equal(lv1.nextMultiplier, 1.5);
+  assert.equal(lv1.isEscalating, true);
+
+  const lv1End = getTableBlindLevel(base.config, 3);
+  assert.equal(lv1End.level, 1);
+  assert.equal(lv1End.handsUntilNextLevel, 1);
+
+  const lv2 = getTableBlindLevel(base.config, 4);
+  assert.equal(lv2.level, 2);
+  assert.equal(lv2.multiplier, 1.5);
+  assert.equal(lv2.handsUntilNextLevel, 3);
+
+  // Mid-game anchor: starting at hand 20 means hand 20-22 are Level 1, hand 23 is Level 2
+  const anchored = { ...base.config, blindLevelStartHand: 20 };
+  assert.equal(getTableBlindLevel(anchored, 20).level, 1);
+  assert.equal(getTableBlindLevel(anchored, 22).level, 1);
+  assert.equal(getTableBlindLevel(anchored, 23).level, 2);
+  assert.equal(getTableBlindLevel(anchored, 23).multiplier, 1.5);
+
+  // Hand 1 suppresses UTG straddle when escalating
+  const h1 = startNewHand(base, () => 0.37);
+  assert.equal(h1.actionLog.some((e) => e.actionSpec?.kind === 'post_straddle'), false);
+
+  // Hand 4 posts 1.5x blinds & scales antes
+  const preH4: PokerTableState = {
+    ...h1,
+    phase: 'SHOWDOWN',
+    handNumber: 3,
+    seats: h1.seats.map((s) => ({ ...s, stackBb: 100, folded: false, cards: null })),
+  };
+  const h4 = startNewHand(preH4, () => 0.41);
+  assert.equal(h4.handNumber, 4);
+  assert.equal(getActiveBlindUnitBb(h4), 1.5);
+  const bbEntry = h4.actionLog.find((e) => e.actionSpec?.kind === 'post_bb');
+  const sbEntry = h4.actionLog.find((e) => e.actionSpec?.kind === 'post_sb');
+  const anteEntry = h4.actionLog.find((e) => e.actionSpec?.kind === 'post_ante');
+  assert.equal(bbEntry?.actionSpec?.amountBb, 1.5);
+  assert.equal(sbEntry?.actionSpec?.amountBb, 0.75);
+  assert.equal(anteEntry?.actionSpec?.amountBb, 0.15);
+
+  // Host (seat 0) busts at Level 2 -> game MUST continue dealing seats 1, 2, 3
+  const hostBusted: PokerTableState = {
+    ...h4,
+    phase: 'SHOWDOWN',
+    handNumber: 6,
+    seats: h4.seats.map((s, idx) =>
+      idx === 0 ? { ...s, stackBb: 0, cards: null, folded: true } : { ...s, stackBb: 133, cards: null, folded: false }
+    ),
+  };
+  const h7 = startNewHand(hostBusted, () => 0.55);
+  assert.equal(h7.handNumber, 7);
+  assert.equal(getActiveBlindUnitBb(h7), 2);
+  assert.equal(h7.seats[0].stackBb, 0);
+  assert.equal(h7.seats[0].cards, null);
+  assert.ok(h7.seats[1].cards !== null);
 });
 
 

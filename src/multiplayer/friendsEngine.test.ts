@@ -13,9 +13,11 @@ import {
   buildPublicRoomSnapshot,
   computeSessionLedger,
   computeSettlementTransfers,
+  computeTournamentStandings,
   createHostTableForSeats,
   dealNextHostHand,
   formatSessionLedgerText,
+  formatTournamentStandingsText,
   FRIENDS_ARCHIVE_PREF_KEY,
   FRIENDS_SESSION_MAX_AGE_MS,
   kickOrReplaceSeatOnHost,
@@ -25,10 +27,12 @@ import {
   normalizeFriendRoomSettings,
   removeLobbyBotSeatOnHost,
   resetTableStacksOnHost,
+  resolvePayoutPercentages,
   resolveTimeoutAction,
   sanitizeFriendsSession,
   saveFriendsArchivePreference,
   swapBotPersonaOnHost,
+  syncEliminationRecordsAfterHand,
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type FriendRoomSettings,
@@ -1218,5 +1222,201 @@ describe('Expanded Play with Friends Engine', () => {
     assert.ok(enText.includes('Settle-Up:'));
     assert.ok(zhText.includes('TurnRiver 私人桌账单'));
     assert.ok(zhText.includes('建议结算方案：'));
+  });
+
+  it('supports Sit-&-Go blind escalation invariants, mid-game anchoring, rematch reset, TDA Rule 16 standings, zero-sum payouts, and session persistence', () => {
+    // Normalization invariants: rebuyEnabled forces blindEscalationHands=0; escalating disables straddle
+    const cashForced = normalizeFriendRoomSettings({
+      roomCode: 'SNG1',
+      rebuyEnabled: true,
+      blindEscalationHands: 3,
+      straddleEnabled: true,
+      maxSeats: 6,
+    });
+    assert.equal(cashForced.blindEscalationHands, 0);
+    assert.equal(cashForced.straddleEnabled, true);
+
+    const sngSettings = normalizeFriendRoomSettings({
+      roomCode: 'SNG2',
+      roomName: 'Turbo Night',
+      maxSeats: 6,
+      bigBlindChips: 20,
+      startingStackBb: 100,
+      rebuyEnabled: false,
+      blindEscalationHands: 3,
+      straddleEnabled: true,
+      payoutStructure: 'auto',
+    });
+    assert.equal(sngSettings.blindEscalationHands, 3);
+    assert.equal(sngSettings.straddleEnabled, false);
+    assert.equal(sngSettings.payoutStructure, 'auto');
+
+    // Resolve payout percentages across seat counts & overrides
+    assert.deepEqual(resolvePayoutPercentages(2, 'auto'), [100]);
+    assert.deepEqual(resolvePayoutPercentages(4, 'auto'), [65, 35]);
+    assert.deepEqual(resolvePayoutPercentages(6, 'auto'), [50, 30, 20]);
+    assert.deepEqual(resolvePayoutPercentages(6, 'winner_take_all'), [100]);
+    assert.deepEqual(resolvePayoutPercentages(6, 'top_2'), [65, 35]);
+    assert.deepEqual(resolvePayoutPercentages(2, 'top_3'), [65, 35]);
+
+    // Create 6-max Sit & Go table and verify Hand 1 -> Hand 4 escalation
+    const hostMeta: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h', clientToken: 'th', name: 'Host', connected: true },
+    ];
+    const room = createHostTableForSeats(sngSettings, hostMeta);
+    let tbl = room.table;
+    let meta = room.finalMeta;
+    const snap1 = buildPublicRoomSnapshot(sngSettings, 'playing', tbl, meta, {
+      handStartStacksBb: room.handStartStacksBb,
+    });
+    assert.equal(snap1.blindLevel, 1);
+    assert.equal(snap1.blindMultiplier, 1);
+    assert.equal(snap1.handsUntilNextLevel, 3);
+    assert.equal(snap1.nextBlindMultiplier, 1.5);
+
+    // Advance to Hand 4 -> blindLevelIncreased === true
+    let bumped = false;
+    for (let i = 0; i < 3; i++) {
+      const showdown = { ...tbl, phase: 'SHOWDOWN' as const, winnerSeatIndices: [0] };
+      const dealt = dealNextHostHand(showdown, meta, { settings: sngSettings });
+      tbl = dealt.table;
+      meta = dealt.seatMeta;
+      if (i === 2) {
+        assert.equal(dealt.blindLevelIncreased, true);
+        assert.equal(dealt.blindLevelAfter, 2);
+        assert.equal(dealt.nextBlindMultiplier, 1.5);
+        bumped = true;
+      } else {
+        assert.equal(dealt.blindLevelIncreased, false);
+      }
+    }
+    assert.equal(bumped, true);
+
+    // Mid-game activation anchors blindLevelStartHand so Level 1 starts on the next dealt hand
+    const cashStart = normalizeFriendRoomSettings({
+      roomCode: 'MID1',
+      maxSeats: 4,
+      rebuyEnabled: true,
+      blindEscalationHands: 0,
+    });
+    const cashRoom = createHostTableForSeats(cashStart, hostMeta);
+    const liveSwitch = applyHostSettingsUpdate({
+      currentSettings: cashStart,
+      pendingSettings: null,
+      patch: { blindEscalationHands: 3 },
+      table: cashRoom.table,
+      seatMeta: cashRoom.finalMeta,
+    });
+    assert.equal(liveSwitch.settings.rebuyEnabled, false);
+    assert.equal(liveSwitch.queuedNextHand, true);
+    assert.equal(liveSwitch.pendingSettings?.blindEscalationHands, 3);
+
+    const lateShowdown = { ...cashRoom.table, phase: 'SHOWDOWN' as const, handNumber: 19 };
+    const anchoredDeal = dealNextHostHand(lateShowdown, liveSwitch.seatMeta, {
+      settings: liveSwitch.settings,
+      pendingSettings: liveSwitch.pendingSettings,
+    });
+    assert.equal(anchoredDeal.table.handNumber, 20);
+    assert.equal(anchoredDeal.table.config.blindLevelStartHand, 20);
+    assert.equal(anchoredDeal.blindLevelAfter, 1);
+
+    // TDA Rule 16 simultaneous bustouts + exact tie payout split + integer chip conservation
+    const finalTable = {
+      ...tbl,
+      phase: 'SHOWDOWN' as const,
+      handNumber: 10,
+      winnerSeatIndices: [0],
+      seats: tbl.seats.map((s, idx) => {
+        if (idx === 0) return { ...s, stackBb: 600, folded: false, cards: null }; // Champion
+        if (idx === 1) return { ...s, stackBb: 0, folded: true, cards: null }; // Out H#10 (preHand 80) -> 2nd
+        if (idx === 2) return { ...s, stackBb: 0, folded: true, cards: null }; // Out H#10 (preHand 40) -> T-3rd
+        if (idx === 3) return { ...s, stackBb: 0, folded: true, cards: null }; // Out H#10 (preHand 40) -> T-3rd
+        if (idx === 4) return { ...s, stackBb: 0, folded: true, cards: null }; // Out H#6 -> 5th
+        return { ...s, stackBb: 0, folded: true, cards: null }; // Out H#4 -> 6th
+      }),
+    };
+    const priorElims = [
+      { seatIndex: 5, name: meta[5].name, kind: 'bot' as const, eliminatedOnHand: 4, preHandStackBb: 50, eliminatedByNames: ['Host'] },
+      { seatIndex: 4, name: meta[4].name, kind: 'bot' as const, eliminatedOnHand: 6, preHandStackBb: 65, eliminatedByNames: ['Host'] },
+    ];
+    const syncedElims = syncEliminationRecordsAfterHand({
+      table: finalTable,
+      seatMeta: meta,
+      handStartStacksBb: [390, 80, 40, 40, 0, 0],
+      existingEliminations: priorElims,
+    });
+    assert.equal(syncedElims.length, 5);
+    // Idempotency check
+    const syncedAgain = syncEliminationRecordsAfterHand({
+      table: finalTable,
+      seatMeta: meta,
+      handStartStacksBb: [390, 80, 40, 40, 0, 0],
+      existingEliminations: syncedElims,
+    });
+    assert.equal(syncedAgain.length, 5);
+
+    const endSnap = buildPublicRoomSnapshot(sngSettings, 'playing', finalTable, meta, {
+      eliminations: syncedElims,
+      tournamentStartHandNumber: 1,
+    });
+    assert.equal(endSnap.freezeoutFinished, true);
+
+    const standings = computeTournamentStandings(endSnap, 'top_3');
+    assert.equal(standings.isFinished, true);
+    assert.equal(standings.isBalanced, true);
+    assert.equal(standings.prizePoolChips, 12000);
+    assert.equal(standings.totalPayoutChips, 12000);
+    assert.equal(standings.rows[0].place, 1);
+    assert.equal(standings.rows[0].knockouts, 5);
+    assert.equal(standings.rows[1].place, 2); // preHand 80 beats preHand 40
+    assert.equal(standings.rows[2].place, 3);
+    assert.equal(standings.rows[2].isTiedPlace, true);
+    assert.equal(standings.rows[3].place, 3);
+    assert.equal(standings.rows[3].isTiedPlace, true);
+    // T-3rd splits 3rd place's 20% = 10% each -> 1200 chips each
+    assert.equal(standings.rows[2].payoutChips, 1200);
+    assert.equal(standings.rows[3].payoutChips, 1200);
+    assert.equal(standings.rows.reduce((s, r) => s + r.netChips, 0), 0);
+
+    // Formatting (EN + zh-CN)
+    const enText = formatTournamentStandingsText(standings, 'en');
+    const zhText = formatTournamentStandingsText(standings, 'zh-CN');
+    assert.ok(enText.includes('Sit & Go Final Standings — Turbo Night (TR-SNG2)'));
+    assert.ok(enText.includes('T-3rd'));
+    assert.ok(zhText.includes('SNG 锦标赛最终排名'));
+    assert.ok(zhText.includes('(并列)'));
+
+    // Rematch resets eliminations, advances tournamentStartHandNumber & resets to Level 1
+    const resetRes = resetTableStacksOnHost(finalTable, meta, sngSettings);
+    assert.ok(resetRes);
+    assert.equal(resetRes.eliminations.length, 0);
+    assert.equal(resetRes.tournamentStartHandNumber, 11);
+    assert.equal(resetRes.table.config.blindLevelStartHand, 11);
+    const rematchHand = dealNextHostHand(resetRes.table, resetRes.seatMeta, { settings: sngSettings });
+    assert.equal(rematchHand.table.handNumber, 11);
+    assert.equal(rematchHand.blindLevelAfter, 1);
+
+    // Session persistence round-trip preserves Sit-&-Go fields
+    const persisted = sanitizeFriendsSession({
+      version: 1,
+      role: 'host',
+      roomCode: 'SNG2',
+      nickname: 'Host',
+      settings: sngSettings,
+      seatMeta: meta,
+      eliminations: syncedElims,
+      tournamentStartHandNumber: 1,
+      table: finalTable,
+      handStartStacksBb: [390, 80, 40, 40, 0, 0],
+      archivedHandNumber: 0,
+      archiveEnabled: true,
+      turnDeadlineEpochMs: null,
+      updatedAt: Date.now(),
+    });
+    assert.ok(persisted && persisted.role === 'host');
+    assert.equal(persisted.settings.blindEscalationHands, 3);
+    assert.equal(persisted.settings.payoutStructure, 'auto');
+    assert.equal(persisted.eliminations?.length, 5);
+    assert.equal(persisted.tournamentStartHandNumber, 1);
   });
 });

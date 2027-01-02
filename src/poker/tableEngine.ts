@@ -123,11 +123,69 @@ export function getSngBlindLevel(
   };
 }
 
+export interface TableBlindLevelInfo {
+  level: number;
+  multiplier: number;
+  handsPerLevel: number;
+  handsUntilNextLevel: number | null;
+  nextMultiplier: number | null;
+  isEscalating: boolean;
+}
+
+export function getTableBlindLevel(
+  config: Pick<ArenaConfig, 'arenaFormat' | 'blindEscalationHands' | 'blindLevelStartHand'>,
+  handNumber: number
+): TableBlindLevelInfo {
+  const customHandsPerLevel =
+    typeof config.blindEscalationHands === 'number' && Number.isFinite(config.blindEscalationHands)
+      ? Math.floor(config.blindEscalationHands)
+      : 0;
+  if (customHandsPerLevel > 0) {
+    const handsPerLevel = Math.max(1, customHandsPerLevel);
+    const startHand = Math.max(1, Math.floor(config.blindLevelStartHand ?? 1));
+    const handsIntoSeries = Math.max(0, Math.max(startHand, handNumber) - startHand);
+    const idx = Math.min(
+      SNG_BLIND_MULTIPLIERS.length - 1,
+      Math.floor(handsIntoSeries / handsPerLevel)
+    );
+    const isMax = idx >= SNG_BLIND_MULTIPLIERS.length - 1;
+    return {
+      level: idx + 1,
+      multiplier: SNG_BLIND_MULTIPLIERS[idx],
+      handsPerLevel,
+      handsUntilNextLevel: isMax ? null : handsPerLevel - (handsIntoSeries % handsPerLevel),
+      nextMultiplier: isMax ? null : SNG_BLIND_MULTIPLIERS[idx + 1],
+      isEscalating: true,
+    };
+  }
+  if (isSngFormat(config.arenaFormat) && config.arenaFormat !== 'hu_freezeout') {
+    const sng = getSngBlindLevel(Math.max(1, handNumber), config.arenaFormat);
+    const idx = Math.max(0, Math.min(SNG_BLIND_MULTIPLIERS.length - 1, sng.level - 1));
+    const isMax = idx >= SNG_BLIND_MULTIPLIERS.length - 1;
+    const handsIntoSeries = Math.max(0, Math.max(1, handNumber) - 1);
+    return {
+      level: sng.level,
+      multiplier: sng.multiplier,
+      handsPerLevel: sng.handsPerLevel,
+      handsUntilNextLevel: isMax ? null : sng.handsPerLevel - (handsIntoSeries % sng.handsPerLevel),
+      nextMultiplier: isMax ? null : SNG_BLIND_MULTIPLIERS[idx + 1],
+      isEscalating: true,
+    };
+  }
+  return {
+    level: 1,
+    multiplier: 1,
+    handsPerLevel: 0,
+    handsUntilNextLevel: null,
+    nextMultiplier: null,
+    isEscalating: false,
+  };
+}
+
 export function getActiveBlindUnitBb(
   state: Pick<PokerTableState, 'config' | 'handNumber'>
 ): number {
-  if (!isSngFormat(state.config.arenaFormat)) return 1.0;
-  return getSngBlindLevel(Math.max(1, state.handNumber), state.config.arenaFormat).multiplier;
+  return getTableBlindLevel(state.config, Math.max(1, state.handNumber)).multiplier;
 }
 
 export interface SngTournamentStatus {
@@ -206,6 +264,8 @@ export interface ArenaConfig {
   startingStackBb: 50 | 100 | 200;
   arenaFormat?: ArenaFormat;
   allowRebuy?: boolean;
+  blindEscalationHands?: number;
+  blindLevelStartHand?: number;
   sbBb?: number;
   anteBb?: number;
   straddleEnabled?: boolean;
@@ -776,8 +836,8 @@ function finalizeDealtHand(
   const size = config.tableSize;
   const isSng = isSngFormat(config.arenaFormat);
   const noRebuy = isEliminationTable(config);
-  const sngLevel = isSng ? getSngBlindLevel(handNumber, config.arenaFormat) : null;
-  const blindMult = sngLevel ? sngLevel.multiplier : 1;
+  const blindLevel = getTableBlindLevel(config, handNumber);
+  const blindMult = blindLevel.multiplier;
   const bbUnit = roundBb(1.0 * blindMult);
 
   let seats: TableSeat[] = initialSeats.map((s) => ({
@@ -869,8 +929,15 @@ function finalizeDealtHand(
   // First preflop actor: first non-folded, non-all-in seat left of BB (wraps to BTN/SB in HU!)
   let firstPreflopIndex: number | null = nextSeatToAct(seats, bbSeat.seatIndex);
 
-  // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments or when < 4 active players remain)
-  if (!isSng && config.straddleEnabled && size >= 4 && liveSeats.length >= 4 && firstPreflopIndex !== null) {
+  // Optional UTG Straddle (2.0bb live blind on 4-max+ Cash tables; disabled in SNG tournaments, escalating-blind tables, or when < 4 active players remain)
+  if (
+    !isSng &&
+    !blindLevel.isEscalating &&
+    config.straddleEnabled &&
+    size >= 4 &&
+    liveSeats.length >= 4 &&
+    firstPreflopIndex !== null
+  ) {
     const utgIdx = firstPreflopIndex;
     const utgSeat = seats[utgIdx];
     const straddleAmt = roundBb(Math.min(utgSeat.stackBb, roundBb(bbUnit * 2)));

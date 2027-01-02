@@ -34,6 +34,9 @@ export interface TableActionDockProps {
     isHost: boolean;
     isWinner: boolean;
     handsPlayed: number;
+    isSitAndGo?: boolean;
+    blindLevel?: number;
+    totalSeats?: number;
   } | null;
   onRestartFriendsTable?: () => void;
   onViewFriendsLedger?: () => void;
@@ -136,7 +139,7 @@ export function TableActionDock({
     isShowdown,
     isWaitingOpponent,
     hasMatchFinished: Boolean(matchFinished),
-    hasCupFinished: Boolean(cupFinished),
+    hasCupFinished: Boolean(cupFinished) || Boolean(friendsFinished),
     canDealNextHand,
     shortcutsDisabled,
     allInOrFoldOnly,
@@ -160,7 +163,7 @@ export function TableActionDock({
     isShowdown,
     isWaitingOpponent,
     hasMatchFinished: Boolean(matchFinished),
-    hasCupFinished: Boolean(cupFinished),
+    hasCupFinished: Boolean(cupFinished) || Boolean(friendsFinished),
     canDealNextHand,
     shortcutsDisabled,
     allInOrFoldOnly,
@@ -449,9 +452,13 @@ export function TableActionDock({
             <div className="flex items-center gap-2 text-[#E7C787] font-bold text-xs sm:text-base min-w-0">
               <Trophy className="w-5 h-5 text-[#D9B36C] shrink-0" aria-hidden="true" />
               <span className={inTheater ? 'truncate' : ''}>
-                {isZh
-                  ? `${friendsFinished.winnerName} 赢下本桌！（${friendsFinished.handsPlayed} 手）`
-                  : `${friendsFinished.winnerName} won the table! (${friendsFinished.handsPlayed} hands)`}
+                {friendsFinished.isSitAndGo
+                  ? isZh
+                    ? `${friendsFinished.winnerName} 夺得 SNG 冠军！（${friendsFinished.handsPlayed} 手 · Lv.${friendsFinished.blindLevel ?? 1}）`
+                    : `${friendsFinished.winnerName} won the Sit & Go! (${friendsFinished.handsPlayed} hands · Lv.${friendsFinished.blindLevel ?? 1})`
+                  : isZh
+                    ? `${friendsFinished.winnerName} 赢下本桌！（${friendsFinished.handsPlayed} 手）`
+                    : `${friendsFinished.winnerName} won the table! (${friendsFinished.handsPlayed} hands)`}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -467,8 +474,8 @@ export function TableActionDock({
                   } rounded-xl font-bold bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/35 text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0`}
                 >
                   <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span className="sm:hidden">{isZh ? '账单' : 'Ledger'}</span>
-                  <span className="hidden sm:inline">{isZh ? '结算账单' : 'Ledger'}</span>
+                  <span className="sm:hidden">{isZh ? '排名' : 'Standings'}</span>
+                  <span className="hidden sm:inline">{isZh ? '最终排名' : 'Standings'}</span>
                 </button>
               )}
               {friendsFinished.isHost ? (
@@ -483,7 +490,15 @@ export function TableActionDock({
                   } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
                 >
                   <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{isZh ? '重开' : 'Rematch'}</span>
+                  <span>
+                    {friendsFinished.isSitAndGo
+                      ? isZh
+                        ? '再来一局'
+                        : 'New SNG'
+                      : isZh
+                        ? '重开'
+                        : 'Rematch'}
+                  </span>
                 </button>
               ) : (
                 <span className="hidden sm:inline text-xs sm:text-sm font-medium text-[#B8ABA0] shrink-0 whitespace-nowrap">

@@ -13,6 +13,8 @@ import {
   applyPlayerAction,
   createTableFromConfig,
   DEFAULT_ARENA_CONFIG,
+  getTableBlindLevel,
+  isEliminationTable,
   isSeatEliminated,
   startNewHand,
   type ArenaConfig,
@@ -74,9 +76,20 @@ export function saveFriendsArchivePreference(
 export type FriendStartingStackBb = 50 | 100 | 200;
 export type FriendAnteBb = 0 | 0.1 | 0.25;
 export type FriendTurnTimerSec = 0 | 15 | 30 | 45;
+export type FriendBlindEscalationHands = 0 | 3 | 6 | 10;
+export type FriendPayoutStructure = 'auto' | 'winner_take_all' | 'top_2' | 'top_3';
 export type RebuyMode = 'top_up' | 'add_50' | 'add_100';
 
 export const MAX_FRIEND_STACK_BB = 600;
+
+export interface EliminationRecord {
+  seatIndex: number;
+  name: string;
+  kind: 'host' | 'peer' | 'bot';
+  eliminatedOnHand: number;
+  preHandStackBb: number;
+  eliminatedByNames: string[];
+}
 
 export interface KickedPeerRecord {
   clientToken: string;
@@ -104,6 +117,8 @@ export interface FriendRoomSettings {
   straddleEnabled?: boolean;
   turnTimerSec?: FriendTurnTimerSec;
   rebuyEnabled?: boolean;
+  blindEscalationHands?: FriendBlindEscalationHands;
+  payoutStructure?: FriendPayoutStructure;
 }
 
 export interface NormalizedFriendRoomSettings {
@@ -119,6 +134,8 @@ export interface NormalizedFriendRoomSettings {
   straddleEnabled: boolean;
   turnTimerSec: FriendTurnTimerSec;
   rebuyEnabled: boolean;
+  blindEscalationHands: FriendBlindEscalationHands;
+  payoutStructure: FriendPayoutStructure;
 }
 
 export interface DepartedLedgerEntry {
@@ -195,6 +212,12 @@ export interface PublicRoomSnapshot {
   winnerSpec?: WinnerSummarySpec | null;
   isUncontestedShowdown?: boolean;
   freezeoutFinished?: boolean;
+  blindLevel: number;
+  blindMultiplier: number;
+  handsUntilNextLevel: number | null;
+  nextBlindMultiplier: number | null;
+  tournamentStartHandNumber?: number;
+  eliminations?: EliminationRecord[];
   turnTimerSec: FriendTurnTimerSec;
   turnRemainingMs: number | null;
   actionLogTail?: PublicActionLogTailEntry[];
@@ -239,6 +262,8 @@ export interface HostFriendsSessionSnapshot {
   allowLateJoin?: boolean;
   seatMeta: RoomSeatMeta[];
   departedLedger?: DepartedLedgerEntry[];
+  eliminations?: EliminationRecord[];
+  tournamentStartHandNumber?: number;
   table: PokerTableState | null;
   handStartStacksBb: number[];
   archivedHandNumber: number;
@@ -265,6 +290,13 @@ const VALID_BIG_BLINDS = new Set<20 | 50 | 100>([20, 50, 100]);
 const VALID_STACKS = new Set<FriendStartingStackBb>([50, 100, 200]);
 const VALID_ANTES = new Set<FriendAnteBb>([0, 0.1, 0.25]);
 const VALID_TIMERS = new Set<FriendTurnTimerSec>([0, 15, 30, 45]);
+const VALID_BLIND_ESCALATIONS = new Set<FriendBlindEscalationHands>([0, 3, 6, 10]);
+const VALID_PAYOUT_STRUCTURES = new Set<FriendPayoutStructure>([
+  'auto',
+  'winner_take_all',
+  'top_2',
+  'top_3',
+]);
 const VALID_PHASES = new Set<TablePhase>(['IDLE', 'PREFLOP', 'FLOP', 'TURN', 'RIVER', 'SHOWDOWN']);
 const VALID_POSITIONS = new Set<Position>(['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']);
 const AGGRESSIVE_KINDS = new Set<TableActionKind>([
@@ -329,12 +361,24 @@ export function normalizeFriendRoomSettings(
     typeof raw.anteBb === 'number' && VALID_ANTES.has(raw.anteBb as FriendAnteBb)
       ? (raw.anteBb as FriendAnteBb)
       : 0;
-  const straddleEnabled = maxSeats >= 4 ? Boolean(raw.straddleEnabled) : false;
   const turnTimerSec: FriendTurnTimerSec =
     typeof raw.turnTimerSec === 'number' && VALID_TIMERS.has(raw.turnTimerSec as FriendTurnTimerSec)
       ? (raw.turnTimerSec as FriendTurnTimerSec)
       : 0;
   const rebuyEnabled = raw.rebuyEnabled !== false;
+  const rawEscalation: FriendBlindEscalationHands =
+    typeof raw.blindEscalationHands === 'number' &&
+    VALID_BLIND_ESCALATIONS.has(raw.blindEscalationHands as FriendBlindEscalationHands)
+      ? (raw.blindEscalationHands as FriendBlindEscalationHands)
+      : 0;
+  const blindEscalationHands: FriendBlindEscalationHands = rebuyEnabled ? 0 : rawEscalation;
+  const straddleEnabled =
+    maxSeats >= 4 && blindEscalationHands === 0 ? Boolean(raw.straddleEnabled) : false;
+  const payoutStructure: FriendPayoutStructure =
+    typeof raw.payoutStructure === 'string' &&
+    VALID_PAYOUT_STRUCTURES.has(raw.payoutStructure as FriendPayoutStructure)
+      ? (raw.payoutStructure as FriendPayoutStructure)
+      : 'auto';
 
   return {
     roomCode,
@@ -349,6 +393,8 @@ export function normalizeFriendRoomSettings(
     straddleEnabled,
     turnTimerSec,
     rebuyEnabled,
+    blindEscalationHands,
+    payoutStructure,
   };
 }
 
@@ -509,6 +555,8 @@ export interface BuildPublicRoomSnapshotOptions {
   pendingSettings?: NormalizedFriendRoomSettings | null;
   allowLateJoin?: boolean;
   departedLedger?: DepartedLedgerEntry[];
+  eliminations?: EliminationRecord[];
+  tournamentStartHandNumber?: number;
 }
 
 /**
@@ -523,6 +571,28 @@ export function buildPublicRoomSnapshot(
   options?: BuildPublicRoomSnapshotOptions
 ): PublicRoomSnapshot {
   const normalizedSettings = normalizeFriendRoomSettings(settings);
+  const blindInfo = table
+    ? getTableBlindLevel(table.config, Math.max(1, table.handNumber))
+    : getTableBlindLevel(
+        {
+          arenaFormat: 'cash',
+          blindEscalationHands: normalizedSettings.rebuyEnabled
+            ? 0
+            : normalizedSettings.blindEscalationHands,
+          blindLevelStartHand: 1,
+        },
+        1
+      );
+  const clonedEliminations: EliminationRecord[] = (options?.eliminations ?? []).map((e) => ({
+    ...e,
+    eliminatedByNames: [...e.eliminatedByNames],
+  }));
+  const tournamentStartHandNumber =
+    typeof options?.tournamentStartHandNumber === 'number' &&
+    Number.isFinite(options.tournamentStartHandNumber) &&
+    options.tournamentStartHandNumber >= 1
+      ? Math.floor(options.tournamentStartHandNumber)
+      : 1;
 
   if (!table) {
     return {
@@ -544,6 +614,12 @@ export function buildPublicRoomSnapshot(
       winnerSpec: null,
       isUncontestedShowdown: false,
       freezeoutFinished: false,
+      blindLevel: blindInfo.level,
+      blindMultiplier: blindInfo.multiplier,
+      handsUntilNextLevel: blindInfo.handsUntilNextLevel,
+      nextBlindMultiplier: blindInfo.nextMultiplier,
+      tournamentStartHandNumber,
+      eliminations: clonedEliminations,
       turnTimerSec: normalizedSettings.turnTimerSec,
       turnRemainingMs: null,
       actionLogTail: [],
@@ -621,6 +697,12 @@ export function buildPublicRoomSnapshot(
     winnerSpec: table.winnerSpec ?? null,
     isUncontestedShowdown,
     freezeoutFinished,
+    blindLevel: blindInfo.level,
+    blindMultiplier: blindInfo.multiplier,
+    handsUntilNextLevel: blindInfo.handsUntilNextLevel,
+    nextBlindMultiplier: blindInfo.nextMultiplier,
+    tournamentStartHandNumber,
+    eliminations: clonedEliminations,
     turnTimerSec: normalizedSettings.turnTimerSec,
     turnRemainingMs: safeTurnRemainingMs,
     actionLogTail,
@@ -725,6 +807,8 @@ export function createHostTableForSeats(
     straddleEnabled: engineSize >= 4 ? normalized.straddleEnabled : false,
     arenaFormat: 'cash',
     allowRebuy: normalized.rebuyEnabled,
+    blindEscalationHands: normalized.rebuyEnabled ? 0 : normalized.blindEscalationHands,
+    blindLevelStartHand: 1,
     poolPreset: 'custom',
     botArchetypes,
     speed: 'fast',
@@ -762,7 +846,12 @@ export function dealNextHostHand(
   seatMeta: RoomSeatMeta[];
   settings: NormalizedFriendRoomSettings | null;
   appliedPendingSettings: boolean;
+  blindLevelBefore: number;
+  blindLevelAfter: number;
+  blindLevelIncreased: boolean;
+  nextBlindMultiplier: number | null;
 } {
+  const blindLevelBefore = getTableBlindLevel(table.config, Math.max(1, table.handNumber)).level;
   const activeSettings = opts?.pendingSettings
     ? normalizeFriendRoomSettings({
         ...opts.pendingSettings,
@@ -770,24 +859,45 @@ export function dealNextHostHand(
         maxSeats: opts.settings?.maxSeats ?? opts.pendingSettings.maxSeats,
         fillWithBots: opts.settings?.fillWithBots ?? opts.pendingSettings.fillWithBots,
         straddleEnabled:
-          table.seats.length >= 4 ? opts.pendingSettings.straddleEnabled : false,
+          table.seats.length >= 4 && opts.pendingSettings.blindEscalationHands === 0
+            ? opts.pendingSettings.straddleEnabled
+            : false,
       })
     : (opts?.settings ?? null);
+
+  const prevEscalation = Math.max(0, Math.floor(table.config.blindEscalationHands ?? 0));
+  const rebuyAllowed = activeSettings
+    ? activeSettings.rebuyEnabled
+    : table.config.allowRebuy !== false;
+  const nextEscalation = rebuyAllowed
+    ? 0
+    : (activeSettings?.blindEscalationHands ?? prevEscalation);
+  const nextBlindLevelStartHand =
+    nextEscalation <= 0
+      ? 1
+      : prevEscalation === 0
+        ? table.handNumber + 1
+        : (table.config.blindLevelStartHand ?? 1);
 
   const nextConfig: ArenaConfig = activeSettings
     ? {
         ...table.config,
         startingStackBb: activeSettings.startingStackBb,
         anteBb: activeSettings.anteBb,
-        straddleEnabled: table.seats.length >= 4 ? activeSettings.straddleEnabled : false,
+        straddleEnabled:
+          table.seats.length >= 4 && nextEscalation === 0
+            ? activeSettings.straddleEnabled
+            : false,
         botDifficulty: activeSettings.botDifficulty,
         allowRebuy: activeSettings.rebuyEnabled,
+        blindEscalationHands: nextEscalation,
+        blindLevelStartHand: nextBlindLevelStartHand,
       }
-    : table.config;
-
-  const rebuyAllowed = activeSettings
-    ? activeSettings.rebuyEnabled
-    : nextConfig.allowRebuy !== false;
+    : {
+        ...table.config,
+        blindEscalationHands: nextEscalation,
+        blindLevelStartHand: nextBlindLevelStartHand,
+      };
   const nextSeatMeta: RoomSeatMeta[] = seatMeta.map((m) => ({ ...m }));
   const minThreshold = Math.max(15, nextConfig.startingStackBb * 0.2);
 
@@ -841,12 +951,17 @@ export function dealNextHostHand(
     seats: syncedSeats,
   };
   const next = startNewHand(syncedTable);
+  const nextBlindInfo = getTableBlindLevel(next.config, Math.max(1, next.handNumber));
   return {
     table: next,
     handStartStacksBb: preDealStartStacks,
     seatMeta: nextSeatMeta,
     settings: activeSettings,
     appliedPendingSettings: Boolean(opts?.pendingSettings),
+    blindLevelBefore,
+    blindLevelAfter: nextBlindInfo.level,
+    blindLevelIncreased: nextBlindInfo.isEscalating && nextBlindInfo.level > blindLevelBefore,
+    nextBlindMultiplier: nextBlindInfo.multiplier,
   };
 }
 
@@ -877,9 +992,19 @@ export function applyHostSettingsUpdate(params: {
       seatMeta.length <= 2 ? 2 : seatMeta.length === 3 ? 3 : seatMeta.length <= 4 ? 4 : 6;
     const desiredMax = patch.maxSeats ?? currentSettings.maxSeats;
     const clampedMax: ArenaSize = desiredMax < minRequiredSize ? minRequiredSize : desiredMax;
+    const impliedRebuyEnabled =
+      patch.rebuyEnabled !== undefined
+        ? Boolean(patch.rebuyEnabled)
+        : typeof patch.blindEscalationHands === 'number' && patch.blindEscalationHands > 0
+          ? false
+          : currentSettings.rebuyEnabled;
     const nextSettings = normalizeFriendRoomSettings({
       ...currentSettings,
       ...patch,
+      rebuyEnabled: impliedRebuyEnabled,
+      blindEscalationHands: impliedRebuyEnabled
+        ? 0
+        : (patch.blindEscalationHands ?? currentSettings.blindEscalationHands),
       roomCode: currentSettings.roomCode,
       maxSeats: clampedMax,
     });
@@ -894,19 +1019,29 @@ export function applyHostSettingsUpdate(params: {
     };
   }
 
-  // Live table: immediate visual / AI / timer / rebuy settings
+  // Live table: immediate visual / AI / timer / rebuy / payout settings
+  const impliedRebuyEnabled =
+    patch.rebuyEnabled !== undefined
+      ? Boolean(patch.rebuyEnabled)
+      : typeof patch.blindEscalationHands === 'number' && patch.blindEscalationHands > 0
+        ? false
+        : currentSettings.rebuyEnabled;
   const nextImmediate = normalizeFriendRoomSettings({
     ...currentSettings,
     roomName: patch.roomName !== undefined ? patch.roomName : currentSettings.roomName,
     venueId: patch.venueId ?? currentSettings.venueId,
     botDifficulty: patch.botDifficulty ?? currentSettings.botDifficulty,
     turnTimerSec: patch.turnTimerSec ?? currentSettings.turnTimerSec,
-    rebuyEnabled:
-      patch.rebuyEnabled !== undefined ? Boolean(patch.rebuyEnabled) : currentSettings.rebuyEnabled,
+    rebuyEnabled: impliedRebuyEnabled,
+    blindEscalationHands: impliedRebuyEnabled ? 0 : currentSettings.blindEscalationHands,
+    payoutStructure: patch.payoutStructure ?? currentSettings.payoutStructure,
     roomCode: currentSettings.roomCode,
     maxSeats: currentSettings.maxSeats,
     fillWithBots: currentSettings.fillWithBots,
-    straddleEnabled: table.seats.length >= 4 ? currentSettings.straddleEnabled : false,
+    straddleEnabled:
+      table.seats.length >= 4 && (impliedRebuyEnabled || currentSettings.blindEscalationHands === 0)
+        ? currentSettings.straddleEnabled
+        : false,
   });
 
   const immediateChanged =
@@ -914,17 +1049,25 @@ export function applyHostSettingsUpdate(params: {
     nextImmediate.venueId !== currentSettings.venueId ||
     nextImmediate.botDifficulty !== currentSettings.botDifficulty ||
     nextImmediate.turnTimerSec !== currentSettings.turnTimerSec ||
-    nextImmediate.rebuyEnabled !== currentSettings.rebuyEnabled;
+    nextImmediate.rebuyEnabled !== currentSettings.rebuyEnabled ||
+    nextImmediate.payoutStructure !== currentSettings.payoutStructure;
+
+  const clearedEscalationNow =
+    impliedRebuyEnabled && (table.config.blindEscalationHands ?? 0) > 0;
 
   const updatedTable: PokerTableState =
     nextImmediate.botDifficulty !== table.config.botDifficulty ||
-    nextImmediate.rebuyEnabled !== table.config.allowRebuy
+    nextImmediate.rebuyEnabled !== table.config.allowRebuy ||
+    clearedEscalationNow
       ? {
           ...table,
           config: {
             ...table.config,
             botDifficulty: nextImmediate.botDifficulty,
             allowRebuy: nextImmediate.rebuyEnabled,
+            ...(clearedEscalationNow
+              ? { blindEscalationHands: 0, blindLevelStartHand: 1 }
+              : {}),
           },
         }
       : table;
@@ -933,7 +1076,7 @@ export function applyHostSettingsUpdate(params: {
     !nextImmediate.rebuyEnabled && m.pendingRebuyBb ? { ...m, pendingRebuyBb: 0 } : { ...m }
   );
 
-  // Next-hand structural rules (blinds, starting stack, ante, straddle)
+  // Next-hand structural rules (blinds, starting stack, ante, straddle, blind escalation)
   const baseForPending = pendingSettings ?? currentSettings;
   const candidatePending = normalizeFriendRoomSettings({
     ...baseForPending,
@@ -946,8 +1089,14 @@ export function applyHostSettingsUpdate(params: {
     botDifficulty: nextImmediate.botDifficulty,
     turnTimerSec: nextImmediate.turnTimerSec,
     rebuyEnabled: nextImmediate.rebuyEnabled,
+    payoutStructure: nextImmediate.payoutStructure,
+    blindEscalationHands: nextImmediate.rebuyEnabled
+      ? 0
+      : (patch.blindEscalationHands ?? baseForPending.blindEscalationHands),
     straddleEnabled:
-      table.seats.length >= 4
+      table.seats.length >= 4 &&
+      (nextImmediate.rebuyEnabled ||
+        (patch.blindEscalationHands ?? baseForPending.blindEscalationHands) === 0)
         ? (patch.straddleEnabled ?? baseForPending.straddleEnabled)
         : false,
   });
@@ -956,7 +1105,8 @@ export function applyHostSettingsUpdate(params: {
     candidatePending.bigBlindChips !== nextImmediate.bigBlindChips ||
     candidatePending.startingStackBb !== nextImmediate.startingStackBb ||
     candidatePending.anteBb !== nextImmediate.anteBb ||
-    candidatePending.straddleEnabled !== nextImmediate.straddleEnabled;
+    candidatePending.straddleEnabled !== nextImmediate.straddleEnabled ||
+    candidatePending.blindEscalationHands !== nextImmediate.blindEscalationHands;
 
   return {
     settings: nextImmediate,
@@ -1056,12 +1206,25 @@ export function resetTableStacksOnHost(
   seatMeta: RoomSeatMeta[],
   settings: NormalizedFriendRoomSettings,
   pendingSettings?: NormalizedFriendRoomSettings | null
-): { table: PokerTableState; seatMeta: RoomSeatMeta[]; departedLedger: DepartedLedgerEntry[] } | null {
+): {
+  table: PokerTableState;
+  seatMeta: RoomSeatMeta[];
+  departedLedger: DepartedLedgerEntry[];
+  eliminations: EliminationRecord[];
+  tournamentStartHandNumber: number;
+} | null {
   if (!table || (table.phase !== 'SHOWDOWN' && table.phase !== 'IDLE')) return null;
-  const targetStartBb = (pendingSettings ?? settings).startingStackBb;
+  const active = pendingSettings ?? settings;
+  const targetStartBb = active.startingStackBb;
+  const nextStartHandNumber = table.handNumber + 1;
   return {
     table: {
       ...table,
+      config: {
+        ...table.config,
+        blindEscalationHands: active.rebuyEnabled ? 0 : active.blindEscalationHands,
+        blindLevelStartHand: nextStartHandNumber,
+      },
       seats: table.seats.map((s) => ({
         ...s,
         stackBb: targetStartBb,
@@ -1078,6 +1241,8 @@ export function resetTableStacksOnHost(
       totalRebuyBb: 0,
     })),
     departedLedger: [],
+    eliminations: [],
+    tournamentStartHandNumber: nextStartHandNumber,
   };
 }
 
@@ -1764,6 +1929,45 @@ export function sanitizeFriendsSession(
         ? table.seats.map((s) => round2(s.stackBb + s.totalInvestedBb))
         : [];
 
+    const eliminations: EliminationRecord[] = Array.isArray(h.eliminations)
+      ? h.eliminations
+          .filter(
+            (e): e is EliminationRecord =>
+              Boolean(e) &&
+              typeof e === 'object' &&
+              typeof e.seatIndex === 'number' &&
+              Number.isInteger(e.seatIndex) &&
+              e.seatIndex >= 0 &&
+              e.seatIndex < seatMeta.length &&
+              (e.kind === 'host' || e.kind === 'peer' || e.kind === 'bot') &&
+              typeof e.eliminatedOnHand === 'number' &&
+              Number.isFinite(e.eliminatedOnHand) &&
+              typeof e.preHandStackBb === 'number' &&
+              Number.isFinite(e.preHandStackBb)
+          )
+          .slice(0, 20)
+          .map((e) => ({
+            seatIndex: e.seatIndex,
+            name: typeof e.name === 'string' && e.name.trim() ? e.name.trim().slice(0, 18) : `Seat ${e.seatIndex + 1}`,
+            kind: e.kind,
+            eliminatedOnHand: Math.max(1, Math.round(e.eliminatedOnHand)),
+            preHandStackBb: round2(Math.max(0, e.preHandStackBb)),
+            eliminatedByNames: Array.isArray(e.eliminatedByNames)
+              ? e.eliminatedByNames
+                  .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+                  .slice(0, 6)
+                  .map((n) => n.trim().slice(0, 18))
+              : [],
+          }))
+      : [];
+
+    const tournamentStartHandNumber =
+      typeof h.tournamentStartHandNumber === 'number' &&
+      Number.isFinite(h.tournamentStartHandNumber) &&
+      h.tournamentStartHandNumber >= 1
+        ? Math.floor(h.tournamentStartHandNumber)
+        : 1;
+
     return {
       version: 1,
       role: 'host',
@@ -1775,6 +1979,8 @@ export function sanitizeFriendsSession(
       allowLateJoin,
       seatMeta,
       departedLedger,
+      eliminations,
+      tournamentStartHandNumber,
       table,
       handStartStacksBb,
       archivedHandNumber:
@@ -2089,6 +2295,470 @@ export function formatSessionLedgerText(
         isZh
           ? '（含电脑座位以保持总账平衡）'
           : '(Includes Bot seats so table totals balance to zero)'
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    isZh
+      ? '仅限免费娱乐筹码记账，不含真钱交易。'
+      : 'Play-chips entertainment ledger only — no real money.'
+  );
+
+  return lines.join('\n');
+}
+
+/**
+ * Idempotently records newly busted seats at SHOWDOWN for elimination / Sit-&-Go tables.
+ * Safe to invoke on every host broadcast so no bustout (including preflop blind all-ins) is ever missed.
+ */
+export function syncEliminationRecordsAfterHand(params: {
+  table: PokerTableState;
+  seatMeta: RoomSeatMeta[];
+  handStartStacksBb: number[];
+  existingEliminations: EliminationRecord[];
+}): EliminationRecord[] {
+  const { table, seatMeta, handStartStacksBb, existingEliminations } = params;
+  const activeFiltered = existingEliminations
+    .filter((rec) => {
+      const s = table.seats[rec.seatIndex];
+      return s && s.stackBb <= 0.001;
+    })
+    .map((rec) => ({
+      ...rec,
+      eliminatedByNames: [...rec.eliminatedByNames],
+    }));
+
+  if (table.phase !== 'SHOWDOWN' || !isEliminationTable(table.config)) {
+    return activeFiltered;
+  }
+
+  const recordedSeats = new Set(activeFiltered.map((r) => r.seatIndex));
+  for (let idx = 0; idx < table.seats.length; idx++) {
+    if (recordedSeats.has(idx)) continue;
+    const seat = table.seats[idx];
+    if (!seat || seat.stackBb > 0.001) continue;
+    const preHandStackBb = round2(
+      Math.max(0, handStartStacksBb[idx] ?? seat.totalInvestedBb)
+    );
+    if (preHandStackBb <= 0.001) continue;
+    const meta = seatMeta[idx];
+    const eliminatedByNames = table.winnerSeatIndices
+      .filter((wIdx) => wIdx !== idx)
+      .map((wIdx) => seatMeta[wIdx]?.name ?? table.seats[wIdx]?.name ?? `Seat ${wIdx + 1}`);
+    activeFiltered.push({
+      seatIndex: idx,
+      name: meta?.name ?? seat.name,
+      kind: meta?.kind ?? (idx === 0 ? 'host' : 'bot'),
+      eliminatedOnHand: Math.max(1, table.handNumber),
+      preHandStackBb,
+      eliminatedByNames,
+    });
+    recordedSeats.add(idx);
+  }
+
+  return activeFiltered;
+}
+
+export interface TournamentStandingRow {
+  seatIndex: number;
+  name: string;
+  kind: 'host' | 'peer' | 'bot';
+  place: number;
+  isTiedPlace: boolean;
+  eliminated: boolean;
+  eliminatedOnHand: number | null;
+  eliminatedByNames: string[];
+  preHandStackBb: number | null;
+  knockouts: number;
+  stackBb: number;
+  stackChips: number;
+  buyInBb: number;
+  buyInChips: number;
+  payoutPct: number;
+  payoutChips: number;
+  payoutBb: number;
+  netChips: number;
+  netBb: number;
+}
+
+export interface TournamentStandingsSummary {
+  roomCode: string;
+  roomName: string;
+  isSitAndGo: boolean;
+  isElimination: boolean;
+  isFinished: boolean;
+  isProjected: boolean;
+  handsPlayed: number;
+  blindLevel: number;
+  blindMultiplier: number;
+  baseBbChips: number;
+  activeSbChips: number;
+  activeBbChips: number;
+  payoutStructure: FriendPayoutStructure;
+  payoutPercentages: number[];
+  prizePoolChips: number;
+  prizePoolBb: number;
+  totalBuyInChips: number;
+  totalPayoutChips: number;
+  isBalanced: boolean;
+  hasBotsInTransfers: boolean;
+  rows: TournamentStandingRow[];
+  transfers: SettlementTransfer[];
+}
+
+export function resolvePayoutPercentages(
+  seatCount: number,
+  structure: FriendPayoutStructure
+): number[] {
+  if (structure === 'winner_take_all') return [100];
+  if (structure === 'top_2') return seatCount >= 2 ? [65, 35] : [100];
+  if (structure === 'top_3') {
+    return seatCount >= 3 ? [50, 30, 20] : seatCount === 2 ? [65, 35] : [100];
+  }
+  // 'auto'
+  if (seatCount <= 3) return [100];
+  if (seatCount <= 5) return [65, 35];
+  return [50, 30, 20];
+}
+
+function formatOrdinalEn(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+/**
+ * Computes TDA Rule 16 final/live standings and zero-sum integer prize-pool settlement
+ * for Private Table Sit-&-Go and no-rebuy elimination games.
+ */
+export function computeTournamentStandings(
+  snapshot: PublicRoomSnapshot,
+  payoutOverride?: FriendPayoutStructure
+): TournamentStandingsSummary {
+  const baseBbChips = snapshot.settings.bigBlindChips;
+  const blindMultiplier = snapshot.blindMultiplier || 1;
+  const activeBbChips = Math.max(1, Math.round(blindMultiplier * baseBbChips));
+  const activeSbChips = Math.max(1, Math.round(0.5 * blindMultiplier * baseBbChips));
+  const isElimination = !snapshot.settings.rebuyEnabled;
+  const isSitAndGo = isElimination && snapshot.settings.blindEscalationHands > 0;
+  const isFinished = Boolean(snapshot.freezeoutFinished);
+  const startHand = snapshot.tournamentStartHandNumber ?? 1;
+  const handsPlayed =
+    snapshot.handNumber >= startHand
+      ? Math.max(0, snapshot.handNumber - startHand + 1)
+      : Math.max(0, snapshot.handNumber);
+  const isMidHand =
+    snapshot.status === 'playing' &&
+    snapshot.phase !== 'SHOWDOWN' &&
+    snapshot.phase !== 'IDLE';
+
+  const elimBySeat = new Map<number, EliminationRecord>();
+  const knockoutCounts = new Map<string, number>();
+  for (const rec of snapshot.eliminations ?? []) {
+    elimBySeat.set(rec.seatIndex, rec);
+    for (const killer of rec.eliminatedByNames) {
+      knockoutCounts.set(killer, (knockoutCounts.get(killer) ?? 0) + 1);
+    }
+  }
+
+  const buyInBySeat = snapshot.seats.map((seat) => {
+    const init =
+      typeof seat.initialBuyInBb === 'number' && Number.isFinite(seat.initialBuyInBb)
+        ? round2(seat.initialBuyInBb)
+        : snapshot.settings.startingStackBb;
+    const rebuy =
+      typeof seat.totalRebuyBb === 'number' && Number.isFinite(seat.totalRebuyBb)
+        ? round2(seat.totalRebuyBb)
+        : 0;
+    return round2(init + rebuy);
+  });
+
+  const prizePoolChips = buyInBySeat.reduce(
+    (sum, bb) => sum + Math.round(bb * baseBbChips),
+    0
+  );
+  const prizePoolBb = round2(prizePoolChips / baseBbChips);
+
+  interface RankedCandidate {
+    seatIndex: number;
+    name: string;
+    kind: 'host' | 'peer' | 'bot';
+    eliminated: boolean;
+    eliminatedOnHand: number | null;
+    eliminatedByNames: string[];
+    preHandStackBb: number | null;
+    knockouts: number;
+    stackBb: number;
+    stackChips: number;
+    buyInBb: number;
+    buyInChips: number;
+  }
+
+  const candidates: RankedCandidate[] = snapshot.seats.map((seat, idx) => {
+    const elim = elimBySeat.get(seat.seatIndex);
+    const eliminated = Boolean(seat.eliminated || (isElimination && seat.stackBb <= 0.001 && !isMidHand));
+    const displayStackBb = isMidHand
+      ? round2(seat.stackBb + (seat.totalInvestedBb ?? 0))
+      : round2(seat.stackBb);
+    const buyInBb = buyInBySeat[idx];
+    return {
+      seatIndex: seat.seatIndex,
+      name: seat.name,
+      kind: seat.kind,
+      eliminated,
+      eliminatedOnHand: eliminated ? (elim?.eliminatedOnHand ?? snapshot.handNumber) : null,
+      eliminatedByNames: eliminated ? (elim?.eliminatedByNames ?? []) : [],
+      preHandStackBb: eliminated ? (elim?.preHandStackBb ?? null) : null,
+      knockouts: knockoutCounts.get(seat.name) ?? 0,
+      stackBb: eliminated ? 0 : displayStackBb,
+      stackChips: eliminated ? 0 : Math.round(displayStackBb * baseBbChips),
+      buyInBb,
+      buyInChips: Math.round(buyInBb * baseBbChips),
+    };
+  });
+
+  // Alive seats first (stack desc), then eliminated seats (TDA Rule 16: bustout hand desc, pre-hand stack desc)
+  candidates.sort((a, b) => {
+    if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+    if (!a.eliminated && !b.eliminated) {
+      if (Math.abs(b.stackBb - a.stackBb) > 0.005) return b.stackBb - a.stackBb;
+      return a.seatIndex - b.seatIndex;
+    }
+    const ha = a.eliminatedOnHand ?? 0;
+    const hb = b.eliminatedOnHand ?? 0;
+    if (hb !== ha) return hb - ha;
+    const pa = a.preHandStackBb ?? 0;
+    const pb = b.preHandStackBb ?? 0;
+    if (Math.abs(pb - pa) > 0.005) return pb - pa;
+    return a.seatIndex - b.seatIndex;
+  });
+
+  const payoutStructure = payoutOverride ?? snapshot.settings.payoutStructure;
+  const payoutPercentages = resolvePayoutPercentages(candidates.length, payoutStructure);
+
+  // Assign TDA places (exact ties share place number)
+  const places: number[] = [];
+  const tiedFlags: boolean[] = candidates.map(() => false);
+  for (let i = 0; i < candidates.length; i++) {
+    if (i === 0) {
+      places.push(1);
+      continue;
+    }
+    const prev = candidates[i - 1];
+    const curr = candidates[i];
+    const exactElimTie =
+      prev.eliminated &&
+      curr.eliminated &&
+      prev.eliminatedOnHand === curr.eliminatedOnHand &&
+      prev.preHandStackBb !== null &&
+      curr.preHandStackBb !== null &&
+      Math.abs(prev.preHandStackBb - curr.preHandStackBb) < 0.01;
+    if (exactElimTie) {
+      places.push(places[i - 1]);
+      tiedFlags[i - 1] = true;
+      tiedFlags[i] = true;
+    } else {
+      places.push(i + 1);
+    }
+  }
+
+  // Group tied ranges and split bridged payout slots equally
+  const rawPctByIdx: number[] = candidates.map(() => 0);
+  let gi = 0;
+  while (gi < candidates.length) {
+    let gj = gi;
+    while (gj + 1 < candidates.length && places[gj + 1] === places[gi]) {
+      gj += 1;
+    }
+    let combinedPct = 0;
+    for (let slot = gi; slot <= gj; slot++) {
+      combinedPct += payoutPercentages[slot] ?? 0;
+    }
+    const count = gj - gi + 1;
+    const sharePct = combinedPct / count;
+    for (let slot = gi; slot <= gj; slot++) {
+      rawPctByIdx[slot] = sharePct;
+    }
+    gi = gj + 1;
+  }
+
+  // Largest-remainder integer chip allocation so sum(payoutChips) === prizePoolChips exactly
+  const exactChips = rawPctByIdx.map((pct) => (prizePoolChips * pct) / 100);
+  const floorChips = exactChips.map((v) => Math.floor(v));
+  let remainder = prizePoolChips - floorChips.reduce((sum, v) => sum + v, 0);
+  const orderByFrac = exactChips
+    .map((v, idx) => ({ idx, frac: v - floorChips[idx], pct: rawPctByIdx[idx] }))
+    .filter((item) => item.pct > 0)
+    .sort((a, b) => b.frac - a.frac || a.idx - b.idx);
+  let ri = 0;
+  while (remainder > 0 && orderByFrac.length > 0) {
+    floorChips[orderByFrac[ri % orderByFrac.length].idx] += 1;
+    remainder -= 1;
+    ri += 1;
+  }
+
+  const rows: TournamentStandingRow[] = candidates.map((c, idx) => {
+    const payoutChips = floorChips[idx];
+    const payoutBb = round2(payoutChips / baseBbChips);
+    const netChips = payoutChips - c.buyInChips;
+    const netBb = round2(netChips / baseBbChips);
+    return {
+      seatIndex: c.seatIndex,
+      name: c.name,
+      kind: c.kind,
+      place: places[idx],
+      isTiedPlace: tiedFlags[idx],
+      eliminated: c.eliminated,
+      eliminatedOnHand: c.eliminatedOnHand,
+      eliminatedByNames: c.eliminatedByNames,
+      preHandStackBb: c.preHandStackBb,
+      knockouts: c.knockouts,
+      stackBb: c.stackBb,
+      stackChips: c.stackChips,
+      buyInBb: c.buyInBb,
+      buyInChips: c.buyInChips,
+      payoutPct: round2(rawPctByIdx[idx]),
+      payoutChips,
+      payoutBb,
+      netChips,
+      netBb,
+    };
+  });
+
+  const totalBuyInChips = rows.reduce((sum, r) => sum + r.buyInChips, 0);
+  const totalPayoutChips = rows.reduce((sum, r) => sum + r.payoutChips, 0);
+  const transfers = computeSettlementTransfers(
+    rows.map((r) => ({ name: r.name, kind: r.kind, netBb: r.netBb })),
+    baseBbChips
+  );
+  const hasBotsInTransfers = transfers.some(
+    (t) => t.fromKind === 'bot' || t.toKind === 'bot'
+  );
+
+  return {
+    roomCode: snapshot.settings.roomCode,
+    roomName: snapshot.settings.roomName,
+    isSitAndGo,
+    isElimination,
+    isFinished,
+    isProjected: !isFinished,
+    handsPlayed,
+    blindLevel: snapshot.blindLevel,
+    blindMultiplier,
+    baseBbChips,
+    activeSbChips,
+    activeBbChips,
+    payoutStructure,
+    payoutPercentages,
+    prizePoolChips,
+    prizePoolBb,
+    totalBuyInChips,
+    totalPayoutChips,
+    isBalanced: totalBuyInChips === totalPayoutChips,
+    hasBotsInTransfers,
+    rows,
+    transfers,
+  };
+}
+
+/**
+ * Formats a concise, paste-ready Sit-&-Go Final Standings & Prize-Pool Settlement summary.
+ */
+export function formatTournamentStandingsText(
+  summary: TournamentStandingsSummary,
+  locale: 'en' | 'zh-CN'
+): string {
+  const isZh = locale === 'zh-CN';
+  const title = summary.roomName
+    ? `${summary.roomName} (${summary.roomCode})`
+    : summary.roomCode;
+  const modeLabel = summary.isSitAndGo
+    ? isZh
+      ? 'SNG 锦标赛'
+      : 'Sit & Go'
+    : isZh
+      ? '淘汰赛'
+      : 'Freezeout';
+  const statusLabel = summary.isFinished
+    ? isZh
+      ? '最终排名'
+      : 'Final Standings'
+    : isZh
+      ? '实时排名（预计分配）'
+      : 'Live Standings (Projected)';
+  const lines: string[] = [];
+
+  lines.push(
+    isZh
+      ? `TurnRiver ${modeLabel}${statusLabel} — ${title}`
+      : `TurnRiver ${modeLabel} ${statusLabel} — ${title}`
+  );
+  lines.push(
+    isZh
+      ? `手数：${summary.handsPlayed} 手 · 级别：Lv.${summary.blindLevel} (${summary.activeSbChips}/${summary.activeBbChips}) · 奖池：${summary.prizePoolChips.toLocaleString()} (${formatCompactBb(summary.prizePoolBb)} BB)`
+      : `Hands: ${summary.handsPlayed} · Level: Lv.${summary.blindLevel} (${summary.activeSbChips}/${summary.activeBbChips}) · Prize Pool: ${summary.prizePoolChips.toLocaleString()} (${formatCompactBb(summary.prizePoolBb)} BB)`
+  );
+  lines.push(
+    isZh
+      ? `奖励分配：${summary.payoutPercentages.map((p) => `${p}%`).join(' / ')}`
+      : `Payouts: ${summary.payoutPercentages.map((p) => `${p}%`).join(' / ')}`
+  );
+
+  lines.push('');
+  lines.push(isZh ? '名次与奖金：' : 'Standings:');
+  for (const row of summary.rows) {
+    const placeLabel = isZh
+      ? `第${row.place}名${row.isTiedPlace ? '(并列)' : ''}`
+      : `${row.isTiedPlace ? 'T-' : ''}${formatOrdinalEn(row.place)}`;
+    const tags: string[] = [];
+    if (row.kind === 'bot') tags.push(isZh ? '电脑' : 'Bot');
+    if (row.knockouts > 0) tags.push(isZh ? `淘汰×${row.knockouts}` : `KO×${row.knockouts}`);
+    const tagStr = tags.length > 0 ? ` [${tags.join('·')}]` : '';
+    const statusStr = row.eliminated
+      ? isZh
+        ? `第${row.eliminatedOnHand ?? '?'}手出局`
+        : `Out H#${row.eliminatedOnHand ?? '?'}`
+      : summary.isFinished && row.place === 1
+        ? isZh
+          ? '冠军'
+          : 'Champion'
+        : `${row.stackChips.toLocaleString()}`;
+    const netSign = row.netChips > 0 ? '+' : '';
+    lines.push(
+      isZh
+        ? `${placeLabel} ${row.name}${tagStr} · ${statusStr} · 奖金 ${row.payoutChips.toLocaleString()} (${netSign}${row.netChips.toLocaleString()})`
+        : `${placeLabel} ${row.name}${tagStr} · ${statusStr} · Payout ${row.payoutChips.toLocaleString()} (${netSign}${row.netChips.toLocaleString()})`
+    );
+  }
+
+  lines.push('');
+  lines.push(isZh ? '建议结算方案：' : 'Settle-Up:');
+  if (summary.transfers.length === 0) {
+    lines.push(isZh ? '• 全员打平，无需转账。' : '• All even — no transfers needed.');
+  } else {
+    for (const t of summary.transfers) {
+      lines.push(
+        isZh
+          ? `• ${t.fromName} → ${t.toName}: ${t.amountChips.toLocaleString()} (${formatCompactBb(t.amountBb)} BB)`
+          : `• ${t.fromName} -> ${t.toName}: ${t.amountChips.toLocaleString()} (${formatCompactBb(t.amountBb)} BB)`
+      );
+    }
+    if (summary.hasBotsInTransfers) {
+      lines.push(
+        isZh
+          ? '（含电脑座位以保持奖池平衡）'
+          : '(Includes Bot seats so prize pool totals balance to zero)'
       );
     }
   }

@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Send,
   SlidersHorizontal,
+  Trophy,
   Users,
   Wifi,
   WifiOff,
@@ -52,11 +53,15 @@ import {
   saveFriendsArchivePreference,
   saveFriendsSession,
   swapBotPersonaOnHost,
+  syncEliminationRecordsAfterHand,
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type ChatMessageItem,
   type DepartedLedgerEntry,
+  type EliminationRecord,
   type FriendAnteBb,
+  type FriendBlindEscalationHands,
+  type FriendPayoutStructure,
   type FriendRoomSettings,
   type FriendsP2PChannel,
   type FriendsSessionSnapshot,
@@ -128,6 +133,19 @@ const TIMER_OPTIONS: { value: FriendTurnTimerSec; en: string; zh: string }[] = [
   { value: 45, en: '45s', zh: '45秒' },
 ];
 
+const SNG_PACE_OPTIONS: {
+  value: FriendBlindEscalationHands;
+  en: string;
+  zh: string;
+  badgeEn: string;
+  badgeZh: string;
+}[] = [
+  { value: 0, en: 'Fixed', zh: '固定', badgeEn: 'No Rebuy', badgeZh: '禁止补码' },
+  { value: 10, en: 'Deep · 10h', zh: '深筹 · 10手', badgeEn: 'SNG · Deep (10h)', badgeZh: 'SNG · 深筹(10手)' },
+  { value: 6, en: 'Std · 6h', zh: '标准 · 6手', badgeEn: 'SNG · Std (6h)', badgeZh: 'SNG · 标准(6手)' },
+  { value: 3, en: 'Turbo · 3h', zh: '极速 · 3手', badgeEn: 'SNG · Turbo (3h)', badgeZh: 'SNG · 极速(3手)' },
+];
+
 function getTierLabel(tier: AiDifficulty, isZh: boolean): string {
   const found = BOT_TIERS.find((t) => t.id === tier);
   if (!found) return isZh ? '标准' : 'Balanced';
@@ -193,6 +211,9 @@ export function FriendsView({
   const [hostAnteBb, setHostAnteBb] = useState<FriendAnteBb>(0);
   const [hostStraddleEnabled, setHostStraddleEnabled] = useState<boolean>(false);
   const [hostRebuyEnabled, setHostRebuyEnabled] = useState<boolean>(true);
+  const [hostBlindEscalationHands, setHostBlindEscalationHands] =
+    useState<FriendBlindEscalationHands>(0);
+  const [hostPayoutStructure, setHostPayoutStructure] = useState<FriendPayoutStructure>('auto');
   const [hostTurnTimerSec, setHostTurnTimerSec] = useState<FriendTurnTimerSec>(0);
   const [fillWithBots, setFillWithBots] = useState<boolean>(true);
   const [hostBotDifficulty, setHostBotDifficulty] = useState<AiDifficulty>('balanced');
@@ -275,6 +296,8 @@ export function FriendsView({
   const hostAllowLateJoinRef = useRef<boolean>(true);
   const hostSeatMetaRef = useRef<RoomSeatMeta[]>([]);
   const hostDepartedLedgerRef = useRef<DepartedLedgerEntry[]>([]);
+  const hostEliminationsRef = useRef<EliminationRecord[]>([]);
+  const hostTournamentStartHandRef = useRef<number>(1);
   const hostTableRef = useRef<PokerTableState | null>(null);
   const hostHandStartStacksRef = useRef<number[]>([]);
   const hostTurnDeadlineRef = useRef<number | null>(null);
@@ -336,6 +359,8 @@ export function FriendsView({
       allowLateJoin: hostAllowLateJoinRef.current,
       seatMeta: hostSeatMetaRef.current,
       departedLedger: hostDepartedLedgerRef.current,
+      eliminations: hostEliminationsRef.current,
+      tournamentStartHandNumber: hostTournamentStartHandRef.current,
       table: hostTableRef.current,
       handStartStacksBb: hostHandStartStacksRef.current,
       archivedHandNumber: archivedHandNumberRef.current,
@@ -413,6 +438,15 @@ export function FriendsView({
       const meta = hostSeatMetaRef.current;
       const turnRemainingMs = syncHostTurnClock(table, settings, Boolean(opts?.preserveExistingDeadline));
 
+      if (table && table.phase === 'SHOWDOWN') {
+        hostEliminationsRef.current = syncEliminationRecordsAfterHand({
+          table,
+          seatMeta: meta,
+          handStartStacksBb: hostHandStartStacksRef.current,
+          existingEliminations: hostEliminationsRef.current,
+        });
+      }
+
       const snap = buildPublicRoomSnapshot(
         settings,
         table ? 'playing' : 'lobby',
@@ -424,6 +458,8 @@ export function FriendsView({
           pendingSettings: hostPendingSettingsRef.current,
           allowLateJoin: hostAllowLateJoinRef.current,
           departedLedger: hostDepartedLedgerRef.current,
+          eliminations: hostEliminationsRef.current,
+          tournamentStartHandNumber: hostTournamentStartHandRef.current,
         }
       );
 
@@ -651,6 +687,8 @@ export function FriendsView({
     hostAllowLateJoinRef.current = true;
     hostSeatMetaRef.current = [];
     hostDepartedLedgerRef.current = [];
+    hostEliminationsRef.current = [];
+    hostTournamentStartHandRef.current = 1;
     hostTableRef.current = null;
     hostHandStartStacksRef.current = [];
     hostTurnDeadlineRef.current = null;
@@ -997,6 +1035,10 @@ export function FriendsView({
         m.kind === 'host' ? { ...m, peerId: ch.selfPeerId, clientToken, connected: true } : { ...m }
       );
       hostDepartedLedgerRef.current = saved.departedLedger ? saved.departedLedger.map((d) => ({ ...d })) : [];
+      hostEliminationsRef.current = saved.eliminations
+        ? saved.eliminations.map((e) => ({ ...e, eliminatedByNames: [...e.eliminatedByNames] }))
+        : [];
+      hostTournamentStartHandRef.current = saved.tournamentStartHandNumber ?? 1;
       hostTableRef.current = saved.table;
       hostHandStartStacksRef.current = saved.handStartStacksBb;
       archivedHandNumberRef.current = saved.archivedHandNumber;
@@ -1015,6 +1057,8 @@ export function FriendsView({
       setHostAnteBb(saved.settings.anteBb);
       setHostStraddleEnabled(saved.settings.straddleEnabled);
       setHostRebuyEnabled(saved.settings.rebuyEnabled);
+      setHostBlindEscalationHands(saved.settings.blindEscalationHands);
+      setHostPayoutStructure(saved.settings.payoutStructure);
       setHostTurnTimerSec(saved.settings.turnTimerSec);
       setFillWithBots(saved.settings.fillWithBots);
       setHostBotDifficulty(saved.settings.botDifficulty);
@@ -1319,8 +1363,11 @@ export function FriendsView({
       botDifficulty: hostBotDifficulty,
       startingStackBb: hostStartingStackBb,
       anteBb: hostAnteBb,
-      straddleEnabled: hostMaxSeats >= 4 ? hostStraddleEnabled : false,
+      straddleEnabled:
+        hostMaxSeats >= 4 && hostBlindEscalationHands === 0 ? hostStraddleEnabled : false,
       rebuyEnabled: hostRebuyEnabled,
+      blindEscalationHands: hostRebuyEnabled ? 0 : hostBlindEscalationHands,
+      payoutStructure: hostPayoutStructure,
       turnTimerSec: hostTurnTimerSec,
     });
 
@@ -1344,6 +1391,8 @@ export function FriendsView({
       },
     ];
     hostTableRef.current = null;
+    hostEliminationsRef.current = [];
+    hostTournamentStartHandRef.current = 1;
     hostHandStartStacksRef.current = [];
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
@@ -1373,6 +1422,8 @@ export function FriendsView({
     );
     hostSeatMetaRef.current = finalMeta;
     hostDepartedLedgerRef.current = [];
+    hostEliminationsRef.current = [];
+    hostTournamentStartHandRef.current = 1;
     hostTableRef.current = table;
     hostHandStartStacksRef.current = handStartStacksBb;
     hostTurnDeadlineRef.current = null;
@@ -1393,6 +1444,9 @@ export function FriendsView({
       seatMeta: nextSeatMeta,
       settings: nextSettings,
       appliedPendingSettings,
+      blindLevelAfter,
+      blindLevelIncreased,
+      nextBlindMultiplier,
     } = dealNextHostHand(hostTableRef.current, hostSeatMetaRef.current, {
       settings: hostSettingsRef.current ?? undefined,
       pendingSettings: hostPendingSettingsRef.current,
@@ -1410,12 +1464,23 @@ export function FriendsView({
         setHostAnteBb(nextSettings.anteBb);
         setHostStraddleEnabled(nextSettings.straddleEnabled);
         setHostRebuyEnabled(nextSettings.rebuyEnabled);
+        setHostBlindEscalationHands(nextSettings.blindEscalationHands);
+        setHostPayoutStructure(nextSettings.payoutStructure);
       }
     }
     hostHandStartStacksRef.current = handStartStacksBb;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
-    if (appliedPendingSettings) {
+    if (blindLevelIncreased && hostSettingsRef.current) {
+      const mult = nextBlindMultiplier ?? 1;
+      const baseBb = hostSettingsRef.current.bigBlindChips;
+      const nextSbChips = Math.max(1, Math.round(0.5 * mult * baseBb));
+      const nextBbChips = Math.max(1, Math.round(mult * baseBb));
+      const textEn = `Blinds up! Level ${blindLevelAfter}: ${nextSbChips}/${nextBbChips}`;
+      const textZh = `盲注升级！第 ${blindLevelAfter} 级：${nextSbChips}/${nextBbChips}`;
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+    } else if (appliedPendingSettings) {
       const textEn = 'New room rules are now live for this hand.';
       const textZh = '新牌桌规则已在本手生效。';
       setConnectionNote(isZh ? textZh : textEn);
@@ -1495,6 +1560,8 @@ export function FriendsView({
     setHostAnteBb(result.settings.anteBb);
     setHostStraddleEnabled(result.settings.straddleEnabled);
     setHostRebuyEnabled(result.settings.rebuyEnabled);
+    setHostBlindEscalationHands(result.settings.blindEscalationHands);
+    setHostPayoutStructure(result.settings.payoutStructure);
     setHostTurnTimerSec(result.settings.turnTimerSec);
     setFillWithBots(result.settings.fillWithBots);
     setHostBotDifficulty(result.settings.botDifficulty);
@@ -1616,6 +1683,8 @@ export function FriendsView({
     hostTableRef.current = res.table;
     hostSeatMetaRef.current = res.seatMeta;
     hostDepartedLedgerRef.current = res.departedLedger;
+    hostEliminationsRef.current = res.eliminations;
+    hostTournamentStartHandRef.current = res.tournamentStartHandNumber;
     hostHandStartStacksRef.current = res.table.seats.map((s) => s.stackBb);
     playPokerSound('chip', profile.soundEnabled);
     const textEn = 'Host reset all table stacks to starting depth.';
@@ -1641,6 +1710,8 @@ export function FriendsView({
     hostTableRef.current = dealt.table;
     hostSeatMetaRef.current = dealt.seatMeta;
     hostDepartedLedgerRef.current = [];
+    hostEliminationsRef.current = [];
+    hostTournamentStartHandRef.current = reset.tournamentStartHandNumber;
     if (dealt.settings) {
       hostSettingsRef.current = dealt.settings;
     }
@@ -1652,6 +1723,8 @@ export function FriendsView({
         setHostAnteBb(dealt.settings.anteBb);
         setHostStraddleEnabled(dealt.settings.straddleEnabled);
         setHostRebuyEnabled(dealt.settings.rebuyEnabled);
+        setHostBlindEscalationHands(dealt.settings.blindEscalationHands);
+        setHostPayoutStructure(dealt.settings.payoutStructure);
       }
     }
     hostHandStartStacksRef.current = dealt.handStartStacksBb;
@@ -2152,10 +2225,51 @@ export function FriendsView({
                     type="checkbox"
                     aria-describedby="friends-rebuy-help"
                     checked={hostRebuyEnabled}
-                    onChange={(e) => setHostRebuyEnabled(e.target.checked)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setHostRebuyEnabled(next);
+                      if (next) setHostBlindEscalationHands(0);
+                    }}
                     className="w-6 h-6 accent-[#D9B36C] shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9B36C]"
                   />
                 </div>
+
+                {/* Sit & Go Blind Escalation Pace */}
+                <fieldset className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 p-3 space-y-2">
+                  <legend className="text-xs font-bold text-[#D9B36C] px-1">
+                    {isZh ? '升盲节奏（SNG 锦标赛）' : 'Blind escalation (Sit & Go)'}
+                  </legend>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {SNG_PACE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        data-testid={`friends-sng-pace-${opt.value}`}
+                        aria-pressed={hostBlindEscalationHands === opt.value}
+                        onClick={() => {
+                          setHostBlindEscalationHands(opt.value);
+                          if (opt.value > 0) {
+                            setHostRebuyEnabled(false);
+                            setHostStraddleEnabled(false);
+                          }
+                        }}
+                        className={pillClass(hostBlindEscalationHands === opt.value)}
+                      >
+                        {isZh ? opt.zh : opt.en}
+                      </button>
+                    ))}
+                  </div>
+                  {hostBlindEscalationHands > 0 && (
+                    <p
+                      data-testid="friends-sng-note"
+                      className="text-[11px] text-[#E7C787] leading-snug"
+                    >
+                      {isZh
+                        ? `已开启 SNG 模式：禁止补码与抓头，每 ${hostBlindEscalationHands} 手自动升盲，自动统计最终排名与奖池结算。`
+                        : `Sit & Go active: rebuys & straddle off, blinds rise every ${hostBlindEscalationHands} hands, final standings & prize split tracked.`}
+                    </p>
+                  )}
+                </fieldset>
 
                 {/* Straddle Toggle */}
                 <label
@@ -2345,6 +2459,18 @@ export function FriendsView({
   const venue = VENUE_BY_ID[activeSettings?.venueId ?? hostVenue];
   const bbChips = activeSettings?.bigBlindChips ?? hostBigBlind;
   const bbToChips = (bb: number) => Math.max(0, Math.round(bb * bbChips));
+  const activeBlindLevel = publicSnap?.blindLevel ?? 1;
+  const activeBlindMultiplier = publicSnap?.blindMultiplier ?? 1;
+  const activeBbChips = Math.max(1, bbToChips(activeBlindMultiplier));
+  const activeSbChips = Math.max(
+    1,
+    bbToChips(Math.round(0.5 * activeBlindMultiplier * 100) / 100)
+  );
+  const handsUntilNextLevel = publicSnap?.handsUntilNextLevel ?? null;
+  const isEliminationRoom = Boolean(activeSettings && !activeSettings.rebuyEnabled);
+  const isSitAndGoRoom = Boolean(
+    isEliminationRoom && activeSettings && activeSettings.blindEscalationHands > 0
+  );
 
   const isPlaying = publicSnap?.status === 'playing';
   const mySeat = mySeatIndex >= 0 ? publicSnap?.seats[mySeatIndex] : undefined;
@@ -2397,7 +2523,7 @@ export function FriendsView({
   const maxRaiseToChips = bbToChips((mySeat?.streetBetBb ?? 0) + (mySeat?.stackBb ?? 0));
   const minRaiseToChips = Math.min(
     maxRaiseToChips,
-    Math.max(bbChips, bbToChips(publicSnap?.minRaiseBb ?? 1))
+    Math.max(activeBbChips, bbToChips(publicSnap?.minRaiseBb ?? activeBlindMultiplier))
   );
 
   const seatViews: Table2DSeatView[] = (publicSnap?.seats ?? []).map((s) => {
@@ -2467,7 +2593,14 @@ export function FriendsView({
       ruleBadges.push(isZh ? '抓头 2×' : 'Straddle 2×');
     }
     if (!activeSettings.rebuyEnabled) {
-      ruleBadges.push(isZh ? '禁止补码' : 'No Rebuy');
+      const paceOpt = SNG_PACE_OPTIONS.find(
+        (o) => o.value === activeSettings.blindEscalationHands
+      );
+      if (paceOpt && paceOpt.value > 0) {
+        ruleBadges.push(isZh ? paceOpt.badgeZh : paceOpt.badgeEn);
+      } else {
+        ruleBadges.push(isZh ? '禁止补码' : 'No Rebuy');
+      }
     }
     if (activeSettings.turnTimerSec > 0) {
       ruleBadges.push(isZh ? `${activeSettings.turnTimerSec}秒限时` : `${activeSettings.turnTimerSec}s Timer`);
@@ -2939,6 +3072,32 @@ export function FriendsView({
         </button>
       </div>
 
+      {isEliminationRoom && (
+        <div
+          data-testid="friends-sng-pill"
+          title={
+            isZh
+              ? `${isSitAndGoRoom ? 'SNG 锦标赛' : '淘汰赛'} · 第 ${activeBlindLevel} 级盲注 ${activeSbChips}/${activeBbChips} · 剩余 ${publicSnap.seats.filter((s) => !s.eliminated).length}/${publicSnap.seats.length} 人${handsUntilNextLevel !== null ? ` · 再过 ${handsUntilNextLevel} 手升盲` : ''}`
+              : `${isSitAndGoRoom ? 'Sit & Go' : 'Freezeout'} · Level ${activeBlindLevel} blinds ${activeSbChips}/${activeBbChips} · ${publicSnap.seats.filter((s) => !s.eliminated).length}/${publicSnap.seats.length} left${handsUntilNextLevel !== null ? ` · +${handsUntilNextLevel}h to next level` : ''}`
+          }
+          className="hidden sm:inline-flex club-pill min-h-[40px] px-2 sm:px-2.5 rounded-xl border border-[#D9B36C]/40 items-center gap-1 text-[11px] sm:text-xs font-mono font-bold text-[#E7C787] tabular-nums whitespace-nowrap"
+        >
+          <Trophy className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+          <span>Lv.{activeBlindLevel}</span>
+          <span className="hidden sm:inline text-[#F5EFE6]">
+            {activeSbChips}/{activeBbChips}
+          </span>
+          <span className="hidden md:inline text-[#B8ABA0]">
+            · {publicSnap.seats.filter((s) => !s.eliminated).length}/{publicSnap.seats.length}
+          </span>
+          {handsUntilNextLevel !== null && (
+            <span className="hidden lg:inline text-[#6EE7B7]">
+              · +{handsUntilNextLevel}h
+            </span>
+          )}
+        </div>
+      )}
+
       {showTurnTimer && actingSeat && (
         <div
           data-testid="friends-turn-timer"
@@ -3347,9 +3506,13 @@ export function FriendsView({
                 ? isZh
                   ? '等待房主发下一手牌…'
                   : 'Waiting for host to deal next hand…'
-                : isZh
-                  ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
-                  : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+                : mySeat?.eliminated
+                  ? isZh
+                    ? '你已淘汰 · 观战中'
+                    : 'Eliminated · Watching remaining players'
+                  : isZh
+                    ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
+                    : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
             }
             canFold={!canCheck}
             canCheck={canCheck}
@@ -3361,7 +3524,7 @@ export function FriendsView({
             minRaiseToChips={minRaiseToChips}
             maxRaiseToChips={maxRaiseToChips}
             potChips={bbToChips(publicSnap.potBb)}
-            bigBlindChips={bbChips}
+            bigBlindChips={activeBbChips}
             onFold={() => handleMyAction('fold')}
             onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
             onRaiseTo={(total) => handleMyAction('raise', total)}
@@ -3373,11 +3536,19 @@ export function FriendsView({
                     const winnerSeat =
                       publicSnap.seats.find((s) => s.stackBb > 0) ??
                       publicSnap.seats[publicSnap.winnerSeatIndices[0] ?? 0];
+                    const startH = publicSnap.tournamentStartHandNumber ?? 1;
+                    const tHands =
+                      publicSnap.handNumber >= startH
+                        ? Math.max(1, publicSnap.handNumber - startH + 1)
+                        : publicSnap.handNumber;
                     return {
                       winnerName: winnerSeat?.name ?? (isZh ? '赢家' : 'Winner'),
                       isHost: role === 'host',
                       isWinner: winnerSeat?.seatIndex === mySeatIndex,
-                      handsPlayed: publicSnap.handNumber,
+                      handsPlayed: tHands,
+                      isSitAndGo: isSitAndGoRoom,
+                      blindLevel: activeBlindLevel,
+                      totalSeats: publicSnap.seats.length,
                     };
                   })()
                 : null

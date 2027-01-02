@@ -15,6 +15,7 @@ import {
   RotateCcw,
   ShieldAlert,
   SlidersHorizontal,
+  Trophy,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -26,9 +27,13 @@ import { VENUES, type VenueId } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
 import {
   computeSessionLedger,
+  computeTournamentStandings,
   formatSessionLedgerText,
+  formatTournamentStandingsText,
   MAX_FRIEND_STACK_BB,
   type FriendAnteBb,
+  type FriendBlindEscalationHands,
+  type FriendPayoutStructure,
   type FriendRoomSettings,
   type FriendStartingStackBb,
   type FriendTurnTimerSec,
@@ -84,6 +89,38 @@ const TIMER_OPTIONS: { value: FriendTurnTimerSec; en: string; zh: string }[] = [
   { value: 45, en: '45s', zh: '45秒' },
 ];
 
+const SNG_PACE_OPTIONS: { value: FriendBlindEscalationHands; en: string; zh: string }[] = [
+  { value: 0, en: 'Fixed', zh: '固定' },
+  { value: 10, en: '10h', zh: '10手' },
+  { value: 6, en: '6h', zh: '6手' },
+  { value: 3, en: '3h', zh: '3手' },
+];
+
+const PAYOUT_OPTIONS: { value: FriendPayoutStructure; en: string; zh: string }[] = [
+  { value: 'auto', en: 'Auto', zh: '自动' },
+  { value: 'winner_take_all', en: 'Top 1', zh: '独赢' },
+  { value: 'top_2', en: 'Top 2', zh: '前二' },
+  { value: 'top_3', en: 'Top 3', zh: '前三' },
+];
+
+function formatPlaceBadge(place: number, isTied: boolean, isZh: boolean): string {
+  const medal = place === 1 ? '🥇 ' : place === 2 ? '🥈 ' : place === 3 ? '🥉 ' : '';
+  if (isZh) {
+    return `${medal}${isTied ? '并列' : ''}${place}`;
+  }
+  const suffix =
+    place % 100 >= 11 && place % 100 <= 13
+      ? 'th'
+      : place % 10 === 1
+        ? 'st'
+        : place % 10 === 2
+          ? 'nd'
+          : place % 10 === 3
+            ? 'rd'
+            : 'th';
+  return `${medal}${isTied ? 'T-' : ''}${place}${suffix}`;
+}
+
 function formatBb(bb: number): string {
   const rounded = Math.round(bb * 100) / 100;
   return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
@@ -127,6 +164,17 @@ function summarizePendingDiff(
         : isZh
           ? '抓头 关闭'
           : 'Straddle Off'
+    );
+  }
+  if (pending.blindEscalationHands !== active.blindEscalationHands) {
+    items.push(
+      pending.blindEscalationHands === 0
+        ? isZh
+          ? '固定盲注'
+          : 'Fixed blinds'
+        : isZh
+          ? `每 ${pending.blindEscalationHands} 手升盲`
+          : `Blinds rise every ${pending.blindEscalationHands}h`
     );
   }
   return items;
@@ -174,6 +222,8 @@ export function RoomControlsDialog({
 
   const [activeTab, setActiveTab] = useState<RoomControlsTab>(initialTab);
   const [ledgerUnit, setLedgerUnit] = useState<'chips' | 'bb'>('chips');
+  const [ledgerView, setLedgerView] = useState<'standings' | 'ledger'>('standings');
+  const [payoutOverride, setPayoutOverride] = useState<FriendPayoutStructure | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [copyAnnouncement, setCopyAnnouncement] = useState<string>('');
   const [confirmKickSeat, setConfirmKickSeat] = useState<number | null>(null);
@@ -210,6 +260,11 @@ export function RoomControlsDialog({
   const [draftRebuyEnabled, setDraftRebuyEnabled] = useState<boolean>(
     snapshot?.settings.rebuyEnabled !== false
   );
+  const [draftBlindEscalationHands, setDraftBlindEscalationHands] =
+    useState<FriendBlindEscalationHands>(snapshot?.settings.blindEscalationHands ?? 0);
+  const [draftPayoutStructure, setDraftPayoutStructure] = useState<FriendPayoutStructure>(
+    snapshot?.settings.payoutStructure ?? 'auto'
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -233,6 +288,10 @@ export function RoomControlsDialog({
         setDraftBotDifficulty(snapshot.settings.botDifficulty);
         setDraftAllowLateJoin(Boolean(snapshot.allowLateJoin));
         setDraftRebuyEnabled(snapshot.settings.rebuyEnabled !== false);
+        setDraftBlindEscalationHands(src.blindEscalationHands ?? 0);
+        setDraftPayoutStructure(snapshot.settings.payoutStructure ?? 'auto');
+        setLedgerView(snapshot.settings.rebuyEnabled !== false ? 'ledger' : 'standings');
+        setPayoutOverride(null);
       }
       el.showModal();
     } else if (!open && el.open) {
@@ -274,14 +333,25 @@ export function RoomControlsDialog({
     }
   };
 
+  const rebuyEnabled = snapshot?.settings.rebuyEnabled !== false;
+  const activeLedgerMode = rebuyEnabled ? 'ledger' : ledgerView;
   const ledgerSummary = useMemo(
     () => (snapshot ? computeSessionLedger(snapshot) : null),
     [snapshot]
   );
-  const ledgerText = useMemo(
-    () => (ledgerSummary ? formatSessionLedgerText(ledgerSummary, isZh ? 'zh-CN' : 'en') : ''),
-    [ledgerSummary, isZh]
+  const standingsSummary = useMemo(
+    () =>
+      snapshot && !rebuyEnabled
+        ? computeTournamentStandings(snapshot, payoutOverride ?? undefined)
+        : null,
+    [snapshot, rebuyEnabled, payoutOverride]
   );
+  const ledgerText = useMemo(() => {
+    if (activeLedgerMode === 'standings' && standingsSummary) {
+      return formatTournamentStandingsText(standingsSummary, isZh ? 'zh-CN' : 'en');
+    }
+    return ledgerSummary ? formatSessionLedgerText(ledgerSummary, isZh ? 'zh-CN' : 'en') : '';
+  }, [activeLedgerMode, standingsSummary, ledgerSummary, isZh]);
 
   const reportCopyOutcome = (ok: boolean) => {
     if (copyTimerRef.current !== null) {
@@ -331,9 +401,9 @@ export function RoomControlsDialog({
   };
 
   const activeSettings = snapshot?.settings;
-  const rebuyEnabled = activeSettings?.rebuyEnabled !== false;
   const pendingSettings = snapshot?.pendingSettings ?? null;
   const bbChips = activeSettings?.bigBlindChips ?? 20;
+  const blindMultiplier = snapshot?.blindMultiplier ?? 1;
   const targetStartBb = (pendingSettings ?? activeSettings)?.startingStackBb ?? 100;
   const mySeat = snapshot?.seats[mySeatIndex] ?? null;
   const seats = snapshot?.seats ?? [];
@@ -365,6 +435,8 @@ export function RoomControlsDialog({
         fillWithBots: draftFillWithBots,
         botDifficulty: draftBotDifficulty,
         rebuyEnabled: draftRebuyEnabled,
+        blindEscalationHands: draftRebuyEnabled ? 0 : draftBlindEscalationHands,
+        payoutStructure: draftPayoutStructure,
       },
       draftAllowLateJoin
     );
@@ -374,7 +446,8 @@ export function RoomControlsDialog({
       (draftBigBlind !== activeSettings.bigBlindChips ||
         draftStartingStackBb !== activeSettings.startingStackBb ||
         draftAnteBb !== activeSettings.anteBb ||
-        (straddleAllowed ? draftStraddleEnabled : false) !== activeSettings.straddleEnabled);
+        (straddleAllowed ? draftStraddleEnabled : false) !== activeSettings.straddleEnabled ||
+        (draftRebuyEnabled ? 0 : draftBlindEscalationHands) !== activeSettings.blindEscalationHands);
 
     setRulesSavedFeedback(
       hasNextHandChanges
@@ -521,8 +594,20 @@ export function RoomControlsDialog({
                 activeTab === 'ledger' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
               }`}
             >
-              <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isZh ? '账单' : 'Ledger'}</span>
+              {rebuyEnabled ? (
+                <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Trophy className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {rebuyEnabled
+                  ? isZh
+                    ? '账单'
+                    : 'Ledger'
+                  : isZh
+                    ? '排名'
+                    : 'Standings'}
+              </span>
               {activeTab === 'ledger' && (
                 <span
                   aria-hidden="true"
@@ -832,7 +917,7 @@ export function RoomControlsDialog({
 
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono text-[#B8ABA0] mt-0.5 tabular-nums">
                                   <span>
-                                    {formatBb(seat.stackBb)} BB ({Math.round(seat.stackBb * bbChips).toLocaleString()})
+                                    {formatBb(seat.stackBb / blindMultiplier)} BB ({Math.round(seat.stackBb * bbChips).toLocaleString()})
                                   </span>
                                   {(seat.totalRebuyBb ?? 0) > 0 && (
                                     <span className="text-[#6EE7B7] font-semibold">
@@ -1060,6 +1145,263 @@ export function RoomControlsDialog({
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* View Switcher for Elimination / Sit-&-Go rooms */}
+                  {!rebuyEnabled && standingsSummary && (
+                    <div
+                      role="group"
+                      aria-label={isZh ? '排名与账单切换' : 'Standings and chip ledger view'}
+                      className="grid grid-cols-2 rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 p-0.5"
+                    >
+                      <button
+                        type="button"
+                        data-testid="friends-view-standings-btn"
+                        aria-pressed={activeLedgerMode === 'standings'}
+                        onClick={() => setLedgerView('standings')}
+                        className={`min-h-[34px] px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          activeLedgerMode === 'standings'
+                            ? 'bg-[#D9B36C] text-[#14100C]'
+                            : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+                        }`}
+                      >
+                        {isZh ? '名次与奖金' : 'Standings'}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="friends-view-ledger-btn"
+                        aria-pressed={activeLedgerMode === 'ledger'}
+                        onClick={() => setLedgerView('ledger')}
+                        className={`min-h-[34px] px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          activeLedgerMode === 'ledger'
+                            ? 'bg-[#D9B36C] text-[#14100C]'
+                            : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+                        }`}
+                      >
+                        {isZh ? '筹码账单' : 'Chip Ledger'}
+                      </button>
+                    </div>
+                  )}
+
+                  {activeLedgerMode === 'standings' && standingsSummary ? (
+                    <div className="space-y-4">
+                      {/* Standings Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                            {standingsSummary.isFinished
+                              ? isZh
+                                ? '最终排名与奖池结算'
+                                : 'Final Standings & Payouts'
+                              : isZh
+                                ? '实时排名（预计分配）'
+                                : 'Live Standings (Projected)'}
+                          </h2>
+                          <p className="text-xs font-mono text-[#B8ABA0] tabular-nums">
+                            {isZh
+                              ? `${standingsSummary.handsPlayed} 手 · Lv.${standingsSummary.blindLevel} (${standingsSummary.activeSbChips}/${standingsSummary.activeBbChips}) · 奖池 ${standingsSummary.prizePoolChips.toLocaleString()}`
+                              : `${standingsSummary.handsPlayed} hand${standingsSummary.handsPlayed === 1 ? '' : 's'} · Lv.${standingsSummary.blindLevel} (${standingsSummary.activeSbChips}/${standingsSummary.activeBbChips}) · Pool ${standingsSummary.prizePoolChips.toLocaleString()}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Payout Structure Selector */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#D9B36C]">
+                            {isZh ? '奖励分配结构' : 'Payout structure'}
+                          </span>
+                          <span className="text-[11px] font-mono text-[#B8ABA0] tabular-nums">
+                            {standingsSummary.payoutPercentages.map((p) => `${p}%`).join(' / ')}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {PAYOUT_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              data-testid={`friends-payout-${opt.value}`}
+                              aria-pressed={standingsSummary.payoutStructure === opt.value}
+                              onClick={() => {
+                                setPayoutOverride(opt.value);
+                                if (isHost && activeSettings) {
+                                  onApplySettings(
+                                    { payoutStructure: opt.value },
+                                    Boolean(snapshot?.allowLateJoin)
+                                  );
+                                }
+                              }}
+                              className={pillClass(standingsSummary.payoutStructure === opt.value)}
+                            >
+                              {isZh ? opt.zh : opt.en}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Semantic Accessible Standings Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-labelledby={ledgerCaptionId}
+                        className="overflow-x-auto rounded-xl border border-[#D9B36C]/22 bg-[#110D0B] focus-visible:outline-2 focus-visible:outline-[#D9B36C]"
+                      >
+                        <table
+                          data-testid="friends-standings-table"
+                          className="w-full text-left border-collapse"
+                        >
+                          <caption id={ledgerCaptionId} className="sr-only">
+                            {isZh
+                              ? '锦标赛排名、淘汰情况、奖金分配与净盈亏'
+                              : 'Tournament finish order, elimination status, prize payouts, and net profit or loss'}
+                          </caption>
+                          <thead>
+                            <tr className="border-b border-[#D9B36C]/18 text-[11px] uppercase tracking-wider text-[#B8ABA0]">
+                              <th scope="col" className="py-2.5 pl-3 pr-2 font-bold whitespace-nowrap">
+                                {isZh ? '名次' : 'Rank'}
+                              </th>
+                              <th scope="col" className="py-2.5 px-2 font-bold">
+                                {isZh ? '玩家' : 'Player'}
+                              </th>
+                              <th scope="col" className="py-2.5 px-2 font-bold text-right whitespace-nowrap">
+                                {isZh ? '奖金' : 'Payout'}
+                              </th>
+                              <th scope="col" className="py-2.5 pl-2 pr-3 font-bold text-right whitespace-nowrap">
+                                {isZh ? '净盈亏' : 'Net'}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#D9B36C]/10 text-xs sm:text-sm">
+                            {standingsSummary.rows.map((row) => {
+                              const isMe = row.seatIndex === mySeatIndex;
+                              const netClass =
+                                row.netChips > 0
+                                  ? 'text-[#6EE7B7]'
+                                  : row.netChips < 0
+                                    ? 'text-[#FDA4AF]'
+                                    : 'text-[#B8ABA0]';
+                              return (
+                                <tr
+                                  key={row.seatIndex}
+                                  data-testid={`friends-standings-row-${row.seatIndex}`}
+                                >
+                                  <td className="py-2.5 pl-3 pr-2 font-mono font-extrabold text-[#E7C787] whitespace-nowrap">
+                                    {formatPlaceBadge(row.place, row.isTiedPlace, isZh)}
+                                  </td>
+                                  <th scope="row" className="py-2.5 px-2 font-bold text-[#F5EFE6]">
+                                    <div className="space-y-0.5 min-w-[100px]">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="truncate max-w-[125px]">{row.name}</span>
+                                        {isMe && (
+                                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D9B36C]/18 text-[#E7C787] border border-[#D9B36C]/30">
+                                            {isZh ? '你' : 'You'}
+                                          </span>
+                                        )}
+                                        {row.kind === 'bot' && (
+                                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#1F1915] text-[#B8ABA0] border border-[#D9B36C]/18">
+                                            {isZh ? '电脑' : 'Bot'}
+                                          </span>
+                                        )}
+                                        {row.knockouts > 0 && (
+                                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0F261E] text-[#6EE7B7] border border-[#2EB886]/35">
+                                            KO ×{row.knockouts}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] font-normal text-[#B8ABA0] font-mono tabular-nums">
+                                        {row.eliminated
+                                          ? isZh
+                                            ? `第 ${row.eliminatedOnHand ?? '?'} 手出局${row.eliminatedByNames.length > 0 ? ` · 淘汰者 ${row.eliminatedByNames.join('/')}` : ''}`
+                                            : `Out H#${row.eliminatedOnHand ?? '?'}${row.eliminatedByNames.length > 0 ? ` · by ${row.eliminatedByNames.join('/')}` : ''}`
+                                          : standingsSummary.isFinished && row.place === 1
+                                            ? isZh
+                                              ? `冠军 · ${row.stackChips.toLocaleString()}`
+                                              : `Champion · ${row.stackChips.toLocaleString()}`
+                                            : `${row.stackChips.toLocaleString()} (${formatBb(row.stackBb / standingsSummary.blindMultiplier)} BB)`}
+                                      </p>
+                                    </div>
+                                  </th>
+                                  <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#F5EFE6] whitespace-nowrap">
+                                    {row.payoutChips.toLocaleString()}
+                                  </td>
+                                  <td
+                                    className={`py-2.5 pl-2 pr-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${netClass}`}
+                                  >
+                                    {row.netChips > 0 ? '+' : ''}
+                                    {row.netChips.toLocaleString()}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Prize-Pool Settlement Transfers */}
+                      <section
+                        data-testid="friends-standings-transfers"
+                        aria-label={isZh ? '奖池结算方案' : 'Prize-pool settle-up transfers'}
+                        className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-sans text-xs sm:text-sm font-extrabold text-[#E7C787]">
+                            {standingsSummary.isFinished
+                              ? isZh
+                                ? '最终奖池结算'
+                                : 'Final Prize Settle-Up'
+                              : isZh
+                                ? '预计结算方案'
+                                : 'Projected Settle-Up'}
+                          </h3>
+                          <span className="text-[11px] font-bold text-[#6EE7B7]">
+                            {standingsSummary.isBalanced
+                              ? isZh
+                                ? '奖池已平'
+                                : 'Balanced'
+                              : isZh
+                                ? '近似平衡'
+                                : 'Approx.'}
+                          </span>
+                        </div>
+
+                        {standingsSummary.transfers.length === 0 ? (
+                          <p className="text-xs text-[#B8ABA0]">
+                            {isZh
+                              ? '全员打平，无需转账。'
+                              : 'Everyone is even — no transfers needed.'}
+                          </p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {standingsSummary.transfers.map((t, idx) => (
+                              <li
+                                key={`${t.fromName}-${t.toName}-${idx}`}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-[#1A1512] border border-[#D9B36C]/14 px-3 py-2 text-xs sm:text-sm"
+                              >
+                                <span className="flex items-center gap-1.5 min-w-0 font-semibold text-[#F5EFE6]">
+                                  <span className="truncate max-w-[110px]">{t.fromName}</span>
+                                  <ArrowRight
+                                    className="w-3.5 h-3.5 text-[#D9B36C] shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate max-w-[110px]">{t.toName}</span>
+                                </span>
+                                <span className="font-mono font-bold text-[#E7C787] tabular-nums shrink-0 whitespace-nowrap">
+                                  {t.amountChips.toLocaleString()}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {standingsSummary.hasBotsInTransfers && (
+                          <p className="text-[11px] text-[#B8ABA0]">
+                            {isZh
+                              ? '包含电脑座位以确保奖池归零（仅免费娱乐筹码记账）。'
+                              : 'Includes Bot seats so prize pool totals balance to zero (play chips only).'}
+                          </p>
+                        )}
+                      </section>
+                    </div>
+                  ) : (
+                    <>
                   {/* Top Summary & Unit Toggle */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="space-y-0.5 min-w-0">
@@ -1285,6 +1627,8 @@ export function RoomControlsDialog({
                       </p>
                     )}
                   </section>
+                    </>
+                  )}
 
                   {/* Copy Summary Action + External Live Region */}
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -1523,12 +1867,70 @@ export function RoomControlsDialog({
                       disabled={!isHost}
                       checked={draftRebuyEnabled}
                       onChange={(e) => {
-                        setDraftRebuyEnabled(e.target.checked);
+                        const next = e.target.checked;
+                        setDraftRebuyEnabled(next);
+                        if (next) setDraftBlindEscalationHands(0);
                         setRulesSavedFeedback(null);
                       }}
                       className="w-5 h-5 accent-[#D9B36C] shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9B36C]"
                     />
                   </div>
+
+                  {/* Sit & Go Blind Escalation Pace */}
+                  <fieldset className="space-y-1.5" disabled={!isHost}>
+                    <legend className="text-xs font-bold text-[#D9B36C]">
+                      {isZh ? '升盲节奏（SNG 锦标赛）' : 'Blind escalation (Sit & Go)'}
+                    </legend>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {SNG_PACE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          data-testid={`rc-sng-pace-${opt.value}`}
+                          disabled={!isHost}
+                          aria-pressed={draftBlindEscalationHands === opt.value}
+                          onClick={() => {
+                            setDraftBlindEscalationHands(opt.value);
+                            if (opt.value > 0) {
+                              setDraftRebuyEnabled(false);
+                              setDraftStraddleEnabled(false);
+                            }
+                            setRulesSavedFeedback(null);
+                          }}
+                          className={pillClass(draftBlindEscalationHands === opt.value, !isHost)}
+                        >
+                          {isZh ? opt.zh : opt.en}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  {/* Payout Structure */}
+                  {!draftRebuyEnabled && (
+                    <fieldset className="space-y-1.5" disabled={!isHost}>
+                      <legend className="text-xs font-bold text-[#D9B36C]">
+                        {isZh ? '奖励分配结构' : 'Payout structure'}
+                      </legend>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {PAYOUT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            data-testid={`rc-payout-${opt.value}`}
+                            disabled={!isHost}
+                            aria-pressed={draftPayoutStructure === opt.value}
+                            onClick={() => {
+                              setDraftPayoutStructure(opt.value);
+                              setRulesSavedFeedback(null);
+                            }}
+                            className={pillClass(draftPayoutStructure === opt.value, !isHost)}
+                          >
+                            {isZh ? opt.zh : opt.en}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                 </div>
 
                 {/* Structural Rules Group (Immediate in Lobby, Next Hand during Live Game) */}
