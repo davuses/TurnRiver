@@ -121,6 +121,16 @@ export interface NormalizedFriendRoomSettings {
   rebuyEnabled: boolean;
 }
 
+export interface DepartedLedgerEntry {
+  id: string;
+  name: string;
+  kind: 'peer' | 'bot';
+  buyInBb: number;
+  cashOutBb: number;
+  netBb: number;
+  rebuyCount: number;
+}
+
 export interface RoomSeatMeta {
   seatIndex: number;
   kind: 'host' | 'peer' | 'bot';
@@ -129,6 +139,7 @@ export interface RoomSeatMeta {
   name: string;
   botId?: BotId;
   connected: boolean;
+  initialBuyInBb?: number;
   pendingRebuyBb?: number;
   rebuyCount?: number;
   totalRebuyBb?: number;
@@ -143,6 +154,7 @@ export interface PublicSeatSnapshot {
   position: string;
   stackBb: number;
   handStartStackBb?: number;
+  initialBuyInBb?: number;
   streetBetBb: number;
   totalInvestedBb?: number;
   folded: boolean;
@@ -187,6 +199,7 @@ export interface PublicRoomSnapshot {
   turnRemainingMs: number | null;
   actionLogTail?: PublicActionLogTailEntry[];
   seats: PublicSeatSnapshot[];
+  departedLedger?: DepartedLedgerEntry[];
 }
 
 export interface PrivateHolePayload {
@@ -225,6 +238,7 @@ export interface HostFriendsSessionSnapshot {
   kickedPeers?: KickedPeerRecord[];
   allowLateJoin?: boolean;
   seatMeta: RoomSeatMeta[];
+  departedLedger?: DepartedLedgerEntry[];
   table: PokerTableState | null;
   handStartStacksBb: number[];
   archivedHandNumber: number;
@@ -361,6 +375,7 @@ export interface UpsertPeerSeatOptions {
   kickedPeers?: KickedPeerRecord[];
   allowLateJoin?: boolean;
   table?: PokerTableState | null;
+  departedLedger?: DepartedLedgerEntry[];
 }
 
 export function isPeerKicked(
@@ -428,18 +443,47 @@ export function upsertPeerSeatOnHost(
         : undefined) ??
       botSeats[0];
     const cleanName = payload.name?.trim().slice(0, 18) || fallbackName;
+    let handoverBb: number | undefined;
+    if (table?.seats[preferredBot.seatIndex]) {
+      const botSeat = table.seats[preferredBot.seatIndex];
+      handoverBb =
+        table.phase === 'SHOWDOWN' || table.phase === 'IDLE'
+          ? round2(botSeat.stackBb)
+          : round2(botSeat.stackBb + botSeat.totalInvestedBb);
+      const outgoingBuyInBb = round2(
+        (preferredBot.initialBuyInBb ?? table.config.startingStackBb) +
+          (preferredBot.totalRebuyBb ?? 0)
+      );
+      const outgoingNetBb = round2(handoverBb - outgoingBuyInBb);
+      if (
+        opts?.departedLedger &&
+        (Math.abs(outgoingNetBb) > 0.001 || (preferredBot.rebuyCount ?? 0) > 0)
+      ) {
+        opts.departedLedger.push({
+          id: `bot-${preferredBot.seatIndex}-${Date.now().toString(36)}-${opts.departedLedger.length}`,
+          name: preferredBot.name,
+          kind: 'bot',
+          buyInBb: outgoingBuyInBb,
+          cashOutBb: handoverBb,
+          netBb: outgoingNetBb,
+          rebuyCount: preferredBot.rebuyCount ?? 0,
+        });
+      }
+      botSeat.name = cleanName;
+    }
     preferredBot.kind = 'peer';
     preferredBot.peerId = peerId;
     preferredBot.clientToken = payload.clientToken;
     preferredBot.name = cleanName;
     preferredBot.botId = undefined;
     preferredBot.connected = true;
+    preferredBot.initialBuyInBb =
+      handoverBb !== undefined
+        ? handoverBb
+        : (preferredBot.initialBuyInBb ?? table?.config.startingStackBb);
     preferredBot.pendingRebuyBb = 0;
     preferredBot.rebuyCount = 0;
     preferredBot.totalRebuyBb = 0;
-    if (table?.seats[preferredBot.seatIndex]) {
-      table.seats[preferredBot.seatIndex].name = cleanName;
-    }
     return preferredBot;
   }
 
@@ -464,6 +508,7 @@ export interface BuildPublicRoomSnapshotOptions {
   handStartStacksBb?: number[];
   pendingSettings?: NormalizedFriendRoomSettings | null;
   allowLateJoin?: boolean;
+  departedLedger?: DepartedLedgerEntry[];
 }
 
 /**
@@ -511,6 +556,10 @@ export function buildPublicRoomSnapshot(
         position: '',
         stackBb: normalizedSettings.startingStackBb,
         handStartStackBb: normalizedSettings.startingStackBb,
+        initialBuyInBb:
+          typeof m.initialBuyInBb === 'number' && Number.isFinite(m.initialBuyInBb)
+            ? round2(m.initialBuyInBb)
+            : normalizedSettings.startingStackBb,
         streetBetBb: 0,
         totalInvestedBb: 0,
         folded: false,
@@ -521,6 +570,7 @@ export function buildPublicRoomSnapshot(
         rebuyCount: m.rebuyCount ?? 0,
         totalRebuyBb: m.totalRebuyBb ? round2(m.totalRebuyBb) : 0,
       })),
+      departedLedger: (options?.departedLedger ?? []).map((d) => ({ ...d })),
     };
   }
 
@@ -593,6 +643,10 @@ export function buildPublicRoomSnapshot(
           typeof recordedStart === 'number' && Number.isFinite(recordedStart)
             ? round2(recordedStart)
             : fallbackStart,
+        initialBuyInBb:
+          typeof meta?.initialBuyInBb === 'number' && Number.isFinite(meta.initialBuyInBb)
+            ? round2(meta.initialBuyInBb)
+            : normalizedSettings.startingStackBb,
         streetBetBb: seat.streetBetBb,
         totalInvestedBb: seat.totalInvestedBb,
         folded: seat.folded,
@@ -606,6 +660,7 @@ export function buildPublicRoomSnapshot(
         totalRebuyBb: meta?.totalRebuyBb ? round2(meta.totalRebuyBb) : 0,
       };
     }),
+    departedLedger: (options?.departedLedger ?? []).map((d) => ({ ...d })),
   };
 }
 
@@ -652,6 +707,10 @@ export function createHostTableForSeats(
   const normalizedMeta = finalMeta.slice(0, engineSize).map((m, idx) => ({
     ...m,
     seatIndex: idx,
+    initialBuyInBb: normalized.startingStackBb,
+    pendingRebuyBb: 0,
+    rebuyCount: 0,
+    totalRebuyBb: 0,
   }));
 
   const botArchetypes = normalizedMeta.slice(1).map((m) =>
@@ -742,11 +801,18 @@ export function dealNextHostHand(
     if (!rebuyAllowed && meta && meta.pendingRebuyBb) {
       meta.pendingRebuyBb = 0;
     }
-    let adjustedStack = round2(seat.stackBb + pendingAdd);
+    if (meta && (typeof meta.initialBuyInBb !== 'number' || !Number.isFinite(meta.initialBuyInBb))) {
+      meta.initialBuyInBb = table.config.startingStackBb;
+    }
+    const baseStack = round2(seat.stackBb);
+    let adjustedStack = baseStack;
     if (pendingAdd > 0 && meta) {
-      adjustedStack = Math.min(MAX_FRIEND_STACK_BB, adjustedStack);
-      meta.rebuyCount = (meta.rebuyCount ?? 0) + 1;
-      meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + pendingAdd);
+      adjustedStack = Math.min(MAX_FRIEND_STACK_BB, round2(baseStack + pendingAdd));
+      const actualPendingAdded = Math.max(0, round2(adjustedStack - baseStack));
+      if (actualPendingAdded > 0) {
+        meta.rebuyCount = (meta.rebuyCount ?? 0) + 1;
+        meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + actualPendingAdded);
+      }
       meta.pendingRebuyBb = 0;
     }
     const effectiveStartStack = rebuyAllowed
@@ -754,6 +820,13 @@ export function dealNextHostHand(
         ? nextConfig.startingStackBb
         : adjustedStack
       : round2(Math.max(0, adjustedStack));
+    const autoTopUpAdded = rebuyAllowed
+      ? Math.max(0, round2(effectiveStartStack - adjustedStack))
+      : 0;
+    if (autoTopUpAdded > 0 && meta) {
+      meta.rebuyCount = (meta.rebuyCount ?? 0) + 1;
+      meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + autoTopUpAdded);
+    }
     preDealStartStacks.push(round2(effectiveStartStack));
     return {
       ...seat,
@@ -942,19 +1015,23 @@ export function applySeatRebuyOnHost(params: {
   const targetMeta = nextMeta[seatIndex];
 
   if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') {
+    const nextStack = round2(Math.min(MAX_FRIEND_STACK_BB, seat.stackBb + addedBb));
+    const actualAdded = Math.max(0, round2(nextStack - seat.stackBb));
+    if (actualAdded <= 0.001) return null;
     const nextTable: PokerTableState = {
       ...table,
-      seats: table.seats.map((s, i) =>
-        i === seatIndex ? { ...s, stackBb: round2(Math.min(MAX_FRIEND_STACK_BB, s.stackBb + addedBb)) } : s
-      ),
+      seats: table.seats.map((s, i) => (i === seatIndex ? { ...s, stackBb: nextStack } : s)),
     };
+    if (typeof targetMeta.initialBuyInBb !== 'number' || !Number.isFinite(targetMeta.initialBuyInBb)) {
+      targetMeta.initialBuyInBb = settings.startingStackBb;
+    }
     targetMeta.rebuyCount = (targetMeta.rebuyCount ?? 0) + 1;
-    targetMeta.totalRebuyBb = round2((targetMeta.totalRebuyBb ?? 0) + addedBb);
+    targetMeta.totalRebuyBb = round2((targetMeta.totalRebuyBb ?? 0) + actualAdded);
     return {
       table: nextTable,
       seatMeta: nextMeta,
       appliedImmediately: true,
-      addedBb,
+      addedBb: actualAdded,
       queuedTotalBb: targetMeta.pendingRebuyBb ?? 0,
       seatName: targetMeta.name,
     };
@@ -979,7 +1056,7 @@ export function resetTableStacksOnHost(
   seatMeta: RoomSeatMeta[],
   settings: NormalizedFriendRoomSettings,
   pendingSettings?: NormalizedFriendRoomSettings | null
-): { table: PokerTableState; seatMeta: RoomSeatMeta[] } | null {
+): { table: PokerTableState; seatMeta: RoomSeatMeta[]; departedLedger: DepartedLedgerEntry[] } | null {
   if (!table || (table.phase !== 'SHOWDOWN' && table.phase !== 'IDLE')) return null;
   const targetStartBb = (pendingSettings ?? settings).startingStackBb;
   return {
@@ -995,10 +1072,12 @@ export function resetTableStacksOnHost(
     },
     seatMeta: seatMeta.map((m) => ({
       ...m,
+      initialBuyInBb: targetStartBb,
       pendingRebuyBb: 0,
       rebuyCount: 0,
       totalRebuyBb: 0,
     })),
+    departedLedger: [],
   };
 }
 
@@ -1013,6 +1092,7 @@ export function kickOrReplaceSeatOnHost(params: {
   seatMeta: RoomSeatMeta[];
   table: PokerTableState | null;
   kickedPeers: KickedPeerRecord[];
+  departedLedger?: DepartedLedgerEntry[];
   seatIndex: number;
   banRejoin?: boolean;
   nowMs?: number;
@@ -1020,11 +1100,20 @@ export function kickOrReplaceSeatOnHost(params: {
   seatMeta: RoomSeatMeta[];
   table: PokerTableState | null;
   kickedPeers: KickedPeerRecord[];
+  departedLedger: DepartedLedgerEntry[];
   kickedPeerId?: string;
   kickedName: string;
   replacedWithBotName?: string;
 } | null {
-  const { seatMeta, table, kickedPeers, seatIndex, banRejoin = true, nowMs = Date.now() } = params;
+  const {
+    seatMeta,
+    table,
+    kickedPeers,
+    departedLedger = [],
+    seatIndex,
+    banRejoin = true,
+    nowMs = Date.now(),
+  } = params;
   if (seatIndex <= 0 || seatIndex >= seatMeta.length) return null;
   const target = seatMeta[seatIndex];
   if (!target || target.kind !== 'peer') return null;
@@ -1049,10 +1138,32 @@ export function kickOrReplaceSeatOnHost(params: {
       seatMeta: filtered,
       table: null,
       kickedPeers: nextKickedPeers,
+      departedLedger: departedLedger.map((d) => ({ ...d })),
       kickedPeerId: target.peerId,
       kickedName: target.name,
     };
   }
+
+  const targetSeat = table.seats[seatIndex];
+  const handoverBb =
+    table.phase === 'SHOWDOWN' || table.phase === 'IDLE'
+      ? round2(targetSeat.stackBb)
+      : round2(targetSeat.stackBb + targetSeat.totalInvestedBb);
+  const outgoingBuyInBb = round2(
+    (target.initialBuyInBb ?? table.config.startingStackBb) + (target.totalRebuyBb ?? 0)
+  );
+  const nextDepartedLedger: DepartedLedgerEntry[] = [
+    ...departedLedger.map((d) => ({ ...d })),
+    {
+      id: `peer-${seatIndex}-${nowMs.toString(36)}-${departedLedger.length}`,
+      name: target.name,
+      kind: 'peer',
+      buyInBb: outgoingBuyInBb,
+      cashOutBb: handoverBb,
+      netBb: round2(handoverBb - outgoingBuyInBb),
+      rebuyCount: target.rebuyCount ?? 0,
+    },
+  ];
 
   const botId = pickNextAvailableBotId(seatMeta, seatIndex);
   const botInfo = BOT_BY_ID[botId];
@@ -1064,9 +1175,10 @@ export function kickOrReplaceSeatOnHost(params: {
           botId,
           name: botInfo.nameEn,
           connected: true,
+          initialBuyInBb: handoverBb,
           pendingRebuyBb: 0,
-          rebuyCount: m.rebuyCount ?? 0,
-          totalRebuyBb: m.totalRebuyBb ?? 0,
+          rebuyCount: 0,
+          totalRebuyBb: 0,
         }
       : { ...m }
   );
@@ -1097,6 +1209,7 @@ export function kickOrReplaceSeatOnHost(params: {
     seatMeta: nextMeta,
     table: nextTable,
     kickedPeers: nextKickedPeers,
+    departedLedger: nextDepartedLedger,
     kickedPeerId: target.peerId,
     kickedName: target.name,
     replacedWithBotName: botInfo.nameEn,
@@ -1548,6 +1661,12 @@ export function sanitizeFriendsSession(
         botId,
         // After a Host page reload, remote peers must re-handshake before being marked online
         connected: m.kind === 'peer' ? false : true,
+        initialBuyInBb:
+          typeof m.initialBuyInBb === 'number' &&
+          Number.isFinite(m.initialBuyInBb) &&
+          m.initialBuyInBb >= 0
+            ? round2(Math.min(MAX_FRIEND_STACK_BB * 2, m.initialBuyInBb))
+            : settings.startingStackBb,
         pendingRebuyBb:
           typeof m.pendingRebuyBb === 'number' && Number.isFinite(m.pendingRebuyBb) && m.pendingRebuyBb > 0
             ? round2(Math.min(MAX_FRIEND_STACK_BB, m.pendingRebuyBb))
@@ -1588,6 +1707,37 @@ export function sanitizeFriendsSession(
 
     const allowLateJoin = h.allowLateJoin !== false;
 
+    const departedLedger: DepartedLedgerEntry[] = Array.isArray(h.departedLedger)
+      ? h.departedLedger
+          .filter(
+            (d): d is DepartedLedgerEntry =>
+              Boolean(d) &&
+              typeof d === 'object' &&
+              typeof d.id === 'string' &&
+              d.id.length > 0 &&
+              (d.kind === 'peer' || d.kind === 'bot') &&
+              typeof d.buyInBb === 'number' &&
+              Number.isFinite(d.buyInBb) &&
+              typeof d.cashOutBb === 'number' &&
+              Number.isFinite(d.cashOutBb) &&
+              typeof d.netBb === 'number' &&
+              Number.isFinite(d.netBb)
+          )
+          .slice(0, 50)
+          .map((d) => ({
+            id: d.id,
+            name: typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 18) : 'Player',
+            kind: d.kind,
+            buyInBb: round2(Math.max(0, d.buyInBb)),
+            cashOutBb: round2(Math.max(0, d.cashOutBb)),
+            netBb: round2(d.netBb),
+            rebuyCount:
+              typeof d.rebuyCount === 'number' && Number.isFinite(d.rebuyCount) && d.rebuyCount > 0
+                ? Math.round(d.rebuyCount)
+                : 0,
+          }))
+      : [];
+
     let table: PokerTableState | null = null;
     if (h.table !== null && h.table !== undefined) {
       const t = h.table as Partial<PokerTableState>;
@@ -1624,6 +1774,7 @@ export function sanitizeFriendsSession(
       kickedPeers,
       allowLateJoin,
       seatMeta,
+      departedLedger,
       table,
       handStartStacksBb,
       archivedHandNumber:
@@ -1674,6 +1825,282 @@ export function clearFriendsSession(): void {
   } catch {
     // Ignore
   }
+}
+
+export interface SessionLedgerRow {
+  id: string;
+  seatIndex: number | null;
+  name: string;
+  kind: 'host' | 'peer' | 'bot';
+  active: boolean;
+  eliminated: boolean;
+  connected: boolean;
+  buyInBb: number;
+  buyInChips: number;
+  rebuyCount: number;
+  totalRebuyBb: number;
+  stackBb: number;
+  stackChips: number;
+  netBb: number;
+  netChips: number;
+}
+
+export interface SettlementTransfer {
+  fromName: string;
+  fromKind: 'host' | 'peer' | 'bot';
+  toName: string;
+  toKind: 'host' | 'peer' | 'bot';
+  amountBb: number;
+  amountChips: number;
+}
+
+export interface SessionLedgerSummary {
+  roomCode: string;
+  roomName: string;
+  bigBlindChips: number;
+  handsPlayed: number;
+  isMidHandSnapshot: boolean;
+  livePotBb: number;
+  livePotChips: number;
+  totalBuyInBb: number;
+  totalBuyInChips: number;
+  totalStackBb: number;
+  totalStackChips: number;
+  isBalanced: boolean;
+  hasBotsInTransfers: boolean;
+  rows: SessionLedgerRow[];
+  transfers: SettlementTransfer[];
+}
+
+function formatCompactBb(bb: number): string {
+  const rounded = round2(bb);
+  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
+}
+
+/**
+ * Computes a minimal, deterministic greedy set of debtor -> creditor transfers
+ * so every net balance settles to zero in at most N - 1 transfers.
+ */
+export function computeSettlementTransfers(
+  rows: Pick<SessionLedgerRow, 'name' | 'kind' | 'netBb'>[],
+  bigBlindChips: number
+): SettlementTransfer[] {
+  const debtors = rows
+    .filter((r) => r.netBb < -0.005)
+    .map((r) => ({ name: r.name, kind: r.kind, remaining: round2(-r.netBb) }))
+    .sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name));
+
+  const creditors = rows
+    .filter((r) => r.netBb > 0.005)
+    .map((r) => ({ name: r.name, kind: r.kind, remaining: round2(r.netBb) }))
+    .sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name));
+
+  const transfers: SettlementTransfer[] = [];
+  let di = 0;
+  let ci = 0;
+  while (di < debtors.length && ci < creditors.length) {
+    const debtor = debtors[di];
+    const creditor = creditors[ci];
+    const amountBb = round2(Math.min(debtor.remaining, creditor.remaining));
+    if (amountBb > 0.005) {
+      transfers.push({
+        fromName: debtor.name,
+        fromKind: debtor.kind,
+        toName: creditor.name,
+        toKind: creditor.kind,
+        amountBb,
+        amountChips: Math.round(amountBb * bigBlindChips),
+      });
+    }
+    debtor.remaining = round2(debtor.remaining - amountBb);
+    creditor.remaining = round2(creditor.remaining - amountBb);
+    if (debtor.remaining <= 0.005) di += 1;
+    if (creditor.remaining <= 0.005) ci += 1;
+  }
+  return transfers;
+}
+
+/**
+ * Builds the authoritative zero-sum Session Ledger and Settle-Up summary from a PublicRoomSnapshot.
+ * Mid-hand snapshots use `handStartStackBb` so active pots never appear as missing chips.
+ */
+export function computeSessionLedger(snapshot: PublicRoomSnapshot): SessionLedgerSummary {
+  const bbChips = snapshot.settings.bigBlindChips;
+  const startingStackBb = snapshot.settings.startingStackBb;
+  const isMidHandSnapshot =
+    snapshot.status === 'playing' &&
+    snapshot.phase !== 'SHOWDOWN' &&
+    snapshot.phase !== 'IDLE';
+
+  const activeRows: SessionLedgerRow[] = snapshot.seats.map((seat) => {
+    const initialBuyInBb =
+      typeof seat.initialBuyInBb === 'number' && Number.isFinite(seat.initialBuyInBb)
+        ? round2(seat.initialBuyInBb)
+        : startingStackBb;
+    const totalRebuyBb =
+      typeof seat.totalRebuyBb === 'number' && Number.isFinite(seat.totalRebuyBb)
+        ? round2(seat.totalRebuyBb)
+        : 0;
+    const buyInBb = round2(initialBuyInBb + totalRebuyBb);
+    const stackBb = isMidHandSnapshot
+      ? round2(seat.handStartStackBb ?? seat.stackBb + (seat.totalInvestedBb ?? 0))
+      : round2(seat.stackBb);
+    const netBb = round2(stackBb - buyInBb);
+    return {
+      id: `seat-${seat.seatIndex}`,
+      seatIndex: seat.seatIndex,
+      name: seat.name,
+      kind: seat.kind,
+      active: true,
+      eliminated: Boolean(seat.eliminated),
+      connected: seat.connected,
+      buyInBb,
+      buyInChips: Math.round(buyInBb * bbChips),
+      rebuyCount: seat.rebuyCount ?? 0,
+      totalRebuyBb,
+      stackBb,
+      stackChips: Math.round(stackBb * bbChips),
+      netBb,
+      netChips: Math.round(netBb * bbChips),
+    };
+  });
+
+  const departedRows: SessionLedgerRow[] = (snapshot.departedLedger ?? []).map((entry) => ({
+    id: entry.id,
+    seatIndex: null,
+    name: entry.name,
+    kind: entry.kind,
+    active: false,
+    eliminated: false,
+    connected: false,
+    buyInBb: round2(entry.buyInBb),
+    buyInChips: Math.round(entry.buyInBb * bbChips),
+    rebuyCount: entry.rebuyCount ?? 0,
+    totalRebuyBb: Math.max(0, round2(entry.buyInBb - startingStackBb)),
+    stackBb: round2(entry.cashOutBb),
+    stackChips: Math.round(entry.cashOutBb * bbChips),
+    netBb: round2(entry.netBb),
+    netChips: Math.round(entry.netBb * bbChips),
+  }));
+
+  const rows = [...activeRows, ...departedRows].sort((a, b) => {
+    if (Math.abs(b.netBb - a.netBb) > 0.001) return b.netBb - a.netBb;
+    if (Math.abs(b.buyInBb - a.buyInBb) > 0.001) return b.buyInBb - a.buyInBb;
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    return (a.seatIndex ?? 999) - (b.seatIndex ?? 999);
+  });
+
+  const totalBuyInBb = round2(rows.reduce((sum, r) => sum + r.buyInBb, 0));
+  const totalStackBb = round2(rows.reduce((sum, r) => sum + r.stackBb, 0));
+  const netSumBb = rows.reduce((sum, r) => sum + r.netBb, 0);
+  const transfers = computeSettlementTransfers(rows, bbChips);
+  const hasBotsInTransfers = transfers.some(
+    (t) => t.fromKind === 'bot' || t.toKind === 'bot'
+  );
+
+  return {
+    roomCode: snapshot.settings.roomCode,
+    roomName: snapshot.settings.roomName,
+    bigBlindChips: bbChips,
+    handsPlayed: snapshot.handNumber,
+    isMidHandSnapshot,
+    livePotBb: isMidHandSnapshot ? round2(snapshot.potBb) : 0,
+    livePotChips: isMidHandSnapshot ? Math.round(snapshot.potBb * bbChips) : 0,
+    totalBuyInBb,
+    totalBuyInChips: Math.round(totalBuyInBb * bbChips),
+    totalStackBb,
+    totalStackChips: Math.round(totalStackBb * bbChips),
+    isBalanced: Math.abs(netSumBb) < 0.05,
+    hasBotsInTransfers,
+    rows,
+    transfers,
+  };
+}
+
+/**
+ * Formats a concise, paste-ready plain-text Session Ledger & Settle-Up Summary for chat apps.
+ */
+export function formatSessionLedgerText(
+  summary: SessionLedgerSummary,
+  locale: 'en' | 'zh-CN'
+): string {
+  const isZh = locale === 'zh-CN';
+  const title = summary.roomName
+    ? `${summary.roomName} (${summary.roomCode})`
+    : summary.roomCode;
+  const stakes = `${summary.bigBlindChips / 2}/${summary.bigBlindChips}`;
+  const lines: string[] = [];
+
+  lines.push(
+    isZh
+      ? `TurnRiver 私人桌账单 — ${title}`
+      : `TurnRiver Private Table Ledger — ${title}`
+  );
+  lines.push(
+    isZh
+      ? `手数：${summary.handsPlayed} 手 · 盲注：${stakes} · 总买入：${summary.totalBuyInChips.toLocaleString()} (${formatCompactBb(summary.totalBuyInBb)} BB)`
+      : `Hands: ${summary.handsPlayed} · Blinds: ${stakes} · Total Buy-In: ${summary.totalBuyInChips.toLocaleString()} (${formatCompactBb(summary.totalBuyInBb)} BB)`
+  );
+  if (summary.isMidHandSnapshot) {
+    lines.push(
+      isZh
+        ? `注：第 ${summary.handsPlayed} 手进行中（底池 ${summary.livePotChips.toLocaleString()}），以下为本手发牌前结算快照。`
+        : `Note: Hand #${summary.handsPlayed} in progress (pot ${summary.livePotChips.toLocaleString()}); balances reflect pre-hand stacks.`
+    );
+  }
+
+  lines.push('');
+  lines.push(isZh ? '盈亏排行：' : 'Standings:');
+  summary.rows.forEach((row, idx) => {
+    const sign = row.netChips > 0 ? '+' : '';
+    const bbSign = row.netBb > 0 ? '+' : '';
+    const tags: string[] = [];
+    if (row.kind === 'bot') tags.push(isZh ? '电脑' : 'Bot');
+    if (!row.active) tags.push(isZh ? '已离座' : 'Left');
+    else if (row.eliminated) tags.push(isZh ? '已淘汰' : 'Eliminated');
+    const tagStr = tags.length > 0 ? ` [${tags.join('·')}]` : '';
+    const rebuyStr =
+      row.rebuyCount > 0
+        ? isZh
+          ? `，补码 ${row.rebuyCount} 次`
+          : `, ${row.rebuyCount} rebuy${row.rebuyCount === 1 ? '' : 's'}`
+        : '';
+    lines.push(
+      isZh
+        ? `${idx + 1}. ${row.name}${tagStr}: ${sign}${row.netChips.toLocaleString()} (${bbSign}${formatCompactBb(row.netBb)} BB) · 买入 ${row.buyInChips.toLocaleString()}${rebuyStr}`
+        : `${idx + 1}. ${row.name}${tagStr}: ${sign}${row.netChips.toLocaleString()} (${bbSign}${formatCompactBb(row.netBb)} BB) · Buy-in ${row.buyInChips.toLocaleString()}${rebuyStr}`
+    );
+  });
+
+  lines.push('');
+  lines.push(isZh ? '建议结算方案：' : 'Settle-Up:');
+  if (summary.transfers.length === 0) {
+    lines.push(isZh ? '• 全员打平，无需转账。' : '• All even — no transfers needed.');
+  } else {
+    for (const t of summary.transfers) {
+      lines.push(
+        isZh
+          ? `• ${t.fromName} → ${t.toName}: ${t.amountChips.toLocaleString()} (${formatCompactBb(t.amountBb)} BB)`
+          : `• ${t.fromName} -> ${t.toName}: ${t.amountChips.toLocaleString()} (${formatCompactBb(t.amountBb)} BB)`
+      );
+    }
+    if (summary.hasBotsInTransfers) {
+      lines.push(
+        isZh
+          ? '（含电脑座位以保持总账平衡）'
+          : '(Includes Bot seats so table totals balance to zero)'
+      );
+    }
+  }
+
+  lines.push('');
+  lines.push(
+    isZh
+      ? '仅限免费娱乐筹码记账，不含真钱交易。'
+      : 'Play-chips entertainment ledger only — no real money.'
+  );
+
+  return lines.join('\n');
 }
 
 export const FRIENDS_RTC_ICE_SERVERS: RTCIceServer[] = [

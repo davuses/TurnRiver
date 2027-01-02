@@ -11,8 +11,11 @@ import {
   buildFriendsGuestArchivedHandRecord,
   buildFriendsHostArchivedHandRecord,
   buildPublicRoomSnapshot,
+  computeSessionLedger,
+  computeSettlementTransfers,
   createHostTableForSeats,
   dealNextHostHand,
+  formatSessionLedgerText,
   FRIENDS_ARCHIVE_PREF_KEY,
   FRIENDS_SESSION_MAX_AGE_MS,
   kickOrReplaceSeatOnHost,
@@ -1034,5 +1037,186 @@ describe('Expanded Play with Friends Engine', () => {
     assert.equal(toggledOff.settings.rebuyEnabled, false);
     assert.equal(toggledOff.table?.config.allowRebuy, false);
     assert.equal(toggledOff.seatMeta[0].pendingRebuyBb, 0);
+  });
+
+  it('tracks zero-sum session ledger across auto top-ups, manual rebuys, mid-hand pots, kick/replace, late join, reset, and formatting', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'LED1',
+      roomName: 'Friday Game',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      startingStackBb: 100,
+      fillWithBots: true,
+      rebuyEnabled: true,
+    });
+    const hostOnly: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h', clientToken: 'th', name: 'Host', connected: true },
+    ];
+    const { table, finalMeta, handStartStacksBb } = createHostTableForSeats(settings, hostOnly);
+    assert.equal(finalMeta.every((m) => m.initialBuyInBb === 100), true);
+
+    // Mid-hand snapshot stays zero-sum using handStartStackBb
+    const midSnap = buildPublicRoomSnapshot(settings, 'playing', table, finalMeta, {
+      handStartStacksBb,
+    });
+    const midLedger = computeSessionLedger(midSnap);
+    assert.equal(midLedger.isMidHandSnapshot, true);
+    assert.ok(midLedger.livePotBb > 0);
+    assert.equal(midLedger.isBalanced, true);
+    assert.equal(midLedger.totalBuyInBb, 400);
+    assert.equal(midLedger.totalStackBb, 400);
+    assert.equal(midLedger.transfers.length, 0);
+
+    // Simulate auto top-up (< 20% stack) & manual showdown rebuy
+    const bustedTable = {
+      ...table,
+      phase: 'SHOWDOWN' as const,
+      seats: table.seats.map((s, i) => {
+        if (i === 0) return { ...s, stackBb: 250 };
+        if (i === 1) return { ...s, stackBb: 10 }; // triggers auto top-up of +90 BB
+        if (i === 2) return { ...s, stackBb: 70 };
+        return { ...s, stackBb: 70 };
+      }),
+    };
+    const nextWithAutoTopUp = dealNextHostHand(bustedTable, finalMeta, { settings });
+    assert.equal(nextWithAutoTopUp.seatMeta[1].rebuyCount, 1);
+    assert.equal(nextWithAutoTopUp.seatMeta[1].totalRebuyBb, 90);
+    const afterAutoSnap = buildPublicRoomSnapshot(
+      settings,
+      'playing',
+      nextWithAutoTopUp.table,
+      nextWithAutoTopUp.seatMeta,
+      { handStartStacksBb: nextWithAutoTopUp.handStartStacksBb }
+    );
+    const afterAutoLedger = computeSessionLedger(afterAutoSnap);
+    assert.equal(afterAutoLedger.isBalanced, true);
+    assert.equal(afterAutoLedger.totalBuyInBb, 490);
+    assert.equal(afterAutoLedger.totalStackBb, 490);
+
+    // Kick a peer mid-session (seat 1) -> departedLedger keeps their P/L, replacement bot starts even
+    const peerMeta = nextWithAutoTopUp.seatMeta.map((m, i) =>
+      i === 1 ? { ...m, kind: 'peer' as const, peerId: 'p1', clientToken: 't1', name: 'Alice' } : m
+    );
+    const kickRes = kickOrReplaceSeatOnHost({
+      seatMeta: peerMeta,
+      table: nextWithAutoTopUp.table,
+      kickedPeers: [],
+      departedLedger: [],
+      seatIndex: 1,
+      banRejoin: true,
+    });
+    assert.ok(kickRes);
+    assert.equal(kickRes.departedLedger.length, 1);
+    assert.equal(kickRes.departedLedger[0].name, 'Alice');
+    assert.equal(kickRes.departedLedger[0].buyInBb, 190);
+    assert.equal(kickRes.departedLedger[0].cashOutBb, 100);
+    assert.equal(kickRes.departedLedger[0].netBb, -90);
+    assert.equal(kickRes.seatMeta[1].initialBuyInBb, 100);
+    assert.equal(kickRes.seatMeta[1].totalRebuyBb, 0);
+
+    const postKickSnap = buildPublicRoomSnapshot(
+      settings,
+      'playing',
+      kickRes.table,
+      kickRes.seatMeta,
+      {
+        handStartStacksBb: kickRes.table!.seats.map((s) => s.stackBb + s.totalInvestedBb),
+        departedLedger: kickRes.departedLedger,
+      }
+    );
+    const postKickLedger = computeSessionLedger(postKickSnap);
+    assert.equal(postKickLedger.isBalanced, true);
+    assert.ok(postKickLedger.rows.some((r) => !r.active && r.name === 'Alice' && r.netBb === -90));
+
+    // Late joiner taking over a bot with non-zero P/L (mark seat 2 folded so it is deterministically selected)
+    const lateDeparted = [...kickRes.departedLedger];
+    const lateMeta = kickRes.seatMeta.map((m) => ({ ...m }));
+    const lateTable = {
+      ...kickRes.table!,
+      seats: kickRes.table!.seats.map((s, i) => (i === 2 ? { ...s, folded: true } : s)),
+    };
+    const lateJoiner = upsertPeerSeatOnHost(
+      lateMeta,
+      'p-late',
+      { name: 'Bob', clientToken: 't-bob' },
+      4,
+      true,
+      'Guest',
+      { allowLateJoin: true, table: lateTable, departedLedger: lateDeparted }
+    );
+    assert.ok(lateJoiner);
+    assert.equal(lateJoiner.seatIndex, 2);
+    assert.equal(lateJoiner.initialBuyInBb, 70);
+    assert.equal(lateDeparted.length, 2);
+    assert.equal(lateDeparted[1].kind, 'bot');
+    assert.equal(lateDeparted[1].netBb, -30);
+
+    const postLateSnap = buildPublicRoomSnapshot(
+      settings,
+      'playing',
+      lateTable,
+      lateMeta,
+      {
+        handStartStacksBb: lateTable.seats.map((s) => s.stackBb + s.totalInvestedBb),
+        departedLedger: lateDeparted,
+      }
+    );
+    const postLateLedger = computeSessionLedger(postLateSnap);
+    assert.equal(postLateLedger.isBalanced, true);
+
+    // Session persistence round-trip preserves departedLedger and initialBuyInBb
+    const now = Date.now();
+    const restored = sanitizeFriendsSession(
+      {
+        version: 1,
+        role: 'host',
+        roomCode: settings.roomCode,
+        nickname: 'Host',
+        settings,
+        seatMeta: lateMeta,
+        departedLedger: lateDeparted,
+        table: kickRes.table,
+        handStartStacksBb: kickRes.table!.seats.map((s) => s.stackBb + s.totalInvestedBb),
+        archivedHandNumber: 0,
+        archiveEnabled: true,
+        turnDeadlineEpochMs: null,
+        updatedAt: now - 1000,
+      },
+      now
+    );
+    assert.ok(restored && restored.role === 'host');
+    assert.equal(restored.departedLedger?.length, 2);
+    assert.equal(restored.seatMeta[lateJoiner.seatIndex].initialBuyInBb, 70);
+
+    // Resetting stacks clears departedLedger & rebuys
+    const showdownForReset = { ...kickRes.table!, phase: 'SHOWDOWN' as const };
+    const resetRes = resetTableStacksOnHost(showdownForReset, lateMeta, settings);
+    assert.ok(resetRes);
+    assert.equal(resetRes.departedLedger.length, 0);
+    assert.equal(resetRes.seatMeta.every((m) => m.initialBuyInBb === 100 && m.totalRebuyBb === 0), true);
+
+    // Minimal transfers math & EN/zh-CN plain-text formatting
+    const transfers = computeSettlementTransfers(
+      [
+        { name: 'Alice', kind: 'peer', netBb: -90 },
+        { name: 'Cara', kind: 'peer', netBb: -30 },
+        { name: 'Host', kind: 'host', netBb: 120 },
+      ],
+      20
+    );
+    assert.equal(transfers.length, 2);
+    assert.equal(transfers[0].fromName, 'Alice');
+    assert.equal(transfers[0].toName, 'Host');
+    assert.equal(transfers[0].amountChips, 1800);
+    assert.equal(transfers[1].fromName, 'Cara');
+    assert.equal(transfers[1].toName, 'Host');
+    assert.equal(transfers[1].amountChips, 600);
+
+    const enText = formatSessionLedgerText(postLateLedger, 'en');
+    const zhText = formatSessionLedgerText(postLateLedger, 'zh-CN');
+    assert.ok(enText.includes('Friday Game (TR-LED1)'));
+    assert.ok(enText.includes('Settle-Up:'));
+    assert.ok(zhText.includes('TurnRiver 私人桌账单'));
+    assert.ok(zhText.includes('建议结算方案：'));
   });
 });

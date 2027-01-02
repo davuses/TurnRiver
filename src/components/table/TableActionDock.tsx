@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, Eye, Lightbulb, RotateCcw, Swords, Trophy, Undo2 } from 'lucide-react';
+import { ArrowRight, Award, Eye, Lightbulb, ReceiptText, RotateCcw, Swords, Trophy, Undo2 } from 'lucide-react';
 import type { MatchKind } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
 import { playSliderDetent, playUiDetent } from '../../utils/sound';
@@ -36,6 +36,7 @@ export interface TableActionDockProps {
     handsPlayed: number;
   } | null;
   onRestartFriendsTable?: () => void;
+  onViewFriendsLedger?: () => void;
   matchFinished?: {
     kind: MatchKind;
     won: boolean;
@@ -82,6 +83,7 @@ export function TableActionDock({
   onRestartCup,
   friendsFinished,
   onRestartFriendsTable,
+  onViewFriendsLedger,
   matchFinished,
   onViewMatchSummary,
   onRestartMatch,
@@ -452,27 +454,45 @@ export function TableActionDock({
                   : `${friendsFinished.winnerName} won the table! (${friendsFinished.handsPlayed} hands)`}
               </span>
             </div>
-            {friendsFinished.isHost ? (
-              <button
-                type="button"
-                data-testid="dock-friends-rematch"
-                onClick={onRestartFriendsTable ?? onNextHand}
-                className={`${
-                  inTheater
-                    ? 'min-h-[46px] h-[48px] px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
-                    : 'min-h-[50px] w-full sm:w-auto px-6 py-3 text-[15px]'
-                } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
-              >
-                <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isZh ? '重置筹码开新局' : 'Rematch'}</span>
-              </button>
-            ) : (
-              <span className="text-xs sm:text-sm font-medium text-[#B8ABA0] shrink-0 whitespace-nowrap">
-                {isZh
-                  ? '等待房主重置筹码开始新局…'
-                  : 'Waiting for host to reset stacks…'}
-              </span>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {onViewFriendsLedger && (
+                <button
+                  type="button"
+                  data-testid="dock-friends-ledger"
+                  onClick={onViewFriendsLedger}
+                  className={`${
+                    inTheater
+                      ? 'min-h-[46px] h-[48px] px-3 text-xs sm:text-sm whitespace-nowrap'
+                      : 'min-h-[50px] px-4 py-3 text-sm sm:text-[15px]'
+                  } rounded-xl font-bold bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/35 text-[#E7C787] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0`}
+                >
+                  <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden">{isZh ? '账单' : 'Ledger'}</span>
+                  <span className="hidden sm:inline">{isZh ? '结算账单' : 'Ledger'}</span>
+                </button>
+              )}
+              {friendsFinished.isHost ? (
+                <button
+                  type="button"
+                  data-testid="dock-friends-rematch"
+                  onClick={onRestartFriendsTable ?? onNextHand}
+                  className={`${
+                    inTheater
+                      ? 'min-h-[46px] h-[48px] px-3.5 sm:px-4 text-xs sm:text-sm shrink-0 whitespace-nowrap'
+                      : 'min-h-[50px] w-full sm:w-auto px-6 py-3 text-[15px]'
+                  } rounded-xl font-bold bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-[0_8px_22px_rgba(217,179,108,0.26)]`}
+                >
+                  <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{isZh ? '重开' : 'Rematch'}</span>
+                </button>
+              ) : (
+                <span className="hidden sm:inline text-xs sm:text-sm font-medium text-[#B8ABA0] shrink-0 whitespace-nowrap">
+                  {isZh
+                    ? '等待房主重置筹码…'
+                    : 'Waiting for host…'}
+                </span>
+              )}
+            </div>
           </div>
         ) : !canDealNextHand ? (
           <div

@@ -1,12 +1,16 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   BookmarkCheck,
   Bot,
+  Check,
   CheckCircle2,
   Coins,
+  Copy,
   Plus,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -21,6 +25,8 @@ import type { AiDifficulty } from '../../ai/types';
 import { VENUES, type VenueId } from '../../data/botsAndVenues';
 import { useLocale } from '../../i18n/LocaleContext';
 import {
+  computeSessionLedger,
+  formatSessionLedgerText,
   MAX_FRIEND_STACK_BB,
   type FriendAnteBb,
   type FriendRoomSettings,
@@ -33,7 +39,7 @@ import {
 } from '../../multiplayer/friendsEngine';
 import type { ArenaSize } from '../../poker/tableEngine';
 
-export type RoomControlsTab = 'seats' | 'rules';
+export type RoomControlsTab = 'seats' | 'ledger' | 'rules';
 
 export interface RoomControlsDialogProps {
   open: boolean;
@@ -156,12 +162,20 @@ export function RoomControlsDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pressedOutsideRef = useRef(false);
   const seatsTabRef = useRef<HTMLButtonElement | null>(null);
+  const ledgerTabRef = useRef<HTMLButtonElement | null>(null);
   const rulesTabRef = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const lastCopyMsgRef = useRef<string>('');
   const titleId = useId();
   const seatsTabId = useId();
+  const ledgerTabId = useId();
+  const ledgerCaptionId = useId();
   const rulesTabId = useId();
 
   const [activeTab, setActiveTab] = useState<RoomControlsTab>(initialTab);
+  const [ledgerUnit, setLedgerUnit] = useState<'chips' | 'bb'>('chips');
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copyAnnouncement, setCopyAnnouncement] = useState<string>('');
   const [confirmKickSeat, setConfirmKickSeat] = useState<number | null>(null);
   const [confirmResetStacks, setConfirmResetStacks] = useState(false);
   const [rulesSavedFeedback, setRulesSavedFeedback] = useState<string | null>(null);
@@ -233,19 +247,86 @@ export function RoomControlsDialog({
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
+      const order: RoomControlsTab[] = ['seats', 'ledger', 'rules'];
+      const curIdx = order.indexOf(activeTab);
       const next: RoomControlsTab =
         e.key === 'Home'
           ? 'seats'
           : e.key === 'End'
             ? 'rules'
-            : activeTab === 'seats'
-              ? 'rules'
-              : 'seats';
+            : e.key === 'ArrowRight'
+              ? order[(curIdx + 1) % order.length]
+              : order[(curIdx - 1 + order.length) % order.length];
       setActiveTab(next);
-      (next === 'seats' ? seatsTabRef.current : rulesTabRef.current)?.focus();
+      const refMap = { seats: seatsTabRef, ledger: ledgerTabRef, rules: rulesTabRef };
+      refMap[next].current?.focus();
+    }
+  };
+
+  const ledgerSummary = useMemo(
+    () => (snapshot ? computeSessionLedger(snapshot) : null),
+    [snapshot]
+  );
+  const ledgerText = useMemo(
+    () => (ledgerSummary ? formatSessionLedgerText(ledgerSummary, isZh ? 'zh-CN' : 'en') : ''),
+    [ledgerSummary, isZh]
+  );
+
+  const reportCopyOutcome = (ok: boolean) => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    let msg = ok
+      ? isZh
+        ? '已复制'
+        : 'Copied'
+      : isZh
+        ? '复制失败'
+        : 'Copy failed';
+    if (msg === lastCopyMsgRef.current) msg += '\u00A0';
+    lastCopyMsgRef.current = msg;
+    setCopyState(ok ? 'copied' : 'failed');
+    setCopyAnnouncement('');
+    window.requestAnimationFrame(() => setCopyAnnouncement(msg));
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyState('idle');
+      setCopyAnnouncement('');
+      copyTimerRef.current = null;
+    }, 2500);
+  };
+
+  const handleCopyLedger = async () => {
+    if (!ledgerText) return;
+    try {
+      await navigator.clipboard.writeText(ledgerText);
+      reportCopyOutcome(true);
+    } catch {
+      const previousFocus = document.activeElement as HTMLElement | null;
+      const field = document.createElement('textarea');
+      field.value = ledgerText;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+      document.body.append(field);
+      field.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } finally {
+        field.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
+      reportCopyOutcome(ok);
     }
   };
 
@@ -393,7 +474,7 @@ export function RoomControlsDialog({
             role="tablist"
             aria-label={isZh ? '房间管理分区' : 'Room control sections'}
             onKeyDown={handleTabKeyDown}
-            className="grid grid-cols-2 bg-[#110D0B] border-b border-[#D9B36C]/18 px-2 sm:px-4 shrink-0"
+            className="grid grid-cols-3 bg-[#110D0B] border-b border-[#D9B36C]/18 px-1 sm:px-3 shrink-0"
           >
             <button
               ref={seatsTabRef}
@@ -404,12 +485,13 @@ export function RoomControlsDialog({
               aria-selected={activeTab === 'seats'}
               tabIndex={activeTab === 'seats' ? 0 : -1}
               onClick={() => setActiveTab('seats')}
-              className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`relative min-h-[44px] px-1.5 sm:px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                 activeTab === 'seats' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
               }`}
             >
               <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>
+              <span className="sm:hidden">{isZh ? '座位' : 'Seats'}</span>
+              <span className="hidden sm:inline">
                 {rebuyEnabled
                   ? isZh
                     ? '座位与补码'
@@ -421,7 +503,30 @@ export function RoomControlsDialog({
               {activeTab === 'seats' && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
+                  className="absolute inset-x-2 sm:inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
+                />
+              )}
+            </button>
+
+            <button
+              ref={ledgerTabRef}
+              id={ledgerTabId}
+              type="button"
+              role="tab"
+              data-testid="room-controls-tab-ledger"
+              aria-selected={activeTab === 'ledger'}
+              tabIndex={activeTab === 'ledger' ? 0 : -1}
+              onClick={() => setActiveTab('ledger')}
+              className={`relative min-h-[44px] px-1.5 sm:px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                activeTab === 'ledger' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <ReceiptText className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{isZh ? '账单' : 'Ledger'}</span>
+              {activeTab === 'ledger' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2 sm:inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
                 />
               )}
             </button>
@@ -435,19 +540,20 @@ export function RoomControlsDialog({
               aria-selected={activeTab === 'rules'}
               tabIndex={activeTab === 'rules' ? 0 : -1}
               onClick={() => setActiveTab('rules')}
-              className={`relative min-h-[44px] px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`relative min-h-[44px] px-1.5 sm:px-3 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
                 activeTab === 'rules' ? 'text-[#D9B36C]' : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{isZh ? '牌桌规则' : 'Table Rules'}</span>
+              <span className="sm:hidden">{isZh ? '规则' : 'Rules'}</span>
+              <span className="hidden sm:inline">{isZh ? '牌桌规则' : 'Table Rules'}</span>
               {pendingDiffItems.length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-[#D9B36C] shrink-0" aria-hidden="true" />
               )}
               {activeTab === 'rules' && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
+                  className="absolute inset-x-2 sm:inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#D9B36C]"
                 />
               )}
             </button>
@@ -933,7 +1039,301 @@ export function RoomControlsDialog({
               </div>
             </div>
 
-            {/* TAB 2: TABLE RULES */}
+            {/* TAB 2: SESSION LEDGER & SETTLE-UP */}
+            <div
+              role="tabpanel"
+              aria-labelledby={ledgerTabId}
+              data-testid="room-controls-panel-ledger"
+              hidden={activeTab !== 'ledger'}
+            >
+              {!isPlaying || !ledgerSummary ? (
+                <div className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/22 p-5 text-center space-y-2">
+                  <ReceiptText className="w-7 h-7 text-[#D9B36C]/80 mx-auto" aria-hidden="true" />
+                  <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                    {isZh ? '开局后自动生成实时账单' : 'Ledger opens once Hand 1 is dealt'}
+                  </h2>
+                  <p className="text-xs text-[#B8ABA0] max-w-sm mx-auto">
+                    {isZh
+                      ? '房主发牌后，这里将实时统计每位玩家的买入、补码、盈亏与最简结算转账方案。'
+                      : 'Once the host deals the first hand, buy-ins, rebuys, net P/L, and minimal settle-up transfers appear here automatically.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Top Summary & Unit Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="space-y-0.5 min-w-0">
+                      <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                        {isZh ? '本场账单与结算' : 'Session Ledger & Settle-Up'}
+                      </h2>
+                      <p className="text-xs font-mono text-[#B8ABA0] tabular-nums">
+                        {isZh
+                          ? `${ledgerSummary.handsPlayed} 手 · 总买入 ${ledgerUnit === 'chips' ? ledgerSummary.totalBuyInChips.toLocaleString() : `${formatBb(ledgerSummary.totalBuyInBb)} BB`}`
+                          : `${ledgerSummary.handsPlayed} hand${ledgerSummary.handsPlayed === 1 ? '' : 's'} · Total Buy-In ${ledgerUnit === 'chips' ? ledgerSummary.totalBuyInChips.toLocaleString() : `${formatBb(ledgerSummary.totalBuyInBb)} BB`}`}
+                      </p>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label={isZh ? '账单显示单位' : 'Ledger display unit'}
+                      className="inline-flex rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 p-0.5 shrink-0"
+                    >
+                      <button
+                        type="button"
+                        data-testid="friends-ledger-unit-chips"
+                        aria-pressed={ledgerUnit === 'chips'}
+                        onClick={() => setLedgerUnit('chips')}
+                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          ledgerUnit === 'chips'
+                            ? 'bg-[#D9B36C] text-[#14100C]'
+                            : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+                        }`}
+                      >
+                        {isZh ? '筹码' : 'Chips'}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="friends-ledger-unit-bb"
+                        aria-pressed={ledgerUnit === 'bb'}
+                        onClick={() => setLedgerUnit('bb')}
+                        className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          ledgerUnit === 'bb'
+                            ? 'bg-[#D9B36C] text-[#14100C]'
+                            : 'text-[#B8ABA0] hover:text-[#F5EFE6]'
+                        }`}
+                      >
+                        BB
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mid-hand zero-sum snapshot note */}
+                  {ledgerSummary.isMidHandSnapshot && (
+                    <div
+                      data-testid="friends-ledger-midhand-note"
+                      className="rounded-xl bg-[#D9B36C]/12 border border-[#D9B36C]/32 px-3 py-2 text-xs text-[#E7C787]"
+                    >
+                      {isZh
+                        ? `第 ${ledgerSummary.handsPlayed} 手进行中（底池 ${ledgerSummary.livePotChips.toLocaleString()}），以下盈亏按本手发牌前筹码计算以确保总账平衡。`
+                        : `Hand #${ledgerSummary.handsPlayed} in progress (pot ${ledgerSummary.livePotChips.toLocaleString()}). Balances reflect pre-hand stacks so totals balance to zero.`}
+                    </div>
+                  )}
+
+                  {/* Semantic Accessible Data Table */}
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-labelledby={ledgerCaptionId}
+                    className="overflow-x-auto rounded-xl border border-[#D9B36C]/22 bg-[#110D0B] focus-visible:outline-2 focus-visible:outline-[#D9B36C]"
+                  >
+                    <table
+                      data-testid="friends-ledger-table"
+                      className="w-full text-left border-collapse"
+                    >
+                      <caption id={ledgerCaptionId} className="sr-only">
+                        {isZh ? '私人桌每位玩家的买入、当前筹码与净盈亏' : 'Private table buy-ins, current stacks, and net profit or loss per player'}
+                      </caption>
+                      <thead>
+                        <tr className="border-b border-[#D9B36C]/18 text-[11px] uppercase tracking-wider text-[#B8ABA0]">
+                          <th scope="col" className="py-2.5 pl-3 pr-2 font-bold">
+                            {isZh ? '玩家' : 'Player'}
+                          </th>
+                          <th scope="col" className="py-2.5 px-2 font-bold text-right whitespace-nowrap">
+                            {isZh ? '买入' : 'Buy-In'}
+                          </th>
+                          <th scope="col" className="py-2.5 px-2 font-bold text-right whitespace-nowrap">
+                            {isZh ? '筹码' : 'Stack'}
+                          </th>
+                          <th scope="col" className="py-2.5 pl-2 pr-3 font-bold text-right whitespace-nowrap">
+                            {isZh ? '盈亏' : 'Net P/L'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#D9B36C]/10 text-xs sm:text-sm">
+                        {ledgerSummary.rows.map((row) => {
+                          const isMe = row.active && row.seatIndex === mySeatIndex;
+                          const netVal = ledgerUnit === 'chips' ? row.netChips : row.netBb;
+                          const buyInText =
+                            ledgerUnit === 'chips'
+                              ? row.buyInChips.toLocaleString()
+                              : `${formatBb(row.buyInBb)}`;
+                          const stackText =
+                            ledgerUnit === 'chips'
+                              ? row.stackChips.toLocaleString()
+                              : `${formatBb(row.stackBb)}`;
+                          const netText =
+                            ledgerUnit === 'chips'
+                              ? `${row.netChips > 0 ? '+' : ''}${row.netChips.toLocaleString()}`
+                              : `${row.netBb > 0 ? '+' : ''}${formatBb(row.netBb)} BB`;
+                          const netClass =
+                            netVal > 0.005
+                              ? 'text-[#6EE7B7]'
+                              : netVal < -0.005
+                                ? 'text-[#FDA4AF]'
+                                : 'text-[#B8ABA0]';
+
+                          return (
+                            <tr
+                              key={row.id}
+                              data-testid={`friends-ledger-row-${row.id}`}
+                              className={!row.active ? 'opacity-75' : ''}
+                            >
+                              <th scope="row" className="py-2.5 pl-3 pr-2 font-bold text-[#F5EFE6]">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-[92px]">
+                                  <span className="truncate max-w-[130px]">{row.name}</span>
+                                  {isMe && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D9B36C]/18 text-[#E7C787] border border-[#D9B36C]/30">
+                                      {isZh ? '你' : 'You'}
+                                    </span>
+                                  )}
+                                  {row.kind === 'bot' && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#1F1915] text-[#B8ABA0] border border-[#D9B36C]/18">
+                                      {isZh ? '电脑' : 'Bot'}
+                                    </span>
+                                  )}
+                                  {!row.active ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#1F1915] text-[#B8ABA0] border border-[#D9B36C]/18">
+                                      {isZh ? '已离座' : 'Left'}
+                                    </span>
+                                  ) : row.eliminated ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#2A1217] text-[#FDA4AF] border border-[#D94254]/35">
+                                      {isZh ? '已淘汰' : 'Out'}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </th>
+                              <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#B8ABA0] whitespace-nowrap">
+                                <span>{buyInText}</span>
+                                {row.rebuyCount > 0 && (
+                                  <span className="ml-1 text-[10px] text-[#E7C787]">
+                                    ×{row.rebuyCount + 1}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#F5EFE6] whitespace-nowrap">
+                                {stackText}
+                              </td>
+                              <td
+                                className={`py-2.5 pl-2 pr-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${netClass}`}
+                              >
+                                {netText}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Minimal Settle-Up Transfers */}
+                  <section
+                    data-testid="friends-ledger-transfers"
+                    aria-label={isZh ? '最简结算方案' : 'Settle-up transfers'}
+                    className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/22 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-sans text-xs sm:text-sm font-extrabold text-[#E7C787]">
+                        {isZh ? '最简结算方案' : 'Suggested Settle-Up'}
+                      </h3>
+                      {ledgerSummary.isBalanced ? (
+                        <span className="text-[11px] font-bold text-[#6EE7B7]">
+                          {isZh ? '总账已平' : 'Balanced'}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-[#E7C787]">
+                          {isZh ? '近似平衡' : 'Approx.'}
+                        </span>
+                      )}
+                    </div>
+
+                    {ledgerSummary.transfers.length === 0 ? (
+                      <p className="text-xs text-[#B8ABA0]">
+                        {isZh
+                          ? '全员打平，无需转账。'
+                          : 'Everyone is even — no transfers needed.'}
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {ledgerSummary.transfers.map((t, idx) => (
+                          <li
+                            key={`${t.fromName}-${t.toName}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-[#1A1512] border border-[#D9B36C]/14 px-3 py-2 text-xs sm:text-sm"
+                          >
+                            <span className="flex items-center gap-1.5 min-w-0 font-semibold text-[#F5EFE6]">
+                              <span className="truncate max-w-[110px]">{t.fromName}</span>
+                              <ArrowRight
+                                className="w-3.5 h-3.5 text-[#D9B36C] shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate max-w-[110px]">{t.toName}</span>
+                            </span>
+                            <span className="font-mono font-bold text-[#E7C787] tabular-nums shrink-0 whitespace-nowrap">
+                              {ledgerUnit === 'chips'
+                                ? `${t.amountChips.toLocaleString()}`
+                                : `${formatBb(t.amountBb)} BB`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {ledgerSummary.hasBotsInTransfers && (
+                      <p className="text-[11px] text-[#B8ABA0]">
+                        {isZh
+                          ? '包含电脑座位以确保总账归零（仅免费娱乐筹码记账）。'
+                          : 'Includes Bot seats so totals balance to zero (play chips only).'}
+                      </p>
+                    )}
+                  </section>
+
+                  {/* Copy Summary Action + External Live Region */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      data-testid="friends-ledger-copy-btn"
+                      onClick={() => {
+                        void handleCopyLedger();
+                      }}
+                      className="min-h-[44px] flex-1 sm:flex-initial px-4 rounded-xl bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_6px_18px_rgba(217,179,108,0.22)]"
+                    >
+                      {copyState === 'copied' ? (
+                        <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {isZh ? '复制结算摘要' : 'Copy Settle-Up Summary'}
+                      </span>
+                    </button>
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      data-testid="friends-ledger-copy-status"
+                      className={`text-xs font-bold transition-opacity ${
+                        copyAnnouncement ? 'opacity-100' : 'opacity-0'
+                      } ${copyState === 'failed' ? 'text-[#FDA4AF]' : 'text-[#6EE7B7]'}`}
+                    >
+                      {copyAnnouncement}
+                    </span>
+                  </div>
+
+                  {/* Collapsible Plain-Text Preview */}
+                  <details
+                    data-testid="friends-ledger-text-preview"
+                    className="rounded-xl bg-[#110D0B] border border-[#D9B36C]/18 px-3 py-2 text-xs"
+                  >
+                    <summary className="cursor-pointer font-semibold text-[#B8ABA0] hover:text-[#F5EFE6] select-none py-0.5">
+                      {isZh ? '查看纯文本账单' : 'Preview plain-text summary'}
+                    </summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#E7DED4] max-h-48 overflow-y-auto select-all">
+                      {ledgerText}
+                    </pre>
+                  </details>
+                </div>
+              )}
+            </div>
+
+            {/* TAB 3: TABLE RULES */}
             <div
               role="tabpanel"
               aria-labelledby={rulesTabId}

@@ -601,4 +601,58 @@ test.describe('Play with Friends Multi-Context E2E (Encrypted Realtime Relay)', 
       await host.context.close();
     }
   });
+
+  test('Session Ledger tab shows balanced P/L, unit toggle, settle-up transfers, and copyable summary', async ({
+    browser,
+  }) => {
+    const relay = createFriendsRoomRelay();
+    const host = await openPlayerPage(browser, relay);
+    const guest = await openPlayerPage(browser, relay);
+
+    try {
+      await host.page.goto('/?view=friends', { waitUntil: 'load' });
+      await host.page.locator('#friends-nickname').fill('LedgerHost');
+      await host.page.locator('#host-seats').selectOption('2');
+      await host.page.getByTestId('friends-fill-bots-toggle').uncheck();
+      await host.page.getByTestId('friends-create-btn').click();
+
+      const roomCode = (await host.page.getByTestId('active-room-code').innerText()).trim();
+
+      await guest.page.goto(`/?room=${roomCode}`, { waitUntil: 'load' });
+      await guest.page.locator('#friends-nickname').fill('LedgerGuest');
+      await guest.page.getByTestId('friends-join-btn').click();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText('LedgerGuest');
+
+      await host.page.getByTestId('friends-start-deal-btn').click();
+      await expect(host.page.getByTestId('table-2d-stage')).toBeVisible();
+      await expect(guest.page.getByTestId('table-2d-stage')).toBeVisible();
+
+      // Play one hand to showdown so stacks diverge from starting buy-in
+      await actUntilShowdown([host.page, guest.page]);
+      await expect(host.page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 8_000 });
+
+      // Open Ledger directly via the table header shortcut
+      await host.page.getByTestId('friends-ledger-btn').click();
+      await expect(host.page.getByTestId('friends-room-controls-dialog')).toBeVisible();
+      await expect(host.page.getByTestId('room-controls-panel-ledger')).toBeVisible();
+      await expect(host.page.getByTestId('friends-ledger-table')).toContainText('LedgerHost');
+      await expect(host.page.getByTestId('friends-ledger-table')).toContainText('LedgerGuest');
+      await expect(host.page.getByTestId('friends-ledger-transfers')).toContainText(/Balanced|总账已平/i);
+      await expect(host.page.getByTestId('friends-ledger-transfers')).toContainText('10');
+
+      // Switch display unit to BB
+      await host.page.getByTestId('friends-ledger-unit-bb').click();
+      await expect(host.page.getByTestId('friends-ledger-unit-bb')).toHaveAttribute('aria-pressed', 'true');
+      await expect(host.page.getByTestId('friends-ledger-table')).toContainText('BB');
+
+      // Preview plain-text summary and copy it
+      await host.page.getByTestId('friends-ledger-text-preview').locator('summary').click();
+      await expect(host.page.getByTestId('friends-ledger-text-preview')).toContainText(roomCode);
+      await host.page.getByTestId('friends-ledger-copy-btn').click();
+      await expect(host.page.getByTestId('friends-ledger-copy-status')).toContainText(/Copied|Copy failed/i);
+    } finally {
+      await guest.context.close();
+      await host.context.close();
+    }
+  });
 });

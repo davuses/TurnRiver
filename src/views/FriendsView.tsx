@@ -8,6 +8,7 @@ import {
   LogOut,
   MessageSquare,
   Play,
+  ReceiptText,
   RefreshCw,
   Send,
   SlidersHorizontal,
@@ -54,6 +55,7 @@ import {
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
   type ChatMessageItem,
+  type DepartedLedgerEntry,
   type FriendAnteBb,
   type FriendRoomSettings,
   type FriendsP2PChannel,
@@ -272,6 +274,7 @@ export function FriendsView({
   const hostKickedPeersRef = useRef<KickedPeerRecord[]>([]);
   const hostAllowLateJoinRef = useRef<boolean>(true);
   const hostSeatMetaRef = useRef<RoomSeatMeta[]>([]);
+  const hostDepartedLedgerRef = useRef<DepartedLedgerEntry[]>([]);
   const hostTableRef = useRef<PokerTableState | null>(null);
   const hostHandStartStacksRef = useRef<number[]>([]);
   const hostTurnDeadlineRef = useRef<number | null>(null);
@@ -332,6 +335,7 @@ export function FriendsView({
       kickedPeers: hostKickedPeersRef.current,
       allowLateJoin: hostAllowLateJoinRef.current,
       seatMeta: hostSeatMetaRef.current,
+      departedLedger: hostDepartedLedgerRef.current,
       table: hostTableRef.current,
       handStartStacksBb: hostHandStartStacksRef.current,
       archivedHandNumber: archivedHandNumberRef.current,
@@ -419,6 +423,7 @@ export function FriendsView({
           handStartStacksBb: hostHandStartStacksRef.current,
           pendingSettings: hostPendingSettingsRef.current,
           allowLateJoin: hostAllowLateJoinRef.current,
+          departedLedger: hostDepartedLedgerRef.current,
         }
       );
 
@@ -512,6 +517,7 @@ export function FriendsView({
             kickedPeers: hostKickedPeersRef.current,
             allowLateJoin: hostAllowLateJoinRef.current,
             table: hostTableRef.current,
+            departedLedger: hostDepartedLedgerRef.current,
           }
         );
         if (seated) {
@@ -644,6 +650,7 @@ export function FriendsView({
     hostKickedPeersRef.current = [];
     hostAllowLateJoinRef.current = true;
     hostSeatMetaRef.current = [];
+    hostDepartedLedgerRef.current = [];
     hostTableRef.current = null;
     hostHandStartStacksRef.current = [];
     hostTurnDeadlineRef.current = null;
@@ -989,6 +996,7 @@ export function FriendsView({
       hostSeatMetaRef.current = saved.seatMeta.map((m) =>
         m.kind === 'host' ? { ...m, peerId: ch.selfPeerId, clientToken, connected: true } : { ...m }
       );
+      hostDepartedLedgerRef.current = saved.departedLedger ? saved.departedLedger.map((d) => ({ ...d })) : [];
       hostTableRef.current = saved.table;
       hostHandStartStacksRef.current = saved.handStartStacksBb;
       archivedHandNumberRef.current = saved.archivedHandNumber;
@@ -1364,6 +1372,7 @@ export function FriendsView({
       hostSeatMetaRef.current
     );
     hostSeatMetaRef.current = finalMeta;
+    hostDepartedLedgerRef.current = [];
     hostTableRef.current = table;
     hostHandStartStacksRef.current = handStartStacksBb;
     hostTurnDeadlineRef.current = null;
@@ -1512,11 +1521,13 @@ export function FriendsView({
       seatMeta: hostSeatMetaRef.current,
       table: hostTableRef.current,
       kickedPeers: hostKickedPeersRef.current,
+      departedLedger: hostDepartedLedgerRef.current,
       seatIndex,
       banRejoin,
     });
     if (!res) return;
     hostSeatMetaRef.current = res.seatMeta;
+    hostDepartedLedgerRef.current = res.departedLedger;
     hostTableRef.current = res.table;
     hostKickedPeersRef.current = res.kickedPeers;
     setKickedPeersUi(res.kickedPeers);
@@ -1604,6 +1615,8 @@ export function FriendsView({
     if (!res) return;
     hostTableRef.current = res.table;
     hostSeatMetaRef.current = res.seatMeta;
+    hostDepartedLedgerRef.current = res.departedLedger;
+    hostHandStartStacksRef.current = res.table.seats.map((s) => s.stackBb);
     playPokerSound('chip', profile.soundEnabled);
     const textEn = 'Host reset all table stacks to starting depth.';
     const textZh = '房主已将全桌筹码重置为起始深度。';
@@ -1627,6 +1640,7 @@ export function FriendsView({
     });
     hostTableRef.current = dealt.table;
     hostSeatMetaRef.current = dealt.seatMeta;
+    hostDepartedLedgerRef.current = [];
     if (dealt.settings) {
       hostSettingsRef.current = dealt.settings;
     }
@@ -2992,6 +3006,18 @@ export function FriendsView({
 
       <button
         type="button"
+        data-testid="friends-ledger-btn"
+        onClick={() => handleOpenRoomControls('ledger')}
+        title={isZh ? '账单与结算' : 'Session ledger & settle-up'}
+        aria-label={isZh ? '账单与结算' : 'Session ledger and settle-up'}
+        className="min-h-[40px] min-w-[36px] sm:min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55"
+      >
+        <ReceiptText className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+        <span className="hidden xl:inline">{isZh ? '账单' : 'Ledger'}</span>
+      </button>
+
+      <button
+        type="button"
         data-testid="friends-room-controls-btn"
         onClick={() => handleOpenRoomControls('seats')}
         title={
@@ -3357,6 +3383,7 @@ export function FriendsView({
                 : null
             }
             onRestartFriendsTable={handleHostRematch}
+            onViewFriendsLedger={() => handleOpenRoomControls('ledger')}
             soundEnabled={profile.soundEnabled}
             inTheater
           />
