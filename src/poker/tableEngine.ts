@@ -404,6 +404,7 @@ export interface TableSeat {
   totalInvestedBb: number;
   cards: [Card, Card] | null;
   folded: boolean;
+  sittingOut?: boolean;
   allIn: boolean;
   actedThisStreet: boolean;
   lastActionText: string;
@@ -787,7 +788,7 @@ function assignSngPositions(seats: TableSeat[], buttonSeatIndex: number): TableS
   const aliveOrdered: number[] = [];
   for (let step = 0; step < n; step++) {
     const idx = (buttonSeatIndex + step) % n;
-    if (seats[idx].stackBb > 0) {
+    if (!seats[idx].folded && seats[idx].stackBb > 0) {
       aliveOrdered.push(idx);
     }
   }
@@ -804,10 +805,11 @@ function assignSngPositions(seats: TableSeat[], buttonSeatIndex: number): TableS
   }));
 }
 
-function computeNextButtonIndex(prev: PokerTableState, isSng: boolean): number {
+function computeNextButtonIndex(prev: PokerTableState, skipInactive: boolean): number {
   const size = prev.config.tableSize;
+  const noRebuy = isEliminationTable(prev.config);
   const lock = prev.config.heroPositionLock;
-  if (!isSng && lock !== 'ROTATE') {
+  if (!skipInactive && lock !== 'ROTATE') {
     const posOrder = POSITIONS_BY_SIZE[size];
     const desiredOffset = posOrder.indexOf(lock);
     if (desiredOffset >= 0) {
@@ -815,10 +817,11 @@ function computeNextButtonIndex(prev: PokerTableState, isSng: boolean): number {
       return (size - desiredOffset) % size;
     }
   }
-  if (isSng) {
+  if (skipInactive) {
     for (let step = 1; step <= size; step++) {
       const idx = (prev.buttonSeatIndex + step) % size;
-      if (prev.seats[idx] && prev.seats[idx].stackBb > 0) {
+      const seat = prev.seats[idx];
+      if (seat && !seat.sittingOut && (!noRebuy || seat.stackBb > 0)) {
         return idx;
       }
     }
@@ -846,9 +849,10 @@ function finalizeDealtHand(
     stats: { ...s.stats },
   }));
 
-  seats = noRebuy
-    ? assignSngPositions(seats, buttonSeatIndex)
-    : assignPositions(seats, buttonSeatIndex, size);
+  seats =
+    noRebuy || seats.some((s) => s.folded)
+      ? assignSngPositions(seats, buttonSeatIndex)
+      : assignPositions(seats, buttonSeatIndex, size);
 
   const actionLog: TableActionLogItem[] = [];
   let potBb = 0;
@@ -1034,33 +1038,46 @@ export function startNewHand(
     return prev;
   }
 
-  const nextBtn = computeNextButtonIndex(prev, noRebuy);
+  // Do not deal a 0- or 1-player hand when seats are sitting out or eliminated
+  const eligibleCount = prev.seats.filter(
+    (s) => !s.sittingOut && (!noRebuy || s.stackBb > 0)
+  ).length;
+  if (eligibleCount < 2) {
+    return prev;
+  }
+
+  const hasInactive = noRebuy || prev.seats.some((s) => s.sittingOut);
+  const nextBtn = computeNextButtonIndex(prev, hasInactive);
   const deck = shuffleDeck(createDeck(), rng);
   let cursor = 0;
 
   const nextHandNum = prev.handNumber + 1;
 
-  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG / no-rebuy never tops up busted seats
+  // Auto top-up short stacks below 20% of starting stack in cash mode; SNG / no-rebuy / sitting-out never tops up
   const minThreshold = Math.max(15, defaultStack * 0.2);
   const seats: TableSeat[] = prev.seats.map((s) => {
-    const toppedStack = noRebuy
-      ? roundBb(Math.max(0, s.stackBb))
-      : s.stackBb < minThreshold
-        ? defaultStack
-        : roundBb(s.stackBb);
+    const sittingOut = Boolean(s.sittingOut);
+    const toppedStack =
+      noRebuy || sittingOut
+        ? roundBb(Math.max(0, s.stackBb))
+        : s.stackBb < minThreshold
+          ? defaultStack
+          : roundBb(s.stackBb);
     const busted = noRebuy && toppedStack <= 0;
-    const c1 = busted ? null : deck[cursor++];
-    const c2 = busted ? null : deck[cursor++];
+    const skipSeat = busted || sittingOut;
+    const c1 = skipSeat ? null : deck[cursor++];
+    const c2 = skipSeat ? null : deck[cursor++];
     return {
       ...s,
       stackBb: toppedStack,
       streetBetBb: 0,
       totalInvestedBb: 0,
       cards: c1 && c2 ? [c1, c2] : null,
-      folded: busted,
+      folded: skipSeat,
+      sittingOut: busted ? false : sittingOut,
       allIn: false,
-      actedThisStreet: busted,
-      lastActionText: busted ? 'Eliminated' : '',
+      actedThisStreet: skipSeat,
+      lastActionText: busted ? 'Eliminated' : sittingOut ? 'Sitting Out' : '',
       lastActionSpec: undefined,
       didVpipThisHand: false,
       didPfrThisHand: false,
@@ -1071,7 +1088,7 @@ export function startNewHand(
       hadFoldToCbetOppThisHand: false,
       stats: {
         ...s.stats,
-        handsDealt: busted ? s.stats.handsDealt : s.stats.handsDealt + 1,
+        handsDealt: skipSeat ? s.stats.handsDealt : s.stats.handsDealt + 1,
       },
     };
   });
@@ -2673,8 +2690,10 @@ export interface HandInitialSeat {
   position?: Position;
   /** Starting stack BEFORE blinds/antes/straddle are posted for this hand */
   startingStackBb: number;
-  /** Hole cards dealt to this seat (null if eliminated in SNG) */
+  /** Hole cards dealt to this seat (null if eliminated in SNG or sitting out) */
   cards: [Card, Card] | null;
+  /** Optional sitting-out flag preserved for deterministic replay */
+  sittingOut?: boolean;
   /** Optional pre-hand HUD stats snapshot for exact HUD parity */
   preHandStats?: SeatHudStats;
 }
@@ -2726,6 +2745,7 @@ export function extractInitialDeal(dealtState: PokerTableState): HandInitialDeal
       position: s.position,
       startingStackBb: roundBb(s.stackBb + s.totalInvestedBb),
       cards: s.cards ? [s.cards[0], s.cards[1]] : null,
+      sittingOut: s.sittingOut ? true : undefined,
       preHandStats: {
         ...s.stats,
         handsDealt: Math.max(0, s.stats.handsDealt - (s.cards ? 1 : 0)),
@@ -2743,7 +2763,9 @@ export function dealHandFromInitialDeal(initialDeal: HandInitialDeal): PokerTabl
   const noRebuy = isEliminationTable(initialDeal.config);
   const seats: TableSeat[] = initialDeal.seats.map((s) => {
     const stackBb = roundBb(Math.max(0, s.startingStackBb));
-    const busted = (noRebuy && stackBb <= 0) || s.cards === null;
+    const sittingOut = Boolean(s.sittingOut);
+    const busted = (noRebuy && stackBb <= 0) || (!sittingOut && s.cards === null);
+    const skipSeat = busted || sittingOut || s.cards === null;
     const baseStats = s.preHandStats ? { ...s.preHandStats } : createEmptyHudStats();
     return {
       seatIndex: s.seatIndex,
@@ -2754,11 +2776,12 @@ export function dealHandFromInitialDeal(initialDeal: HandInitialDeal): PokerTabl
       stackBb,
       streetBetBb: 0,
       totalInvestedBb: 0,
-      cards: busted || !s.cards ? null : [s.cards[0], s.cards[1]],
-      folded: busted,
+      cards: skipSeat || !s.cards ? null : [s.cards[0], s.cards[1]],
+      folded: skipSeat,
+      sittingOut: busted ? false : sittingOut,
       allIn: false,
-      actedThisStreet: busted,
-      lastActionText: busted ? 'Eliminated' : '',
+      actedThisStreet: skipSeat,
+      lastActionText: busted ? 'Eliminated' : sittingOut ? 'Sitting Out' : '',
       lastActionSpec: undefined,
       didVpipThisHand: false,
       didPfrThisHand: false,
@@ -2769,7 +2792,7 @@ export function dealHandFromInitialDeal(initialDeal: HandInitialDeal): PokerTabl
       hadFoldToCbetOppThisHand: false,
       stats: {
         ...baseStats,
-        handsDealt: busted ? baseStats.handsDealt : baseStats.handsDealt + 1,
+        handsDealt: skipSeat ? baseStats.handsDealt : baseStats.handsDealt + 1,
       },
     };
   });

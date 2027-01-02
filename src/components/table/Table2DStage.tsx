@@ -21,6 +21,7 @@ export interface Table2DSeatView {
   winnerLabel?: string; // e.g., "WIN +14,100"
   folded: boolean;
   eliminated?: boolean;
+  sittingOut?: boolean;
   allIn: boolean;
   stackChips: number;
   streetBetChips: number;
@@ -544,6 +545,8 @@ export function Table2DStage({
                         ? 'bg-[#1F1915]/96 border-[#D9B36C]/90 text-[#F5EFE6] shadow-[0_0_0_1px_rgba(217,179,108,0.4),0_0_22px_rgba(217,179,108,0.32)]'
                         : seat.eliminated
                         ? 'bg-[#110D0B]/88 border-[#D94254]/35 border-dashed text-[#B8ABA0] shadow-md'
+                        : seat.sittingOut
+                        ? 'bg-[#110D0B]/88 border-[#D9B36C]/35 border-dashed text-[#B8ABA0] shadow-md'
                         : seat.folded
                         ? 'bg-[#110D0B]/92 border-[#D9B36C]/14 text-[#B8ABA0] shadow-md'
                         : 'bg-[#161210]/94 border-[#D9B36C]/26 text-[#F5EFE6] shadow-[inset_0_1px_0_rgba(245,239,230,0.08),0_8px_18px_rgba(4,3,2,0.5)]'
@@ -612,10 +615,18 @@ export function Table2DStage({
                 ) : (
                   (seat.streetBetChips > 0 || seat.statusTag) && (
                     <div
-                      data-testid={seat.eliminated ? `eliminated-badge-${seat.seatIndex}` : undefined}
+                      data-testid={
+                        seat.eliminated
+                          ? `eliminated-badge-${seat.seatIndex}`
+                          : seat.sittingOut
+                            ? `sitting-out-badge-${seat.seatIndex}`
+                            : undefined
+                      }
                       className={`animate-chip-glide mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shadow-md ${
                         seat.eliminated
                           ? 'bg-[#2A1217]/96 text-[#FDA4AF] border border-[#D94254]/55'
+                          : seat.sittingOut
+                          ? 'bg-[#1F1915]/96 text-[#E7C787] border border-[#D9B36C]/45'
                           : seat.folded
                           ? 'bg-[#161210]/94 text-[#B8ABA0] border border-[#D9B36C]/18'
                           : seat.allIn
@@ -657,7 +668,7 @@ export function Table2DStage({
                     card={heroSeat.cards[0]}
                     fourColor={fourColorDeck}
                     size="md"
-                    dimmed={heroSeat.folded || heroSeat.eliminated}
+                    dimmed={heroSeat.folded || heroSeat.eliminated || heroSeat.sittingOut}
                     winner={winningCardKeys.has(cardKey(heroSeat.cards[0]))}
                     animateDeal
                     className="-rotate-3"
@@ -667,7 +678,7 @@ export function Table2DStage({
                     card={heroSeat.cards[1]}
                     fourColor={fourColorDeck}
                     size="md"
-                    dimmed={heroSeat.folded || heroSeat.eliminated}
+                    dimmed={heroSeat.folded || heroSeat.eliminated || heroSeat.sittingOut}
                     winner={winningCardKeys.has(cardKey(heroSeat.cards[1]))}
                     animateDeal
                     dealDelayMs={70}
@@ -691,6 +702,8 @@ export function Table2DStage({
                   ? '!border-[#D9B36C]/80 shadow-[0_0_0_1px_rgba(217,179,108,0.32),0_0_22px_rgba(217,179,108,0.24)]'
                   : heroSeat.eliminated
                   ? '!border-[#D94254]/55'
+                  : heroSeat.sittingOut
+                  ? '!border-[#D9B36C]/50'
                   : '!border-[#D9B36C]/26'
               }`}
             >
@@ -760,6 +773,13 @@ export function Table2DStage({
                       className="inline-flex items-center max-w-full px-1.5 py-px rounded-md bg-[#2A1217] border border-[#D94254]/55 text-[11px] font-bold text-[#FDA4AF] leading-4 truncate"
                     >
                       {isZh ? '已淘汰' : 'Eliminated'}
+                    </span>
+                  ) : heroSeat.sittingOut ? (
+                    <span
+                      data-testid="sitting-out-badge-0"
+                      className="inline-flex items-center max-w-full px-1.5 py-px rounded-md bg-[#1F1915] border border-[#D9B36C]/45 text-[11px] font-bold text-[#E7C787] leading-4 truncate"
+                    >
+                      {isZh ? '暂离' : 'Sitting Out'}
                     </span>
                   ) : (
                     <>

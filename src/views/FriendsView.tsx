@@ -7,6 +7,7 @@ import {
   Copy,
   LogOut,
   MessageSquare,
+  Pause,
   Play,
   ReceiptText,
   RefreshCw,
@@ -52,10 +53,12 @@ import {
   resetTableStacksOnHost,
   saveFriendsArchivePreference,
   saveFriendsSession,
+  setSeatSitOutOnHost,
   swapBotPersonaOnHost,
   syncEliminationRecordsAfterHand,
   upsertPeerSeatOnHost,
   validateAndApplyPeerAction,
+  countNextHandEligibleSeats,
   type ChatMessageItem,
   type DepartedLedgerEntry,
   type EliminationRecord,
@@ -300,6 +303,8 @@ export function FriendsView({
   const hostTournamentStartHandRef = useRef<number>(1);
   const hostTableRef = useRef<PokerTableState | null>(null);
   const hostHandStartStacksRef = useRef<number[]>([]);
+  const hostPausedRef = useRef<boolean>(false);
+  const hostPausedTurnRemainingMsRef = useRef<number | null>(null);
   const hostTurnDeadlineRef = useRef<number | null>(null);
   const hostTurnKeyRef = useRef<string>('');
   const hostPeerIdRef = useRef<string | null>(null);
@@ -365,6 +370,8 @@ export function FriendsView({
       handStartStacksBb: hostHandStartStacksRef.current,
       archivedHandNumber: archivedHandNumberRef.current,
       archiveEnabled: archiveEnabledRef.current,
+      paused: hostPausedRef.current,
+      pausedTurnRemainingMs: hostPausedTurnRemainingMsRef.current,
       turnDeadlineEpochMs: hostTurnDeadlineRef.current,
       updatedAt: Date.now(),
     });
@@ -418,6 +425,11 @@ export function FriendsView({
         return null;
       }
       const key = `${table.handNumber}:${table.actionLog.length}:${table.actingSeatIndex}`;
+      if (hostPausedRef.current) {
+        return hostPausedTurnRemainingMsRef.current !== null
+          ? Math.max(0, hostPausedTurnRemainingMsRef.current)
+          : null;
+      }
       if (hostTurnKeyRef.current !== key || hostTurnDeadlineRef.current === null) {
         hostTurnKeyRef.current = key;
         if (!preserveExistingDeadline || hostTurnDeadlineRef.current === null) {
@@ -453,6 +465,7 @@ export function FriendsView({
         table,
         meta,
         {
+          paused: hostPausedRef.current,
           turnRemainingMs,
           handStartStacksBb: hostHandStartStacksRef.current,
           pendingSettings: hostPendingSettingsRef.current,
@@ -464,7 +477,7 @@ export function FriendsView({
       );
 
       if (turnRemainingMs !== null) {
-        localTurnDeadlineRef.current = Date.now() + turnRemainingMs;
+        localTurnDeadlineRef.current = hostPausedRef.current ? null : Date.now() + turnRemainingMs;
         setTurnRemainingMsUi(turnRemainingMs);
       } else {
         localTurnDeadlineRef.current = null;
@@ -568,8 +581,15 @@ export function FriendsView({
       ch.onAction((payload, peerId) => {
         const restored = markPeerAlive(peerId);
         const cur = hostTableRef.current;
-        if (!cur) return;
-        const next = validateAndApplyPeerAction(cur, hostSeatMetaRef.current, peerId, payload);
+        if (!cur || hostPausedRef.current) {
+          if (restored) {
+            broadcastHostState({ preserveExistingDeadline: true });
+          }
+          return;
+        }
+        const next = validateAndApplyPeerAction(cur, hostSeatMetaRef.current, peerId, payload, {
+          paused: hostPausedRef.current,
+        });
         if (next) {
           hostTableRef.current = next;
           playTableEventSound(
@@ -616,6 +636,34 @@ export function FriendsView({
           const textZh = res.appliedImmediately
             ? `${res.seatName} 已补充 +${res.addedBb} BB 筹码。`
             : `${res.seatName} 已预约下局自动补码 +${res.addedBb} BB。`;
+          setConnectionNote(isZhRef.current ? textZh : textEn);
+          ch.sendControl({ type: 'room_notice', textEn, textZh });
+          broadcastHostState({ preserveExistingDeadline: true });
+        } else if (msg.type === 'sit_out_request') {
+          if (!hostTableRef.current) return;
+          const peerMeta = hostSeatMetaRef.current.find(
+            (m) => m.kind === 'peer' && m.peerId === peerId
+          );
+          if (!peerMeta) return;
+          const res = setSeatSitOutOnHost({
+            table: hostTableRef.current,
+            seatMeta: hostSeatMetaRef.current,
+            seatIndex: peerMeta.seatIndex,
+            sittingOut: Boolean(msg.sittingOut),
+          });
+          if (!res) return;
+          hostTableRef.current = res.table;
+          hostSeatMetaRef.current = res.seatMeta;
+          const textEn = !msg.sittingOut
+            ? `${res.seatName} is back at the table.`
+            : res.queuedNextHand
+              ? `${res.seatName} will sit out starting next hand.`
+              : `${res.seatName} is now sitting out.`;
+          const textZh = !msg.sittingOut
+            ? `${res.seatName} 已回到牌桌。`
+            : res.queuedNextHand
+              ? `${res.seatName} 将在下一手开始暂离。`
+              : `${res.seatName} 已暂离牌桌。`;
           setConnectionNote(isZhRef.current ? textZh : textEn);
           ch.sendControl({ type: 'room_notice', textEn, textZh });
           broadcastHostState({ preserveExistingDeadline: true });
@@ -691,6 +739,8 @@ export function FriendsView({
     hostTournamentStartHandRef.current = 1;
     hostTableRef.current = null;
     hostHandStartStacksRef.current = [];
+    hostPausedRef.current = false;
+    hostPausedTurnRemainingMsRef.current = null;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
     hostPeerIdRef.current = null;
@@ -1042,8 +1092,13 @@ export function FriendsView({
       hostTableRef.current = saved.table;
       hostHandStartStacksRef.current = saved.handStartStacksBb;
       archivedHandNumberRef.current = saved.archivedHandNumber;
+      hostPausedRef.current = Boolean(saved.paused);
+      hostPausedTurnRemainingMsRef.current =
+        saved.paused && typeof saved.pausedTurnRemainingMs === 'number'
+          ? Math.max(0, saved.pausedTurnRemainingMs)
+          : null;
       hostTurnDeadlineRef.current =
-        saved.turnDeadlineEpochMs && saved.turnDeadlineEpochMs > Date.now() + 1500
+        !saved.paused && saved.turnDeadlineEpochMs && saved.turnDeadlineEpochMs > Date.now() + 1500
           ? saved.turnDeadlineEpochMs
           : null;
       hostTurnKeyRef.current = '';
@@ -1164,6 +1219,11 @@ export function FriendsView({
       setTurnRemainingMsUi(null);
       return;
     }
+    if (publicSnap.paused) {
+      localTurnDeadlineRef.current = null;
+      setTurnRemainingMsUi(publicSnap.turnRemainingMs);
+      return;
+    }
 
     const tick = () => {
       if (localTurnDeadlineRef.current === null) {
@@ -1180,6 +1240,7 @@ export function FriendsView({
   // Host authoritative Turn Timer timeout enforcement (auto-check if free, else auto-fold)
   useEffect(() => {
     if (role !== 'host' || !publicSnap || publicSnap.status !== 'playing') return;
+    if (publicSnap.paused || hostPausedRef.current) return;
     const settings = hostSettingsRef.current;
     const table = hostTableRef.current;
     if (
@@ -1235,6 +1296,7 @@ export function FriendsView({
   // Host Bot Turn Automation (off-main-thread Web Worker + 4-tier difficulty + stale-state guard)
   useEffect(() => {
     if (role !== 'host' || !publicSnap || publicSnap.status !== 'playing') return;
+    if (publicSnap.paused || hostPausedRef.current) return;
     const table = hostTableRef.current;
     if (!table || table.phase === 'SHOWDOWN' || table.phase === 'IDLE') return;
     const actingIdx = table.actingSeatIndex;
@@ -1262,7 +1324,7 @@ export function FriendsView({
     });
 
     void Promise.all([delayPromise, decisionPromise]).then(([, policyDecision]) => {
-      if (cancelled || !policyDecision) return;
+      if (cancelled || !policyDecision || hostPausedRef.current) return;
       const cur = hostTableRef.current;
       if (
         !cur ||
@@ -1319,6 +1381,7 @@ export function FriendsView({
       const table = hostTableRef.current;
       const settings = hostSettingsRef.current;
       if (!table || !settings || table.phase !== 'SHOWDOWN') return;
+      if (table.seats[0]?.sittingOut || !table.seats[0]?.cards) return;
       const record = buildFriendsHostArchivedHandRecord({
         table,
         settings,
@@ -1331,6 +1394,7 @@ export function FriendsView({
         persistHostSession();
       }
     } else if (role === 'guest') {
+      if (publicSnap.seats[mySeatIndex]?.sittingOut || !myPrivateCards) return;
       const record = buildFriendsGuestArchivedHandRecord({
         snapshot: publicSnap,
         mySeatIndex,
@@ -1394,6 +1458,8 @@ export function FriendsView({
     hostEliminationsRef.current = [];
     hostTournamentStartHandRef.current = 1;
     hostHandStartStacksRef.current = [];
+    hostPausedRef.current = false;
+    hostPausedTurnRemainingMsRef.current = null;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
     archivedHandNumberRef.current = 0;
@@ -1426,6 +1492,8 @@ export function FriendsView({
     hostTournamentStartHandRef.current = 1;
     hostTableRef.current = table;
     hostHandStartStacksRef.current = handStartStacksBb;
+    hostPausedRef.current = false;
+    hostPausedTurnRemainingMsRef.current = null;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
     setConnectionNote('');
@@ -1437,13 +1505,31 @@ export function FriendsView({
   };
 
   const handleHostNextHand = () => {
-    if (role !== 'host' || !hostTableRef.current) return;
+    if (role !== 'host' || !hostTableRef.current || hostPausedRef.current) return;
+    const settings = hostSettingsRef.current;
+    if (
+      settings &&
+      countNextHandEligibleSeats(
+        hostTableRef.current,
+        hostSeatMetaRef.current,
+        settings,
+        hostPendingSettingsRef.current
+      ) < 2
+    ) {
+      setConnectionNote(
+        isZh
+          ? '至少需要 2 位未暂离的玩家才能发下一手牌。'
+          : 'Need at least 2 active players seated to deal the next hand.'
+      );
+      return;
+    }
     const {
       table: next,
       handStartStacksBb,
       seatMeta: nextSeatMeta,
       settings: nextSettings,
       appliedPendingSettings,
+      dealt,
       blindLevelAfter,
       blindLevelIncreased,
       nextBlindMultiplier,
@@ -1453,6 +1539,15 @@ export function FriendsView({
     });
     hostTableRef.current = next;
     hostSeatMetaRef.current = nextSeatMeta;
+    if (!dealt) {
+      setConnectionNote(
+        isZh
+          ? '至少需要 2 位未暂离的玩家才能发下一手牌。'
+          : 'Need at least 2 active players seated to deal the next hand.'
+      );
+      broadcastHostState({ preserveExistingDeadline: true });
+      return;
+    }
     if (nextSettings) {
       hostSettingsRef.current = nextSettings;
     }
@@ -1568,6 +1663,7 @@ export function FriendsView({
 
     if (prevTimer !== result.settings.turnTimerSec) {
       hostTurnDeadlineRef.current = null;
+      hostPausedTurnRemainingMsRef.current = null;
       hostTurnKeyRef.current = '';
     }
 
@@ -1728,6 +1824,8 @@ export function FriendsView({
       }
     }
     hostHandStartStacksRef.current = dealt.handStartStacksBb;
+    hostPausedRef.current = false;
+    hostPausedTurnRemainingMsRef.current = null;
     hostTurnDeadlineRef.current = null;
     hostTurnKeyRef.current = '';
     playTableEventSound('card', {
@@ -1763,8 +1861,88 @@ export function FriendsView({
     broadcastHostState();
   };
 
+  const handleTogglePause = () => {
+    if (role !== 'host' || !hostTableRef.current || !hostSettingsRef.current) return;
+    const nextPaused = !hostPausedRef.current;
+    if (nextPaused) {
+      hostPausedTurnRemainingMsRef.current =
+        hostTurnDeadlineRef.current !== null
+          ? Math.max(1000, hostTurnDeadlineRef.current - Date.now())
+          : null;
+      hostTurnDeadlineRef.current = null;
+      hostPausedRef.current = true;
+      const textEn = 'Host paused the table.';
+      const textZh = '房主已暂停牌桌。';
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+      broadcastHostState({ preserveExistingDeadline: true });
+    } else {
+      hostPausedRef.current = false;
+      if (
+        hostSettingsRef.current.turnTimerSec > 0 &&
+        hostPausedTurnRemainingMsRef.current !== null &&
+        hostTableRef.current.phase !== 'SHOWDOWN' &&
+        hostTableRef.current.phase !== 'IDLE' &&
+        hostTableRef.current.actingSeatIndex !== null
+      ) {
+        const actingMeta = hostSeatMetaRef.current[hostTableRef.current.actingSeatIndex];
+        if (actingMeta && actingMeta.kind !== 'bot') {
+          hostTurnDeadlineRef.current = Date.now() + hostPausedTurnRemainingMsRef.current;
+        }
+      }
+      hostPausedTurnRemainingMsRef.current = null;
+      const textEn = 'Host resumed the table.';
+      const textZh = '房主已恢复牌桌。';
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+      broadcastHostState({ preserveExistingDeadline: true });
+    }
+  };
+
+  const handleToggleSitOut = (seatIndex: number, sittingOut: boolean) => {
+    if (role === 'host') {
+      if (!hostTableRef.current) return;
+      const res = setSeatSitOutOnHost({
+        table: hostTableRef.current,
+        seatMeta: hostSeatMetaRef.current,
+        seatIndex,
+        sittingOut,
+      });
+      if (!res) return;
+      hostTableRef.current = res.table;
+      hostSeatMetaRef.current = res.seatMeta;
+      const textEn = !sittingOut
+        ? `${res.seatName} is back at the table.`
+        : res.queuedNextHand
+          ? `${res.seatName} will sit out starting next hand.`
+          : `${res.seatName} is now sitting out.`;
+      const textZh = !sittingOut
+        ? `${res.seatName} 已回到牌桌。`
+        : res.queuedNextHand
+          ? `${res.seatName} 将在下一手开始暂离。`
+          : `${res.seatName} 已暂离牌桌。`;
+      setConnectionNote(isZh ? textZh : textEn);
+      channelRef.current?.sendControl({ type: 'room_notice', textEn, textZh });
+      broadcastHostState({ preserveExistingDeadline: true });
+    } else if (role === 'guest' && channelRef.current) {
+      channelRef.current.sendControl(
+        { type: 'sit_out_request', sittingOut },
+        hostPeerIdRef.current ?? undefined
+      );
+      setConnectionNote(
+        sittingOut
+          ? isZh
+            ? '已发送暂离请求…'
+            : 'Sit-out request sent…'
+          : isZh
+            ? '已发送回到牌桌请求…'
+            : 'Rejoin request sent…'
+      );
+    }
+  };
+
   const handleMyAction = (action: 'fold' | 'check' | 'call' | 'raise', raiseToChips?: number) => {
-    if (!publicSnap) return;
+    if (!publicSnap || publicSnap.paused || (role === 'host' && hostPausedRef.current)) return;
     const bb = publicSnap.settings.bigBlindChips;
     const raiseToBb = typeof raiseToChips === 'number' ? raiseToChips / bb : undefined;
 
@@ -2487,9 +2665,18 @@ export function FriendsView({
     isPlaying && publicSnap && publicSnap.actingSeatIndex !== null
       ? publicSnap.seats[publicSnap.actingSeatIndex] ?? null
       : null;
+  const isPaused = Boolean(publicSnap?.paused);
+  const activeSeatedCount =
+    publicSnap?.activeSeatedCount ??
+    (publicSnap
+      ? publicSnap.seats.filter((s) => !s.eliminated && !s.sittingOut && !s.sitOutNextHand).length
+      : 0);
+  const hasEnoughActivePlayers = activeSeatedCount >= 2;
+
   const isMyTurn = Boolean(
     isPlaying &&
       publicSnap &&
+      !isPaused &&
       publicSnap.phase !== 'SHOWDOWN' &&
       mySeatIndex >= 0 &&
       publicSnap.actingSeatIndex === mySeatIndex
@@ -2498,6 +2685,7 @@ export function FriendsView({
   const isOfflinePeerBlocking = Boolean(
     role === 'host' &&
       isPlaying &&
+      !isPaused &&
       publicSnap &&
       publicSnap.phase !== 'SHOWDOWN' &&
       actingSeat &&
@@ -2549,40 +2737,50 @@ export function FriendsView({
       ),
       folded: s.folded,
       eliminated: Boolean(s.eliminated),
+      sittingOut: Boolean(s.sittingOut),
       allIn: s.allIn,
       stackChips: bbToChips(s.stackBb),
       streetBetChips: bbToChips(s.streetBetBb),
-      cards: s.eliminated
-        ? null
-        : isMe
-          ? myPrivateCards
-          : s.revealedCards ?? (s.folded ? null : [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }]),
-      revealCards: !s.eliminated && (isMe || Boolean(s.revealedCards)),
+      cards:
+        s.eliminated || (s.sittingOut && s.folded)
+          ? null
+          : isMe
+            ? myPrivateCards
+            : s.revealedCards ?? (s.folded ? null : [{ rank: 'A', suit: 's' }, { rank: 'K', suit: 's' }]),
+      revealCards: !s.eliminated && !(s.sittingOut && s.folded) && (isMe || Boolean(s.revealedCards)),
       statusTag: s.eliminated
         ? isZh
           ? '已淘汰'
           : 'Eliminated'
-        : !s.connected
+        : s.sittingOut
           ? isZh
-            ? '离线'
-            : 'Offline'
-          : s.folded
+            ? '暂离'
+            : 'Sitting Out'
+          : !s.connected
             ? isZh
-              ? '已弃牌'
-              : 'Folded'
-            : s.allIn
+              ? '离线'
+              : 'Offline'
+            : s.sitOutNextHand && !s.allIn && s.lastActionKind !== 'post_straddle'
               ? isZh
-                ? '全下'
-                : 'All-In'
-              : s.lastActionKind === 'post_straddle'
+                ? '下局暂离'
+                : 'Sit Out Next'
+              : s.folded
                 ? isZh
-                  ? '抓头'
-                  : 'Straddle'
-                : s.lastActionKind === 'check'
+                  ? '已弃牌'
+                  : 'Folded'
+                : s.allIn
                   ? isZh
-                    ? '过牌'
-                    : 'Check'
-                  : undefined,
+                    ? '全下'
+                    : 'All-In'
+                  : s.lastActionKind === 'post_straddle'
+                    ? isZh
+                      ? '抓头'
+                      : 'Straddle'
+                    : s.lastActionKind === 'check'
+                      ? isZh
+                        ? '过牌'
+                        : 'Check'
+                      : undefined,
     };
   });
 
@@ -3033,6 +3231,7 @@ export function FriendsView({
       cards: sv.cards,
       revealCards: sv.revealCards,
       folded: sv.folded,
+      eliminated: sv.eliminated,
       isHero: sv.isHero,
       isDealer: sv.isDealer,
       isActiveTurn: sv.isActiveTurn,
@@ -3141,6 +3340,89 @@ export function FriendsView({
 
   const friendsExtraRight = (
     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      {role === 'host' && isPlaying && (
+        <button
+          type="button"
+          data-testid="friends-pause-btn"
+          aria-pressed={isPaused}
+          onClick={handleTogglePause}
+          title={isPaused ? (isZh ? '恢复牌桌' : 'Resume table') : isZh ? '暂停牌桌' : 'Pause table'}
+          aria-label={isPaused ? (isZh ? '恢复牌桌' : 'Resume table') : isZh ? '暂停牌桌' : 'Pause table'}
+          className={`hidden sm:inline-flex min-h-[40px] min-w-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+            isPaused
+              ? 'bg-[#D9B36C] border-[#D9B36C] text-[#14100C]'
+              : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
+          }`}
+        >
+          {isPaused ? (
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+          ) : (
+            <Pause className="w-3.5 h-3.5 text-[#D9B36C] shrink-0" aria-hidden="true" />
+          )}
+          <span className="hidden 2xl:inline">
+            {isPaused ? (isZh ? '恢复' : 'Resume') : isZh ? '暂停' : 'Pause'}
+          </span>
+        </button>
+      )}
+
+      {mySeat && !mySeat.eliminated && isPlaying && (
+        <button
+          type="button"
+          data-testid="friends-sitout-btn"
+          aria-pressed={Boolean(mySeat.sittingOut || mySeat.sitOutNextHand)}
+          onClick={() =>
+            handleToggleSitOut(mySeatIndex, !(mySeat.sittingOut || mySeat.sitOutNextHand))
+          }
+          title={
+            mySeat.sittingOut
+              ? isZh
+                ? '回到牌桌'
+                : "I'm Back"
+              : mySeat.sitOutNextHand
+                ? isZh
+                  ? '取消下局暂离'
+                  : 'Cancel sit out next hand'
+                : isZh
+                  ? '暂离牌桌'
+                  : 'Sit out'
+          }
+          aria-label={
+            mySeat.sittingOut
+              ? isZh
+                ? '回到牌桌'
+                : "I'm Back"
+              : mySeat.sitOutNextHand
+                ? isZh
+                  ? '取消下局暂离'
+                  : 'Cancel sit out next hand'
+                : isZh
+                  ? '暂离牌桌'
+                  : 'Sit out'
+          }
+          className={`hidden sm:inline-flex min-h-[40px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+            mySeat.sittingOut
+              ? 'bg-[#16664D] border-[#2EB886]/55 text-[#F5EFE6]'
+              : mySeat.sitOutNextHand
+                ? 'bg-[#D9B36C]/18 border-[#D9B36C]/55 text-[#E7C787]'
+                : 'club-pill text-[#F5EFE6] hover:border-[#D9B36C]/55'
+          }`}
+        >
+          <span>
+            {mySeat.sittingOut
+              ? isZh
+                ? '回到牌桌'
+                : "I'm Back"
+              : mySeat.sitOutNextHand
+                ? isZh
+                  ? '取消暂离'
+                  : 'Cancel'
+                : isZh
+                  ? '暂离'
+                  : 'Sit Out'}
+          </span>
+        </button>
+      )}
+
       {mySeat && activeSettings?.rebuyEnabled !== false && (
         <button
           type="button"
@@ -3335,6 +3617,42 @@ export function FriendsView({
           </div>
         )}
 
+        {/* Non-blocking Floating Paused Banner */}
+        {isPaused && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="friends-paused-banner"
+            className={`absolute ${
+              connectionNote ? 'top-[108px]' : 'top-[58px]'
+            } left-1/2 -translate-x-1/2 z-35 w-[min(560px,calc(100vw-1.5rem))] rounded-xl bg-[#1F1915]/96 backdrop-blur-md border border-[#D9B36C]/55 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-[0_14px_34px_rgba(4,2,2,0.78)]`}
+          >
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#E7C787]">
+              <Pause className="w-4 h-4 text-[#D9B36C] shrink-0" aria-hidden="true" />
+              <span>
+                {role === 'host'
+                  ? isZh
+                    ? '牌桌已暂停 · 倒计时与行动已冻结'
+                    : 'Table paused · Timer & actions frozen'
+                  : isZh
+                    ? '房主已暂停牌桌 · 等待恢复'
+                    : 'Table paused by host · Waiting to resume'}
+              </span>
+            </div>
+            {role === 'host' && (
+              <button
+                type="button"
+                data-testid="friends-resume-btn"
+                onClick={handleTogglePause}
+                className="min-h-[34px] px-3 rounded-lg bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span>{isZh ? '继续牌局' : 'Resume'}</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Host Offline-Peer Recovery Floating Banner */}
         {isOfflinePeerBlocking && actingSeat && (
           <div
@@ -3503,20 +3821,72 @@ export function FriendsView({
           )}
 
           <TableActionDock
-            isHeroTurn={isMyTurn}
+            isHeroTurn={isMyTurn && !isPaused}
             isShowdown={publicSnap.phase === 'SHOWDOWN'}
+            shortcutsDisabled={isPaused || controlsOpen}
             waitingText={
-              publicSnap.phase === 'SHOWDOWN' && role !== 'host'
-                ? isZh
-                  ? '等待房主发下一手牌…'
-                  : 'Waiting for host to deal next hand…'
-                : mySeat?.eliminated
+              isPaused
+                ? role === 'host'
                   ? isZh
-                    ? '你已淘汰 · 观战中'
-                    : 'Eliminated · Watching remaining players'
+                    ? '牌桌已暂停 · 点击继续恢复'
+                    : 'Table paused · Resume when ready'
                   : isZh
-                    ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
-                    : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+                    ? '房主已暂停牌桌…'
+                    : 'Table paused by host…'
+                : publicSnap.phase === 'SHOWDOWN' && !hasEnoughActivePlayers
+                  ? isZh
+                    ? '需至少 2 位未暂离玩家才能继续'
+                    : 'Waiting for 2 active players to deal next hand…'
+                  : publicSnap.phase === 'SHOWDOWN' && role !== 'host'
+                    ? isZh
+                      ? '等待房主发下一手牌…'
+                      : 'Waiting for host to deal next hand…'
+                    : mySeat?.eliminated
+                      ? isZh
+                        ? '你已淘汰 · 观战中'
+                        : 'Eliminated · Watching remaining players'
+                      : mySeat?.sittingOut || (publicSnap.phase === 'SHOWDOWN' && mySeat?.sitOutNextHand)
+                        ? isZh
+                          ? '你已暂离 · 将跳过发牌'
+                          : 'You are sitting out'
+                        : isZh
+                          ? `等待 ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? '对手'} 行动…`
+                          : `Waiting for ${publicSnap.seats[publicSnap.actingSeatIndex ?? 0]?.name ?? 'opponent'}…`
+            }
+            waitingAction={
+              isPaused && role === 'host'
+                ? {
+                    label: isZh ? '恢复牌桌' : 'Resume',
+                    onClick: handleTogglePause,
+                    testId: 'dock-resume-btn',
+                    tone: 'brass',
+                  }
+                : !isPaused &&
+                    mySeat &&
+                    !mySeat.eliminated &&
+                    (mySeat.sittingOut || (publicSnap.phase === 'SHOWDOWN' && mySeat.sitOutNextHand))
+                  ? {
+                      label: isZh ? '回到牌桌' : "I'm Back",
+                      onClick: () => handleToggleSitOut(mySeatIndex, false),
+                      testId: 'dock-sit-back-in-btn',
+                      tone: 'emerald',
+                    }
+                  : null
+            }
+            showdownSecondaryAction={
+              !isPaused &&
+              role === 'host' &&
+              hasEnoughActivePlayers &&
+              mySeat &&
+              !mySeat.eliminated &&
+              (mySeat.sittingOut || mySeat.sitOutNextHand)
+                ? {
+                    label: isZh ? '回到牌桌' : "I'm Back",
+                    onClick: () => handleToggleSitOut(mySeatIndex, false),
+                    testId: 'dock-sit-back-in-btn',
+                    tone: 'emerald',
+                  }
+                : null
             }
             canFold={!canCheck}
             canCheck={canCheck}
@@ -3533,7 +3903,7 @@ export function FriendsView({
             onCheckOrCall={() => handleMyAction(canCheck ? 'check' : 'call')}
             onRaiseTo={(total) => handleMyAction('raise', total)}
             onNextHand={handleHostNextHand}
-            canDealNextHand={role === 'host'}
+            canDealNextHand={role === 'host' && !isPaused && hasEnoughActivePlayers}
             friendsFinished={
               publicSnap.freezeoutFinished
                 ? (() => {
@@ -3585,6 +3955,8 @@ export function FriendsView({
             onRemoveLobbyBot={handleRemoveLobbyBot}
             onMoveLobbySeat={handleMoveLobbySeat}
             onResetAllStacks={handleResetAllStacks}
+            onTogglePause={handleTogglePause}
+            onToggleSitOut={handleToggleSitOut}
             archiveEnabled={archiveEnabled}
             archivedHandsCount={archivedHandsCount}
             onToggleArchive={handleToggleArchiveEnabled}

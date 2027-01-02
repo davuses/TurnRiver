@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Coins,
   Copy,
+  Pause,
+  Play,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -63,6 +65,8 @@ export interface RoomControlsDialogProps {
   onRemoveLobbyBot: (seatIndex: number) => void;
   onMoveLobbySeat: (seatIndex: number, direction: 'up' | 'down') => void;
   onResetAllStacks: () => void;
+  onTogglePause?: () => void;
+  onToggleSitOut?: (seatIndex: number, sittingOut: boolean) => void;
   archiveEnabled?: boolean;
   archivedHandsCount?: number;
   onToggleArchive?: (enabled: boolean) => void;
@@ -197,6 +201,8 @@ export function RoomControlsDialog({
   onRemoveLobbyBot,
   onMoveLobbySeat,
   onResetAllStacks,
+  onTogglePause,
+  onToggleSitOut,
   archiveEnabled = true,
   archivedHandsCount = 0,
   onToggleArchive,
@@ -687,6 +693,98 @@ export function RoomControlsDialog({
               hidden={activeTab !== 'seats'}
             >
               <div className="space-y-4">
+                {/* Table Pause & Self Sit-Out Controls (Live Game) */}
+                {isPlaying && (onTogglePause || (mySeat && !mySeat.eliminated && onToggleSitOut)) && (
+                  <section
+                    data-testid="friends-pause-sitout-card"
+                    aria-label={isZh ? '牌桌暂停与暂离' : 'Table pause and sit out'}
+                    className="rounded-2xl bg-[#110D0B] border border-[#D9B36C]/28 p-3.5 sm:p-4 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-sans text-sm font-extrabold text-[#F5EFE6]">
+                        {isZh ? '暂停与暂离' : 'Pause & Sit Out'}
+                      </h2>
+                      {snapshot?.paused && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#D9B36C]/18 border border-[#D9B36C]/45 text-[#E7C787]">
+                          {isZh ? '已暂停' : 'Paused'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#B8ABA0]">
+                      {snapshot?.paused
+                        ? isZh
+                          ? '牌桌已暂停：出牌倒计时、电脑行动与下注均已冻结，恢复后继续。'
+                          : 'Table is paused: turn timer, bots, and player actions are frozen until resumed.'
+                        : isZh
+                          ? '房主可随时暂停整桌；任何玩家也可在两手之间或本手结束后暂离座位。'
+                          : 'Host can pause the table anytime. Any player can sit out cleanly between hands.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isHost && onTogglePause && (
+                        <button
+                          type="button"
+                          data-testid="rc-pause-toggle-btn"
+                          onClick={onTogglePause}
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            snapshot?.paused
+                              ? 'bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C]'
+                              : 'bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/30 text-[#F5EFE6]'
+                          }`}
+                        >
+                          {snapshot?.paused ? (
+                            <>
+                              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                              <span>{isZh ? '恢复牌桌' : 'Resume Table'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Pause className="w-3.5 h-3.5 text-[#D9B36C]" aria-hidden="true" />
+                              <span>{isZh ? '暂停牌桌' : 'Pause Table'}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {mySeat && !mySeat.eliminated && onToggleSitOut && (
+                        <button
+                          type="button"
+                          data-testid="rc-self-sitout-btn"
+                          onClick={() =>
+                            onToggleSitOut(
+                              mySeatIndex,
+                              !(mySeat.sittingOut || mySeat.sitOutNextHand)
+                            )
+                          }
+                          className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            mySeat.sittingOut
+                              ? 'bg-[#16664D] hover:bg-[#1C7C5E] border border-[#2EB886]/50 text-[#F5EFE6]'
+                              : mySeat.sitOutNextHand
+                                ? 'bg-[#D9B36C]/18 hover:bg-[#D9B36C]/26 border border-[#D9B36C]/45 text-[#E7C787]'
+                                : 'bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/28 text-[#F5EFE6]'
+                          }`}
+                        >
+                          <span>
+                            {mySeat.sittingOut
+                              ? isZh
+                                ? '回到牌桌'
+                                : "I'm Back"
+                              : mySeat.sitOutNextHand
+                                ? isZh
+                                  ? '取消下局暂离'
+                                  : 'Cancel Sit Out'
+                                : isBetweenHands || mySeat.folded
+                                  ? isZh
+                                    ? '暂离牌桌'
+                                    : 'Sit Out'
+                                  : isZh
+                                    ? '下局暂离'
+                                    : 'Sit Out Next Hand'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
                 {/* Quick Self Rebuy Card (Live Game) */}
                 {isPlaying && mySeat && (
                   rebuyEnabled ? (
@@ -908,7 +1006,17 @@ export function RoomControlsDialog({
                                       {isZh ? '已淘汰' : 'Eliminated'}
                                     </span>
                                   )}
-                                  {seat.position && !seat.eliminated && (
+                                  {!seat.eliminated && seat.sittingOut && (
+                                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/45 text-[#E7C787]">
+                                      {isZh ? '暂离' : 'Sitting Out'}
+                                    </span>
+                                  )}
+                                  {!seat.eliminated && !seat.sittingOut && seat.sitOutNextHand && (
+                                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#1F1915] border border-[#D9B36C]/30 text-[#E7C787]">
+                                      {isZh ? '下局暂离' : 'Sit Out Next'}
+                                    </span>
+                                  )}
+                                  {seat.position && !seat.eliminated && !(seat.sittingOut && seat.folded) && (
                                     <span className="text-[11px] font-bold text-[#E7C787]">
                                       {seat.position}
                                     </span>
@@ -1025,6 +1133,37 @@ export function RoomControlsDialog({
 
                               {seat.kind === 'peer' && (
                                 <>
+                                  {isPlaying && !seat.eliminated && onToggleSitOut && (
+                                    <button
+                                      type="button"
+                                      data-testid={`seat-sitout-${seat.seatIndex}`}
+                                      onClick={() =>
+                                        onToggleSitOut(
+                                          seat.seatIndex,
+                                          !(seat.sittingOut || seat.sitOutNextHand)
+                                        )
+                                      }
+                                      className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                        seat.sittingOut
+                                          ? 'bg-[#0F261E] hover:bg-[#14352A] border-[#2EB886]/45 text-[#A7F3D0]'
+                                          : 'bg-[#1F1915] hover:bg-[#2B231D] border-[#D9B36C]/28 text-[#E7C787]'
+                                      }`}
+                                    >
+                                      <span>
+                                        {seat.sittingOut
+                                          ? isZh
+                                            ? '请回座位'
+                                            : 'Bring Back'
+                                          : seat.sitOutNextHand
+                                            ? isZh
+                                              ? '取消暂离'
+                                              : 'Cancel Sit Out'
+                                            : isZh
+                                              ? '设为暂离'
+                                              : 'Sit Out'}
+                                      </span>
+                                    </button>
+                                  )}
                                   {isPlaying && (
                                     <button
                                       type="button"

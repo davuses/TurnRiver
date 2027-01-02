@@ -11,6 +11,7 @@ import {
   buildFriendsGuestArchivedHandRecord,
   buildFriendsHostArchivedHandRecord,
   buildPublicRoomSnapshot,
+  countNextHandEligibleSeats,
   computeSessionLedger,
   computeSettlementTransfers,
   computeTournamentStandings,
@@ -31,6 +32,7 @@ import {
   resolveTimeoutAction,
   sanitizeFriendsSession,
   saveFriendsArchivePreference,
+  setSeatSitOutOnHost,
   swapBotPersonaOnHost,
   syncEliminationRecordsAfterHand,
   upsertPeerSeatOnHost,
@@ -1418,5 +1420,164 @@ describe('Expanded Play with Friends Engine', () => {
     assert.equal(persisted.settings.payoutStructure, 'auto');
     assert.equal(persisted.eliminations?.length, 5);
     assert.equal(persisted.tournamentStartHandNumber, 1);
+  });
+
+  it('supports Host Pause & Player Sit-Out (mid-hand queue, skipped deal, auto-top-up suppression, <2 player guard, ledger zero-sum)', () => {
+    const settings = normalizeFriendRoomSettings({
+      roomCode: 'TR-PAUS',
+      venueId: 'brooklyn',
+      maxSeats: 4,
+      bigBlindChips: 20,
+      fillWithBots: false,
+      startingStackBb: 100,
+      rebuyEnabled: true,
+      turnTimerSec: 30,
+    });
+    const humans: RoomSeatMeta[] = [
+      { seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true },
+      { seatIndex: 1, kind: 'peer', peerId: 'p1', name: 'Alice', connected: true },
+      { seatIndex: 2, kind: 'peer', peerId: 'p2', name: 'Bob', connected: true },
+    ];
+    const { table, finalMeta } = createHostTableForSeats(settings, humans);
+
+    // Pause blocks peer actions immediately
+    const actingIdx = table.actingSeatIndex!;
+    const actingPeer = finalMeta[actingIdx];
+    if (actingPeer.kind === 'peer') {
+      const blocked = validateAndApplyPeerAction(
+        table,
+        finalMeta,
+        actingPeer.peerId!,
+        { handNumber: table.handNumber, action: 'fold' },
+        { paused: true }
+      );
+      assert.equal(blocked, null);
+    }
+
+    // Mid-hand sit-out for an active seat with cards queues sitOutNextHand
+    const queued = setSeatSitOutOnHost({
+      table,
+      seatMeta: finalMeta,
+      seatIndex: 1,
+      sittingOut: true,
+    });
+    assert.ok(queued);
+    assert.equal(queued.appliedImmediately, false);
+    assert.equal(queued.queuedNextHand, true);
+    assert.equal(queued.seatMeta[1].sittingOut, false);
+    assert.equal(queued.seatMeta[1].sitOutNextHand, true);
+
+    // Cancel queued sit-out cleanly
+    const canceled = setSeatSitOutOnHost({
+      table: queued.table,
+      seatMeta: queued.seatMeta,
+      seatIndex: 1,
+      sittingOut: false,
+    });
+    assert.ok(canceled);
+    assert.equal(canceled.seatMeta[1].sittingOut, false);
+    assert.equal(canceled.seatMeta[1].sitOutNextHand, false);
+
+    // Re-queue Alice, fold to showdown, then deal next hand
+    const reQueued = setSeatSitOutOnHost({
+      table: canceled.table,
+      seatMeta: canceled.seatMeta,
+      seatIndex: 1,
+      sittingOut: true,
+    });
+    assert.ok(reQueued);
+
+    let curr = reQueued.table;
+    let guard = 0;
+    while (curr.phase !== 'SHOWDOWN' && curr.actingSeatIndex !== null && guard < 20) {
+      curr = applyPlayerAction(curr, curr.actingSeatIndex, 'fold');
+      guard += 1;
+    }
+    assert.equal(curr.phase, 'SHOWDOWN');
+
+    // Give Alice a short stack (10 BB) to confirm sitting-out skips auto-top-up
+    const shortAliceTable = {
+      ...curr,
+      seats: curr.seats.map((s, idx) => (idx === 1 ? { ...s, stackBb: 10 } : s)),
+    };
+
+    const nextHand = dealNextHostHand(shortAliceTable, reQueued.seatMeta, { settings });
+    assert.equal(nextHand.dealt, true);
+    assert.equal(nextHand.seatMeta[1].sittingOut, true);
+    assert.equal(nextHand.seatMeta[1].sitOutNextHand, false);
+    assert.equal(nextHand.table.seats[1].cards, null);
+    assert.equal(nextHand.table.seats[1].folded, true);
+    assert.equal(nextHand.table.seats[1].sittingOut, true);
+    assert.equal(nextHand.table.seats[1].stackBb, 10); // not auto-topped up
+    assert.equal(nextHand.table.seats[1].totalInvestedBb, 0); // posted no blinds
+    assert.equal(nextHand.table.seats[1].stats.handsDealt, 1); // not incremented
+    // Remaining 2 active seats follow Heads-Up (pot = 1.5 BB)
+    assert.equal(nextHand.table.potBb, 1.5);
+
+    // Snapshot hides position for sitting-out folded seat & exposes paused flag
+    const snap = buildPublicRoomSnapshot(settings, 'playing', nextHand.table, nextHand.seatMeta, {
+      paused: true,
+      turnRemainingMs: 14_000,
+    });
+    assert.equal(snap.paused, true);
+    assert.equal(snap.activeSeatedCount, 2);
+    assert.equal(snap.seats[1].sittingOut, true);
+    assert.equal(snap.seats[1].position, '');
+
+    // Ledger remains strictly accurate even with a sitting-out seat
+    const ledger = computeSessionLedger(snap);
+    assert.equal(ledger.rows.find((r) => r.seatIndex === 1)?.stackBb, 10);
+
+    // Sitting out a 2nd seat drops active count to 1 -> dealNextHostHand returns dealt: false
+    const secondOut = setSeatSitOutOnHost({
+      table: nextHand.table,
+      seatMeta: nextHand.seatMeta,
+      seatIndex: 2,
+      sittingOut: true,
+    });
+    assert.ok(secondOut);
+    assert.equal(
+      countNextHandEligibleSeats(secondOut.table, secondOut.seatMeta, settings),
+      1
+    );
+    const blockedDeal = dealNextHostHand(secondOut.table, secondOut.seatMeta, { settings });
+    assert.equal(blockedDeal.dealt, false);
+
+    // Rejects bot sit-out
+    const withBots = createHostTableForSeats(
+      { ...settings, fillWithBots: true },
+      [{ seatIndex: 0, kind: 'host', peerId: 'h1', name: 'Host', connected: true }]
+    );
+    assert.equal(
+      setSeatSitOutOnHost({
+        table: withBots.table,
+        seatMeta: withBots.finalMeta,
+        seatIndex: 1,
+        sittingOut: true,
+      }),
+      null
+    );
+
+    // Session persistence preserves paused, pausedTurnRemainingMs, and sittingOut flags
+    const persisted = sanitizeFriendsSession({
+      version: 1,
+      role: 'host',
+      roomCode: 'PAUS',
+      nickname: 'Host',
+      settings,
+      seatMeta: secondOut.seatMeta,
+      table: secondOut.table,
+      handStartStacksBb: nextHand.handStartStacksBb,
+      archivedHandNumber: 0,
+      archiveEnabled: true,
+      paused: true,
+      pausedTurnRemainingMs: 14_200,
+      turnDeadlineEpochMs: null,
+      updatedAt: Date.now(),
+    });
+    assert.ok(persisted && persisted.role === 'host');
+    assert.equal(persisted.paused, true);
+    assert.equal(persisted.pausedTurnRemainingMs, 14_200);
+    assert.equal(persisted.seatMeta[1].sittingOut, true);
   });
 });

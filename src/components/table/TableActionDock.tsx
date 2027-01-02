@@ -10,6 +10,18 @@ export interface TableActionDockProps {
   isShowdown: boolean;
   isWaitingOpponent?: boolean;
   waitingText?: string;
+  waitingAction?: {
+    label: string;
+    onClick: () => void;
+    testId?: string;
+    tone?: 'brass' | 'emerald';
+  } | null;
+  showdownSecondaryAction?: {
+    label: string;
+    onClick: () => void;
+    testId?: string;
+    tone?: 'brass' | 'emerald';
+  } | null;
   allInOrFoldOnly?: boolean;
   canFold: boolean;
   canCheck: boolean;
@@ -65,6 +77,8 @@ export function TableActionDock({
   isShowdown,
   isWaitingOpponent = false,
   waitingText,
+  waitingAction = null,
+  showdownSecondaryAction = null,
   allInOrFoldOnly = false,
   canFold,
   canCheck,
@@ -521,9 +535,39 @@ export function TableActionDock({
               {waitingText ??
                 (isZh ? '等待房主发下一手牌…' : 'Waiting for host to deal next hand…')}
             </span>
+            {waitingAction && (
+              <button
+                type="button"
+                data-testid={waitingAction.testId}
+                onClick={waitingAction.onClick}
+                className={`min-h-[42px] px-3.5 rounded-xl font-bold text-xs sm:text-sm shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                  waitingAction.tone === 'emerald'
+                    ? 'bg-[#16664D] hover:bg-[#1C7C5E] border border-[#2EB886]/50 text-[#F5EFE6]'
+                    : 'bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C]'
+                }`}
+              >
+                {waitingAction.label}
+              </button>
+            )}
           </div>
         ) : (
           <div key="dock-showdown-bar" className="flex items-stretch gap-2">
+            {showdownSecondaryAction && (
+              <button
+                type="button"
+                data-testid={showdownSecondaryAction.testId}
+                onClick={showdownSecondaryAction.onClick}
+                className={`${
+                  inTheater ? 'min-h-[46px] h-[54px]' : 'min-h-[48px] sm:min-h-[52px]'
+                } px-3 sm:px-4 rounded-xl font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors whitespace-nowrap ${
+                  showdownSecondaryAction.tone === 'emerald'
+                    ? 'bg-[#16664D] hover:bg-[#1C7C5E] border border-[#2EB886]/50 text-[#F5EFE6]'
+                    : 'bg-[#1F1915] hover:bg-[#2B231D] border border-[#D9B36C]/35 text-[#E7C787]'
+                }`}
+              >
+                <span>{showdownSecondaryAction.label}</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="dock-next-hand"
@@ -595,6 +639,20 @@ export function TableActionDock({
           <span className="flex-1 text-center text-sm font-medium text-[#B8ABA0] truncate">
             {waitingText ?? (isZh ? '等待对手行动…' : 'Waiting for opponents…')}
           </span>
+          {waitingAction && (
+            <button
+              type="button"
+              data-testid={waitingAction.testId}
+              onClick={waitingAction.onClick}
+              className={`min-h-[42px] px-3.5 rounded-xl font-bold text-xs sm:text-sm shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                waitingAction.tone === 'emerald'
+                  ? 'bg-[#16664D] hover:bg-[#1C7C5E] border border-[#2EB886]/50 text-[#F5EFE6]'
+                  : 'bg-[#D9B36C] hover:bg-[#E7C787] text-[#14100C]'
+              }`}
+            >
+              {waitingAction.label}
+            </button>
+          )}
           {onRewind && canRewind && (
             <button
               type="button"

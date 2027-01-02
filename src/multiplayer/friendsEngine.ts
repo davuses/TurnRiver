@@ -99,6 +99,7 @@ export interface KickedPeerRecord {
 
 export type RoomControlMessage =
   | { type: 'rebuy_request'; mode: RebuyMode }
+  | { type: 'sit_out_request'; sittingOut: boolean }
   | { type: 'kicked'; roomCode: string }
   | { type: 'seat_replaced'; roomCode: string }
   | { type: 'join_rejected'; roomCode: string; reason: 'full' | 'late_join_closed' }
@@ -156,6 +157,8 @@ export interface RoomSeatMeta {
   name: string;
   botId?: BotId;
   connected: boolean;
+  sittingOut?: boolean;
+  sitOutNextHand?: boolean;
   initialBuyInBb?: number;
   pendingRebuyBb?: number;
   rebuyCount?: number;
@@ -168,6 +171,8 @@ export interface PublicSeatSnapshot {
   kind: 'host' | 'peer' | 'bot';
   botId?: BotId;
   connected: boolean;
+  sittingOut?: boolean;
+  sitOutNextHand?: boolean;
   position: string;
   stackBb: number;
   handStartStackBb?: number;
@@ -198,6 +203,8 @@ export interface PublicRoomSnapshot {
   pendingSettings?: NormalizedFriendRoomSettings | null;
   allowLateJoin?: boolean;
   status: 'lobby' | 'playing';
+  paused?: boolean;
+  activeSeatedCount?: number;
   handNumber: number;
   actionSeq?: number;
   phase: PokerTableState['phase'];
@@ -268,6 +275,8 @@ export interface HostFriendsSessionSnapshot {
   handStartStacksBb: number[];
   archivedHandNumber: number;
   archiveEnabled: boolean;
+  paused?: boolean;
+  pausedTurnRemainingMs?: number | null;
   turnDeadlineEpochMs: number | null;
   updatedAt: number;
 }
@@ -523,6 +532,8 @@ export function upsertPeerSeatOnHost(
     preferredBot.name = cleanName;
     preferredBot.botId = undefined;
     preferredBot.connected = true;
+    preferredBot.sittingOut = false;
+    preferredBot.sitOutNextHand = false;
     preferredBot.initialBuyInBb =
       handoverBb !== undefined
         ? handoverBb
@@ -530,6 +541,9 @@ export function upsertPeerSeatOnHost(
     preferredBot.pendingRebuyBb = 0;
     preferredBot.rebuyCount = 0;
     preferredBot.totalRebuyBb = 0;
+    if (table?.seats[preferredBot.seatIndex]) {
+      table.seats[preferredBot.seatIndex].sittingOut = false;
+    }
     return preferredBot;
   }
 
@@ -550,6 +564,7 @@ export function upsertPeerSeatOnHost(
 }
 
 export interface BuildPublicRoomSnapshotOptions {
+  paused?: boolean;
   turnRemainingMs?: number | null;
   handStartStacksBb?: number[];
   pendingSettings?: NormalizedFriendRoomSettings | null;
@@ -557,6 +572,124 @@ export interface BuildPublicRoomSnapshotOptions {
   departedLedger?: DepartedLedgerEntry[];
   eliminations?: EliminationRecord[];
   tournamentStartHandNumber?: number;
+}
+
+/**
+ * Counts how many seats are eligible to be dealt into the next hand
+ * (not sitting out, not queued to sit out next hand, and not eliminated on a no-rebuy table).
+ */
+export function countNextHandEligibleSeats(
+  table: PokerTableState | null,
+  seatMeta: RoomSeatMeta[],
+  settings: NormalizedFriendRoomSettings,
+  pendingSettings?: NormalizedFriendRoomSettings | null
+): number {
+  const rebuyAllowed = (pendingSettings ?? settings).rebuyEnabled;
+  if (!table) {
+    return seatMeta.filter((m) => !m.sittingOut && !m.sitOutNextHand).length;
+  }
+  let count = 0;
+  for (let i = 0; i < table.seats.length; i++) {
+    const meta = seatMeta[i];
+    const seat = table.seats[i];
+    if (!seat) continue;
+    if (meta?.sittingOut || meta?.sitOutNextHand) continue;
+    if (!rebuyAllowed) {
+      if (isSeatEliminated(table, seat)) continue;
+      if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') {
+        if (seat.stackBb <= 0.001) continue;
+      } else if (seat.stackBb <= 0.001 && seat.folded) {
+        continue;
+      }
+    }
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Sets or queues sit-out status for a human seat on the Host.
+ * - Between hands or when already folded: applies immediately.
+ * - Mid-hand with live cards: queues `sitOutNextHand` so the current pot completes cleanly.
+ * - Sitting back in (`sittingOut === false`): clears both flags immediately for the next deal.
+ */
+export function setSeatSitOutOnHost(params: {
+  table: PokerTableState | null;
+  seatMeta: RoomSeatMeta[];
+  seatIndex: number;
+  sittingOut: boolean;
+}): {
+  table: PokerTableState;
+  seatMeta: RoomSeatMeta[];
+  appliedImmediately: boolean;
+  queuedNextHand: boolean;
+  sittingOut: boolean;
+  sitOutNextHand: boolean;
+  seatName: string;
+} | null {
+  const { table, seatMeta, seatIndex, sittingOut } = params;
+  if (!table) return null;
+  const seat = table.seats[seatIndex];
+  const meta = seatMeta[seatIndex];
+  if (!seat || !meta || meta.kind === 'bot') return null;
+  if (isSeatEliminated(table, seat)) return null;
+
+  const nextMeta = seatMeta.map((m, i) => (i === seatIndex ? { ...m } : m));
+  const targetMeta = nextMeta[seatIndex];
+
+  if (!sittingOut) {
+    if (!targetMeta.sittingOut && !targetMeta.sitOutNextHand && !seat.sittingOut) return null;
+    targetMeta.sittingOut = false;
+    targetMeta.sitOutNextHand = false;
+    const nextTable: PokerTableState = {
+      ...table,
+      seats: table.seats.map((s, i) => (i === seatIndex ? { ...s, sittingOut: false } : s)),
+    };
+    return {
+      table: nextTable,
+      seatMeta: nextMeta,
+      appliedImmediately: true,
+      queuedNextHand: false,
+      sittingOut: false,
+      sitOutNextHand: false,
+      seatName: targetMeta.name,
+    };
+  }
+
+  const canApplyImmediately =
+    table.phase === 'SHOWDOWN' || table.phase === 'IDLE' || seat.folded;
+
+  if (canApplyImmediately) {
+    if (targetMeta.sittingOut && !targetMeta.sitOutNextHand && seat.sittingOut) return null;
+    targetMeta.sittingOut = true;
+    targetMeta.sitOutNextHand = false;
+    const nextTable: PokerTableState = {
+      ...table,
+      seats: table.seats.map((s, i) => (i === seatIndex ? { ...s, sittingOut: true } : s)),
+    };
+    return {
+      table: nextTable,
+      seatMeta: nextMeta,
+      appliedImmediately: true,
+      queuedNextHand: false,
+      sittingOut: true,
+      sitOutNextHand: false,
+      seatName: targetMeta.name,
+    };
+  }
+
+  if (targetMeta.sitOutNextHand) return null;
+  targetMeta.sittingOut = false;
+  targetMeta.sitOutNextHand = true;
+  return {
+    table,
+    seatMeta: nextMeta,
+    appliedImmediately: false,
+    queuedNextHand: true,
+    sittingOut: false,
+    sitOutNextHand: true,
+    seatName: targetMeta.name,
+  };
 }
 
 /**
@@ -600,6 +733,13 @@ export function buildPublicRoomSnapshot(
       pendingSettings: options?.pendingSettings ?? null,
       allowLateJoin: Boolean(options?.allowLateJoin),
       status,
+      paused: Boolean(options?.paused),
+      activeSeatedCount: countNextHandEligibleSeats(
+        null,
+        seatMeta,
+        normalizedSettings,
+        options?.pendingSettings
+      ),
       handNumber: 0,
       actionSeq: 0,
       phase: 'IDLE',
@@ -683,6 +823,13 @@ export function buildPublicRoomSnapshot(
     pendingSettings: options?.pendingSettings ?? null,
     allowLateJoin: Boolean(options?.allowLateJoin),
     status,
+    paused: Boolean(options?.paused),
+    activeSeatedCount: countNextHandEligibleSeats(
+      table,
+      seatMeta,
+      normalizedSettings,
+      options?.pendingSettings
+    ),
     handNumber: table.handNumber,
     actionSeq: table.actionLog.length,
     phase: table.phase,
@@ -719,7 +866,12 @@ export function buildPublicRoomSnapshot(
         kind: meta?.kind ?? (idx === 0 ? 'host' : 'bot'),
         botId: meta?.botId,
         connected: meta?.connected ?? true,
-        position: seat.position,
+        sittingOut: Boolean(meta?.sittingOut),
+        sitOutNextHand: Boolean(meta?.sitOutNextHand),
+        position:
+          isSeatEliminated(table, seat) || (Boolean(meta?.sittingOut) && seat.folded)
+            ? ''
+            : seat.position,
         stackBb: seat.stackBb,
         handStartStackBb:
           typeof recordedStart === 'number' && Number.isFinite(recordedStart)
@@ -846,6 +998,7 @@ export function dealNextHostHand(
   seatMeta: RoomSeatMeta[];
   settings: NormalizedFriendRoomSettings | null;
   appliedPendingSettings: boolean;
+  dealt: boolean;
   blindLevelBefore: number;
   blindLevelAfter: number;
   blindLevelIncreased: boolean;
@@ -904,6 +1057,11 @@ export function dealNextHostHand(
   const preDealStartStacks: number[] = [];
   const syncedSeats = table.seats.map((seat, idx) => {
     const meta = nextSeatMeta[idx];
+    if (meta?.sitOutNextHand) {
+      meta.sittingOut = true;
+      meta.sitOutNextHand = false;
+    }
+    const isSittingOut = Boolean(meta?.sittingOut);
     const pendingAdd =
       rebuyAllowed && meta && typeof meta.pendingRebuyBb === 'number' && meta.pendingRebuyBb > 0
         ? round2(meta.pendingRebuyBb)
@@ -925,14 +1083,16 @@ export function dealNextHostHand(
       }
       meta.pendingRebuyBb = 0;
     }
-    const effectiveStartStack = rebuyAllowed
-      ? adjustedStack < minThreshold
-        ? nextConfig.startingStackBb
-        : adjustedStack
-      : round2(Math.max(0, adjustedStack));
-    const autoTopUpAdded = rebuyAllowed
-      ? Math.max(0, round2(effectiveStartStack - adjustedStack))
-      : 0;
+    const effectiveStartStack =
+      rebuyAllowed && !isSittingOut
+        ? adjustedStack < minThreshold
+          ? nextConfig.startingStackBb
+          : adjustedStack
+        : round2(Math.max(0, adjustedStack));
+    const autoTopUpAdded =
+      rebuyAllowed && !isSittingOut
+        ? Math.max(0, round2(effectiveStartStack - adjustedStack))
+        : 0;
     if (autoTopUpAdded > 0 && meta) {
       meta.rebuyCount = (meta.rebuyCount ?? 0) + 1;
       meta.totalRebuyBb = round2((meta.totalRebuyBb ?? 0) + autoTopUpAdded);
@@ -942,8 +1102,30 @@ export function dealNextHostHand(
       ...seat,
       name: meta?.name ?? seat.name,
       stackBb: adjustedStack,
+      sittingOut: isSittingOut,
     };
   });
+
+  const eligibleForNextHand = syncedSeats.filter(
+    (s) => !s.sittingOut && (rebuyAllowed || s.stackBb > 0.001)
+  ).length;
+  if (eligibleForNextHand < 2) {
+    return {
+      table: {
+        ...table,
+        seats: syncedSeats,
+      },
+      handStartStacksBb: preDealStartStacks,
+      seatMeta: nextSeatMeta,
+      settings: opts?.settings ?? null,
+      appliedPendingSettings: false,
+      dealt: false,
+      blindLevelBefore,
+      blindLevelAfter: blindLevelBefore,
+      blindLevelIncreased: false,
+      nextBlindMultiplier: getTableBlindLevel(table.config, Math.max(1, table.handNumber)).multiplier,
+    };
+  }
 
   const syncedTable: PokerTableState = {
     ...table,
@@ -958,6 +1140,7 @@ export function dealNextHostHand(
     seatMeta: nextSeatMeta,
     settings: activeSettings,
     appliedPendingSettings: Boolean(opts?.pendingSettings),
+    dealt: true,
     blindLevelBefore,
     blindLevelAfter: nextBlindInfo.level,
     blindLevelIncreased: nextBlindInfo.isEscalating && nextBlindInfo.level > blindLevelBefore,
@@ -1229,12 +1412,15 @@ export function resetTableStacksOnHost(
         ...s,
         stackBb: targetStartBb,
         folded: false,
+        sittingOut: false,
         allIn: false,
         lastActionText: '',
       })),
     },
     seatMeta: seatMeta.map((m) => ({
       ...m,
+      sittingOut: false,
+      sitOutNextHand: false,
       initialBuyInBb: targetStartBb,
       pendingRebuyBb: 0,
       rebuyCount: 0,
@@ -1340,6 +1526,8 @@ export function kickOrReplaceSeatOnHost(params: {
           botId,
           name: botInfo.nameEn,
           connected: true,
+          sittingOut: false,
+          sitOutNextHand: false,
           initialBuyInBb: handoverBb,
           pendingRebuyBb: 0,
           rebuyCount: 0,
@@ -1365,6 +1553,7 @@ export function kickOrReplaceSeatOnHost(params: {
             ...s,
             name: botInfo.nameEn,
             archetype: botInfo.archetype,
+            sittingOut: false,
           }
         : s
     ),
@@ -1520,8 +1709,10 @@ export function validateAndApplyPeerAction(
   table: PokerTableState,
   seatMeta: RoomSeatMeta[],
   fromPeerId: string,
-  payload: ClientActionPayload
+  payload: ClientActionPayload,
+  opts?: { paused?: boolean }
 ): PokerTableState | null {
+  if (opts?.paused) return null;
   if (table.phase === 'SHOWDOWN' || table.phase === 'IDLE') return null;
   if (payload.handNumber !== table.handNumber) return null;
   if (typeof payload.actionSeq === 'number' && payload.actionSeq !== table.actionLog.length) {
@@ -1826,6 +2017,8 @@ export function sanitizeFriendsSession(
         botId,
         // After a Host page reload, remote peers must re-handshake before being marked online
         connected: m.kind === 'peer' ? false : true,
+        sittingOut: m.kind === 'bot' ? false : Boolean(m.sittingOut),
+        sitOutNextHand: m.kind === 'bot' ? false : Boolean(m.sitOutNextHand),
         initialBuyInBb:
           typeof m.initialBuyInBb === 'number' &&
           Number.isFinite(m.initialBuyInBb) &&
@@ -1988,6 +2181,13 @@ export function sanitizeFriendsSession(
           ? Math.max(0, Math.round(h.archivedHandNumber))
           : 0,
       archiveEnabled,
+      paused: Boolean(h.paused),
+      pausedTurnRemainingMs:
+        typeof h.pausedTurnRemainingMs === 'number' &&
+        Number.isFinite(h.pausedTurnRemainingMs) &&
+        h.pausedTurnRemainingMs >= 0
+          ? Math.round(h.pausedTurnRemainingMs)
+          : null,
       turnDeadlineEpochMs:
         typeof h.turnDeadlineEpochMs === 'number' && Number.isFinite(h.turnDeadlineEpochMs)
           ? h.turnDeadlineEpochMs

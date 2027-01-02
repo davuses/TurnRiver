@@ -715,4 +715,102 @@ test.describe('Play with Friends Multi-Context E2E (Encrypted Realtime Relay)', 
       await host.context.close();
     }
   });
+
+  test('Host Pause & Resume freezes turn timer and blocks actions across Host and Guest', async ({
+    browser,
+  }) => {
+    const relay = createFriendsRoomRelay();
+    const host = await openPlayerPage(browser, relay);
+    const guest = await openPlayerPage(browser, relay);
+
+    try {
+      await host.page.goto('/?view=friends', { waitUntil: 'load' });
+      await host.page.locator('#friends-nickname').fill('PauseHost');
+      await host.page.locator('#host-seats').selectOption('2');
+      await host.page.getByTestId('friends-timer-15').click();
+      await host.page.getByTestId('friends-fill-bots-toggle').uncheck();
+      await host.page.getByTestId('friends-create-btn').click();
+
+      const roomCode = (await host.page.getByTestId('active-room-code').innerText()).trim();
+
+      await guest.page.goto(`/?room=${roomCode}`, { waitUntil: 'load' });
+      await guest.page.locator('#friends-nickname').fill('PauseGuest');
+      await guest.page.getByTestId('friends-join-btn').click();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText('PauseGuest');
+
+      await host.page.getByTestId('friends-start-deal-btn').click();
+      await expect(host.page.getByTestId('friends-turn-timer')).toBeVisible({ timeout: 8_000 });
+      await expect(guest.page.getByTestId('friends-turn-timer')).toBeVisible({ timeout: 8_000 });
+
+      // Host pauses the table
+      await host.page.getByTestId('friends-pause-btn').click();
+      await expect(host.page.getByTestId('friends-paused-banner')).toBeVisible({ timeout: 5_000 });
+      await expect(guest.page.getByTestId('friends-paused-banner')).toBeVisible({ timeout: 5_000 });
+
+      // Turn timer stays frozen while paused and action buttons are hidden
+      const frozenBefore = (await host.page.getByTestId('friends-turn-timer-seconds').innerText()).trim();
+      await expect(host.page.getByTestId('action-check-call')).toHaveCount(0);
+      await expect(guest.page.getByTestId('action-check-call')).toHaveCount(0);
+      await host.page.waitForTimeout(1600);
+      const frozenAfter = (await host.page.getByTestId('friends-turn-timer-seconds').innerText()).trim();
+      expect(frozenAfter).toBe(frozenBefore);
+
+      // Host resumes -> banners clear and play proceeds to showdown
+      await host.page.getByTestId('friends-resume-btn').click();
+      await expect(host.page.getByTestId('friends-paused-banner')).toHaveCount(0);
+      await expect(guest.page.getByTestId('friends-paused-banner')).toHaveCount(0);
+
+      await actUntilShowdown([host.page, guest.page]);
+      await expect(host.page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 8_000 });
+    } finally {
+      await guest.context.close();
+      await host.context.close();
+    }
+  });
+
+  test('Player Sit-Out queues mid-hand, skips next deal, and guards dealing when <2 active players remain', async ({
+    browser,
+  }) => {
+    const relay = createFriendsRoomRelay();
+    const host = await openPlayerPage(browser, relay);
+    const guest = await openPlayerPage(browser, relay);
+
+    try {
+      await host.page.goto('/?view=friends', { waitUntil: 'load' });
+      await host.page.locator('#friends-nickname').fill('SitHost');
+      await host.page.locator('#host-seats').selectOption('2');
+      await host.page.getByTestId('friends-fill-bots-toggle').uncheck();
+      await host.page.getByTestId('friends-create-btn').click();
+
+      const roomCode = (await host.page.getByTestId('active-room-code').innerText()).trim();
+
+      await guest.page.goto(`/?room=${roomCode}`, { waitUntil: 'load' });
+      await guest.page.locator('#friends-nickname').fill('SitGuest');
+      await guest.page.getByTestId('friends-join-btn').click();
+      await expect(host.page.getByTestId('friends-waiting-room')).toContainText('SitGuest');
+
+      await host.page.getByTestId('friends-start-deal-btn').click();
+      await expect(host.page.getByTestId('table-2d-stage')).toBeVisible();
+      await expect(guest.page.getByTestId('table-2d-stage')).toBeVisible();
+
+      // Guest queues Sit Out mid-hand -> button switches to Cancel
+      await guest.page.getByTestId('friends-sitout-btn').click();
+      await expect(guest.page.getByTestId('friends-sitout-btn')).toContainText(/Cancel/i, { timeout: 5_000 });
+
+      // Finish hand 1 -> Showdown with only 1 active player remaining (Host)
+      await actUntilShowdown([host.page, guest.page]);
+      await expect(guest.page.getByTestId('dock-sit-back-in-btn')).toBeVisible({ timeout: 8_000 });
+      await expect(host.page.getByTestId('dock-next-hand')).toHaveCount(0);
+      await expect(host.page.getByTestId('dock-waiting-bar')).toContainText(/2 active players/i);
+
+      // Guest sits back in -> Host can immediately deal Hand 2
+      await guest.page.getByTestId('dock-sit-back-in-btn').click();
+      await expect(host.page.getByTestId('dock-next-hand')).toBeVisible({ timeout: 8_000 });
+      await host.page.getByTestId('dock-next-hand').click();
+      await expect(host.page.getByTestId('table-floating-header')).toContainText('Hand 2');
+    } finally {
+      await guest.context.close();
+      await host.context.close();
+    }
+  });
 });
