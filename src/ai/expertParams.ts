@@ -90,6 +90,20 @@ export interface SixMaxPreflopOverrides {
   coldAndPosition3BetDefense?: boolean;
 }
 
+export interface SixMaxPostflopOverrides {
+  flopAllInAndDonkFix?: boolean;
+  flopRaiseDiscipline?: boolean;
+  flopCbetDiscipline?: boolean;
+  flopComboDcfr?: boolean;
+  turnRaiseAndAllInDiscipline?: boolean;
+  turnSolveFromPreBetRootSixMax?: boolean;
+  mwAntiDonkAndRaiseDiscipline?: boolean;
+  sprGuardCbetAndMw?: boolean;
+  flopCbetKeepDryBluffs?: boolean;
+  flopRaiseSize28AndReraiseDisc?: boolean;
+  flopOopSmallCbetDefend?: boolean;
+}
+
 export interface ExpertParams {
   preflop: ExpertPreflopParams;
   flop: ExpertFlopParams;
@@ -125,6 +139,7 @@ export interface ExpertParams {
   multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
   sixMaxPreflopOverrides?: SixMaxPreflopOverrides;
+  sixMaxPostflopOverrides?: SixMaxPostflopOverrides;
 }
 
 export interface DeepPartialExpertParams {
@@ -162,6 +177,7 @@ export interface DeepPartialExpertParams {
   multiwayPostflopV2?: boolean;
   multiwayOverrides?: MultiwayPostflopOverrides;
   sixMaxPreflopOverrides?: SixMaxPreflopOverrides;
+  sixMaxPostflopOverrides?: SixMaxPostflopOverrides;
 }
 
 export interface ExpertParamBound {
@@ -484,6 +500,47 @@ function sanitizeSixMaxPreflopOverrides(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function sanitizeSixMaxPostflopOverrides(
+  raw?: SixMaxPostflopOverrides
+): SixMaxPostflopOverrides | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: SixMaxPostflopOverrides = {};
+  if (typeof raw.flopAllInAndDonkFix === 'boolean') {
+    out.flopAllInAndDonkFix = raw.flopAllInAndDonkFix;
+  }
+  if (typeof raw.flopRaiseDiscipline === 'boolean') {
+    out.flopRaiseDiscipline = raw.flopRaiseDiscipline;
+  }
+  if (typeof raw.flopCbetDiscipline === 'boolean') {
+    out.flopCbetDiscipline = raw.flopCbetDiscipline;
+  }
+  if (typeof raw.flopComboDcfr === 'boolean') {
+    out.flopComboDcfr = raw.flopComboDcfr;
+  }
+  if (typeof raw.turnRaiseAndAllInDiscipline === 'boolean') {
+    out.turnRaiseAndAllInDiscipline = raw.turnRaiseAndAllInDiscipline;
+  }
+  if (typeof raw.turnSolveFromPreBetRootSixMax === 'boolean') {
+    out.turnSolveFromPreBetRootSixMax = raw.turnSolveFromPreBetRootSixMax;
+  }
+  if (typeof raw.mwAntiDonkAndRaiseDiscipline === 'boolean') {
+    out.mwAntiDonkAndRaiseDiscipline = raw.mwAntiDonkAndRaiseDiscipline;
+  }
+  if (typeof raw.sprGuardCbetAndMw === 'boolean') {
+    out.sprGuardCbetAndMw = raw.sprGuardCbetAndMw;
+  }
+  if (typeof raw.flopCbetKeepDryBluffs === 'boolean') {
+    out.flopCbetKeepDryBluffs = raw.flopCbetKeepDryBluffs;
+  }
+  if (typeof raw.flopRaiseSize28AndReraiseDisc === 'boolean') {
+    out.flopRaiseSize28AndReraiseDisc = raw.flopRaiseSize28AndReraiseDisc;
+  }
+  if (typeof raw.flopOopSmallCbetDefend === 'boolean') {
+    out.flopOopSmallCbetDefend = raw.flopOopSmallCbetDefend;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function cloneExpertParams(params: ExpertParams): ExpertParams {
   const cloned: ExpertParams = {
     preflop: { ...params.preflop },
@@ -618,6 +675,12 @@ export function cloneExpertParams(params: ExpertParams): ExpertParams {
   );
   if (clonedSixMaxPreflopOverrides) {
     cloned.sixMaxPreflopOverrides = clonedSixMaxPreflopOverrides;
+  }
+  const clonedSixMaxPostflopOverrides = sanitizeSixMaxPostflopOverrides(
+    params.sixMaxPostflopOverrides
+  );
+  if (clonedSixMaxPostflopOverrides) {
+    cloned.sixMaxPostflopOverrides = clonedSixMaxPostflopOverrides;
   }
   return cloned;
 }
@@ -820,6 +883,12 @@ export function validateAndClampExpertParams(
   );
   if (sixMaxPreflopOverrides) {
     result.sixMaxPreflopOverrides = sixMaxPreflopOverrides;
+  }
+  const sixMaxPostflopOverrides = sanitizeSixMaxPostflopOverrides(
+    partial?.sixMaxPostflopOverrides
+  );
+  if (sixMaxPostflopOverrides) {
+    result.sixMaxPostflopOverrides = sixMaxPostflopOverrides;
   }
   return result;
 }

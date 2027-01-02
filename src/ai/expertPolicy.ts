@@ -634,13 +634,16 @@ function decideExpertTurnHU(
   const oppSeat = obs.seats[oppRange.seatIndex];
   const remEffStack = Math.min(heroSeat.stackBb, oppSeat.stackBb + facingBetBb);
 
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const pf6 = dealtSeatCount > 2 ? params.sixMaxPostflopOverrides : undefined;
+
   const turnAggCount = obs.actionLog.reduce((count, e) => {
     if (e.street !== 'turn') return count;
     const k = e.actionSpec?.kind;
     return k === 'bet' || k === 'raise' || k === 'all_in' ? count + 1 : count;
   }, 0);
   const usePreBetRoot =
-    Boolean(params.turnSolveFromPreBetRoot) &&
+    Boolean(params.turnSolveFromPreBetRoot || pf6?.turnSolveFromPreBetRootSixMax) &&
     facingBetBb > 0 &&
     heroSeat.streetBetBb === 0 &&
     turnAggCount === 1 &&
@@ -748,23 +751,39 @@ function decideExpertTurnHU(
     spr >= 1.8 && hasStrongDraw
       ? params.turn.impliedBonusStrongDraw
       : 0;
+  const useTurnRaiseAllInDisc = Boolean(pf6?.turnRaiseAndAllInDiscipline);
+  const isTurnFacingAllIn =
+    useTurnRaiseAllInDisc &&
+    facingBetBb > 0 &&
+    (oppSeat.allIn || oppSeat.stackBb <= 0.01 || facingBetBb >= heroSeat.stackBb - 0.01);
   let realizedEq: number;
-  if (
-    typeof params.turnWeakCallEqrPenalty === 'number' &&
-    params.turnWeakCallEqrPenalty > 0 &&
-    facingBetBb > 0
+  if (isTurnFacingAllIn) {
+    realizedEq = clamp(exactTurnEq, 0.01, 0.99);
+  } else if (
+    (typeof params.turnWeakCallEqrPenalty === 'number' &&
+      params.turnWeakCallEqrPenalty > 0 &&
+      facingBetBb > 0) ||
+    (useTurnRaiseAllInDisc && facingBetBb > 0 && turnAggCount >= 2)
   ) {
-    const pivot = params.turnWeakCallEqrPivot ?? 0.50;
-    const weakness = clamp((pivot - exactTurnEq) / pivot, 0, 1);
-    const sprFactor = clamp((spr - 0.5) / 2.2, 0, 1);
     const drawRelief = hasStrongDraw ? 0.35 : 1.0;
-    const preBetPot = Math.max(1, effPotBb - facingBetBb);
-    const betToPrePot = facingBetBb / preBetPot;
-    const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
-    const effectiveEqr = Math.max(
-      0.45,
-      eqr - params.turnWeakCallEqrPenalty * weakness * sprFactor * drawRelief * sizeFactor
-    );
+    let penalty = 0;
+    if (
+      typeof params.turnWeakCallEqrPenalty === 'number' &&
+      params.turnWeakCallEqrPenalty > 0 &&
+      facingBetBb > 0
+    ) {
+      const pivot = params.turnWeakCallEqrPivot ?? 0.50;
+      const weakness = clamp((pivot - exactTurnEq) / pivot, 0, 1);
+      const sprFactor = clamp((spr - 0.5) / 2.2, 0, 1);
+      const preBetPot = Math.max(1, effPotBb - facingBetBb);
+      const betToPrePot = facingBetBb / preBetPot;
+      const sizeFactor = clamp(0.85 + betToPrePot * 0.25, 0.9, 1.25);
+      penalty += params.turnWeakCallEqrPenalty * weakness * sprFactor * drawRelief * sizeFactor;
+    }
+    if (useTurnRaiseAllInDisc && facingBetBb > 0 && turnAggCount >= 2) {
+      penalty += 0.16 * drawRelief;
+    }
+    const effectiveEqr = Math.max(0.50, eqr - penalty);
     realizedEq = clamp(exactTurnEq * effectiveEqr + impliedBonus, 0.01, 0.99);
   } else {
     realizedEq = clamp(exactTurnEq * eqr + impliedBonus, 0.01, 0.99);
@@ -826,17 +845,49 @@ function decideExpertTurnHU(
       const villCall = Math.min(remEffStack - facingBetBb, betAboveCall);
       const calledPot = effPotBb + addedCost + Math.max(0, villCall);
       const calledEqr = inPos ? params.turn.calledEqrIp : params.turn.calledEqrOop;
+      const turnRaiseFoldScale =
+        useTurnRaiseAllInDisc && facingBetBb > 0
+          ? turnAggCount >= 3
+            ? 0.35
+            : turnAggCount === 2
+              ? 0.52
+              : 0.80
+          : 1.0;
+      const adjFoldProb =
+        useTurnRaiseAllInDisc && facingBetBb > 0
+          ? clamp(foldProb * turnRaiseFoldScale, realisticSmallBetFoldCap ? 0.01 : 0.06, 0.75)
+          : foldProb;
+      const effCalledEqr =
+        useTurnRaiseAllInDisc && facingBetBb > 0 && turnAggCount >= 2
+          ? Math.max(0.55, calledEqr - 0.12 * (hasStrongDraw ? 0.45 : 1.0))
+          : calledEqr;
+      const turnCrThresh =
+        useTurnRaiseAllInDisc && facingBetBb > 0
+          ? turnAggCount >= 2
+            ? 0.70
+            : 0.62
+          : 0.58;
+      const turnCrFacingAdd =
+        useTurnRaiseAllInDisc && facingBetBb > 0
+          ? turnAggCount >= 3
+            ? 0.22
+            : turnAggCount === 2
+              ? 0.15
+              : 0.08
+          : facingBetBb > 0
+            ? 0.06
+            : 0;
       const counterRaiseRisk =
-        turnTexture && eqVsCont < 0.58
+        turnTexture && eqVsCont < turnCrThresh
           ? (turnTexture.wetness * 0.05 +
               (inPos ? 0.01 : 0.04) +
-              (facingBetBb > 0 ? 0.06 : 0)) *
+              turnCrFacingAdd) *
             addedCost *
             turnCounterRaiseScale
           : 0;
       ev =
-        foldProb * effPotBb +
-        (1 - foldProb) * (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost) -
+        adjFoldProb * effPotBb +
+        (1 - adjFoldProb) * (clamp(eqVsCont * effCalledEqr, 0.01, 0.99) * calledPot - addedCost) -
         counterRaiseRisk;
     }
     actionEvs[a] = ev;
@@ -967,16 +1018,37 @@ function decideExpertFlopHU(
   const hasBackdoorOrOvercards =
     draws.backdoorFlushDraw || draws.gutshot || draws.overcards >= 2;
 
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const pf6 = dealtSeatCount > 2 ? params.sixMaxPostflopOverrides : undefined;
+  const useFlopAllInDonkFix = Boolean(pf6?.flopAllInAndDonkFix);
+  const useFlopRaiseDisc = Boolean(pf6?.flopRaiseDiscipline);
+  const useFlopCbetDisc = Boolean(pf6?.flopCbetDiscipline);
+  const useFlopComboDcfr = Boolean(pf6?.flopComboDcfr);
+  const useSprGuard = Boolean(pf6?.sprGuardCbetAndMw);
+  const useKeepDryBluffs = Boolean(pf6?.flopCbetKeepDryBluffs);
+  const useFlopRaiseV2 = Boolean(pf6?.flopRaiseSize28AndReraiseDisc);
+  const useOopSmallCbetDefend = Boolean(pf6?.flopOopSmallCbetDefend);
+
   // Detect OOP Donk-Bet (villain called preflop, then leads flop into PFR) or small c-bet:
   // Villain's range is wide/uncondensed, so GTO defends closer to MDF (floating IP & raising polarized)!
   const flopBetsSoFar = obs.actionLog.filter(
     (e) =>
       e.street === 'flop' &&
-      (e.actionSpec?.kind === 'bet' || e.actionSpec?.kind === 'raise')
+      (e.actionSpec?.kind === 'bet' ||
+        e.actionSpec?.kind === 'raise' ||
+        (useFlopAllInDonkFix && e.actionSpec?.kind === 'all_in'))
   ).length;
   const isFacingDonkLead =
-    effCall > 0 && isPfr && inPos && flopBetsSoFar === 1;
+    effCall > 0 &&
+    isPfr &&
+    inPos &&
+    flopBetsSoFar === 1 &&
+    (!useFlopAllInDonkFix || heroSeat.streetBetBb === 0);
   const isFacingSmallBet = effCall > 0 && effCall <= effPot * 0.48;
+  const isFacingAllIn =
+    useFlopAllInDonkFix &&
+    effCall > 0 &&
+    (oppSeat.allIn || oppSeat.stackBb <= 0.01 || effCall >= heroSeat.stackBb - 0.01);
 
   // Re-evaluate equity against wider pre-flop range when facing an OOP donk-lead
   const donkWideEq = isFacingDonkLead
@@ -1018,18 +1090,31 @@ function decideExpertFlopHU(
     params.flopRaiseCallEqrPenalty > 0
       ? params.flopRaiseCallEqrPenalty
       : 0;
+  const preBetPotFlop = Math.max(1, effPot - effCall);
+  const isOopFacingSmallCbet =
+    useOopSmallCbetDefend &&
+    !inPos &&
+    effCall > 0 &&
+    flopBetsSoFar === 1 &&
+    effCall / preBetPotFlop <= 0.45 &&
+    spr >= 2.2;
   const impliedBonus =
     spr >= 1.8 && hasStrongDraw
       ? params.flop.impliedBonusStrongDraw
       : inPos && isFacingSmallBet && hasBackdoorOrOvercards && raisePenalty === 0
         ? params.flop.impliedBonusBackdoorIp
-        : 0;
+        : isOopFacingSmallCbet && hasBackdoorOrOvercards && raisePenalty === 0
+          ? 0.025
+          : 0;
   let realizedEq: number;
   const hasWeakPenalty =
     typeof params.flopWeakCallEqrPenalty === 'number' &&
     params.flopWeakCallEqrPenalty > 0 &&
     effCall > 0;
-  if (hasWeakPenalty || raisePenalty > 0) {
+  if (isFacingAllIn) {
+    // Facing an all-in leaves zero future betting streets: realize exact raw equity
+    realizedEq = clamp(effectiveRawEq, 0.01, 0.99);
+  } else if (hasWeakPenalty || raisePenalty > 0) {
     const drawRelief = hasStrongDraw ? 0.35 : 1.0;
     let penalty = 0;
     if (hasWeakPenalty) {
@@ -1071,7 +1156,30 @@ function decideExpertFlopHU(
           ? params.flop.highAdvDryExtraFoldEq
           : 0;
     const minFoldClamp = params.realisticSmallBetFoldCap ? 0.01 : 0.06;
-    const adjFoldProb = clamp(foldProb + extraFoldEq, minFoldClamp, 0.78);
+    const preBetPot = Math.max(1, effPot - effCall);
+    const betSizeRatio = effCall / preBetPot;
+    const applyReraiseDiscOnly =
+      useFlopRaiseV2 && !useFlopRaiseDisc && effCall > 0 && flopBetsSoFar >= 2;
+    const raiseFoldScale =
+      useFlopRaiseDisc && effCall > 0
+        ? flopBetsSoFar >= 3
+          ? 0.32
+          : flopBetsSoFar === 2
+            ? 0.48
+            : isFacingDonkLead
+              ? 1.0
+              : betSizeRatio >= 0.55
+                ? 0.72
+                : 0.82
+        : applyReraiseDiscOnly
+          ? flopBetsSoFar >= 3
+            ? 0.32
+            : 0.48
+          : 1.0;
+    const adjFoldProb =
+      (useFlopRaiseDisc && effCall > 0) || applyReraiseDiscOnly
+        ? clamp(foldProb * raiseFoldScale + extraFoldEq, minFoldClamp, 0.72)
+        : clamp(foldProb + extraFoldEq, minFoldClamp, 0.78);
 
     const eqVsCont = (() => {
       try {
@@ -1094,16 +1202,50 @@ function decideExpertFlopHU(
     const villainCallDelta = Math.min(remEffStack - effCall, betAboveCall);
     const calledPot = effPot + addedCost + Math.max(0, villainCallDelta);
     const calledEqr = inPos ? params.flop.calledEqrIp : params.flop.calledEqrOop;
+    const raiseCalledDiscount =
+      useFlopRaiseDisc && effCall > 0
+        ? flopBetsSoFar >= 2
+          ? 0.14 * (hasStrongDraw ? 0.45 : 1.0)
+          : !isFacingDonkLead
+            ? (inPos ? 0.04 : 0.07) * (hasStrongDraw ? 0.4 : 1.0)
+            : 0
+        : applyReraiseDiscOnly
+          ? 0.14 * (hasStrongDraw ? 0.45 : 1.0)
+          : 0;
+    const effCalledEqr = Math.max(0.55, calledEqr - raiseCalledDiscount);
+    const crEqThresh =
+      (useFlopRaiseDisc && effCall > 0) || applyReraiseDiscOnly
+        ? flopBetsSoFar >= 2
+          ? 0.70
+          : 0.62
+        : 0.56;
+    const extraCrMult =
+      useFlopRaiseDisc && effCall > 0
+        ? flopBetsSoFar >= 3
+          ? 0.24
+          : flopBetsSoFar === 2
+            ? 0.17
+            : !isFacingDonkLead
+              ? inPos
+                ? 0.09
+                : 0.11
+              : 0
+        : applyReraiseDiscOnly
+          ? flopBetsSoFar >= 3
+            ? 0.24
+            : 0.17
+          : 0;
     const counterRaiseRisk =
-      eqVsCont < 0.56
+      eqVsCont < crEqThresh
         ? (texture.wetness * params.flop.counterRaiseWetMult +
-            (inPos ? params.flop.counterRaiseIpAdd : params.flop.counterRaiseOopAdd)) *
+            (inPos ? params.flop.counterRaiseIpAdd : params.flop.counterRaiseOopAdd) +
+            extraCrMult) *
           addedCost
         : 0;
     const ev =
       adjFoldProb * effPot +
       (1 - adjFoldProb) *
-        (clamp(eqVsCont * calledEqr, 0.01, 0.99) * calledPot - addedCost) -
+        (clamp(eqVsCont * effCalledEqr, 0.01, 0.99) * calledPot - addedCost) -
       counterRaiseRisk;
     return { ev, foldProb: adjFoldProb, eqVsCont };
   };
@@ -1128,6 +1270,16 @@ function decideExpertFlopHU(
         legal.maxTotalBetBb
       );
       const sizes = [sizeA];
+      if (useFlopRaiseDisc || useFlopRaiseV2) {
+        const size28 = clamp(
+          roundBb(obs.currentBetBb * 2.8),
+          legal.minTotalBetBb,
+          legal.maxTotalBetBb
+        );
+        if (Math.abs(size28 - sizeA) >= Math.max(1, effPot * 0.15)) {
+          sizes.push(size28);
+        }
+      }
       if (legal.maxTotalBetBb > sizeA * 1.35 && (spr <= 2.0 || effectiveRawEq >= 0.80)) {
         sizes.push(legal.maxTotalBetBb);
       }
@@ -1151,7 +1303,9 @@ function decideExpertFlopHU(
     // GTO principle #1: OOP preflop caller checks ~90%+ to the PFR (donk-betting air destroys check range
     // and walks into IP floats/raises). Only lead OOP as caller with very strong nut advantage on low wet boards!
     const isOopCallerFirstToAct = !inPos && !isPfr && flopBetsSoFar === 0;
-    const checkEqr = inPos ? 1.03 : 0.94;
+    const allowCbetPotCtrl = !useSprGuard || spr >= 2.2;
+    const checkEqr =
+      useFlopCbetDisc && allowCbetPotCtrl && isPfr && !inPos ? 0.99 : inPos ? 1.03 : 0.94;
     const evCheck = clamp(effectiveRawEq * checkEqr, 0.01, 0.99) * effPot;
     candidates.push({ action: { type: 'check' }, ev: evCheck });
     evByAction.check = roundBb(evCheck);
@@ -1163,9 +1317,15 @@ function decideExpertFlopHU(
       } else {
         // Blueprint texture sizing: small 30% range-bet on high-adv dry flops, polarized 66%/100% on wet/low flops
         const sizingFracs =
-          isPfr && isHighAdvDry
-            ? params.flop.drySizingFracs
-            : params.flop.wetSizingFracs;
+          useFlopCbetDisc && isPfr && !inPos
+            ? isHighAdvDry
+              ? [0.33, 0.66]
+              : [0.35, 0.70]
+            : useFlopCbetDisc && isPfr && inPos && !isHighAdvDry && texture.wetness < 0.55
+              ? [0.33, 0.66, 1.00]
+              : isPfr && isHighAdvDry
+                ? params.flop.drySizingFracs
+                : params.flop.wetSizingFracs;
 
         const uniqueSizes: number[] = [];
         for (const f of sizingFracs) {
@@ -1183,10 +1343,32 @@ function decideExpertFlopHU(
         for (let i = 0; i < uniqueSizes.length; i++) {
           const bRes = evalBetOrRaise(uniqueSizes[i], `bet_${i}`);
           // Protect medium showdown value on wet/low boards (check back to avoid check-raises & realize equity)
-          const potControlPenalty =
+          let potControlPenalty =
             !isHighAdvDry && effectiveRawEq >= 0.44 && effectiveRawEq <= 0.62 && !hasStrongDraw
               ? effPot * params.flop.potControlPenaltyPotFrac
               : 0;
+          if (useFlopCbetDisc && allowCbetPotCtrl && isPfr && !inPos && !hasStrongDraw) {
+            if (effectiveRawEq >= 0.38 && effectiveRawEq <= 0.62) {
+              potControlPenalty = effPot * 0.09;
+            } else if (
+              effectiveRawEq < 0.68 &&
+              (!useKeepDryBluffs || !isHighAdvDry || effectiveRawEq > 0.62)
+            ) {
+              potControlPenalty = Math.max(potControlPenalty, effPot * 0.06);
+            }
+          } else if (
+            useFlopCbetDisc &&
+            allowCbetPotCtrl &&
+            isPfr &&
+            inPos &&
+            !isHighAdvDry &&
+            texture.wetness >= 0.45 &&
+            effectiveRawEq >= 0.42 &&
+            effectiveRawEq <= 0.64 &&
+            !hasStrongDraw
+          ) {
+            potControlPenalty = effPot * 0.09;
+          }
           const adjEv = bRes.ev - potControlPenalty;
           if (adjEv > bestBetEv) {
             bestBetEv = adjEv;
@@ -1199,6 +1381,159 @@ function decideExpertFlopHU(
         });
         evByAction.raise = roundBb(bestBetEv);
       }
+    }
+  }
+
+  // Optional 6-max HU-flop combo-level DCFR subgame refinement with EV regularization
+  const isOopAutoCheckSpot =
+    effCall === 0 &&
+    !inPos &&
+    !isPfr &&
+    flopBetsSoFar === 0 &&
+    (isHighAdvDry || effectiveRawEq < params.flop.oopCallerLeadEqThreshold);
+  if (useFlopComboDcfr && !isOopAutoCheckSpot) {
+    const rootPlayer: 0 | 1 = inPos ? 1 : 0;
+    const maxCombos = ctx.speed === 'instant' ? 16 : ctx.speed === 'fast' ? 20 : 22;
+    const maxIter = ctx.speed === 'instant' ? 35 : ctx.speed === 'fast' ? 50 : 60;
+    const runoutSamples = ctx.speed === 'instant' ? 24 : 36;
+    const usePreBetRoot =
+      effCall > 0 &&
+      heroSeat.streetBetBb === 0 &&
+      flopBetsSoFar === 1 &&
+      effPot - effCall > 0.5;
+    const effectiveOppRange = usePreBetRoot
+      ? trackSeatPublicRange(obs, oppRange.seatIndex, true, 'flop', rangeOpts)
+      : oppRange;
+    const oppWeighted = rangeToStratifiedCombos(effectiveOppRange, obs.boardCodes, maxCombos);
+    const heroStopBefore = usePreBetRoot && rootPlayer === 1 ? 'flop' : undefined;
+    const { combos: heroWeighted, heroComboIdx } = buildHeroPerceivedRange(
+      obs,
+      maxCombos,
+      heroStopBefore,
+      rangeOpts
+    );
+    const betFractions = isPfr && isHighAdvDry ? [0.33, 0.70] : [0.38, 0.75];
+    const solved = solvePostflopComboDCFR({
+      boardCodes: obs.boardCodes,
+      potBb: effPot,
+      effectiveStackBb: Math.max(effCall, remEffStack),
+      facingBetBb: effCall,
+      solveFromPreBetRoot: usePreBetRoot || undefined,
+      rootPlayer,
+      oopRange: rootPlayer === 0 ? heroWeighted : oppWeighted,
+      ipRange: rootPlayer === 1 ? heroWeighted : oppWeighted,
+      betFractions,
+      maxIterations: maxIter,
+      timeBudgetMs: Math.min(ctx.timeBudgetMs, ctx.speed === 'instant' ? 16 : 40),
+      runoutSamples,
+    });
+
+    const numA = solved.rootActions.length;
+    if (numA > 1 && heroComboIdx >= 0 && heroComboIdx * numA + numA <= solved.rootProbs.length) {
+      const off = heroComboIdx * numA;
+      let openPotControlPenalty =
+        effCall === 0 && !isHighAdvDry && effectiveRawEq >= 0.44 && effectiveRawEq <= 0.62 && !hasStrongDraw
+          ? effPot * params.flop.potControlPenaltyPotFrac
+          : 0;
+      const allowCbetPotCtrlDcfr = !useSprGuard || spr >= 2.2;
+      if (effCall === 0 && useFlopCbetDisc && allowCbetPotCtrlDcfr && isPfr && !inPos && !hasStrongDraw) {
+        if (effectiveRawEq >= 0.38 && effectiveRawEq <= 0.62) {
+          openPotControlPenalty = effPot * 0.09;
+        } else if (
+          effectiveRawEq < 0.68 &&
+          (!useKeepDryBluffs || !isHighAdvDry || effectiveRawEq > 0.62)
+        ) {
+          openPotControlPenalty = Math.max(openPotControlPenalty, effPot * 0.06);
+        }
+      } else if (
+        effCall === 0 &&
+        useFlopCbetDisc &&
+        allowCbetPotCtrlDcfr &&
+        isPfr &&
+        inPos &&
+        !isHighAdvDry &&
+        texture.wetness >= 0.45 &&
+        effectiveRawEq >= 0.42 &&
+        effectiveRawEq <= 0.64 &&
+        !hasStrongDraw
+      ) {
+        openPotControlPenalty = effPot * 0.09;
+      }
+
+      const actionEvs = new Array<number>(numA);
+      let bestActionEv = -Infinity;
+      const dcfrEvByAction: Partial<Record<BotActionType, number>> = {};
+      const dcfrActions: BotAction[] = [];
+      for (let a = 0; a < numA; a++) {
+        const actOpt = solved.rootActions[a];
+        let botAct: BotAction;
+        let ev: number;
+        if (actOpt.kind === 'fold') {
+          botAct = { type: 'fold' };
+          ev = evByAction.fold ?? 0;
+        } else if (actOpt.kind === 'check') {
+          botAct = { type: 'check' };
+          ev = evByAction.check ?? clamp(effectiveRawEq * (useFlopCbetDisc && isPfr && !inPos ? 0.99 : inPos ? 1.03 : 0.94), 0.01, 0.99) * effPot;
+        } else if (actOpt.kind === 'call') {
+          botAct = { type: 'call' };
+          ev = realizedEq * (effPot + effCall) - effCall;
+        } else {
+          const targetTotal = clamp(
+            roundBb(heroSeat.streetBetBb + actOpt.amountBb),
+            legal.minTotalBetBb,
+            legal.maxTotalBetBb
+          );
+          botAct = { type: 'raise', raiseToBb: targetTotal };
+          ev = evalBetOrRaise(targetTotal, `dcfr_${a}`).ev - (effCall === 0 ? openPotControlPenalty : 0);
+        }
+        dcfrActions.push(botAct);
+        actionEvs[a] = ev;
+        if (ev > bestActionEv) bestActionEv = ev;
+        const prev = dcfrEvByAction[botAct.type];
+        if (prev === undefined || ev > prev) {
+          dcfrEvByAction[botAct.type] = roundBb(ev);
+        }
+      }
+
+      const adjustedProbs = new Float32Array(numA);
+      const evTemp = Math.max(0.12, effPot * 0.035);
+      const maxLoss = Math.max(0.25, effPot * 0.08);
+      let adjSum = 0;
+      for (let a = 0; a < numA; a++) {
+        const loss = bestActionEv - actionEvs[a];
+        const evFactor = loss > maxLoss ? 0 : Math.exp(-loss / evTemp);
+        const w = (solved.rootProbs[off + a] * 0.55 + 0.45 / numA) * evFactor;
+        adjustedProbs[a] = w;
+        adjSum += w;
+      }
+      if (adjSum <= 1e-9) {
+        let bestIdx = 0;
+        for (let a = 1; a < numA; a++) if (actionEvs[a] > actionEvs[bestIdx]) bestIdx = a;
+        adjustedProbs[bestIdx] = 1;
+      } else {
+        for (let a = 0; a < numA; a++) adjustedProbs[a] /= adjSum;
+      }
+
+      const { chosenIdx, normalized } = samplePurifiedIndex(adjustedProbs, 0, numA, ctx.rng, 0.03);
+      const dcfrActionProbs: Partial<Record<BotActionType, number>> = {};
+      for (let a = 0; a < numA; a++) {
+        if (normalized[a] > 0) {
+          const k = dcfrActions[a].type;
+          dcfrActionProbs[k] = roundBb((dcfrActionProbs[k] ?? 0) + normalized[a]);
+        }
+      }
+
+      const { action, repaired } = sanitizeBotAction(dcfrActions[chosenIdx], legal);
+      return {
+        action,
+        provenance: repaired ? 'baseline_safety_fallback' : 'flop_blueprint_hybrid',
+        policyVersion,
+        fallbackUsed: repaired,
+        fallbackReason: repaired ? 'legal_action_repair' : undefined,
+        actionProbs: dcfrActionProbs,
+        evByAction: dcfrEvByAction,
+        computeMs: Math.max(0, nowMs() - t0),
+      };
     }
   }
 

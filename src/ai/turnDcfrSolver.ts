@@ -375,13 +375,16 @@ export function solvePostflopComboDCFR(
       }
     }
   } else {
-    // Flop: deterministic quasi-random (turn, river) pairs; precompute scores in O((N0+N1)*R)!
+    // Flop: deterministic quasi-random (turn, river) pairs using a coprime stride
+    // (avoid gcd(7, 49) = 7 collapse so all 49 unseen turn cards are sampled evenly)
     const turnCards: number[] = [];
     const riverCards: number[] = [];
-    let seed = (b0 * 73 + b1 * 37 + b2 * 19 + 7) % uLen;
+    const seed = (b0 * 73 + b1 * 37 + b2 * 19 + 7) % uLen;
+    const stride1 = uLen % 11 !== 0 ? 11 : 13;
     for (let r = 0; r < runoutSamples; r++) {
-      const idx1 = (seed + r * 7) % uLen;
-      const idx2 = (idx1 + 11 + (r % 5) * 3) % uLen;
+      const idx1 = (seed + r * stride1) % uLen;
+      const offset2 = 1 + ((r * 17 + 13) % (uLen - 1));
+      const idx2 = (idx1 + offset2) % uLen;
       if (idx1 === idx2) continue;
       turnCards.push(unseen[idx1]);
       riverCards.push(unseen[idx2]);

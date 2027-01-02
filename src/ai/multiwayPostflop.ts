@@ -699,6 +699,11 @@ export function decideExpertMultiwayPostflop(
   const useMwSizingDisc = ov?.mwSizingAndDiscipline ?? useMwV2;
   const useSharedRangeTracker = ov?.useSharedRangeTracker ?? useMwV2;
   const useSymmetricStrat = Boolean(ov?.symmetricStratifiedMw);
+  const dealtSeatCount = obs.seats.filter((s) => s.hasCards).length || obs.seats.length;
+  const useMwAntiDonkRaise =
+    dealtSeatCount > 2 && Boolean(params.sixMaxPostflopOverrides?.mwAntiDonkAndRaiseDiscipline);
+  const useSprGuard =
+    dealtSeatCount > 2 && Boolean(params.sixMaxPostflopOverrides?.sprGuardCbetAndMw);
   const mwWeakCallPenalty =
     typeof ov?.mwWeakCallEqrPenalty === 'number' && Number.isFinite(ov.mwWeakCallEqrPenalty)
       ? clamp(ov.mwWeakCallEqrPenalty, 0, 0.5)
@@ -921,7 +926,7 @@ export function decideExpertMultiwayPostflop(
       : 0;
 
   let streetAggCount = 0;
-  if (useSubsetBetEv || useOppCalib) {
+  if (useSubsetBetEv || useOppCalib || useMwAntiDonkRaise) {
     for (let i = 0; i < obs.actionLog.length; i++) {
       const e = obs.actionLog[i];
       if (e.street !== obs.street) continue;
@@ -930,9 +935,11 @@ export function decideExpertMultiwayPostflop(
     }
   }
   const raisePenalty =
-    useOppCalib && !isRiver && streetAggCount >= 2 ? 0.14 * (hasStrongDraw ? 0.35 : 1.0) : 0;
+    (useOppCalib || useMwAntiDonkRaise) && !isRiver && streetAggCount >= 2
+      ? 0.14 * (hasStrongDraw ? 0.35 : 1.0)
+      : 0;
   const aggroRaiseEqrPenalty =
-    (useSubsetBetEv || useOppCalib) && !isRiver && streetAggCount >= 2
+    (useSubsetBetEv || useOppCalib || useMwAntiDonkRaise) && !isRiver && streetAggCount >= 2
       ? 0.14 * (hasStrongDraw ? 0.55 : 1.0)
       : 0;
 
@@ -1190,13 +1197,34 @@ export function decideExpertMultiwayPostflop(
       }
     }
 
-    const foldEq = clamp(singleFoldProb * multiwayFoldPenalty, 0.04, 0.72);
+    const mwRaiseDisc = useMwAntiDonkRaise && effCall > 0 && !isRiver && streetAggCount >= 2;
+    const foldEq = clamp(
+      singleFoldProb * multiwayFoldPenalty * (mwRaiseDisc ? 0.50 : 1.0),
+      0.04,
+      0.72
+    );
     const effCalledEqr =
-      useOppCalib && effCall > 0 ? Math.max(0.55, calledEqr - aggroRaiseEqrPenalty) : calledEqr;
+      (useOppCalib || useMwAntiDonkRaise) && effCall > 0
+        ? Math.max(0.55, calledEqr - aggroRaiseEqrPenalty)
+        : calledEqr;
     const fallbackRaiseExtra =
-      useOppCalib && effCall > 0 ? (streetAggCount >= 2 ? 0.14 : 0.07) : 0;
+      (useOppCalib || useMwAntiDonkRaise) && effCall > 0
+        ? streetAggCount >= 2
+          ? mwRaiseDisc
+            ? 0.16
+            : 0.14
+          : useOppCalib
+            ? 0.07
+            : 0
+        : 0;
     const fallbackCrThresh =
-      useOppCalib && effCall > 0 ? (streetAggCount >= 2 ? 0.68 : 0.60) : 0.56;
+      (useOppCalib || useMwAntiDonkRaise) && effCall > 0
+        ? streetAggCount >= 2
+          ? 0.68
+          : useOppCalib
+            ? 0.60
+            : 0.56
+        : 0.56;
     const liveContSpecs = aggroOpps.map((r, idx) => ({
       id: `seat_${r.seatIndex}`,
       combos:
@@ -1275,11 +1303,17 @@ export function decideExpertMultiwayPostflop(
           mwWeakCallPenalty
         : 0;
     const minCallEqr = useSymmetricStrat ? 0.52 : 0.55;
-    const realizedEq = clamp(
-      rawEq * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) + drawImpliedBonus,
-      0.01,
-      0.99
-    );
+    const isMwFacingAllIn =
+      useMwAntiDonkRaise &&
+      (effCall >= heroSeat.stackBb - 0.01 || (hasDrySideSplit && liveOpps.length === 0));
+    const realizedEq =
+      isMwFacingAllIn && !hasDrySideSplit
+        ? clamp(rawEq, 0.01, 0.99)
+        : clamp(
+            rawEq * Math.max(minCallEqr, baseEqr - raisePenalty - weakCallDisc) + drawImpliedBonus,
+            0.01,
+            0.99
+          );
 
     const evFold = 0;
     let evCall: number;
@@ -1521,55 +1555,75 @@ export function decideExpertMultiwayPostflop(
     evByAction.check = roundBb(evCheck);
 
     if (legal.canBetOrRaise) {
-      const minB = legal.minTotalBetBb;
-      const maxB = legal.maxTotalBetBb;
-      const sizingFracs = useMwSizingDisc
-        ? isRiver
-          ? [0.35, 0.70, 1.15]
-          : isTurn
-            ? [0.35, 0.65, 1.00]
-            : texture.wetness < 0.45
-              ? [0.28, 0.55, 0.85]
-              : [0.35, 0.65, 0.95]
-        : [0.35, 0.68, 1.05];
-      const rawSizes = sizingFracs.map((f) => roundBb(effPot * f));
-      const uniqueSizes: number[] = [];
-      for (const s of rawSizes) {
-        const c = clamp(s, minB, maxB);
-        if (!uniqueSizes.some((u) => Math.abs(u - c) < Math.max(0.5, effPot * 0.12))) {
-          uniqueSizes.push(c);
-        }
-      }
-      if (spr <= 1.2 && !uniqueSizes.some((u) => Math.abs(u - maxB) < 0.5)) {
-        uniqueSizes.push(maxB);
-      }
-
-      const mwFlopPotControlPenalty =
-        useSubsetBetEv &&
-        aggroOpps.length === 2 &&
+      const pfrIdx = obs.preflopAggressorSeatIndex;
+      const pfrActiveBehind =
+        pfrIdx !== null &&
+        pfrIdx !== obs.actingSeatIndex &&
+        opps.some((o) => o.seatIndex === pfrIdx) &&
+        !isHeroInPositionVsSeat(obs, pfrIdx);
+      const blockMwDonk =
+        useMwAntiDonkRaise &&
+        (!useSprGuard || spr >= 2.2) &&
         !isRiver &&
         !isTurn &&
         isMultiway &&
-        rawEq >= 0.42 &&
-        rawEq <= 0.62 &&
-        !hasStrongDraw
-          ? effPot * 0.08
-          : 0;
-      let bestBetEv = -Infinity;
-      let bestBetSize = uniqueSizes[0] ?? minB;
-      for (let i = 0; i < uniqueSizes.length; i++) {
-        const res = evaluateAggroEv(uniqueSizes[i], `bet_${i}`);
-        const adjEv = res.ev - mwFlopPotControlPenalty;
-        if (adjEv > bestBetEv) {
-          bestBetEv = adjEv;
-          bestBetSize = uniqueSizes[i];
+        pfrActiveBehind &&
+        streetAggCount === 0 &&
+        !(rawEq >= 0.68 || (hasStrongDraw && texture.wetness >= 0.55 && rawEq >= 0.52));
+
+      if (blockMwDonk) {
+        evByAction.raise = roundBb(evCheck - effPot * 0.15);
+      } else {
+        const minB = legal.minTotalBetBb;
+        const maxB = legal.maxTotalBetBb;
+        const sizingFracs = useMwSizingDisc
+          ? isRiver
+            ? [0.35, 0.70, 1.15]
+            : isTurn
+              ? [0.35, 0.65, 1.00]
+              : texture.wetness < 0.45
+                ? [0.28, 0.55, 0.85]
+                : [0.35, 0.65, 0.95]
+          : [0.35, 0.68, 1.05];
+        const rawSizes = sizingFracs.map((f) => roundBb(effPot * f));
+        const uniqueSizes: number[] = [];
+        for (const s of rawSizes) {
+          const c = clamp(s, minB, maxB);
+          if (!uniqueSizes.some((u) => Math.abs(u - c) < Math.max(0.5, effPot * 0.12))) {
+            uniqueSizes.push(c);
+          }
         }
+        if (spr <= 1.2 && !uniqueSizes.some((u) => Math.abs(u - maxB) < 0.5)) {
+          uniqueSizes.push(maxB);
+        }
+
+        const mwFlopPotControlPenalty =
+          useSubsetBetEv &&
+          aggroOpps.length === 2 &&
+          !isRiver &&
+          !isTurn &&
+          isMultiway &&
+          rawEq >= 0.42 &&
+          rawEq <= 0.62 &&
+          !hasStrongDraw
+            ? effPot * 0.08
+            : 0;
+        let bestBetEv = -Infinity;
+        let bestBetSize = uniqueSizes[0] ?? minB;
+        for (let i = 0; i < uniqueSizes.length; i++) {
+          const res = evaluateAggroEv(uniqueSizes[i], `bet_${i}`);
+          const adjEv = res.ev - mwFlopPotControlPenalty;
+          if (adjEv > bestBetEv) {
+            bestBetEv = adjEv;
+            bestBetSize = uniqueSizes[i];
+          }
+        }
+        candidates.push({
+          action: { type: 'raise', raiseToBb: bestBetSize },
+          ev: bestBetEv,
+        });
+        evByAction.raise = roundBb(bestBetEv);
       }
-      candidates.push({
-        action: { type: 'raise', raiseToBb: bestBetSize },
-        ev: bestBetEv,
-      });
-      evByAction.raise = roundBb(bestBetEv);
     }
   }
 

@@ -427,8 +427,208 @@ const STAGE1_V7_VARIANTS: readonly VariantSpec[] = [
   },
 ];
 
+const STAGE1_V9_VARIANTS: readonly VariantSpec[] = [
+  {
+    id: 'BASE',
+    overrides: {},
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_ALLIN_FIX',
+    overrides: {
+      sixMaxPostflopOverrides: { flopAllInAndDonkFix: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_FLOP_RAISE',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopRaiseDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_FLOP_CBET',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_FLOP_FULL',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopRaiseDiscipline: true,
+        flopCbetDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_FLOP_DCFR',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopRaiseDiscipline: true,
+        flopCbetDiscipline: true,
+        flopComboDcfr: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_TURN',
+    overrides: {
+      sixMaxPostflopOverrides: { turnRaiseAndAllInDiscipline: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_TURN_PREBET',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        turnRaiseAndAllInDiscipline: true,
+        turnSolveFromPreBetRootSixMax: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_MW',
+    overrides: {
+      sixMaxPostflopOverrides: { mwAntiDonkAndRaiseDiscipline: true },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_MW',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_MW_R2',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        flopRaiseSize28AndReraiseDisc: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_MW_R2_DEF',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        flopRaiseSize28AndReraiseDisc: true,
+        flopOopSmallCbetDefend: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_MW_SPR',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        sprGuardCbetAndMw: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_V2_MW',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        sprGuardCbetAndMw: true,
+        flopCbetKeepDryBluffs: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_V2_MW_R2',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        sprGuardCbetAndMw: true,
+        flopCbetKeepDryBluffs: true,
+        flopRaiseSize28AndReraiseDisc: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_CBET_V2_MW_R2_DEF',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopCbetDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+        sprGuardCbetAndMw: true,
+        flopCbetKeepDryBluffs: true,
+        flopRaiseSize28AndReraiseDisc: true,
+        flopOopSmallCbetDefend: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_ALL_NODCFR',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopRaiseDiscipline: true,
+        flopCbetDiscipline: true,
+        turnRaiseAndAllInDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+  {
+    id: 'PF6_ALL_DCFR',
+    overrides: {
+      sixMaxPostflopOverrides: {
+        flopAllInAndDonkFix: true,
+        flopRaiseDiscipline: true,
+        flopCbetDiscipline: true,
+        flopComboDcfr: true,
+        turnRaiseAndAllInDiscipline: true,
+        mwAntiDonkAndRaiseDiscipline: true,
+      },
+    },
+    runCupInStage1: true,
+  },
+];
+
 function getStage1Variants(): readonly VariantSpec[] {
   const suite = parseArg('--suite', 'v3');
+  if (suite === 'v9') return STAGE1_V9_VARIANTS;
   if (suite === 'v7') return STAGE1_V7_VARIANTS;
   if (suite === 'v6') return STAGE1_V6_VARIANTS;
   if (suite === 'v5') return STAGE1_V5_VARIANTS;
@@ -444,7 +644,8 @@ function resolveBaselineSpec(): {
   const explicit = parseArg('--baseline');
   const suite = parseArg('--suite', 'v3');
   const useV106 =
-    explicit === 'v1.0.6' || (!explicit && (suite === 'v6' || suite === 'v7'));
+    explicit === 'v1.0.6' ||
+    (!explicit && (suite === 'v6' || suite === 'v7' || suite === 'v8' || suite === 'v9'));
   if (useV106) {
     const baseOverrides: DeepPartialExpertParams = {
       nativeMultiwayPostflop: true,
@@ -571,6 +772,7 @@ function makeExpertSpec(
     rangeTrackingOverrides: overrides.rangeTrackingOverrides,
     multiwayOverrides: overrides.multiwayOverrides,
     sixMaxPreflopOverrides: overrides.sixMaxPreflopOverrides,
+    sixMaxPostflopOverrides: overrides.sixMaxPostflopOverrides,
   });
   return { kind: 'expert', id, version, params };
 }
@@ -864,6 +1066,7 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
   let candidateOverrides: DeepPartialExpertParams;
   if (variantId) {
     const match = [
+      ...STAGE1_V9_VARIANTS,
       ...STAGE1_V7_VARIANTS,
       ...STAGE1_V6_VARIANTS,
       ...STAGE1_V5_VARIANTS,
@@ -909,7 +1112,7 @@ async function runStage2(workers: number, speed: PolicyContext['speed'], seed: s
       `\n[ablate-multiway-postflop] STAGE 2 HOLDOUT | base=${baseLabel} (sizingAware=${baseFlags.sizingAwareBetTracking}, mwV2=${baseFlags.multiwayPostflopV2}) | workers=${workers} | speed=${speed} | seed=${seed} | blocks=${blocks}x${h2hSetsPerBlock} | 6mSharp=${sharpSets} | cup=${cupSets} | huParity=${huParitySets}`
     );
     console.log(
-      `cand (sizingAware=${candSpec.params?.sizingAwareBetTracking}, mwV2=${candSpec.params?.multiwayPostflopV2}, sixMaxPf=${JSON.stringify(candSpec.params?.sixMaxPreflopOverrides ?? null)})`
+      `cand (sizingAware=${candSpec.params?.sizingAwareBetTracking}, mwV2=${candSpec.params?.multiwayPostflopV2}, sixMaxPf=${JSON.stringify(candSpec.params?.sixMaxPreflopOverrides ?? null)}, sixMaxPf6=${JSON.stringify(candSpec.params?.sixMaxPostflopOverrides ?? null)})`
     );
     console.log(`Candidate overrides: ${JSON.stringify(candidateOverrides)}`);
 
